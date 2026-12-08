@@ -200,7 +200,9 @@ test.describe('check-in and staff registration operations', () => {
 		});
 		await signInAdminViaUi(page, defaultAdminAccount());
 		await scanManualCode(page, 'E2ELATE1');
-		await expect(page.getByText('This ticket was already used.')).toBeVisible();
+		await expect(
+			page.getByText('This ticket was already used.'),
+		).toBeVisible();
 		await expect(
 			page.getByText('Contact a DSCS member to resolve this attempt.'),
 		).toBeVisible();
@@ -323,6 +325,100 @@ test.describe('check-in and staff registration operations', () => {
 		).toHaveCount(1);
 	});
 
+	test('CHECKIN-REVIEW-001 blocks review-disabled shoppers through scan and lookup', async ({
+		page,
+		request,
+		seedRegistration,
+		seedAdminUser,
+	}) => {
+		const uid = 'review-disabled-checkin-e2e';
+		const staff = defaultAdminAccount({
+			uid: 'review-checkin-e2e',
+			emailAddress: 'review-checkin-e2e@test.com',
+			roles: ['checkin'],
+		});
+		await seedAdminUser(staff);
+		await seedRegistration({ ...registration, uid, code: 'E2EDIS01' });
+		const url = `${E2E_FIRESTORE_EMULATOR_URL}/v1/projects/${E2E_PROJECT_ID}/databases/(default)/documents/shopperAccess/${uid}`;
+		expect(
+			(
+				await request.patch(url, {
+					headers: { Authorization: 'Bearer owner' },
+					data: { fields: { disabled: { booleanValue: true } } },
+				})
+			).ok(),
+		).toBe(true);
+		await page.goto('/');
+		await fillAdminSignInForm(page, staff);
+		await page.click('#adminSignInButton');
+		await expect(page).toHaveURL(/\/admin\/landing$/);
+		await scanManualCode(page, 'E2EDIS01');
+		const alert = page.locator('ion-alert').last();
+		await expect(alert).toContainText(
+			'There is an issue with this account.',
+		);
+		await expect(alert).toContainText(
+			'Contact a supervisor or DSCS board member.',
+		);
+		await alert.getByRole('button', { name: 'OK', exact: true }).click();
+		await page.goto('/admin/search/by-email');
+		await page
+			.locator('ion-input[formControlName="emailAddress"] input')
+			.fill(registration.emailAddress);
+		await page.getByRole('link', { name: 'Search', exact: true }).click();
+		await expect(page.locator('.result-item')).toHaveCount(1);
+		await page.locator('.result-item').click();
+		await expect(
+			page.getByText('Yes, check in', { exact: true }),
+		).toBeVisible();
+		await page.getByText('Yes, check in', { exact: true }).click();
+		await expect(page.locator('ion-alert').last()).toContainText(
+			'There is an issue with this account.',
+		);
+		await expect(page).not.toHaveURL(/\/admin\/checkin\/confirmation/);
+	});
+
+	test('CHECKIN-REVIEW-002 explains a historical registration review cancellation', async ({
+		page,
+		request,
+		seedRegistration,
+	}) => {
+		const uid = 'review-canceled-checkin-e2e';
+		await seedRegistration({
+			...registration,
+			uid,
+			code: 'E2ERVC01',
+			cancellation: { supersededCode: 'E2ERVC01' },
+		});
+		const url = `${E2E_FIRESTORE_EMULATOR_URL}/v1/projects/${E2E_PROJECT_ID}/databases/(default)/documents/cancellations/${uid}-e2e-cancellation?updateMask.fieldPaths=originalSubmittedOn`;
+		expect(
+			(
+				await request.patch(url, {
+					headers: { Authorization: 'Bearer owner' },
+					data: {
+						fields: {
+							originalSubmittedOn: {
+								timestampValue: new Date().toISOString(),
+							},
+						},
+					},
+				})
+			).ok(),
+		).toBe(true);
+		await signInAdminViaUi(page, defaultAdminAccount());
+		await scanManualCode(page, 'E2ERVC01');
+		await expect(
+			page.getByText(
+				'This registration was canceled because the children are registered under a different account.',
+			),
+		).toBeVisible();
+		await expect(
+			page.getByText('Contact a supervisor or DSCS board member.'),
+		).toBeVisible();
+		await expect(
+			page.getByText('Do not issue tickets or coupons.'),
+		).toBeVisible();
+	});
 	test('STAFF-007 denies scan risk review to check-in-only staff', async ({
 		page,
 		seedAdminUser,
@@ -741,9 +837,20 @@ test.describe('check-in and staff registration operations', () => {
 
 	test('ADMIN-REG-001 completes a staff-created walk-in registration and check-in', async ({
 		page,
+		seedAdminUser,
 	}) => {
-		await signInAdminViaUi(page, defaultAdminAccount());
+		const account = defaultAdminAccount({
+			uid: 'onsite-checkin-staff',
+			emailAddress: 'onsite-checkin-staff@test.com',
+			roles: ['checkin'],
+		});
+		await seedAdminUser(account);
+		await page.goto('/');
+		await fillAdminSignInForm(page, account);
+		await page.click('#adminSignInButton');
+		await expect(page).toHaveURL(/\/admin\/landing$/);
 		await page.goto('/admin/registration');
+		await expect(page).toHaveURL(/\/admin\/registration$/);
 		await fillIonicInput(
 			page,
 			'ion-input[formControlName="firstName"]',
@@ -782,7 +889,7 @@ test.describe('check-in and staff registration operations', () => {
 			'ion-modal ion-input[formControlName="lastName"]',
 			'Walk',
 		);
-		const childDateOfBirth = `${E2E_PROGRAM_YEAR}-12-31`;
+		const childDateOfBirth = `${E2E_PROGRAM_YEAR - 1}-12-31`;
 		await fillIonicInput(
 			modal.page(),
 			'ion-modal ion-input[formControlName="dateOfBirth"]',

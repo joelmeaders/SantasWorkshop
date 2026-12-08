@@ -21,6 +21,10 @@ import {
 } from '../utility/registration-scan';
 import { addCheckInToAggregatedStats } from '../utility/checkin-stats';
 import { requireCanonicalChildren } from './registrationMutationSupport';
+import {
+	assertShopperCanCheckIn,
+	assertRegistrationNotReviewCanceled,
+} from '../utility/checkin-review-status';
 
 const log = createFunctionLogger('checkInWithEdit');
 
@@ -115,6 +119,11 @@ export default async function checkInWithEdit(
 					uid: sourceRegistration.id,
 					...sourceRegistration.data(),
 				} as Registration;
+				await assertRegistrationNotReviewCanceled(
+					admin.firestore(),
+					authoritativeRegistration,
+					transaction,
+				);
 				if (
 					authoritativeRegistration.qrcode !== record.qrcode ||
 					!authoritativeRegistration.registrationSubmittedOn ||
@@ -125,6 +134,11 @@ export default async function checkInWithEdit(
 						'Registration is no longer eligible for check-in.',
 					);
 				}
+				await assertShopperCanCheckIn(
+					admin.firestore(),
+					registrationDocRef.id,
+					transaction,
+				);
 				if (existingCheckIn.exists) return false;
 
 				transaction.create(registrationDocRef, partialRegistration);

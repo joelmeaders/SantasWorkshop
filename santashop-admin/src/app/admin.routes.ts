@@ -1,5 +1,9 @@
 import { Routes } from '@angular/router';
-import { adminOnlyGuard, ownerOnlyGuard } from './auth.guards';
+import {
+	adminOnlyGuard,
+	ownerOnlyGuard,
+	checkInStaffGuard,
+} from './auth.guards';
 import { registrationReviewGuard } from './pages/admin/stats/registration-review/registration-review-route.guard';
 
 export const adminRoutes: Routes = [
@@ -108,7 +112,7 @@ export const adminRoutes: Routes = [
 			{
 				path: 'registration',
 				title: 'DSCS: Register',
-				canActivate: [adminOnlyGuard],
+				canActivate: [checkInStaffGuard],
 				loadComponent: () =>
 					import('./pages/admin/registration/registration.page').then(
 						(m) => m.RegistrationPage,

@@ -131,9 +131,7 @@ describe('app routes', () => {
 		await expect(runGuard(ownerGuard)).resolves.toBe(true);
 
 		currentUser$.next(user({ roles: ['checkin'], owner: false }));
-		await expect(runGuard(registrationGuard)).resolves.toEqual({
-			commands: ['/'],
-		});
+		await expect(runGuard(registrationGuard)).resolves.toBe(true);
 		await expect(runGuard(preRegistrationGuard)).resolves.toEqual({
 			commands: ['/'],
 		});
@@ -176,7 +174,7 @@ describe('app routes', () => {
 			const destinations = [
 				{ path: 'checkin', access: 'checkin' },
 				{ path: 'search', access: 'checkin' },
-				{ path: 'registration', access: 'admin' },
+				{ path: 'registration', access: 'checkin' },
 				{ path: 'pre-registration', access: 'admin' },
 				{ path: 'resend-email', access: 'admin' },
 				{ path: 'schedule-editor', access: 'admin' },

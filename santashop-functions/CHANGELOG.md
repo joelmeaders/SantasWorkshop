@@ -6,6 +6,12 @@
 
 - Add authenticated shopper status reads and admin/owner status and audit callables for the shopper-access UI. Existing Firestore and Storage rules and registration permissions are unchanged.
 
+## [2026.10.35] - 2026-12-08
+
+### Changed
+
+- Enforce shopper access at check-in and identify review cancellations; allow the Check-In role to use on-site registration.
+
 ## [2026.10.34] - 2026-11-19
 
 ### Changed

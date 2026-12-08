@@ -24,6 +24,60 @@ describe('checkInWithEdit handler', () => {
 		recordCheckInRaceAttemptMock.mockReset();
 	});
 
+	it('blocks a disabled shopper at final check-in before any writes', async () => {
+		const { checkInWithEdit } = await loadCheckInAdminHandlers(adminMock);
+		const registration = createRegistration();
+		adminMock.setDocSnapshot('registrations/test-user-123', {
+			...registration,
+			registrationSubmittedOn: new Date(),
+		});
+		adminMock.setDocSnapshot('shopperAccess/test-user-123', {
+			disabled: true,
+		});
+		await expect(
+			checkInWithEdit(
+				createCallableRequest(
+					{ registration, inputMethod: 'manual' },
+					{ roles: ['checkin'] },
+				),
+			),
+		).rejects.toMatchObject({
+			code: 'failed-precondition',
+			message: expect.stringContaining(
+				'Contact a supervisor or DSCS board member.',
+			),
+		});
+		expect(adminMock.transactionCreate).not.toHaveBeenCalled();
+		expect(adminMock.transactionSet).not.toHaveBeenCalled();
+	});
+
+	it('explains an earlier review cancellation rather than issuing a second ticket', async () => {
+		const { checkInWithEdit } = await loadCheckInAdminHandlers(adminMock);
+		const registration = createRegistration();
+		adminMock.setDocSnapshot('registrations/test-user-123', {
+			...registration,
+			cancelledOn: new Date(),
+			cancellationLogId: 'review-cancellation',
+		});
+		adminMock.setDocSnapshot('cancellations/review-cancellation', {
+			originalSubmittedOn: new Date(),
+		});
+		await expect(
+			checkInWithEdit(
+				createCallableRequest(
+					{ registration, inputMethod: 'manual' },
+					{ roles: ['checkin'] },
+				),
+			),
+		).rejects.toMatchObject({
+			code: 'failed-precondition',
+			message: expect.stringContaining(
+				'children are registered under a different account',
+			),
+		});
+		expect(adminMock.transactionCreate).not.toHaveBeenCalled();
+		expect(adminMock.transactionSet).not.toHaveBeenCalled();
+	});
 	it('creates edited registration and check-in records', async () => {
 		const { checkInWithEdit } = await loadCheckInAdminHandlers(adminMock);
 		adminMock.setDocSnapshot('registrations/test-user-123', {
@@ -142,10 +196,12 @@ describe('checkInWithEdit handler', () => {
 	it('rejects an age 12 edited child before writing check-in records', async () => {
 		const { checkInWithEdit } = await loadCheckInAdminHandlers(adminMock);
 		const registration = createRegistration();
-		registration.children = [{
-			...registration.children[0],
-			dateOfBirth: new Date(PROGRAM_YEAR - 12, 11, 31),
-		}];
+		registration.children = [
+			{
+				...registration.children[0],
+				dateOfBirth: new Date(PROGRAM_YEAR - 12, 11, 31),
+			},
+		];
 
 		await expect(
 			checkInWithEdit(

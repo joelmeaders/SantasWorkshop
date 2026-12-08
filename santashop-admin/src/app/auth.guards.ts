@@ -32,6 +32,7 @@ function accessGuard(
 }
 export const redirectLoggedInToAdminGuard: CanActivateFn = () =>
 	accessGuard('elevated', true);
+export const checkInStaffGuard: CanActivateFn = () => accessGuard('elevated');
 export const adminOnlyGuard: CanActivateFn = () => accessGuard('admin');
 export const elevatedUserGuard: CanMatchFn = () => accessGuard('elevated');
 export const ownerOnlyGuard: CanActivateFn = () => accessGuard('owner');

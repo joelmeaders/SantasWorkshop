@@ -24,13 +24,65 @@ describe('checkIn handler', () => {
 		recordCheckInRaceAttemptMock.mockReset();
 	});
 
+	it('blocks a disabled shopper at final check-in before any writes', async () => {
+		const { checkIn } = await loadCheckInAdminHandlers(adminMock);
+		const registration = createRegistration();
+		adminMock.setDocSnapshot('registrations/test-user-123', {
+			...registration,
+			registrationSubmittedOn: new Date(),
+		});
+		adminMock.setDocSnapshot('shopperAccess/test-user-123', {
+			disabled: true,
+		});
+		await expect(
+			checkIn(
+				createCallableRequest(
+					{ registration, inputMethod: 'manual' },
+					{ roles: ['checkin'] },
+				),
+			),
+		).rejects.toMatchObject({
+			code: 'failed-precondition',
+			message: expect.stringContaining(
+				'Contact a supervisor or DSCS board member.',
+			),
+		});
+		expect(adminMock.transactionCreate).not.toHaveBeenCalled();
+		expect(adminMock.transactionSet).not.toHaveBeenCalled();
+	});
+
+	it('explains an earlier review cancellation rather than issuing a second ticket', async () => {
+		const { checkIn } = await loadCheckInAdminHandlers(adminMock);
+		const registration = createRegistration();
+		adminMock.setDocSnapshot('registrations/test-user-123', {
+			...registration,
+			cancelledOn: new Date(),
+			cancellationLogId: 'review-cancellation',
+		});
+		adminMock.setDocSnapshot('cancellations/review-cancellation', {
+			originalSubmittedOn: new Date(),
+		});
+		await expect(
+			checkIn(
+				createCallableRequest(
+					{ registration, inputMethod: 'manual' },
+					{ roles: ['checkin'] },
+				),
+			),
+		).rejects.toMatchObject({
+			code: 'failed-precondition',
+			message: expect.stringContaining(
+				'children are registered under a different account',
+			),
+		});
+		expect(adminMock.transactionCreate).not.toHaveBeenCalled();
+		expect(adminMock.transactionSet).not.toHaveBeenCalled();
+	});
 	it('rejects non-admin callers', async () => {
 		const { checkIn } = await loadCheckInAdminHandlers(adminMock);
 
 		await expect(
-			checkIn(
-				createCallableRequest(createRegistration(), { roles: [] }),
-			),
+			checkIn(createCallableRequest(createRegistration(), { roles: [] })),
 		).rejects.toMatchObject({ code: 'permission-denied' });
 	});
 
@@ -104,10 +156,12 @@ describe('checkIn handler', () => {
 	it('rejects an age 12 child stored in the authoritative registration', async () => {
 		const { checkIn } = await loadCheckInAdminHandlers(adminMock);
 		const registration = createRegistration();
-		registration.children = [{
-			...registration.children[0],
-			dateOfBirth: new Date(PROGRAM_YEAR - 12, 11, 31),
-		}];
+		registration.children = [
+			{
+				...registration.children[0],
+				dateOfBirth: new Date(PROGRAM_YEAR - 12, 11, 31),
+			},
+		];
 		adminMock.setDocSnapshot('registrations/test-user-123', {
 			...registration,
 			registrationSubmittedOn: new Date(),
@@ -116,7 +170,10 @@ describe('checkIn handler', () => {
 		await expect(
 			checkIn(
 				createCallableRequest(
-					{ registration: createRegistration(), inputMethod: 'manual' },
+					{
+						registration: createRegistration(),
+						inputMethod: 'manual',
+					},
 					{ roles: ['admin', 'checkin'] },
 				),
 			),
@@ -146,7 +203,10 @@ describe('checkIn handler', () => {
 		await expect(
 			checkIn(
 				createCallableRequest(
-					{ registration: requestRegistration, inputMethod: 'manual' },
+					{
+						registration: requestRegistration,
+						inputMethod: 'manual',
+					},
 					{ roles: ['admin', 'checkin'] },
 				),
 			),
@@ -154,12 +214,12 @@ describe('checkIn handler', () => {
 		expect(adminMock.transactionCreate).toHaveBeenCalledWith(
 			expect.objectContaining({ path: 'checkins/test-user-123' }),
 			expect.objectContaining({
-			stats: expect.objectContaining({
-				children: 1,
-				ageGroup35: 1,
-				ageGroup911: 0,
+				stats: expect.objectContaining({
+					children: 1,
+					ageGroup35: 1,
+					ageGroup911: 0,
+				}),
 			}),
-		}),
 		);
 	});
 

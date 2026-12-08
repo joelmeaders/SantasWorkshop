@@ -44,7 +44,7 @@ describe('onSiteRegistration handler', () => {
 
 		const result = await onSiteRegistration(
 			createCallableRequest(onsite({ uid: 'ignored-input' }), {
-				roles: ['admin', 'checkin'],
+				roles: ['checkin'],
 			}),
 		);
 

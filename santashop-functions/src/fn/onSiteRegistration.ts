@@ -10,7 +10,7 @@ import admin from '../firebase-admin';
 import { getErrorMessage, getErrorStatus } from '../utility/errors';
 import { createFunctionLogger } from '../utility/observability';
 import { getStatsDocumentId, PROGRAM_YEAR } from '../utility/runtime-config';
-import { isAdminToken } from '../utility/capabilities';
+import { canCheckInToken } from '../utility/capabilities';
 import {
 	requireZipCodeValue,
 	withCallableValidation,
@@ -28,8 +28,8 @@ export default async function onSiteRegistration(
 ): Promise<number> {
 	const { mutationId: inputMutationId, ...record } = request.data;
 
-	if (!isAdminToken(request.auth?.token)) {
-		log.warn('Non-admin attempted an on-site registration', {
+	if (!canCheckInToken(request.auth?.token)) {
+		log.warn('Non-staff attempted an on-site registration', {
 			actorUid: request.auth?.uid ?? null,
 			targetUid: record.uid ?? null,
 		});

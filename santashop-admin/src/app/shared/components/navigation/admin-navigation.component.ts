@@ -4,7 +4,10 @@ import { RouterLink, RouterLinkActive } from '@angular/router';
 import { AppStateService, AuthService } from '@santashop/core/admin/firestore';
 import { AdminTextPipe } from '../../preferences/admin-text.pipe';
 import { map, of } from 'rxjs';
-import { REGISTRATION_REVIEW_READER, canReadRegistrationReview } from '../../../pages/admin/stats/registration-review/registration-review-reader';
+import {
+	REGISTRATION_REVIEW_READER,
+	canReadRegistrationReview,
+} from '../../../pages/admin/stats/registration-review/registration-review-reader';
 
 @Component({
 	selector: 'admin-navigation',
@@ -28,16 +31,14 @@ import { REGISTRATION_REVIEW_READER, canReadRegistrationReview } from '../../../
 			<a routerLink="/admin/search" routerLinkActive="selected">{{
 				'Search' | adminText
 			}}</a>
+			<p>{{ 'Registration' | adminText }}</p>
+			<a
+				[routerLink]="onsiteEnabled() ? '/admin/registration' : null"
+				[attr.aria-disabled]="!onsiteEnabled()"
+				routerLinkActive="selected"
+				>{{ 'On-Site Registration' | adminText }}</a
+			>
 			@if (isAdmin()) {
-				<p>{{ 'Registration' | adminText }}</p>
-				<a
-					[routerLink]="
-						onsiteEnabled() ? '/admin/registration' : null
-					"
-					[attr.aria-disabled]="!onsiteEnabled()"
-					routerLinkActive="selected"
-					>{{ 'On-Site Registration' | adminText }}</a
-				>
 				<a
 					[routerLink]="
 						preEnabled() ? '/admin/pre-registration' : null
@@ -66,7 +67,11 @@ import { REGISTRATION_REVIEW_READER, canReadRegistrationReview } from '../../../
 					>{{ 'Scan Risk Review' | adminText }}</a
 				>
 				@if (showRegistrationReview()) {
-					<a routerLink="/admin/stats/registration-review" routerLinkActive="selected" ariaCurrentWhenActive="page">
+					<a
+						routerLink="/admin/stats/registration-review"
+						routerLinkActive="selected"
+						ariaCurrentWhenActive="page"
+					>
 						{{ 'Registration review' | adminText }}
 					</a>
 				}
@@ -105,7 +110,9 @@ import { REGISTRATION_REVIEW_READER, canReadRegistrationReview } from '../../../
 			}
 		</nav>
 		<div class="account-actions">
-			<button type="button" (click)="signOut()">{{ 'Log out' | adminText }}</button>
+			<button type="button" (click)="signOut()">
+				{{ 'Log out' | adminText }}
+			</button>
 		</div>
 	`,
 	styles: `
@@ -189,7 +196,11 @@ export class AdminNavigationComponent {
 
 	public readonly showRegistrationReview = toSignal(
 		inject(REGISTRATION_REVIEW_READER, { optional: true })
-			? this.auth.claimsResolved$.pipe(map((claims) => canReadRegistrationReview(claims ?? undefined)))
+			? this.auth.claimsResolved$.pipe(
+					map((claims) =>
+						canReadRegistrationReview(claims ?? undefined),
+					),
+				)
 			: of(false),
 		{ initialValue: false },
 	);

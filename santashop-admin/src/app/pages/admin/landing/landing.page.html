@@ -8,10 +8,8 @@
 			<p class="eyebrow">{{ 'Staff workspace' | adminText }}</p>
 			<h1>{{ 'Ready to welcome families' | adminText }}</h1>
 			<p>
-				{{
-					'Check in shoppers, find a registration, or manage the event.'
-						| adminText
-				}}
+				{{ 'Check in shoppers, find a registration, or manage the
+				event.' | adminText }}
 			</p>
 		</div>
 	</div>
@@ -39,146 +37,146 @@
 				/>
 				{{ 'Search for customers' | adminText }}
 			</ion-item>
+			<ion-item
+				id="onSiteRegistrationNav"
+				detail
+				routerLink="../registration"
+				[disabled]="!onsiteRegistrationEnabled()"
+			>
+				<ion-icon
+					name="storefront-outline"
+					slot="start"
+					aria-hidden="true"
+				/>
+				{{ 'On-Site Registration' | adminText }}
+			</ion-item>
 			@if (isAdmin()) {
-				<ion-item
-					id="onSiteRegistrationNav"
-					detail
-					routerLink="../registration"
-					[disabled]="!onsiteRegistrationEnabled()"
-				>
-					<ion-icon
-						name="storefront-outline"
-						slot="start"
-						aria-hidden="true"
-					/>
-					{{ 'On-Site Registration' | adminText }}
-				</ion-item>
-				<ion-item
-					id="preRegistrationNav"
-					detail
-					routerLink="../pre-registration"
-					[disabled]="!preRegistrationEnabled()"
-				>
-					<ion-icon
-						name="person-add-outline"
-						slot="start"
-						aria-hidden="true"
-					/>
-					{{ 'Pre-Register Customers' | adminText }}
-				</ion-item>
+			<ion-item
+				id="preRegistrationNav"
+				detail
+				routerLink="../pre-registration"
+				[disabled]="!preRegistrationEnabled()"
+			>
+				<ion-icon
+					name="person-add-outline"
+					slot="start"
+					aria-hidden="true"
+				/>
+				{{ 'Pre-Register Customers' | adminText }}
+			</ion-item>
 			}
 		</ion-list>
 		@if (isAdmin()) {
-			<ion-list class="tools">
-				<ion-list-header> {{ 'Tools' | adminText }} </ion-list-header>
-				<ion-item detail routerLink="../resend-email">
-					<ion-icon
-						name="mail-outline"
-						slot="start"
-						aria-hidden="true"
-					/>
-					{{ 'Resend Registration Emails' | adminText }}
-				</ion-item>
-				<ion-item
-					id="scheduleEditorNav"
-					detail
-					routerLink="../schedule-editor">
-					<ion-icon
-						name="calendar-outline"
-						slot="start"
-						aria-hidden="true"
-					/>
-					{{ 'Schedule & Capacity Editor' | adminText }}
-				</ion-item>
-				<ion-item detail routerLink="../email-templates">
-					<ion-icon
-						name="document-text-outline"
-						slot="start"
-						aria-hidden="true"
-					/>
-					{{ 'Email Templates' | adminText }}
-				</ion-item>
-				<ion-item detail routerLink="../users">
-					<ion-icon
-						name="people-outline"
-						slot="start"
-						aria-hidden="true"
-					/>
-					{{ 'User Management' | adminText }}
-				</ion-item>
-				@if (isOwner()) {
-					<ion-item id="waitingListNav" detail routerLink="../waiting-list">
-						<ion-icon name="mail-outline" slot="start" aria-hidden="true" />
-						{{ 'Waiting list' | adminText }}
-					</ion-item>
-					<ion-item id="appSettingsNav"
-						detail
-						routerLink="../app-settings">
-						<ion-icon
-							name="settings-outline"
-							slot="start"
-							aria-hidden="true"
-						/>
-						{{ 'App settings' | adminText }}
-					</ion-item>
-					<ion-item
-						id="ownerOperationsNav"
-						detail
-						routerLink="../owner-operations"
-					>
-						<ion-icon
-							name="shield-checkmark-outline"
-							slot="start"
-							aria-hidden="true"
-						/>
-						{{ 'Owner Operations' | adminText }}
-					</ion-item>
-				}
-			</ion-list>
-			<ion-list class="reports">
-				<ion-list-header> {{ 'Reports' | adminText }} </ion-list-header>
-				@if (showRegistrationReview()) {
-					<ion-item id="registrationReviewNav" detail routerLink="../stats/registration-review">
-						<ion-icon name="document-text-outline" slot="start" aria-hidden="true" />
-						{{ 'Registration review' | adminText }}
-					</ion-item>
-				}
-				<ion-item
-					id="scanRiskReviewNav"
-					detail
-					routerLink="../stats/scan-risk">
-					<ion-icon
-						name="alert-circle-outline"
-						slot="start"
-						aria-hidden="true"
-					/>
-					{{ 'Scan Risk Review' | adminText }}
-				</ion-item>
-				<ion-item detail routerLink="../stats/registration">
-					<ion-icon
-						name="stats-chart-outline"
-						slot="start"
-						aria-hidden="true"
-					/>
-					{{ 'Registration Stats' | adminText }}
-				</ion-item>
-				<ion-item detail routerLink="../stats/check-in">
-					<ion-icon
-						name="cart-outline"
-						slot="start"
-						aria-hidden="true"
-					/>
-					{{ 'Check-In Stats' | adminText }}
-				</ion-item>
-				<ion-item detail routerLink="../stats/user">
-					<ion-icon
-						name="people-outline"
-						slot="start"
-						aria-hidden="true"
-					/>
-					{{ 'Shopper Stats' | adminText }}
-				</ion-item>
-			</ion-list>
+		<ion-list class="tools">
+			<ion-list-header> {{ 'Tools' | adminText }} </ion-list-header>
+			<ion-item detail routerLink="../resend-email">
+				<ion-icon name="mail-outline" slot="start" aria-hidden="true" />
+				{{ 'Resend Registration Emails' | adminText }}
+			</ion-item>
+			<ion-item
+				id="scheduleEditorNav"
+				detail
+				routerLink="../schedule-editor"
+			>
+				<ion-icon
+					name="calendar-outline"
+					slot="start"
+					aria-hidden="true"
+				/>
+				{{ 'Schedule & Capacity Editor' | adminText }}
+			</ion-item>
+			<ion-item detail routerLink="../email-templates">
+				<ion-icon
+					name="document-text-outline"
+					slot="start"
+					aria-hidden="true"
+				/>
+				{{ 'Email Templates' | adminText }}
+			</ion-item>
+			<ion-item detail routerLink="../users">
+				<ion-icon
+					name="people-outline"
+					slot="start"
+					aria-hidden="true"
+				/>
+				{{ 'User Management' | adminText }}
+			</ion-item>
+			@if (isOwner()) {
+			<ion-item id="waitingListNav" detail routerLink="../waiting-list">
+				<ion-icon name="mail-outline" slot="start" aria-hidden="true" />
+				{{ 'Waiting list' | adminText }}
+			</ion-item>
+			<ion-item id="appSettingsNav" detail routerLink="../app-settings">
+				<ion-icon
+					name="settings-outline"
+					slot="start"
+					aria-hidden="true"
+				/>
+				{{ 'App settings' | adminText }}
+			</ion-item>
+			<ion-item
+				id="ownerOperationsNav"
+				detail
+				routerLink="../owner-operations"
+			>
+				<ion-icon
+					name="shield-checkmark-outline"
+					slot="start"
+					aria-hidden="true"
+				/>
+				{{ 'Owner Operations' | adminText }}
+			</ion-item>
+			}
+		</ion-list>
+		<ion-list class="reports">
+			<ion-list-header> {{ 'Reports' | adminText }} </ion-list-header>
+			@if (showRegistrationReview()) {
+			<ion-item
+				id="registrationReviewNav"
+				detail
+				routerLink="../stats/registration-review"
+			>
+				<ion-icon
+					name="document-text-outline"
+					slot="start"
+					aria-hidden="true"
+				/>
+				{{ 'Registration review' | adminText }}
+			</ion-item>
+			}
+			<ion-item
+				id="scanRiskReviewNav"
+				detail
+				routerLink="../stats/scan-risk"
+			>
+				<ion-icon
+					name="alert-circle-outline"
+					slot="start"
+					aria-hidden="true"
+				/>
+				{{ 'Scan Risk Review' | adminText }}
+			</ion-item>
+			<ion-item detail routerLink="../stats/registration">
+				<ion-icon
+					name="stats-chart-outline"
+					slot="start"
+					aria-hidden="true"
+				/>
+				{{ 'Registration Stats' | adminText }}
+			</ion-item>
+			<ion-item detail routerLink="../stats/check-in">
+				<ion-icon name="cart-outline" slot="start" aria-hidden="true" />
+				{{ 'Check-In Stats' | adminText }}
+			</ion-item>
+			<ion-item detail routerLink="../stats/user">
+				<ion-icon
+					name="people-outline"
+					slot="start"
+					aria-hidden="true"
+				/>
+				{{ 'Shopper Stats' | adminText }}
+			</ion-item>
+		</ion-list>
 		}
 
 		<ion-list class="other">

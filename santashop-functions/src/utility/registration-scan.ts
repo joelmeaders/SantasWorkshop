@@ -13,6 +13,7 @@ import {
 	type ScanInputMethod,
 } from '../models';
 import { PROGRAM_YEAR } from './runtime-config';
+import { assertShopperCanCheckIn } from './checkin-review-status';
 
 export const ACCIDENTAL_RESCAN_THRESHOLD_MS = 5 * 60 * 1000;
 
@@ -79,11 +80,16 @@ const recordBlockedAttempt = async (
 ): Promise<RegistrationScanAttempt> => {
 	const customerId = registration.uid;
 	if (!customerId) {
-		throw new HttpsError('internal', 'Registration customer ID is unavailable.');
+		throw new HttpsError(
+			'internal',
+			'Registration customer ID is unavailable.',
+		);
 	}
 
 	const db = admin.firestore();
-	const attemptRef = db.collection(COLLECTION_SCHEMA.registrationScanAttempts).doc();
+	const attemptRef = db
+		.collection(COLLECTION_SCHEMA.registrationScanAttempts)
+		.doc();
 	const attempt = createAttempt(
 		customerId,
 		scannerUid,
@@ -105,8 +111,7 @@ const recordBlockedAttempt = async (
 	await db.runTransaction(async (transaction) => {
 		const summarySnapshot = await transaction.get(summaryRef);
 		const previous = summarySnapshot.data() as
-			| RegistrationScanRiskSummary
-			| undefined;
+			RegistrationScanRiskSummary | undefined;
 		const lateIncrement = outcome === 'duplicate-risk' ? 1 : 0;
 		const cancelledIncrement = outcome === 'cancelled' ? 1 : 0;
 		const summary: RegistrationScanRiskSummary = {
@@ -120,8 +125,7 @@ const recordBlockedAttempt = async (
 				(previous?.lateDuplicateAttemptCount ?? 0) + lateIncrement,
 			cancelledCodeAttemptCount:
 				(previous?.cancelledCodeAttemptCount ?? 0) + cancelledIncrement,
-			totalRiskAttemptCount:
-				(previous?.totalRiskAttemptCount ?? 0) + 1,
+			totalRiskAttemptCount: (previous?.totalRiskAttemptCount ?? 0) + 1,
 			firstRiskOn: dateFromValue(previous?.firstRiskOn) ?? now,
 			latestRiskOn: now,
 			latestOutcome: outcome,
@@ -179,7 +183,8 @@ export const resolveRegistrationCode = async (
 			if (!cancelledOn) {
 				return { disposition: 'incomplete', customerId };
 			}
-			const cancellation = await cancellationForRegistration(registration);
+			const cancellation =
+				await cancellationForRegistration(registration);
 			const attempt = await recordBlockedAttempt(
 				registration,
 				scannerUid,
@@ -197,6 +202,7 @@ export const resolveRegistrationCode = async (
 			};
 		}
 
+		await assertShopperCanCheckIn(db, customerId);
 		const checkInSnapshot = await db
 			.doc(`${COLLECTION_SCHEMA.checkins}/${customerId}`)
 			.get();
@@ -207,7 +213,10 @@ export const resolveRegistrationCode = async (
 		const priorCheckIn = snapshotData<CheckIn>(checkInSnapshot);
 		const checkInOn = dateFromValue(priorCheckIn.checkInDateTime);
 		if (!checkInOn) {
-			throw new HttpsError('internal', 'Prior check-in time is unavailable.');
+			throw new HttpsError(
+				'internal',
+				'Prior check-in time is unavailable.',
+			);
 		}
 		const outcome = classifyDuplicateScan(checkInOn, now);
 		const attempt = await recordBlockedAttempt(
@@ -290,7 +299,10 @@ export const recordCheckInRaceAttempt = async (
 	now = new Date(),
 ): Promise<ResolveRegistrationScanResult> => {
 	if (!registration.qrcode) {
-		throw new HttpsError('failed-precondition', 'Confirmation code is unavailable.');
+		throw new HttpsError(
+			'failed-precondition',
+			'Confirmation code is unavailable.',
+		);
 	}
 	return resolveRegistrationCode(
 		registration.qrcode,

@@ -54,9 +54,10 @@ describe('all bilingual email starter links', () => {
 				for (const content of [body.Html.Data, body.Text.Data]) {
 					expect(content).toContain('1812 35th Street');
 					expect(content).toContain('80216');
-					expect(content).toContain('Brighton Blvd.');
+					expect(content).toContain('Brighton Blvd');
+					expect(content).not.toMatch(/west side|lado oeste/i);
 					expect(content).toContain(
-						template.language === 'es' ? 'lado oeste' : 'west side',
+						template.language === 'es' ? 'lado sur' : 'south side',
 					);
 					expect(content).toContain(
 						template.language === 'es'

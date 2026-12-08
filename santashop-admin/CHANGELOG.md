@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2026.11.31] - 2026-12-08
+
+### Changed
+
+- Clarify reviewed cancellations and disabled account errors, expand on-site registration to Check-In staff, and correct bundled email parking directions.
+
 ## [2026.11.30] - 2026-11-22
 
 ### Changed

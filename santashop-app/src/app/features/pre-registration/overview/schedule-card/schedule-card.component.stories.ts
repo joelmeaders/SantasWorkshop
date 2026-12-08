@@ -36,9 +36,8 @@ interface ScheduleInputControls {
 })
 class ScheduleCardInputHostComponent {
 	public readonly controls = input.required<ScheduleInputControls>();
-	public readonly selectRequested = input.required<
-		(slot: DateTimeSlot | undefined) => void
-	>();
+	public readonly selectRequested =
+		input.required<(slot: DateTimeSlot | undefined) => void>();
 }
 
 let renderedScheduleInputs: ScheduleInputControls | undefined;
@@ -54,6 +53,14 @@ function createScheduleInputControls(): ScheduleInputControls {
 }
 
 const meta = {
+	// Keep the seasonal fixtures valid even when the real event dates have passed.
+	beforeEach: (): (() => void) => {
+		const originalNow = Date.now;
+		Date.now = (): number => 1_768_492_800_000;
+		return (): void => {
+			Date.now = originalNow;
+		};
+	},
 	title: 'Registration/Workspace/Schedule Card',
 	component: ScheduleCardComponent,
 	decorators: customerStoryDecorators(),
@@ -95,9 +102,7 @@ export const LoadingAvailability: Story = {
 };
 
 export const InputBindingUpdates: Story = {
-	decorators: [
-		moduleMetadata({ imports: [ScheduleCardInputHostComponent] }),
-	],
+	decorators: [moduleMetadata({ imports: [ScheduleCardInputHostComponent] })],
 	render: (args) => {
 		renderedScheduleInputs = createScheduleInputControls();
 		return {
@@ -112,7 +117,8 @@ export const InputBindingUpdates: Story = {
 	play: async ({ args, canvasElement }) => {
 		const canvas = within(canvasElement);
 		const controls = renderedScheduleInputs;
-		if (!controls) throw new Error('Schedule input controls were not created');
+		if (!controls)
+			throw new Error('Schedule input controls were not created');
 
 		expect(canvas.getByRole('status')).toHaveTextContent(/loading/i);
 		expect(canvasElement.querySelector('[data-select-slot-id]')).toBeNull();
@@ -135,7 +141,9 @@ export const InputBindingUpdates: Story = {
 
 		controls.slots$.next([]);
 		await waitFor(() =>
-			expect(canvas.getByText(/all spots have been filled/i)).toBeVisible(),
+			expect(
+				canvas.getByText(/all spots have been filled/i),
+			).toBeVisible(),
 		);
 	},
 };

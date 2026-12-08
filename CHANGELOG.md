@@ -7,6 +7,12 @@ and this project adheres to a versioning scheme of `year.minor.patch`.
 
 ## [Unreleased]
 
+## [2026.11.32] - 2026-12-08
+
+### Changed
+
+- Block check-ins for accounts with review issues, explain review cancellations, allow Check-In staff to register on site, and correct event email parking directions.
+
 ## [2026.11.31] - 2026-11-22
 
 ### Changed

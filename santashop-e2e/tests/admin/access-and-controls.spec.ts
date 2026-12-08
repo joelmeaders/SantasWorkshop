@@ -95,7 +95,7 @@ test.describe('staff identity, authorization, and runtime controls', () => {
 
 		await expect(page).toHaveURL(/\/admin\/landing$/, { timeout: 30000 });
 		await expect(page.locator('#checkInNav')).toBeVisible();
-		await expect(page.locator('#onSiteRegistrationNav')).toHaveCount(0);
+		await expect(page.locator('#onSiteRegistrationNav')).toBeVisible();
 		await expect(page.locator('#preRegistrationNav')).toHaveCount(0);
 		await expect(
 			page.locator('ion-tab-button[href="/admin/registration"]'),
@@ -105,8 +105,10 @@ test.describe('staff identity, authorization, and runtime controls', () => {
 			page.getByText('User Management', { exact: true }),
 		).toHaveCount(0);
 
-		await page.goto('/admin/registration');
-		await expect(page).toHaveURL(/\/admin\/landing$/, { timeout: 30000 });
+		await page.locator('#onSiteRegistrationNav').click();
+		await expect(page).toHaveURL(/\/admin\/registration$/, {
+			timeout: 30000,
+		});
 		await page.goto('/admin/pre-registration');
 		await expect(page).toHaveURL(/\/admin\/landing$/, { timeout: 30000 });
 		await page.goto('/admin/schedule-editor');
@@ -313,7 +315,9 @@ test.describe('staff identity, authorization, and runtime controls', () => {
 		await manualAlert
 			.getByRole('button', { name: 'OK', exact: true })
 			.click();
-		await expect(page.getByText('This ticket was already used.')).toBeVisible();
+		await expect(
+			page.getByText('This ticket was already used.'),
+		).toBeVisible();
 
 		const [adminToken, checkinToken] = await Promise.all([
 			getFirestoreIdToken(request, admin),

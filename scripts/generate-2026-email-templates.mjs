@@ -80,7 +80,7 @@ const copies = {
 		venue: 'Shop Venue',
 		venueNote: '1812 35th Street, Denver, CO 80216',
 		directions:
-			'At the corner of Brighton Blvd and 35th Street. Parking is free on the west side, off Brighton Blvd.',
+			'At the corner of Brighton Blvd and 35th Street. Parking is free on the south side of the building.',
 		opening:
 			'Shop dates: December 11, 12, 14, and 15, 2026. Please arrive at your scheduled appointment time.',
 		map: 'View Shop Venue on map',
@@ -147,7 +147,7 @@ const copies = {
 		venue: 'Lugar de la tienda',
 		venueNote: '1812 35th Street, Denver, CO 80216',
 		directions:
-			'En la esquina de Brighton Blvd y 35th Street. El estacionamiento es gratuito en el lado oeste, con entrada por Brighton Blvd.',
+			'En la esquina de Brighton Blvd y 35th Street. El estacionamiento es gratuito en el lado sur del edificio.',
 		opening:
 			'Fechas de la tienda: 11, 12, 14 y 15 de diciembre de 2026. Llega a la hora de tu cita programada.',
 		map: 'Ver el lugar de la tienda en el mapa',

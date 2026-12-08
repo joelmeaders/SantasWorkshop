@@ -6,7 +6,12 @@ import {
 } from '../../../../../../.storybook/admin/admin-story.providers';
 import { LandingPage } from './landing.page';
 
-const staffActions = ['Check in customers', 'Search for customers', 'Sign Out'];
+const staffActions = [
+	'Check in customers',
+	'Search for customers',
+	'On-Site Registration',
+	'Sign Out',
+];
 const adminActions = [
 	'Check in customers',
 	'Search for customers',

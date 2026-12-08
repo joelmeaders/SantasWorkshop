@@ -2,6 +2,12 @@
 
 All notable changes to the shared models library will be documented in this file.
 
+## [2026.09.0-beta.16] - 2026-12-08
+
+### Changed
+
+- Record and recognize Registration Review cancellation provenance.
+
 ## [2026.09.0-beta.15] - 2026-11-18
 
 ### Changed

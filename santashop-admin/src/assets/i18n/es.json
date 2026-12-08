@@ -951,5 +951,9 @@
 	"Child removed in error": "Menor eliminado por error",
 	"Cancellation requested by shopper": "Cancelación solicitada por la persona inscrita",
 	"Registration canceled in error": "Inscripción cancelada por error",
-	"Email blocked in error": "Correo electrónico bloqueado por error"
+	"Email blocked in error": "Correo electrónico bloqueado por error",
+	"Contact a supervisor or DSCS board member.": "Comuníquese con un supervisor o miembro de la junta directiva de DSCS.",
+	"There is an issue with this account. Do not issue tickets or coupons. Contact a supervisor or DSCS board member.": "Hay un problema con esta cuenta. No emita boletos ni cupones. Comuníquese con un supervisor o miembro de la junta directiva de DSCS.",
+	"This registration was canceled because the children are registered under a different account.": "Este registro fue cancelado porque los niños están registrados en otra cuenta.",
+	"This registration was canceled because the children are registered under a different account. Do not issue tickets or coupons. Contact a supervisor or DSCS board member.": "Este registro fue cancelado porque los niños están registrados en otra cuenta. No emita boletos ni cupones. Comuníquese con un supervisor o miembro de la junta directiva de DSCS."
 }

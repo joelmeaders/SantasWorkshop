@@ -21,6 +21,10 @@ import {
 import { addCheckInToAggregatedStats } from '../utility/checkin-stats';
 import { getStatsDocumentId } from '../utility/runtime-config';
 import { requireCanonicalChildren } from './registrationMutationSupport';
+import {
+	assertShopperCanCheckIn,
+	assertRegistrationNotReviewCanceled,
+} from '../utility/checkin-review-status';
 
 const log = createFunctionLogger('checkIn');
 
@@ -94,6 +98,11 @@ export default async function checkIn(
 					uid: registration.id,
 					...registration.data(),
 				} as Registration;
+				await assertRegistrationNotReviewCanceled(
+					admin.firestore(),
+					authoritativeRegistration,
+					transaction,
+				);
 				if (
 					authoritativeRegistration.qrcode !== record.qrcode ||
 					!authoritativeRegistration.registrationSubmittedOn ||
@@ -104,17 +113,28 @@ export default async function checkIn(
 						'Registration is no longer eligible for check-in.',
 					);
 				}
+				await assertShopperCanCheckIn(
+					admin.firestore(),
+					registrationDocRef.id,
+					transaction,
+				);
 				if (existingCheckIn.exists) return false;
 				const children = requireCanonicalChildren(
 					authoritativeRegistration.children,
 				);
-				const canonicalRegistration = { ...authoritativeRegistration, children };
+				const canonicalRegistration = {
+					...authoritativeRegistration,
+					children,
+				};
 				const checkin = {
 					checkInDateTime: new Date(),
 					customerId: authoritativeRegistration.uid,
 					inStats: true,
 					registrationCode: authoritativeRegistration.qrcode,
-					stats: calculateRegistrationStats(canonicalRegistration, false),
+					stats: calculateRegistrationStats(
+						canonicalRegistration,
+						false,
+					),
 				} as CheckIn;
 				childCount = checkin.stats?.children ?? 0;
 

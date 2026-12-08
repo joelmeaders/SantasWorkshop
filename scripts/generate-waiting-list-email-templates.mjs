@@ -14,7 +14,7 @@ const copies = {
 		greeting: 'Hello {{firstName}},',
 		intro: 'We added more spots at the Denver Santa Claus Shop. These spots will fill very fast. Visit the site now to choose a date and time and finish your registration.',
 		dates: 'Shop dates: December 11, 12, 14, and 15, 2026. Choose an available appointment time when registering.',
-		venue: '1812 35th Street, Denver, CO 80216. At the corner of Brighton Blvd and 35th Street. Parking is free on the west side, off Brighton Blvd.',
+		venue: '1812 35th Street, Denver, CO 80216. At the corner of Brighton Blvd and 35th Street. Parking is free on the south side of the building.',
 		account:
 			'Your username is the email address this message was sent to. We do not have access to your password.',
 		transit: 'Plan your trip with RTD',
@@ -32,7 +32,7 @@ const copies = {
 		greeting: 'Hola {{firstName}}:',
 		intro: 'Agregamos más lugares en Denver Santa Claus Shop. Se llenarán muy rápido. Entra al sitio ahora para elegir una fecha y hora y terminar tu registro.',
 		dates: 'Fechas de la tienda: 11, 12, 14 y 15 de diciembre de 2026. Elige una hora de cita disponible al inscribirte.',
-		venue: '1812 35th Street, Denver, CO 80216. En la esquina de Brighton Blvd y 35th Street. El estacionamiento es gratuito en el lado oeste, con entrada por Brighton Blvd.',
+		venue: '1812 35th Street, Denver, CO 80216. En la esquina de Brighton Blvd y 35th Street. El estacionamiento es gratuito en el lado sur del edificio.',
 		account:
 			'Tu nombre de usuario es la dirección de correo electrónico a la que se envió este mensaje. No tenemos acceso a tu contraseña.',
 		transit: 'Planifica tu viaje con RTD',

@@ -403,6 +403,7 @@ export default async function performRegistrationReviewAction(
 						actorUid,
 						cancelledOn: now,
 						programYear: PROGRAM_YEAR,
+						source: 'registration-review',
 						...priorRegistration,
 						supersededConfirmationCode: registration.qrcode,
 						supersededQrCodeStoragePath:

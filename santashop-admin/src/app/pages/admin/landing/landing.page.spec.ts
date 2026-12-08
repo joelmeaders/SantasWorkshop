@@ -95,7 +95,7 @@ describe('LandingPage', () => {
 		);
 	});
 
-	it('should hide registration links for check-in-only users', async () => {
+	it('should allow only on-site registration for check-in-only users', async () => {
 		adminSubject.next(false);
 		ownerSubject.next(false);
 
@@ -103,7 +103,7 @@ describe('LandingPage', () => {
 		await fixture.whenStable();
 		await fixture.whenStable();
 
-		expect(fixture.nativeElement.textContent).not.toContain(
+		expect(fixture.nativeElement.textContent).toContain(
 			'On-Site Registration',
 		);
 		expect(fixture.nativeElement.textContent).not.toContain(

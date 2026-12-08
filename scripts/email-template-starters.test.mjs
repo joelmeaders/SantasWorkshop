@@ -59,8 +59,8 @@ for (const filename of filenames) {
 				assert.match(
 					content,
 					template.language === 'en'
-						? /west side, off Brighton Blvd/
-						: /lado oeste, con entrada por Brighton Blvd/,
+						? /south side of the building/
+						: /lado sur del edificio/,
 				);
 				assert.match(
 					content,

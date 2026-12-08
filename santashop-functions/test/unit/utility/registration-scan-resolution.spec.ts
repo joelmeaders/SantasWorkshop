@@ -23,6 +23,29 @@ describe('registration scan resolution', () => {
 		emailAddress: 'buddy@example.com',
 	});
 
+	it.each(['camera', 'manual'] as const)(
+		'rejects a disabled shopper from %s scan before check-in',
+		async (inputMethod) => {
+			const { resolveRegistrationCode } = await loadResolver();
+			adminMock.setCollectionDocs('registrations', [
+				{ id: 'customer-1', data: submittedRegistration() },
+			]);
+			adminMock.setDocSnapshot('shopperAccess/customer-1', {
+				disabled: true,
+			});
+			await expect(
+				resolveRegistrationCode('ABCD1234', inputMethod, 'staff-1'),
+			).rejects.toMatchObject({
+				code: 'failed-precondition',
+				message: expect.stringContaining(
+					'There is an issue with this account.',
+				),
+			});
+			expect(
+				adminMock.getCollectionRef('registrationScanAttempts').doc,
+			).not.toHaveBeenCalled();
+		},
+	);
 	it('returns an eligible submitted registration with no prior check-in', async () => {
 		const { resolveRegistrationCode } = await loadResolver();
 		adminMock.setCollectionDocs('registrations', [
@@ -40,12 +63,18 @@ describe('registration scan resolution', () => {
 	it('returns incomplete before recording a scan for an unfinished registration', async () => {
 		const { resolveRegistrationCode } = await loadResolver();
 		adminMock.setCollectionDocs('registrations', [
-			{ id: 'customer-1', data: { uid: 'customer-1', qrcode: 'ABCD1234' } },
+			{
+				id: 'customer-1',
+				data: { uid: 'customer-1', qrcode: 'ABCD1234' },
+			},
 		]);
 
 		await expect(
 			resolveRegistrationCode('ABCD1234', 'manual', 'staff-1'),
-		).resolves.toEqual({ disposition: 'incomplete', customerId: 'customer-1' });
+		).resolves.toEqual({
+			disposition: 'incomplete',
+			customerId: 'customer-1',
+		});
 		expect(
 			adminMock.getCollectionRef('registrationScanAttempts').doc,
 		).not.toHaveBeenCalled();
@@ -126,13 +155,16 @@ describe('registration scan resolution', () => {
 		adminMock.setDocSnapshot('checkins/customer-1', {
 			checkInDateTime: { toDate: () => checkedInOn },
 		});
-		adminMock.setDocSnapshot('registrationScanRiskSummaries/2025_customer-1', {
-			accidentalAttemptCount: 2,
-			lateDuplicateAttemptCount: 3,
-			cancelledCodeAttemptCount: 1,
-			totalRiskAttemptCount: 4,
-			firstRiskOn: { toDate: () => checkedInOn },
-		});
+		adminMock.setDocSnapshot(
+			'registrationScanRiskSummaries/2025_customer-1',
+			{
+				accidentalAttemptCount: 2,
+				lateDuplicateAttemptCount: 3,
+				cancelledCodeAttemptCount: 1,
+				totalRiskAttemptCount: 4,
+				firstRiskOn: { toDate: () => checkedInOn },
+			},
+		);
 
 		await expect(
 			resolveRegistrationCode(
@@ -144,7 +176,9 @@ describe('registration scan resolution', () => {
 		).resolves.toMatchObject({ disposition: 'duplicate-risk' });
 		expect(adminMock.runTransaction).toHaveBeenCalledTimes(1);
 		expect(adminMock.transactionSet).toHaveBeenCalledWith(
-			adminMock.getDocRef('registrationScanRiskSummaries/2025_customer-1'),
+			adminMock.getDocRef(
+				'registrationScanRiskSummaries/2025_customer-1',
+			),
 			expect.objectContaining({
 				lateDuplicateAttemptCount: 4,
 				totalRiskAttemptCount: 5,
@@ -163,13 +197,20 @@ describe('registration scan resolution', () => {
 					uid: 'customer-1',
 					programYear: 2025,
 					supersededConfirmationCode: 'ABCD1234',
-					cancelledOn: { toDate: () => new Date('2025-12-09T18:00:00.000Z') },
+					cancelledOn: {
+						toDate: () => new Date('2025-12-09T18:00:00.000Z'),
+					},
 				},
 			},
 		]);
-		adminMock.setDocSnapshot('registrations/customer-1', submittedRegistration());
+		adminMock.setDocSnapshot(
+			'registrations/customer-1',
+			submittedRegistration(),
+		);
 		adminMock.setDocSnapshot('checkins/customer-1', {
-			checkInDateTime: { toDate: () => new Date('2025-12-08T18:00:00.000Z') },
+			checkInDateTime: {
+				toDate: () => new Date('2025-12-08T18:00:00.000Z'),
+			},
 		});
 
 		await expect(

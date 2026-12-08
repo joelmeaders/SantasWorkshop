@@ -15,6 +15,14 @@ import { TranslateService } from '@ngx-translate/core';
 import { ChangeDatetimeModalComponent } from './change-datetime-modal.component';
 
 const meta = {
+	// Keep the seasonal fixtures valid even when the real event dates have passed.
+	beforeEach: (): (() => void) => {
+		const originalNow = Date.now;
+		Date.now = (): number => 1_768_492_800_000;
+		return (): void => {
+			Date.now = originalNow;
+		};
+	},
 	title: 'Registration/Appointments/Change Appointment Modal',
 	component: ChangeDatetimeModalComponent,
 	decorators: customerStoryDecorators(),
@@ -109,10 +117,7 @@ export const AllOtherAppointmentsFull: Story = {
 	play: async ({ canvasElement }) => {
 		const canvas = within(canvasElement);
 		expect(canvas.getByText(/all other spots are full/i)).toBeVisible();
-		const facebook = getIonButton(
-			canvasElement,
-			/^\s*Facebook\s*$/,
-		);
+		const facebook = getIonButton(canvasElement, /^\s*Facebook\s*$/);
 		expect(facebook).toHaveAttribute(
 			'href',
 			'https://www.facebook.com/denversantaclausshop',
@@ -141,8 +146,9 @@ export const AllOtherAppointmentsFullSpanish: Story = {
 				),
 			).toBeVisible(),
 		);
-		expect(
-			getIonButton(canvasElement, /^\s*Facebook\s*$/),
-		).toHaveAttribute('target', '_blank');
+		expect(getIonButton(canvasElement, /^\s*Facebook\s*$/)).toHaveAttribute(
+			'target',
+			'_blank',
+		);
 	},
 };

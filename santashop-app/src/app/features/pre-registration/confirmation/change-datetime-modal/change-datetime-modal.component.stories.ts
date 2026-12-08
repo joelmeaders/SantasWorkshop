@@ -18,7 +18,7 @@ const meta = {
 	// Keep the seasonal fixtures valid even when the real event dates have passed.
 	beforeEach: (): (() => void) => {
 		const originalNow = Date.now;
-		Date.now = () => 1_768_492_800_000;
+		Date.now = (): number => 1_768_492_800_000;
 		return (): void => {
 			Date.now = originalNow;
 		};

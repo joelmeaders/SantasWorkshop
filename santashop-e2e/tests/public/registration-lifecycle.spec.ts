@@ -70,10 +70,13 @@ const expectSignInToBeRejected = async (
 };
 
 test.describe('customer registration lifecycle', () => {
-	test.beforeEach(async ({ clearData, seedScenario, setBookingClock }) => {
+	test.beforeEach(async ({ page, clearData, seedScenario, setBookingClock }) => {
 		await clearData();
 		await seedScenario('create-account-enabled');
-		await setBookingClock(testSlotDate(TEST_PROGRAM_YEAR, 1, 0));
+		// Run the browser and booking service against the same test season.
+		const bookingStart = testSlotDate(TEST_PROGRAM_YEAR, 1, 0);
+		await page.clock.setFixedTime(new Date(bookingStart));
+		await setBookingClock(bookingStart);
 	});
 
 	test('BOOKING-CUTOFF rejects elapsed server time with a wrong browser clock and preserves the family for recovery', async ({

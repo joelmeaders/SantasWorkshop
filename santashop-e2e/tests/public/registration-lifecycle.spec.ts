@@ -75,7 +75,7 @@ test.describe('customer registration lifecycle', () => {
 		await seedScenario('create-account-enabled');
 		// Run the browser and booking service against the same test season.
 		const bookingStart = testSlotDate(TEST_PROGRAM_YEAR, 1, 0);
-		await page.clock.setFixedTime(new Date(bookingStart));
+		await page.clock.install({ time: new Date(bookingStart) });
 		await setBookingClock(bookingStart);
 	});
 

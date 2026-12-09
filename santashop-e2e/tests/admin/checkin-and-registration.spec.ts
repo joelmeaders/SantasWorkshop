@@ -372,10 +372,24 @@ test.describe('check-in and staff registration operations', () => {
 			page.getByText('Yes, check in', { exact: true }),
 		).toBeVisible();
 		await page.getByText('Yes, check in', { exact: true }).click();
-		await expect(page.locator('ion-alert').last()).toContainText(
+		const checkInError = page.locator('ion-alert').last();
+		await expect(checkInError).toContainText(
 			'There is an issue with this account.',
 		);
+		await expect(checkInError).toContainText(
+			'Contact a supervisor or DSCS board member.',
+		);
+		const dismissButton = checkInError.getByRole('button', {
+			name: 'OK',
+			exact: true,
+		});
+		await expect(dismissButton).toBeVisible();
 		await expect(page).not.toHaveURL(/\/admin\/checkin\/confirmation/);
+		await page.keyboard.press('Tab');
+		await expect(dismissButton).toBeFocused();
+		await page.keyboard.press('Enter');
+		await expect(checkInError).toHaveCount(0);
+		await expect(page).toHaveURL(/\/admin\/checkin\/scan$/);
 	});
 
 	test('CHECKIN-REVIEW-002 explains a historical registration review cancellation', async ({

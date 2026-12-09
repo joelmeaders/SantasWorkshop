@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2026.11.32] - 2026-12-08
+
+### Fixed
+
+- Add an accessible OK button to check-in error alerts so staff can dismiss them and return to scanning.
+
 ## [2026.11.31] - 2026-12-08
 
 ### Changed

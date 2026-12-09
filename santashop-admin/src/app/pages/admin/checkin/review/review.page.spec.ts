@@ -322,6 +322,7 @@ describe('ReviewPage', () => {
 			expect.objectContaining({
 				header: 'Error checking in',
 				message: 'Network unavailable',
+				buttons: ['OK'],
 			}),
 		);
 		expect(reset).toHaveBeenCalledOnce();

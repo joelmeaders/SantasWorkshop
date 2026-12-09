@@ -1,6 +1,6 @@
 {
 	"name": "@santashop/admin",
-	"version": "2026.11.31",
+	"version": "2026.11.32",
 	"description": "",
 	"scripts": {
 		"lint": "ng lint santashop-admin --fix --cache",

@@ -333,6 +333,7 @@ export class ReviewPage {
 					v0: registration.qrcode,
 				}),
 				message: err?.message ?? String(error),
+				buttons: ['OK'],
 			}));
 
 			await alert.present();

@@ -205,6 +205,9 @@ describe('RegistrationPage', () => {
 				table.caption?.textContent?.trim() === 'Registration ZIP codes',
 		);
 		expect(zipTable?.querySelectorAll('tbody tr')).toHaveLength(10);
+		expect(fixture.nativeElement.textContent).toContain(
+			'Totals and CSV include all ZIP codes.',
+		);
 		expect(zipTable?.querySelector('tbody')?.textContent).toContain(
 			'80201',
 		);

@@ -273,6 +273,7 @@
 						caption="{{ 'Appointments' | adminText }}"
 						[columns]="appointmentColumns"
 						[rows]="appointmentRows()"
+						[pageSize]="10"
 						[displayRows]="appointmentDisplayRows()"
 						[totals]="appointmentTotals()"
 						[filename]="'appointments-' + year"
@@ -282,10 +283,17 @@
 			</ion-row>
 			<ion-row
 				><ion-col size="12">
+					@if (zipRows().length > zipDisplayRows().length) {
+					<p>
+						{{ 'Showing up to 10 ZIP codes by shopper count. Totals
+						and CSV include all ZIP codes.' | adminText }}
+					</p>
+					}
 					<admin-report-table
 						caption="{{ 'Registration ZIP codes' | adminText }}"
 						[columns]="zipColumns"
 						[rows]="zipRows()"
+						[displayRows]="zipDisplayRows()"
 						[totals]="zipTotals()"
 						[filename]="'registration-zip-codes-' + year"
 						[exportContext]="registrationExportContext()"
@@ -327,6 +335,7 @@
 								}}"
 						[columns]="snapshotColumns"
 						[rows]="snapshotRows()"
+						[pageSize]="10"
 						[columnFormats]="{
 									'0': 'calendar-date',
 									'1': 'utc-date-time',

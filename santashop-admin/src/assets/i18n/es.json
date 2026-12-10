@@ -493,6 +493,7 @@
 	"Registration progress was not saved in this report.": "Este informe no contiene el progreso de inscripciones.",
 	"Registration Stats": "Estadísticas de inscripciones",
 	"Registration ZIP codes": "Códigos postales de inscripciones",
+	"Showing up to 10 ZIP codes by shopper count. Totals and CSV include all ZIP codes.": "Se muestran hasta 10 códigos postales según el número de compradores. Los totales y el CSV incluyen todos los códigos postales.",
 	"registration-confirmation": "registration-confirmation",
 	"Registrations": "Inscripciones",
 	"Registrations booked for this appointment.": "Inscripciones reservadas para esta cita.",
@@ -955,5 +956,9 @@
 	"Contact a supervisor or DSCS board member.": "Comuníquese con un supervisor o miembro de la junta directiva de DSCS.",
 	"There is an issue with this account. Do not issue tickets or coupons. Contact a supervisor or DSCS board member.": "Hay un problema con esta cuenta. No emita boletos ni cupones. Comuníquese con un supervisor o miembro de la junta directiva de DSCS.",
 	"This registration was canceled because the children are registered under a different account.": "Este registro fue cancelado porque los niños están registrados en otra cuenta.",
-	"This registration was canceled because the children are registered under a different account. Do not issue tickets or coupons. Contact a supervisor or DSCS board member.": "Este registro fue cancelado porque los niños están registrados en otra cuenta. No emita boletos ni cupones. Comuníquese con un supervisor o miembro de la junta directiva de DSCS."
+	"This registration was canceled because the children are registered under a different account. Do not issue tickets or coupons. Contact a supervisor or DSCS board member.": "Este registro fue cancelado porque los niños están registrados en otra cuenta. No emita boletos ni cupones. Comuníquese con un supervisor o miembro de la junta directiva de DSCS.",
+	"Showing the top {{v0}} by count. Totals and CSV include all rows.": "Se muestran los {{v0}} primeros por cantidad. Los totales y el CSV incluyen todas las filas.",
+	"Page {{v0}} of {{v1}}": "Página {{v0}} de {{v1}}",
+	"Previous": "Anterior",
+	"Next": "Siguiente"
 }

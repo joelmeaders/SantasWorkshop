@@ -3,6 +3,8 @@ import { AdminTextPipe } from '../../preferences/admin-text.pipe';
 import {
 	ChangeDetectionStrategy,
 	Component,
+	computed,
+	linkedSignal,
 	input,
 	inject,
 } from '@angular/core';
@@ -24,9 +26,19 @@ import {
 			(click)="download()"
 			[disabled]="!rows().length"
 		>
-			{{ 'Download {{v0}} CSV' | adminText: {v0: (caption() | adminText)}
+			{{
+				'Download {{v0}} CSV'
+					| adminText: { v0: (caption() | adminText) }
 			}}
 		</ion-button>
+		@if (topLimit() && rows().length > topLimit()!) {
+			<p>
+				{{
+					'Showing the top {{v0}} by count. Totals and CSV include all rows.'
+						| adminText: { v0: topLimit() }
+				}}
+			</p>
+		}
 		<div
 			class="table-scroll"
 			role="region"
@@ -54,7 +66,7 @@ import {
 					</tr>
 				</thead>
 				<tbody>
-					@for (row of displayRows() ?? rows(); track $index) {
+					@for (row of visibleRows(); track $index) {
 						<tr>
 							@for (cell of row; track $index) {
 								@if ($first) {
@@ -103,11 +115,38 @@ import {
 				}
 			</table>
 		</div>
+		@if (pageCount() > 1) {
+			<nav class="pagination" [attr.aria-label]="caption() | adminText">
+				<ion-button
+					fill="outline"
+					[disabled]="page() === 0"
+					(click)="changePage(-1)"
+					>{{ 'Previous' | adminText }}</ion-button
+				>
+				<span aria-live="polite" aria-atomic="true">{{
+					'Page {{v0}} of {{v1}}'
+						| adminText: { v0: page() + 1, v1: pageCount() }
+				}}</span>
+				<ion-button
+					fill="outline"
+					[disabled]="page() + 1 === pageCount()"
+					(click)="changePage(1)"
+					>{{ 'Next' | adminText }}</ion-button
+				>
+			</nav>
+		}
 	`,
 	styles: `
 		:host {
 			display: block;
 			margin: 1rem 0;
+		}
+		.pagination {
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			flex-wrap: wrap;
+			gap: 0.5rem;
 		}
 		.table-scroll {
 			overflow-x: auto;
@@ -150,6 +189,32 @@ import {
 export class ReportTableComponent {
 	private readonly language = inject(AdminLanguageService);
 	public readonly displayRows = input<readonly (readonly ReportCell[])[]>();
+	public readonly topLimit = input<number>();
+	public readonly pageSize = input<number>();
+	private readonly tableRows = computed(() => {
+		const rows = this.displayRows() ?? this.rows();
+		const limit = this.topLimit();
+		return limit ? rows.slice(0, limit) : rows;
+	});
+	public readonly page = linkedSignal(() => {
+		this.filename();
+		this.rows();
+		return 0;
+	});
+	public readonly pageCount = computed(() => {
+		const size = this.pageSize();
+		return size ? Math.ceil(this.tableRows().length / size) : 1;
+	});
+	public readonly visibleRows = computed(() => {
+		const rows = this.tableRows();
+		const size = this.pageSize();
+		const start = this.page() * (size ?? 0);
+		return size ? rows.slice(start, start + size) : rows;
+	});
+	public changePage(delta: number): void {
+		const next = this.page() + delta;
+		if (next >= 0 && next < this.pageCount()) this.page.set(next);
+	}
 	public readonly columnFormats = input<
 		Record<number, 'calendar-date' | 'utc-date-time' | 'percent'>
 	>({});

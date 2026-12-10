@@ -75,4 +75,60 @@ describe('ReportTableComponent', () => {
 			'"Year","2026"\r\n"Status","Value"\r\n"Canceled","0"\r\n"Attendance rate","Unavailable"\r\n"Total","0"',
 		);
 	});
+	it('paginates chronological rows and keeps ranked reports and CSV totals complete', async () => {
+		let exported: Blob | undefined;
+		vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => {
+			exported = blob as Blob;
+			return 'blob:report';
+		});
+		vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(
+			() => undefined,
+		);
+		const fixture = TestBed.createComponent(ReportTableComponent);
+		const rows = Array.from({ length: 23 }, (_, index) => [
+			'Row ' + (index + 1),
+			1,
+		]);
+		fixture.componentRef.setInput('caption', 'Appointments');
+		fixture.componentRef.setInput('columns', ['Appointment', 'Count']);
+		fixture.componentRef.setInput('rows', rows);
+		fixture.componentRef.setInput('totals', ['Total', 23]);
+		fixture.componentRef.setInput('filename', 'appointments-2026');
+		fixture.componentRef.setInput('pageSize', 10);
+		await fixture.whenStable();
+		const element: HTMLElement = fixture.nativeElement;
+		const buttons = element.querySelectorAll('nav ion-button');
+		expect(element.querySelectorAll('tbody tr')).toHaveLength(10);
+		expect(element.querySelector('nav')?.textContent).toContain(
+			'Page 1 of 3',
+		);
+		buttons[1].dispatchEvent(new MouseEvent('click'));
+		await fixture.whenStable();
+		expect(element.querySelector('tbody')?.textContent).toContain('Row 11');
+		expect(element.querySelector('nav')?.textContent).toContain(
+			'Page 2 of 3',
+		);
+		buttons[1].dispatchEvent(new MouseEvent('click'));
+		await fixture.whenStable();
+		expect(element.querySelectorAll('tbody tr')).toHaveLength(3);
+		expect(element.querySelector('tbody')?.textContent).toContain('Row 23');
+		element.querySelector('ion-button')?.click();
+		expect((await exported?.text())?.split('\r\n')).toHaveLength(25);
+		fixture.componentRef.setInput('filename', 'appointments-2025');
+		await fixture.whenStable();
+		expect(element.querySelector('nav')?.textContent).toContain(
+			'Page 1 of 3',
+		);
+		fixture.componentRef.setInput('pageSize', undefined);
+		fixture.componentRef.setInput('topLimit', 10);
+		await fixture.whenStable();
+		expect(element.querySelectorAll('tbody tr')).toHaveLength(10);
+		expect(element.querySelector('nav')).toBeNull();
+		expect(element.textContent).toContain(
+			'Totals and CSV include all rows.',
+		);
+		expect(element.querySelector('tfoot')?.textContent).toContain('23');
+		element.querySelector('ion-button')?.click();
+		expect(await exported?.text()).toContain('"Row 23","1"');
+	});
 });

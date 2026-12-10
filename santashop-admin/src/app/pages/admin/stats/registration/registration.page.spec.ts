@@ -2,7 +2,7 @@ import {
 	AdminReadRepository,
 	type AdminReadCollection,
 } from '../../../../shared/services/admin-read-repository.service';
-import { beforeEach, describe, expect, it, type Mocked } from 'vitest';
+import { beforeEach, describe, expect, it, vi, type Mocked } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { RegistrationPage } from './registration.page';
 import {
@@ -165,18 +165,20 @@ describe('RegistrationPage', () => {
 		);
 	});
 
-	it('includes every ZIP code in the pie, table and export totals', async () => {
-		const zipCodeCount = [6, 5, 4, 3, 2, 1].map((count, index) => ({
-			zip: 80200 + index,
-			count,
-			childCount: count * 2,
-		}));
+	it('shows the ten most common ZIP codes but exports every ZIP code', async () => {
+		const zipCodeCount = [1, 12, 3, 10, 4, 9, 5, 8, 6, 7, 2, 11].map(
+			(count, index) => ({
+				zip: 80200 + index,
+				count,
+				childCount: count * 2,
+			}),
+		);
 		collection.read.mockImplementation(
 			(id: string) =>
 				of(
 					id.startsWith('registration-')
 						? {
-								completedRegistrations: 21,
+								completedRegistrations: 78,
 								dateTimeCount: [],
 								zipCodeCount,
 							}
@@ -188,13 +190,13 @@ describe('RegistrationPage', () => {
 		await fixture.whenStable();
 		expect(component.topTenZipCodesCountData().labels).toContainEqual([
 			'Other',
-			'3 Shoppers',
+			'36 Shoppers',
 		]);
 		expect(component.topTenZipCodesCountData().datasets[0].data).toEqual([
-			6, 5, 4, 3, 3,
+			12, 11, 10, 9, 36,
 		]);
-		expect(component.zipRows()).toHaveLength(6);
-		expect(component.zipTotals()).toEqual(['Total', 21, 42]);
+		expect(component.zipRows()).toHaveLength(12);
+		expect(component.zipTotals()).toEqual(['Total', 78, 156]);
 		const tables = Array.from(
 			fixture.nativeElement.querySelectorAll('table'),
 		) as HTMLTableElement[];
@@ -202,8 +204,43 @@ describe('RegistrationPage', () => {
 			(table) =>
 				table.caption?.textContent?.trim() === 'Registration ZIP codes',
 		);
-		expect(zipTable?.querySelectorAll('tbody tr')).toHaveLength(6);
-		expect(zipTable?.querySelector('tfoot')?.textContent).toContain('21');
+		expect(zipTable?.querySelectorAll('tbody tr')).toHaveLength(10);
+		expect(zipTable?.querySelector('tbody')?.textContent).toContain(
+			'80201',
+		);
+		expect(zipTable?.querySelector('tbody')?.textContent).not.toContain(
+			'80200',
+		);
+		expect(zipTable?.querySelector('tbody')?.textContent).not.toContain(
+			'80210',
+		);
+		expect(zipTable?.querySelector('tfoot')?.textContent).toContain('78');
+		let exported: Blob | undefined;
+		const capture = vi
+			.spyOn(URL, 'createObjectURL')
+			.mockImplementation((blob) => {
+				exported = blob as Blob;
+				return 'blob:report';
+			});
+		const click = vi
+			.spyOn(HTMLAnchorElement.prototype, 'click')
+			.mockImplementation(() => undefined);
+		try {
+			zipTable
+				?.closest('admin-report-table')
+				?.querySelector('ion-button')
+				?.click();
+			const csv = await exported?.text();
+			expect(csv).toContain('"80200","1","2"');
+			expect(csv).toContain('"80210","2","4"');
+			expect(csv).toContain('"Total","78","156"');
+			expect(
+				csv?.split('\r\n').filter((line) => /^"802\d{2}"/.test(line)),
+			).toHaveLength(12);
+		} finally {
+			capture.mockRestore();
+			click.mockRestore();
+		}
 	});
 
 	it('derives registration totals, demographic charts, and zip-code charts', async () => {

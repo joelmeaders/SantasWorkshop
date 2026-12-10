@@ -282,10 +282,15 @@
 			</ion-row>
 			<ion-row
 				><ion-col size="12">
+					<p>
+						{{ 'Showing up to 10 ZIP codes by shopper count. Totals
+						and CSV include all ZIP codes.' | adminText }}
+					</p>
 					<admin-report-table
 						caption="{{ 'Registration ZIP codes' | adminText }}"
 						[columns]="zipColumns"
 						[rows]="zipRows()"
+						[displayRows]="zipDisplayRows()"
 						[totals]="zipTotals()"
 						[filename]="'registration-zip-codes-' + year"
 						[exportContext]="registrationExportContext()"

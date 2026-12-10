@@ -291,6 +291,9 @@ export class RegistrationPage {
 			(entry) => [String(entry.zip), entry.count, entry.childCount],
 		),
 	);
+	public readonly zipDisplayRows = computed(() =>
+		this.zipRows().slice(0, 10),
+	);
 	public readonly zipTotals = computed(() => [
 		'Total',
 		this.registrationStats().zipCodeCount.reduce(

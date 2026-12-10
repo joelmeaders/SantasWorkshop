@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2026.11.33] - 2026-12-10
+
+### Changed
+
+- Show the ten most common registration ZIP codes while keeping all ZIP codes in the CSV and totals.
+
 ## [2026.11.32] - 2026-12-08
 
 ### Fixed

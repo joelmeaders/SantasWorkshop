@@ -493,6 +493,7 @@
 	"Registration progress was not saved in this report.": "Este informe no contiene el progreso de inscripciones.",
 	"Registration Stats": "Estadísticas de inscripciones",
 	"Registration ZIP codes": "Códigos postales de inscripciones",
+	"Showing up to 10 ZIP codes by shopper count. Totals and CSV include all ZIP codes.": "Se muestran hasta 10 códigos postales según el número de compradores. Los totales y el CSV incluyen todos los códigos postales.",
 	"registration-confirmation": "registration-confirmation",
 	"Registrations": "Inscripciones",
 	"Registrations booked for this appointment.": "Inscripciones reservadas para esta cita.",

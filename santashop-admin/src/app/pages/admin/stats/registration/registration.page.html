@@ -273,6 +273,7 @@
 						caption="{{ 'Appointments' | adminText }}"
 						[columns]="appointmentColumns"
 						[rows]="appointmentRows()"
+						[pageSize]="10"
 						[displayRows]="appointmentDisplayRows()"
 						[totals]="appointmentTotals()"
 						[filename]="'appointments-' + year"
@@ -334,6 +335,7 @@
 								}}"
 						[columns]="snapshotColumns"
 						[rows]="snapshotRows()"
+						[pageSize]="10"
 						[columnFormats]="{
 									'0': 'calendar-date',
 									'1': 'utc-date-time',

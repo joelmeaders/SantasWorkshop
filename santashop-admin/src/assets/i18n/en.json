@@ -956,5 +956,9 @@
 	"Contact a supervisor or DSCS board member.": "Contact a supervisor or DSCS board member.",
 	"There is an issue with this account. Do not issue tickets or coupons. Contact a supervisor or DSCS board member.": "There is an issue with this account. Do not issue tickets or coupons. Contact a supervisor or DSCS board member.",
 	"This registration was canceled because the children are registered under a different account.": "This registration was canceled because the children are registered under a different account.",
-	"This registration was canceled because the children are registered under a different account. Do not issue tickets or coupons. Contact a supervisor or DSCS board member.": "This registration was canceled because the children are registered under a different account. Do not issue tickets or coupons. Contact a supervisor or DSCS board member."
+	"This registration was canceled because the children are registered under a different account. Do not issue tickets or coupons. Contact a supervisor or DSCS board member.": "This registration was canceled because the children are registered under a different account. Do not issue tickets or coupons. Contact a supervisor or DSCS board member.",
+	"Showing the top {{v0}} by count. Totals and CSV include all rows.": "Showing the top {{v0}} by count. Totals and CSV include all rows.",
+	"Page {{v0}} of {{v1}}": "Page {{v0}} of {{v1}}",
+	"Previous": "Previous",
+	"Next": "Next"
 }

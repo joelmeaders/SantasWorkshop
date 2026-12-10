@@ -11,7 +11,7 @@ and this project adheres to a versioning scheme of `year.minor.patch`.
 
 ### Changed
 
-- Show the ten most common registration ZIP codes while keeping all ZIP codes in the CSV and totals.
+- Show the ten most common registration and shopper ZIP codes and referrals; paginate appointment, daily history and attendance tables while keeping full CSV downloads and totals.
 
 ## [2026.11.33] - 2026-12-08
 

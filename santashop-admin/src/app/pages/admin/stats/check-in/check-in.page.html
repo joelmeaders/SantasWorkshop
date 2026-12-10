@@ -179,6 +179,7 @@
 						caption="{{ 'Attendance by hour' | adminText }}"
 						[columns]="attendanceColumns"
 						[rows]="attendanceRows()"
+						[pageSize]="10"
 						[columnFormats]="{ '0': 'calendar-date' }"
 						[totals]="attendanceTotals()"
 						[filename]="'attendance-by-hour-' + year"

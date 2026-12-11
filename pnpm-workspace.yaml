@@ -74,6 +74,7 @@ catalog:
     eslint: ^10.15.0
     eslint-config-prettier: ^10.1.8
     eslint-plugin-prettier: ^5.5.7
+    fast-check: 4.11.0
     firebase: ^12.19.0
     firebase-tools: ^15.36.0
     ionicons: ^8.1.0

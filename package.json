@@ -164,6 +164,7 @@
 		"eslint": "catalog:",
 		"eslint-config-prettier": "catalog:",
 		"eslint-plugin-prettier": "catalog:",
+		"fast-check": "catalog:",
 		"firebase-tools": "catalog:",
 		"handlebars": "catalog:",
 		"ng-packagr": "catalog:",

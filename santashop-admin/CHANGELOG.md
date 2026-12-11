@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2026.12.0] - 2026-12-10
+
+### Changed
+
+- Check for application updates every five minutes without interrupting the current page.
+
 ## [2026.11.32] - 2026-12-08
 
 ### Fixed

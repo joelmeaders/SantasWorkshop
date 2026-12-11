@@ -7,6 +7,12 @@ and this project adheres to a versioning scheme of `year.minor.patch`.
 
 ## [Unreleased]
 
+## [2026.12.0] - 2026-12-10
+
+### Changed
+
+- Check for application updates every five minutes without interrupting the current page.
+
 ## [2026.11.33] - 2026-12-08
 
 ### Fixed

@@ -153,19 +153,41 @@ describe('AppUpdateService', () => {
 		expect(checkForUpdate).toHaveBeenCalledTimes(2);
 	});
 
-	it('allows a new focus check after the five-minute throttle window', async () => {
+	it('checks every five minutes without needing focus or visibility changes', async () => {
+		vi.useFakeTimers();
+		await vi.advanceTimersByTimeAsync(600_000);
+		expect(checkForUpdate).not.toHaveBeenCalled();
+
+		isStable.next(true);
+		expect(checkForUpdate).toHaveBeenCalledOnce();
+		await vi.advanceTimersByTimeAsync(299_999);
+		expect(checkForUpdate).toHaveBeenCalledOnce();
+
+		await vi.advanceTimersByTimeAsync(1);
+		expect(checkForUpdate).toHaveBeenCalledTimes(2);
+
+		await vi.advanceTimersByTimeAsync(300_000);
+		expect(checkForUpdate).toHaveBeenCalledTimes(3);
+
+		TestBed.resetTestingModule();
+		await vi.advanceTimersByTimeAsync(300_000);
+		expect(checkForUpdate).toHaveBeenCalledTimes(3);
+	});
+
+	it('coalesces focus and periodic checks into one check per interval', async () => {
 		vi.useFakeTimers();
 		isStable.next(true);
 		expect(checkForUpdate).toHaveBeenCalledOnce();
-
-		vi.advanceTimersByTime(299_999);
+		await vi.advanceTimersByTimeAsync(299_999);
 		document.defaultView?.dispatchEvent(new Event('focus'));
 		expect(checkForUpdate).toHaveBeenCalledOnce();
 
-		vi.advanceTimersByTime(1);
-		await Promise.resolve();
+		await vi.advanceTimersByTimeAsync(1);
 		document.defaultView?.dispatchEvent(new Event('focus'));
 		expect(checkForUpdate).toHaveBeenCalledTimes(2);
+
+		await vi.advanceTimersByTimeAsync(300_000);
+		expect(checkForUpdate).toHaveBeenCalledTimes(3);
 	});
 
 	it('unsubscribes from update events when the service is destroyed', () => {

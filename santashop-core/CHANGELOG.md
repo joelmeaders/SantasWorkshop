@@ -2,6 +2,12 @@
 
 All notable changes to the core library will be documented in this file.
 
+## [2026.12.0] - 2026-12-10
+
+### Changed
+
+- Check for application updates every five minutes without interrupting the current page.
+
 ## [2026.11.16] - 2026-11-18
 
 ### Changed

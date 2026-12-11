@@ -4,6 +4,12 @@ All notable changes to the main application will be documented in this file.
 
 ## [Unreleased]
 
+## [2026.12.0] - 2026-12-10
+
+### Changed
+
+- Check for application updates every five minutes without interrupting the current page.
+
 ## [2026.11.18] - 2026-11-18
 
 ### Changed

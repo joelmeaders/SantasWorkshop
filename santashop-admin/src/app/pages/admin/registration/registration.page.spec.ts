@@ -56,10 +56,6 @@ describe('RegistrationPage', () => {
 		await fixture.whenStable();
 	});
 
-	it('should create', () => {
-		expect(component).toBeTruthy();
-	});
-
 	it('provides programmatic labels for guardian fields', () => {
 		const inputs = fixture.nativeElement.querySelectorAll(
 			'form > ion-item ion-input',

@@ -44,10 +44,6 @@ describe('UserPage', () => {
 		await fixture.whenStable();
 	});
 
-	it('should create', () => {
-		expect(component).toBeTruthy();
-	});
-
 	it('labels the legacy population and clears all tables when the next year has no report', async () => {
 		statsCollection.read.mockReturnValue(
 			of({

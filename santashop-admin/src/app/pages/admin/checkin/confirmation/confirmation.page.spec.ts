@@ -23,10 +23,6 @@ describe('ConfirmationPage', () => {
 		await fixture.whenStable();
 	});
 
-	it('should create', () => {
-		expect(component).toBeTruthy();
-	});
-
 	it('exposes the shared check-in state and clears it when leaving confirmation', () => {
 		const context = TestBed.inject(CheckInContextService);
 		const reset = vi.spyOn(context, 'reset');

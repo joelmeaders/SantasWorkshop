@@ -23,10 +23,6 @@ describe('ChildrenCardComponent', () => {
 		await fixture.whenStable();
 	});
 
-	it('should create', () => {
-		expect(component).toBeTruthy();
-	});
-
 	it('emits a valid new child without a route change', () => {
 		const savedChild = vi.fn().mockName('savedChild');
 		component.saveRequested.subscribe(savedChild);

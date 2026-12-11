@@ -57,10 +57,6 @@ describe('ErrorHandlerService', () => {
 		) as Mocked<LoadingController>;
 	});
 
-	it('should be created', () => {
-		expect(service).toBeTruthy();
-	});
-
 	it('handleError(): should make expected calls', async () => {
 		// Arrange
 		const error: IError = {

@@ -19,10 +19,6 @@ describe('ReferralModalComponent', () => {
 		await fixture.whenStable();
 	});
 
-	it('should create', () => {
-		expect(component).toBeTruthy();
-	});
-
 	it('filters referrals case-insensitively and preserves the full list for blank input', async () => {
 		component.filter({ detail: { value: 'denver' } });
 		await fixture.whenStable();

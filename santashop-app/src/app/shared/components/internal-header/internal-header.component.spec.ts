@@ -34,10 +34,6 @@ describe('InternalHeaderComponent', () => {
 		await fixture.whenStable();
 	});
 
-	it('should create', () => {
-		expect(component).toBeTruthy();
-	});
-
 	it('hides the decorative menu icon from assistive technology', () => {
 		fixture.detectChanges();
 

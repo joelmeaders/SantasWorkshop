@@ -115,10 +115,6 @@ describe('ScheduleCardComponent', () => {
 		);
 	});
 
-	it('should create', () => {
-		expect(component).toBeTruthy();
-	});
-
 	it('removes slots when their start time arrives while the picker stays open', async () => {
 		const start = Date.now() + 1000;
 		fixture.componentRef.setInput('canChooseDateTime', true);

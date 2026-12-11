@@ -152,10 +152,6 @@ describe('ConfirmationPage', () => {
 		await fixture.whenStable();
 	});
 
-	it('should create', () => {
-		expect(component).toBeTruthy();
-	});
-
 	it.each(['en', 'es'])(
 		'scrolls the Ionic ticket to event details on repeated mobile clicks in %s',
 		async (language): Promise<void> => {

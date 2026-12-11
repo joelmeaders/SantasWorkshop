@@ -21,10 +21,6 @@ describe('ByCodePage', () => {
 		await fixture.whenStable();
 	});
 
-	it('should create', () => {
-		expect(component).toBeTruthy();
-	});
-
 	it('searches the supplied code and clears the form', () => {
 		component.form.setValue({ code: 'AB12CD3' });
 		component.search();

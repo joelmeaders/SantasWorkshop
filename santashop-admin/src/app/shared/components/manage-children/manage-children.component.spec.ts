@@ -26,10 +26,6 @@ describe('ManageChildrenComponent', () => {
 		await fixture.whenStable();
 	});
 
-	it('should create', () => {
-		expect(component).toBeTruthy();
-	});
-
 	it('renders a child when a legacy fixture has no birth date', () => {
 		fixture.componentRef.setInput('children', [
 			{ id: 1, firstName: 'Ava', lastName: 'Evergreen' } as Child,

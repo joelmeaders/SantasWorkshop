@@ -23,10 +23,6 @@ describe('CheckInContextService', () => {
 		service = TestBed.inject(CheckInContextService);
 	});
 
-	it('should be created', () => {
-		expect(service).toBeTruthy();
-	});
-
 	it('normalizes timestamp values and restores a previous slot', async () => {
 		const registration = {
 			uid: 'customer-1',

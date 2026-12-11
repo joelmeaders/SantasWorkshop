@@ -27,10 +27,6 @@ describe('SubmitCardComponent', () => {
 		await fixture.whenStable();
 	});
 
-	it('should create', () => {
-		expect(component).toBeTruthy();
-	});
-
 	it('emits a validated email update request', () => {
 		const request = vi.fn().mockName('request');
 		component.emailUpdateRequested.subscribe(request);

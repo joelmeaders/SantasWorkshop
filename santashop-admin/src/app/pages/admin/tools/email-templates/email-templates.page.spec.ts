@@ -61,11 +61,6 @@ describe('EmailTemplatesPage', () => {
 		await fixture.whenStable();
 	});
 
-	it('should create', () => {
-		// Assert
-		expect(component).toBeTruthy();
-	});
-
 	it('loads templates when the page enters', async () => {
 		// Arrange
 

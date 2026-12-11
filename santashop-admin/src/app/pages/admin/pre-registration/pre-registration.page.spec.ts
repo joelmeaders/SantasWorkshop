@@ -19,7 +19,6 @@ import { of } from 'rxjs';
 import { SearchService } from '../search/search.service';
 
 describe('PreRegistrationPage', () => {
-	let component: PreRegistrationPage;
 	let fixture: ComponentFixture<PreRegistrationPage>;
 	const readMany = vi.fn();
 	const availableSlots = [
@@ -111,12 +110,7 @@ describe('PreRegistrationPage', () => {
 		}).compileComponents();
 
 		fixture = TestBed.createComponent(PreRegistrationPage);
-		component = fixture.componentInstance;
 		await fixture.whenStable();
-	});
-
-	it('should create', () => {
-		expect(component).toBeTruthy();
 	});
 
 	it('sorts available slots, excludes full slots, and keeps stable identifiers', async () => {

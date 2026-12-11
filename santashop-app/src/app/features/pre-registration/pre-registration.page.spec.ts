@@ -16,7 +16,6 @@ import { PopoverController } from '@ionic/angular/standalone';
 import { PreRegistrationPage } from './pre-registration.page';
 
 describe('PreRegistrationPage', () => {
-	let component: PreRegistrationPage;
 	let fixture: ComponentFixture<PreRegistrationPage>;
 
 	beforeEach(async () => {
@@ -37,12 +36,7 @@ describe('PreRegistrationPage', () => {
 			],
 		}).compileComponents();
 		fixture = TestBed.createComponent(PreRegistrationPage);
-		component = fixture.componentInstance;
 		await fixture.whenStable();
-	});
-
-	it('should create', () => {
-		expect(component).toBeTruthy();
 	});
 
 	it('offsets routed content below the header and mobile safe area', (): void => {

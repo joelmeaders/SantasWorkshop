@@ -1,3 +1,4 @@
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
 	buildDateRange,
@@ -5,136 +6,133 @@ import {
 	parseLocalDateInput,
 } from './schedule-generator';
 
+const date = fc.tuple(
+	fc.integer({ min: 2020, max: 2040 }),
+	fc.integer({ min: 0, max: 11 }),
+	fc.integer({ min: 1, max: 28 }),
+);
+const seed = 20261210;
+const denver = new Intl.DateTimeFormat('en-CA', {
+	timeZone: 'America/Denver',
+	year: 'numeric',
+	month: '2-digit',
+	day: '2-digit',
+	hour: '2-digit',
+	hourCycle: 'h23',
+});
+
 describe('schedule-generator', () => {
-	describe('parseLocalDateInput()', () => {
-		it('should parse a yyyy-mm-dd string into a local date', () => {
-			// Arrange
-			const input = '2025-12-12';
-
-			// Act
-			const result = parseLocalDateInput(input);
-
-			// Assert
-			expect(result.getFullYear()).toBe(2025);
-			expect(result.getMonth()).toBe(11);
-			expect(result.getDate()).toBe(12);
-		});
+	it('parses a local calendar date and includes each day exactly once', () => {
+		fc.assert(
+			fc.property(
+				date,
+				fc.integer({ min: 0, max: 40 }),
+				([year, month, day], span) => {
+					const key = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+					const first = parseLocalDateInput(key);
+					expect(first).toEqual(new Date(year, month, day));
+					const last = new Date(year, month, day + span);
+					expect(buildDateRange(first, last)).toEqual(
+						Array.from(
+							{ length: span + 1 },
+							(_, i) => new Date(year, month, day + i),
+						),
+					);
+					if (span)
+						expect(() => buildDateRange(last, first)).toThrowError(
+							'Start date must be on or before end date.',
+						);
+				},
+			),
+			{ seed, numRuns: 60 },
+		);
 	});
-
-	describe('buildDateRange()', () => {
-		it('should build an inclusive date range', () => {
-			// Arrange
-			const startDate = new Date(2025, 11, 12);
-			const endDate = new Date(2025, 11, 14);
-
-			// Act
-			const result = buildDateRange(startDate, endDate);
-
-			// Assert
-			expect(result).toHaveLength(3);
-			expect(result[0].getDate()).toBe(12);
-			expect(result[1].getDate()).toBe(13);
-			expect(result[2].getDate()).toBe(14);
-		});
-
-		it('should throw when the end date is before the start date', () => {
-			// Arrange
-			const startDate = new Date(2025, 11, 14);
-			const endDate = new Date(2025, 11, 12);
-
-			// Act
-			const action = (): Date[] => buildDateRange(startDate, endDate);
-
-			// Assert
-			expect(action).toThrowError(
-				'Start date must be on or before end date.',
-			);
-		});
-	});
-
-	describe('createHourlyScheduleSlots()', () => {
-		it('should create one slot for each hour on each date', () => {
-			// Arrange
-			const dates = [new Date(2025, 11, 12), new Date(2025, 11, 13)];
-
-			// Act
-			const result = createHourlyScheduleSlots({
-				programYear: 2025,
-				dates,
-				capacity: 40,
-				startHour: 10,
-				endHour: 12,
-			});
-
-			// Assert
-			expect(result).toHaveLength(6);
-			expect(result[0]).toEqual(
-				expect.objectContaining({
-					programYear: 2025,
-					maxSlots: 40,
-					slotsReserved: 0,
-					enabled: true,
+	it('generates exactly one Denver slot for every unique day and requested hour', () => {
+		fc.assert(
+			fc.property(
+				date,
+				fc.array(fc.integer({ min: 0, max: 5 }), {
+					minLength: 1,
+					maxLength: 8,
 				}),
-			);
-			expect(result[0].dateTime.toISOString()).toBe(
-				'2025-12-12T17:00:00.000Z',
-			);
-			expect(result[2].dateTime.toISOString()).toBe(
-				'2025-12-12T19:00:00.000Z',
-			);
-			expect(result[5].dateTime.toISOString()).toBe(
-				'2025-12-13T19:00:00.000Z',
-			);
-		});
-		it('creates a summer slot at Denver wall-clock time', () => {
-			const [slot] = createHourlyScheduleSlots({
-				programYear: 2026,
-				dates: [parseLocalDateInput('2026-07-12')],
-				capacity: 10,
-				startHour: 10,
-				endHour: 10,
-			});
-			expect(slot.dateTime.toISOString()).toBe(
-				'2026-07-12T16:00:00.000Z',
-			);
-		});
-
-		it('should de-duplicate repeated dates before generating slots', () => {
-			// Arrange
-			const duplicateDate = new Date(2025, 11, 12, 7, 30);
-
-			// Act
-			const result = createHourlyScheduleSlots({
-				programYear: 2025,
-				dates: [duplicateDate, new Date(2025, 11, 12)],
-				capacity: 10,
-				startHour: 10,
-				endHour: 11,
-			});
-
-			// Assert
-			expect(result).toHaveLength(2);
-		});
-
-		it('should throw when the time range is invalid', () => {
-			// Arrange
-			const dates = [new Date(2025, 11, 12)];
-
-			// Act
-			const action = (): void => {
-				createHourlyScheduleSlots({
-					programYear: 2025,
-					dates,
-					capacity: 10,
-					startHour: 14,
-					endHour: 10,
-				});
-			};
-
-			// Assert
-			expect(action).toThrowError(
-				'Start hour must be before or equal to end hour.',
-			);
-		});
+				fc.integer({ min: 8, max: 14 }),
+				fc.integer({ min: 0, max: 4 }),
+				fc.integer({ min: 0, max: 300 }),
+				fc.option(fc.boolean(), { nil: undefined }),
+				(
+					[year, month, day],
+					offsets,
+					startHour,
+					span,
+					capacity,
+					enabled,
+				) => {
+					const endHour = startHour + span;
+					const slots = createHourlyScheduleSlots({
+						programYear: year,
+						dates: offsets.map(
+							(offset, i) =>
+								new Date(year, month, day + offset, i),
+						),
+						capacity,
+						startHour,
+						endHour,
+						enabled,
+					});
+					const expected = [...new Set(offsets)]
+						.sort((a, b) => a - b)
+						.flatMap((offset) =>
+							Array.from({ length: span + 1 }, (_, i) => {
+								const d = new Date(year, month, day + offset);
+								return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(startHour + i).padStart(2, '0')}`;
+							}),
+						);
+					expect(slots).toHaveLength(expected.length);
+					expect(
+						slots.map((slot) => {
+							const parts = Object.fromEntries(
+								denver
+									.formatToParts(slot.dateTime)
+									.map((p) => [p.type, p.value]),
+							);
+							return `${parts['year']}-${parts['month']}-${parts['day']} ${parts['hour']}`;
+						}),
+					).toEqual(expected);
+					for (const slot of slots)
+						expect(slot).toMatchObject({
+							programYear: year,
+							maxSlots: capacity,
+							slotsReserved: 0,
+							enabled: enabled ?? true,
+						});
+				},
+			),
+			{
+				seed,
+				numRuns: 50,
+				examples: [
+					[[2025, 11, 12], [0, 1], 10, 2, 40, undefined],
+					[[2026, 6, 12], [0, 0], 10, 0, 10, undefined],
+				],
+			},
+		);
+	});
+	it('rejects reversed hours', () => {
+		fc.assert(
+			fc.property(fc.integer({ min: 1, max: 23 }), (startHour) => {
+				expect(() =>
+					createHourlyScheduleSlots({
+						programYear: 2025,
+						dates: [new Date(2025, 11, 12)],
+						capacity: 10,
+						startHour,
+						endHour: startHour - 1,
+					}),
+				).toThrowError(
+					'Start hour must be before or equal to end hour.',
+				);
+			}),
+			{ seed, numRuns: 25 },
+		);
 	});
 });

@@ -1030,6 +1030,11 @@ test.describe('customer registration lifecycle', () => {
 				'ion-modal ion-button[href="https://www.facebook.com/denversantaclausshop/"]',
 			),
 		).toBeVisible();
+		const helpModal = page.locator('ion-modal').filter({
+			has: page.locator('app-help'),
+		});
+		await helpModal.getByRole('button', { name: 'Go Back', exact: true }).click();
+		await expect(helpModal).toBeHidden();
 	});
 
 	test('PROFILE-002 persists changed name and zip code in the staff search index', async ({

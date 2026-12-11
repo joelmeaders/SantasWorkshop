@@ -45,10 +45,6 @@ describe('ScheduleEditorService', () => {
 		) as Mocked<IFireRepoCollection<DateTimeSlot>>;
 	});
 
-	it('should be created', () => {
-		expect(service).toBeTruthy();
-	});
-
 	it('slots$ should convert timestamp-like values to dates and sort them', async () => {
 		// Arrange
 		const laterDate = new Date(2025, 11, 12, 11);

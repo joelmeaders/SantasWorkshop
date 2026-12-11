@@ -155,10 +155,6 @@ describe('ReviewPage', () => {
 		expect(createModal).not.toHaveBeenCalled();
 		expect(callable).not.toHaveBeenCalled();
 	});
-	it('should create', () => {
-		expect(component).toBeTruthy();
-	});
-
 	it('updates children in the current review registration', async () => {
 		await component.removeChild(1);
 		await component.addChild({ id: 2, firstName: 'Noah' } as never);

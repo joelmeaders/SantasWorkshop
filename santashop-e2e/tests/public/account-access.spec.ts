@@ -355,6 +355,10 @@ test.describe('customer account and session access', () => {
 			has: page.locator('app-terms-of-service-modal'),
 		});
 		await expect(termsModal).toBeVisible();
+		await expect(
+			termsModal.locator('ion-header #closeTermsOfServiceButton'),
+		).toBeVisible();
+		await expect(termsModal.locator('ion-footer')).toHaveCount(0);
 		await termsModal
 			.getByRole('button', { name: 'Close', exact: true })
 			.click();
@@ -365,6 +369,10 @@ test.describe('customer account and session access', () => {
 			has: page.locator('app-privacy-policy-modal'),
 		});
 		await expect(privacyModal).toBeVisible();
+		await expect(
+			privacyModal.locator('ion-header #closePrivacyPolicyButton'),
+		).toBeVisible();
+		await expect(privacyModal.locator('ion-footer')).toHaveCount(0);
 		await privacyModal
 			.getByRole('button', { name: 'Close', exact: true })
 			.click();

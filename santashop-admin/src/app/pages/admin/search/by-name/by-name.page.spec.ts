@@ -21,10 +21,6 @@ describe('ByNamePage', () => {
 		await fixture.whenStable();
 	});
 
-	it('should create', () => {
-		expect(component).toBeTruthy();
-	});
-
 	it('provides programmatic labels for both search fields', () => {
 		const inputs = fixture.nativeElement.querySelectorAll(
 			'ion-input',

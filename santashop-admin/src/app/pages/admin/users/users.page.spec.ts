@@ -65,10 +65,6 @@ describe('UsersPage', () => {
 		await fixture.whenStable();
 	});
 
-	it('should create', () => {
-		expect(component).toBeTruthy();
-	});
-
 	it('exposes staff accounts as a signal', () => {
 		expect(component.staffAccounts()).toEqual([]);
 	});

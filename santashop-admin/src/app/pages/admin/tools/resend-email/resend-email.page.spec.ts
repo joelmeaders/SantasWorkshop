@@ -66,10 +66,6 @@ describe('ResendEmailPage', () => {
 		await fixture.whenStable();
 	});
 
-	it('should create', () => {
-		expect(component).toBeTruthy();
-	});
-
 	it('shows a not-found alert and does not send an email without a search index', async () => {
 		component.form.controls['emailAddress'].setValue(
 			'MISSING@EXAMPLE.TEST',

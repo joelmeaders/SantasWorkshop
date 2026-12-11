@@ -37,10 +37,6 @@ describe('DuplicatePage', () => {
 		await fixture.whenStable();
 	});
 
-	it('should create', () => {
-		expect(component).toBeTruthy();
-	});
-
 	it('renders blocked scan details, converts dates, and records the view', async () => {
 		const context = TestBed.inject(CheckInContextService);
 		context.setBlockedScan({

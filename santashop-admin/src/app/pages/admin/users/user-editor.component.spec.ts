@@ -20,10 +20,6 @@ describe('UserEditorComponent', () => {
 		await fixture.whenStable();
 	});
 
-	it('should create', () => {
-		expect(component).toBeTruthy();
-	});
-
 	it('normalizes admin-only role selections on create', async () => {
 		const modalController = TestBed.inject(ModalController);
 

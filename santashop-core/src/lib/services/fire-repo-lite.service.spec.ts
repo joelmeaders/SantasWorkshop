@@ -75,10 +75,6 @@ describe('FireRepoLite', () => {
 		firestoreWrapper.query.mockReturnValue(queryReference);
 	});
 
-	it('should be created', () => {
-		expect(service).toBeTruthy();
-	});
-
 	it('randomId(): should make expected call', () => {
 		// Act
 		const value = service.randomId();

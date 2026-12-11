@@ -39,10 +39,6 @@ describe('ApplicationService', () => {
 		service = TestBed.inject(ApplicationService);
 	});
 
-	it('should be created', () => {
-		expect(service).toBeTruthy();
-	});
-
 	it('displays a resolved closure modal', async (): Promise<void> => {
 		TestBed.resetTestingModule();
 		const present = vi.fn().mockResolvedValue(undefined);

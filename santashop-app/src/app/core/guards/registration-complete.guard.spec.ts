@@ -35,10 +35,6 @@ describe('RegistrationCompleteGuard', () => {
 		guard = TestBed.inject(RegistrationCompleteGuard);
 	});
 
-	it('should be created', () => {
-		expect(guard).toBeTruthy();
-	});
-
 	it('should return true when registration is not complete', async () => {
 		// Arrange
 		Object.defineProperty(

@@ -123,10 +123,6 @@ describe('ScanPage', () => {
 		return requireDefined(realAlert);
 	}
 
-	it('should create', () => {
-		expect(component).toBeTruthy();
-	});
-
 	it('normalizes a scan code while safely accepting an absent code', async () => {
 		await expect(
 			firstValueFrom(component.badCodeFilter()),

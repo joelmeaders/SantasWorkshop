@@ -116,11 +116,6 @@ describe('EmailTemplateEditorPage', () => {
 		await fixture.whenStable();
 	});
 
-	it('should create', () => {
-		// Assert
-		expect(component).toBeTruthy();
-	});
-
 	it('loads the template details when entering the page', async () => {
 		// Act
 		await component.ionViewWillEnter();

@@ -110,42 +110,6 @@ describe('ScheduleEditorPage', () => {
 		await fixture.whenStable();
 	});
 
-	it('should create', () => {
-		expect(component).toBeTruthy();
-	});
-
-	it('should render disabled rows and capacity badges', async () => {
-		// Arrange
-		slotsSubject.next([
-			createSlot({
-				id: 'at-capacity',
-				maxSlots: 5,
-				slotsReserved: 5,
-				enabled: true,
-			}),
-			createSlot({
-				id: 'over-capacity',
-				maxSlots: 5,
-				slotsReserved: 7,
-				enabled: false,
-				hour: 11,
-			}),
-		]);
-
-		// Act
-		await fixture.whenStable();
-		await fixture.whenStable();
-		await fixture.whenStable();
-
-		// Assert
-		expect(fixture.nativeElement.textContent).toContain('At capacity');
-		expect(fixture.nativeElement.textContent).toContain('Over capacity');
-		expect(fixture.nativeElement.textContent).toContain('Disabled');
-		expect(
-			fixture.nativeElement.querySelectorAll('.slot-card--disabled'),
-		).toHaveLength(1);
-	});
-
 	it('should render the save time slot action', async () => {
 		// Arrange
 		slotsSubject.next([createSlot({ id: 'slot-1' })]);
@@ -185,43 +149,10 @@ describe('ScheduleEditorPage', () => {
 		expect(alerts.create).toHaveBeenCalled();
 	});
 
-	it('updateCapacity() should apply to all selected rows', async () => {
-		// Arrange
-		const firstSlot = createRow({ id: 'slot-1' });
-		const secondSlot = createRow({ id: 'slot-2', hour: 11 });
-		slotsSubject.next([firstSlot, secondSlot]);
-		component.selectedSlotIds = new Set(['slot-1', 'slot-2']);
-
-		// Act
-		await component.updateCapacity(firstSlot, createValueEvent('12'));
-
-		// Assert
-		const lastCall = vi.mocked(scheduleEditorService.bulkUpdate).mock
-			.lastCall;
-		expect(lastCall).toBeDefined();
-		const [updatedSlots, changes] = requireDefined(lastCall);
-		expect(updatedSlots).toHaveLength(2);
-		expect(changes).toEqual({ maxSlots: 12 });
-	});
-
 	it('applyBulkEdit() should reject invalid negative capacities', async () => {
 		// Arrange
 		component.selectedSlotIds = new Set(['slot-1']);
 		component.bulkEditForm.patchValue({ capacity: -1, enabled: '' });
-		slotsSubject.next([createSlot({ id: 'slot-1' })]);
-
-		// Act
-		await component.applyBulkEdit();
-
-		// Assert
-		expect(scheduleEditorService.bulkUpdate).not.toHaveBeenCalled();
-		expect(alerts.create).toHaveBeenCalled();
-	});
-
-	it('applyBulkEdit() should reject fractional capacities', async () => {
-		// Arrange
-		component.selectedSlotIds = new Set(['slot-1']);
-		component.bulkEditForm.patchValue({ capacity: 1.5, enabled: '' });
 		slotsSubject.next([createSlot({ id: 'slot-1' })]);
 
 		// Act

@@ -21,10 +21,6 @@ describe('ByEmailPage', () => {
 		await fixture.whenStable();
 	});
 
-	it('should create', () => {
-		expect(component).toBeTruthy();
-	});
-
 	it('provides a programmatic label for the email field', () => {
 		const input = fixture.nativeElement.querySelector(
 			'ion-input',

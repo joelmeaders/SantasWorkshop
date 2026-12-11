@@ -43,10 +43,6 @@ describe('CheckInPage', () => {
 		await fixture.whenStable();
 	});
 
-	it('should create', () => {
-		expect(component).toBeTruthy();
-	});
-
 	it('keeps the empty state hidden while statistics are loading', async () => {
 		const pending = new Subject<CheckInAggregatedStats | undefined>();
 		statsCollection.read.mockReturnValue(pending);

@@ -1,3 +1,4 @@
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
 	calculateRegistrationStats,
@@ -8,33 +9,46 @@ import { AgeGroup, ToyType } from '@santashop/models';
 import { createRegistration } from '../../fixtures/factories';
 
 describe('registrations utility', () => {
-	it('returns true for a fully populated registration', () => {
-		const registration = createRegistration();
-
-		expect(isRegistrationComplete(registration)).toBe(true);
-	});
-
-	it('returns false when a required registration field is missing', () => {
-		const registration = createRegistration({ dateTimeSlot: undefined });
-
-		expect(isRegistrationComplete(registration)).toBe(false);
-	});
-
-	it('returns true for a partial registration with the minimum required fields', () => {
-		const registration = createRegistration({
-			firstName: undefined,
-			lastName: undefined,
-			emailAddress: undefined,
-			dateTimeSlot: undefined,
-		});
-
-		expect(isPartialRegistrationComplete(registration)).toBe(true);
-	});
-
-	it('returns false for a partial registration missing children', () => {
-		const registration = createRegistration({ children: [] });
-
-		expect(isPartialRegistrationComplete(registration)).toBe(false);
+	it('requires exactly the complete or partial registration fields', () => {
+		const fields = [
+			'uid',
+			'emailAddress',
+			'firstName',
+			'lastName',
+			'qrcode',
+			'dateTimeSlot',
+			'children',
+			'zipCode',
+		] as const;
+		fc.assert(
+			fc.property(fc.subarray([...fields]), (missing) => {
+				const registration = createRegistration();
+				for (const field of missing)
+					Object.assign(registration, {
+						[field]: field === 'children' ? [] : undefined,
+					});
+				expect(isRegistrationComplete(registration)).toBe(
+					missing.length === 0,
+				);
+				expect(isPartialRegistrationComplete(registration)).toBe(
+					!missing.some((field) =>
+						['uid', 'qrcode', 'children', 'zipCode'].includes(
+							field,
+						),
+					),
+				);
+			}),
+			{
+				seed: 20261210,
+				numRuns: 100,
+				examples: [
+					[[]],
+					[['dateTimeSlot']],
+					[['children']],
+					[['firstName', 'lastName', 'emailAddress', 'dateTimeSlot']],
+				],
+			},
+		);
 	});
 
 	it('calculates registration stats from the children collection', () => {

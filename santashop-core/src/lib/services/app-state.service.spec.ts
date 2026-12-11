@@ -44,10 +44,6 @@ describe('AppStateService', () => {
 
 	afterEach(() => TestBed.resetTestingModule());
 
-	it('should be created', () => {
-		expect(service).toBeTruthy();
-	});
-
 	it('does not refresh consent when unchanged waiting-list flags arrive', () => {
 		TestBed.resetTestingModule();
 		const waitingListSettings$ = new Subject<WaitingListSettings>();

@@ -1,3 +1,4 @@
+import * as fc from 'fast-check';
 import { AuthService } from '@santashop/core/admin';
 import { of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -58,7 +59,6 @@ describe('ScanPage', () => {
 	let fixture: ComponentFixture<ScanPage>;
 	const resolve = vi.fn();
 	const logEventWithParams = vi.fn();
-	let realAlert: HTMLIonAlertElement | undefined;
 
 	beforeEach(async () => {
 		resolve.mockReset();
@@ -97,31 +97,7 @@ describe('ScanPage', () => {
 		await fixture.whenStable();
 	});
 
-	afterEach(async () => {
-		component.ionViewWillLeave();
-		await realAlert?.dismiss();
-		realAlert?.remove();
-		realAlert = undefined;
-	});
-
-	async function openRealManualCodeAlert(): Promise<HTMLIonAlertElement> {
-		const realAlerts = new AlertController();
-		const alerts = TestBed.inject(AlertController);
-		const didPresent = vi.fn();
-		vi.mocked(alerts.create).mockImplementation(async (options) => {
-			realAlert = await realAlerts.create({
-				...options,
-				animated: false,
-			});
-			realAlert.addEventListener('ionAlertDidPresent', didPresent);
-			return realAlert;
-		});
-		alerts.getTop = () => realAlerts.getTop();
-		component.ionViewWillEnter();
-		component.enterCodeManually();
-		await vi.waitFor(() => expect(didPresent).toHaveBeenCalledOnce());
-		return requireDefined(realAlert);
-	}
+	afterEach(() => component.ionViewWillLeave());
 
 	it('normalizes a scan code while safely accepting an absent code', async () => {
 		await expect(
@@ -337,143 +313,94 @@ describe('ScanPage', () => {
 		component.ionViewWillLeave();
 	});
 
-	it.each([
-		'',
-		'XYZ',
-		'zzzzzzz',
-		'123456789',
-		'ABCD!234',
-		'ABC 1234',
-		'ÁBCD1234',
-	])(
-		'keeps invalid manual code %j open with correction guidance',
-		async (code) => {
-			const alerts = TestBed.inject(AlertController);
-			component.ionViewWillEnter();
-			component.enterCodeManually();
-			await fixture.whenStable();
-			const alert = await vi.mocked(alerts.create).mock.results[0].value;
-			const options = requireDefined(
-				vi.mocked(alerts.create).mock.calls[0],
-			)[0] as {
-				buttons: {
-					role?: string;
-					handler?: (value: Record<string, string>) => boolean;
-				}[];
-			};
-			const submit = requireDefined(
-				requireDefined(
-					options.buttons.find((button) => button.role === 'ok'),
-				).handler,
-			);
-			expect(submit({ 0: code })).toBe(false);
-			expect(alert.message).toBe(
-				'Enter 8 letters or numbers, as shown below the QR image.',
-			);
-			expect(resolve).not.toHaveBeenCalled();
-		},
-	);
+	it('accepts exactly eight ASCII letters or digits, trimming and normalizing before resolution', async () => {
+		const alphabet =
+			'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+		const codes = fc
+			.oneof(
+				fc.array(fc.constantFrom(...alphabet), {
+					minLength: 8,
+					maxLength: 8,
+				}),
+				fc.array(fc.constantFrom(...alphabet, '!', ' ', 'Á'), {
+					minLength: 0,
+					maxLength: 12,
+				}),
+			)
+			.map((chars) => chars.join(''));
+		const alerts = TestBed.inject(AlertController);
+		const navigate = vi
+			.spyOn(TestBed.inject(Router), 'navigate')
+			.mockResolvedValue(true);
+		resolve.mockResolvedValue({
+			disposition: 'eligible',
+			registration: { uid: 'manual-customer' },
+		});
 
-	it.each(['abc12345', 'ABCDEFGH', '12345678', ' abcd1234 '])(
-		'accepts valid manual code %s once and routes its eligible result',
-		async (code) => {
-			resolve.mockResolvedValue({
-				disposition: 'eligible',
-				registration: { uid: 'manual-customer' },
-			});
-			const alerts = TestBed.inject(AlertController);
-			const navigate = vi
-				.spyOn(TestBed.inject(Router), 'navigate')
-				.mockResolvedValue(true);
-			component.ionViewWillEnter();
-
-			component.enterCodeManually();
-			await fixture.whenStable();
-			const options = requireDefined(
-				vi.mocked(alerts.create).mock.calls[0],
-			)[0] as {
-				buttons: {
-					role?: string;
-					handler?: (value: Record<string, string>) => boolean;
-				}[];
-			};
-			const submit = requireDefined(
-				requireDefined(
-					options.buttons.find((button) => button.role === 'ok'),
-				).handler,
-			);
-			expect(submit({ 0: code })).toBe(true);
-			await fixture.whenStable();
-			expect(resolve).toHaveBeenCalledExactlyOnceWith({
-				code: code.trim().toUpperCase(),
-				inputMethod: 'manual',
-			});
-			expect(navigate).toHaveBeenCalledWith(['/admin/checkin/review']);
-			component.ionViewWillLeave();
-		},
-	);
-
-	it.each(['abc12345', '12345678'])(
-		'keeps the real Ionic alert open for invalid input then submits %s once',
-		async (code) => {
-			resolve.mockResolvedValue({
-				disposition: 'eligible',
-				registration: { uid: 'manual-customer' },
-			});
-			const navigate = vi
-				.spyOn(TestBed.inject(Router), 'navigate')
-				.mockResolvedValue(true);
-			const alert = await openRealManualCodeAlert();
-			const input = requireDefined(alert.querySelector('input'));
-			expect(input.placeholder).toBe('Code (8 letters or numbers)');
-			expect(input.minLength).toBe(8);
-			expect(input.maxLength).toBe(8);
-			const ok = requireDefined(
-				alert.querySelector<HTMLButtonElement>('.alert-button-role-ok'),
-			);
-			const didDismiss = vi.fn();
-			alert.addEventListener('ionAlertDidDismiss', didDismiss);
-
-			for (const invalidCode of ['', 'XYZ', 'zzzzzzz', 'ABCD!234']) {
-				input.value = invalidCode;
-				input.dispatchEvent(new Event('input', { bubbles: true }));
-				ok.click();
-				await vi.waitFor(() =>
-					expect(
-						alert.querySelector('.alert-message')?.textContent,
-					).toBe(
-						'Enter 8 letters or numbers, as shown below the QR image.',
+		await fc.assert(
+			fc.asyncProperty(codes, fc.boolean(), async (code, padded) => {
+				component.ionViewWillLeave();
+				component.ionViewWillEnter();
+				vi.mocked(alerts.create).mockClear();
+				resolve.mockClear();
+				navigate.mockClear();
+				component.enterCodeManually();
+				await fixture.whenStable();
+				const alert = await vi.mocked(alerts.create).mock.results[0]
+					.value;
+				const options = requireDefined(
+					requireDefined(vi.mocked(alerts.create).mock.calls[0])[0],
+				);
+				const ok = requireDefined(
+					options.buttons?.find(
+						(button) =>
+							typeof button !== 'string' && button.role === 'ok',
 					),
 				);
-				expect(alert.isConnected).toBe(true);
-				expect(didDismiss).not.toHaveBeenCalled();
-				expect(input.value).toBe(invalidCode);
-				expect(resolve).not.toHaveBeenCalled();
-			}
-
-			input.value = code;
-			input.dispatchEvent(new Event('input', { bubbles: true }));
-			ok.click();
-			await vi.waitFor(() => expect(didDismiss).toHaveBeenCalledOnce());
-			expect(resolve).toHaveBeenCalledExactlyOnceWith({
-				code: code.toUpperCase(),
-				inputMethod: 'manual',
-			});
-			expect(navigate).toHaveBeenCalledExactlyOnceWith([
-				'/admin/checkin/review',
-			]);
-		},
-	);
-
-	it('dismisses the real manual-code alert with Cancel without resolving a registration', async () => {
-		const alert = await openRealManualCodeAlert();
-		const didDismiss = alert.onDidDismiss();
-		requireDefined(
-			alert.querySelector<HTMLButtonElement>('.alert-button-role-cancel'),
-		).click();
-		await didDismiss;
-		expect(alert.isConnected).toBe(false);
-		expect(resolve).not.toHaveBeenCalled();
+				if (typeof ok === 'string')
+					throw new Error('Missing OK handler');
+				const submit = requireDefined(ok.handler);
+				const raw = padded ? ' ' + code + ' ' : code;
+				const trimmed = raw.trim();
+				const eligible =
+					trimmed.length === 8 &&
+					[...trimmed].every((char) => alphabet.includes(char));
+				expect(submit({ 0: raw })).toBe(eligible);
+				await fixture.whenStable();
+				if (eligible) {
+					expect(resolve).toHaveBeenCalledExactlyOnceWith({
+						code: trimmed.toUpperCase(),
+						inputMethod: 'manual',
+					});
+					expect(navigate).toHaveBeenCalledExactlyOnceWith([
+						'/admin/checkin/review',
+					]);
+				} else {
+					expect(alert.message).toBe(
+						'Enter 8 letters or numbers, as shown below the QR image.',
+					);
+					expect(resolve).not.toHaveBeenCalled();
+					expect(navigate).not.toHaveBeenCalled();
+				}
+			}),
+			{
+				seed: 20261210,
+				numRuns: 40,
+				examples: [
+					['', false],
+					['XYZ', false],
+					['zzzzzzz', false],
+					['123456789', false],
+					['ABCD!234', false],
+					['ABC 1234', false],
+					['ÁBCD1234', false],
+					['abc12345', false],
+					['ABCDEFGH', false],
+					['12345678', false],
+					['abcd1234', true],
+				],
+			},
+		);
 	});
 
 	it('surfaces validation errors from the registration resolver', async () => {

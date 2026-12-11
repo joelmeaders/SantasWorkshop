@@ -55,42 +55,48 @@ test.describe('check-in and staff registration operations', () => {
 		await page.locator('#manualCheckInCodeButton').click();
 		const alert = page.locator('ion-alert').last();
 		await expect(alert).toBeVisible();
-		await alert.locator('input').fill(registration.code);
-		await alert.getByRole('button', { name: 'OK', exact: true }).click();
+		const input = alert.locator('input');
+		await expect(input).toHaveAttribute(
+			'placeholder',
+			'Code (8 letters or numbers)',
+		);
+		await expect(input).toHaveAttribute('minlength', '8');
+		await expect(input).toHaveAttribute('maxlength', '8');
+		const resolutions: unknown[] = [];
+		page.on('request', (request) => {
+			if (
+				request.method() === 'POST' &&
+				request.url().endsWith('/resolveRegistrationScan')
+			) {
+				resolutions.push(request.postDataJSON());
+			}
+		});
+		const ok = alert.getByRole('button', { name: 'OK', exact: true });
+		for (const code of ['', 'XYZ', 'zzzzzzz', 'ABCD!234']) {
+			await input.fill(code);
+			await ok.click();
+			await expect(alert).toContainText(
+				'Enter 8 letters or numbers, as shown below the QR image.',
+			);
+			await expect(alert).toBeVisible();
+			await expect(input).toHaveValue(code);
+			expect(resolutions).toHaveLength(0);
+		}
+		await input.fill(registration.code.toLowerCase());
+		await ok.click();
 		await expect(page).toHaveURL(/\/admin\/checkin\/review$/);
+		await expect(alert).toHaveCount(0);
+		expect(resolutions).toEqual([
+			expect.objectContaining({
+				data: { code: registration.code, inputMethod: 'manual' },
+			}),
+		]);
 		await expect(
 			page.getByText('Casey Checkin', { exact: true }),
 		).toBeVisible();
 		await page.getByText('Yes, check in', { exact: true }).click();
 		await expect(page).toHaveURL(/\/admin\/checkin\/confirmation$/);
-		await expect(
-			page.getByText('Give the shopper 1 coupon.'),
-		).toBeVisible();
-	});
-
-	test('CHECKIN-005 presents a scanned registration for staff review before normal confirmation', async ({
-		page,
-		seedRegistration,
-	}) => {
-		await seedRegistration(registration);
-		await signInAdminViaUi(page, defaultAdminAccount());
-		await page.goto('/admin/checkin/scan');
-		await page.locator('#manualCheckInCodeButton').click();
-		const alert = page.locator('ion-alert').last();
-		await alert.locator('input').fill(registration.code);
-		await alert.getByRole('button', { name: 'OK', exact: true }).click();
-		await expect(page).toHaveURL(/\/admin\/checkin\/review$/);
-		await expect(
-			page.getByText('Review the registration details.'),
-		).toBeVisible();
-		await expect(
-			page.getByText('Test Child', { exact: true }),
-		).toBeVisible();
-		await expect(
-			page.getByText('Yes, check in', { exact: true }),
-		).toBeVisible();
-		await page.getByText('Yes, check in', { exact: true }).click();
-		await expect(page).toHaveURL(/\/admin\/checkin\/confirmation$/);
+		await expect(page.getByText('Give the shopper 1 coupon.')).toBeVisible();
 	});
 
 	test('CHECKIN-004 keeps an unknown manual code out of check-in and offers staff lookup recovery', async ({

@@ -59,6 +59,7 @@ export class ManageChildrenComponent {
 	private readonly alertController = inject(AlertController);
 
 	public readonly children = input<Child[]>([]);
+	public readonly markRequiredFields = input(false);
 
 	public readonly adddedChild = output<Child>();
 	public readonly editedChild = output<Child>();
@@ -73,6 +74,7 @@ export class ManageChildrenComponent {
 			component: AddEditChildModalComponent,
 			componentProps: {
 				child,
+				markRequiredFields: this.markRequiredFields(),
 			},
 		});
 

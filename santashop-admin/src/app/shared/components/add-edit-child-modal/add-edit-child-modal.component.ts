@@ -74,6 +74,7 @@ export class AddEditChildModalComponent implements OnInit {
 		inject(PROGRAM_YEAR, { optional: true }) ?? new Date().getFullYear();
 
 	@Input() public child?: Child;
+	@Input() public markRequiredFields = false;
 
 	public form: UntypedFormGroup = this.newForm();
 

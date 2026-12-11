@@ -14,7 +14,7 @@ import {
 	setBirthDate,
 	submitRegistrationViaUi,
 } from '../../fixtures/registration-helpers';
-import type { Page } from '@playwright/test';
+import { devices, type Page } from '@playwright/test';
 import {
 	E2E_PROGRAM_YEAR,
 	E2E_FIRESTORE_EMULATOR_URL,
@@ -467,6 +467,97 @@ test.describe('customer registration lifecycle', () => {
 			updatedEmailAddress,
 		)).find((email) => email.hasConfirmationCode);
 		expect(queuedConfirmation?.qrCodeStoragePath).toBe(lifecycle.current.path);
+	});
+
+	test('APPT-004 two first-time shoppers can submit the same last available appointment without duplicates', async ({
+		page,
+		browser,
+		baseURL,
+		seedDateTimeSlots,
+		inspectRegistrationBoundary,
+		inspectRegistrationQrLifecycle,
+	}) => {
+		await seedDateTimeSlots([
+			{
+				id: 'last-public-slot',
+				programYear: TEST_PROGRAM_YEAR,
+				dateTime: testSlotDate(TEST_PROGRAM_YEAR, 7, 16),
+				maxSlots: 1,
+				slotsReserved: 0,
+				enabled: true,
+			},
+		]);
+		const peer = await browser.newContext({
+			...devices['Pixel 5'],
+			baseURL,
+			timezoneId: 'America/Denver',
+		});
+		try {
+			const other = await peer.newPage();
+			await other.clock.install({
+				time: new Date(testSlotDate(TEST_PROGRAM_YEAR, 1, 0)),
+			});
+			const shoppers = [
+				{ page, account: randomAccount() },
+				{ page: other, account: randomAccount() },
+			];
+			await Promise.all(
+				shoppers.map(async ({ page: shopperPage, account }) => {
+					await createAccountViaUi(shopperPage, account);
+					await addChildViaUi(shopperPage, defaultTestChild());
+					await selectAppointmentViaUi(shopperPage, 'last-public-slot');
+					await shopperPage.goto('/pre-registration/overview#review');
+					await shopperPage.locator('#reviewAndSubmitButton').click();
+					await expect(
+						shopperPage.locator('#completeRegistrationButton'),
+					).not.toHaveClass(/button-disabled/);
+				}),
+			);
+
+			// Both shoppers saw the same available appointment before either submitted.
+			await Promise.all(
+				shoppers.map(async ({ page: shopperPage }) => {
+					await shopperPage.locator('#completeRegistrationButton').click();
+					await expect(shopperPage.locator('#registrationQrCode')).toBeVisible({
+						timeout: 45000,
+					});
+				}),
+			);
+
+			const records = await Promise.all(
+				shoppers.map(({ account }) =>
+					inspectRegistrationBoundary(account.emailAddress),
+				),
+			);
+			expect(new Set(records.map((record) => record.uid)).size).toBe(2);
+			expect(new Set(records.flatMap((record) => record.qrPaths)).size).toBe(2);
+			for (const [index, record] of records.entries()) {
+				expect(record).toMatchObject({
+					authUserCount: 1,
+					userDocumentCount: 1,
+					registrationCount: 1,
+					ownedQrObjectCount: 1,
+					searchIndexCount: 1,
+					registration: {
+						emailAddress: shoppers[index].account.emailAddress,
+						dateTimeSlot: { id: 'last-public-slot' },
+						cancelledOn: null,
+					},
+				});
+				expect(record.registration.children).toHaveLength(1);
+				expect(record.registration.registrationSubmittedOn).toBeTruthy();
+			}
+			// Availability counters are reconciled later; overbooking is allowed.
+			const slot = await inspectRegistrationQrLifecycle(
+				shoppers[0].account.emailAddress,
+			);
+			expect(slot.slots.current).toMatchObject({
+				maxSlots: 1,
+				slotsReserved: 0,
+			});
+		} finally {
+			await peer.close();
+		}
 	});
 
 	test('REG-005 and SUB-004 keep a submitted registration out of draft routes', async ({

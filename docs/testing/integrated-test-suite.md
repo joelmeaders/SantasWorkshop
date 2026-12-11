@@ -71,13 +71,13 @@ but must not replace the user interaction under test.
 
 | Executable specification | Test IDs | Requirement references |
 | ------------------------------------------------------------------------------------------------- | -------- | ----------------------------------------------------------------- |
-| [registration-lifecycle.spec.ts](../../santashop-e2e/tests/public/registration-lifecycle.spec.ts) | APPT-001 | BR-011, BR-023; FR-SH-014, FR-SH-017; FR-CUS-028–029; NFR-DAT-003 |
+| [registration-lifecycle.spec.ts](../../santashop-e2e/tests/public/registration-lifecycle.spec.ts) | APPT-001, APPT-004 | BR-011, BR-023; FR-SH-014, FR-SH-017; FR-CUS-028–029; NFR-DAT-003<br>BR-046; FR-SH-027, FR-SH-042; NFR-PER-008 |
 
 | Test ID | Scenario and expected result | Requirements | Status |
 | -------- | -------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- | ------------- |
 | APPT-002 | Select one appointment; the selection persists on the overview and enables final review. | BR-020, BR-023–024; FR-CUS-030–031; NFR-DAT-006 | Automated |
 | APPT-003 | Change a draft appointment and confirm the warning; the registration retains the new selection. | FR-SH-018; NFR-REL-003 | Automated |
-| APPT-004 | Two customers reserve near capacity; availability remains accurate as practical without requiring a waitlist or hard overbooking stop. | BR-046; FR-SH-027, FR-SH-042; NFR-PER-008 | Not automated |
+| APPT-004 | Two customers reserve near capacity; availability remains accurate as practical without requiring a waitlist or hard overbooking stop. | BR-046; FR-SH-027, FR-SH-042; NFR-PER-008 | Automated |
 
 ## Feature 6: Submission, confirmation, and post-submission changes
 
@@ -124,7 +124,8 @@ but must not replace the user interaction under test.
 | Executable specification | Test IDs | Requirement references |
 | ---------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [search-and-lookup.spec.ts](../../santashop-e2e/tests/admin/search-and-lookup.spec.ts) | CHECKIN-001, CHECKIN-003 | BR-007, BR-015, BR-031; FR-OPS-006–007, FR-OPS-010–011<br>FR-OPS-009 |
-| [checkin-and-registration.spec.ts](../../santashop-e2e/tests/admin/checkin-and-registration.spec.ts) | CHECKIN-004, CHECKIN-005, CHECKIN-006, CHECKIN-010, CHECKIN-011 | FR-OPS-012–014; FR-SH-033; NFR-REL-004, NFR-AVL-003<br>BR-004, BR-032; FR-OPS-015–020; NFR-DAT-001–002<br>BR-033; FR-OPS-018, FR-OPS-021–022<br>FR-OPS-012–020<br>BR-040; FR-SH-014; FR-OPS-018 |
+| [checkin-and-registration.spec.ts](../../santashop-e2e/tests/admin/checkin-and-registration.spec.ts) | CHECKIN-004, CHECKIN-006, CHECKIN-010, CHECKIN-011 | FR-OPS-012–014; FR-SH-033; NFR-REL-004, NFR-AVL-003<br>BR-033; FR-OPS-018, FR-OPS-021–022<br>FR-OPS-012–020<br>BR-040; FR-SH-014; FR-OPS-018 |
+| [browser-device-smoke.spec.ts](../../santashop-e2e/tests/admin/browser-device-smoke.spec.ts) | CHECKIN-005 | BR-004, BR-032; FR-OPS-015–020; NFR-DAT-001–002 |
 
 | Test ID | Scenario and expected result | Requirements | Status |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------- | ----------- |

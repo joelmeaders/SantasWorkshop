@@ -7,6 +7,12 @@ and this project adheres to a versioning scheme of `year.minor.patch`.
 
 ## [Unreleased]
 
+## [2026.12.1] - 2026-12-10
+
+### Changed
+
+- Version-only Admin release to validate the emergency production procedure.
+
 ## [2026.12.0] - 2026-12-10
 
 ### Changed

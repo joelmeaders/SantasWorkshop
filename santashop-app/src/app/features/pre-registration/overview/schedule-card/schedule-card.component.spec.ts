@@ -1,3 +1,4 @@
+import * as fc from 'fast-check';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import {
@@ -31,37 +32,87 @@ describe('ScheduleCardComponent', () => {
 		vi.restoreAllMocks();
 	});
 
-	it('hides expired and starting-now slots even with ten spots remaining', async () => {
+	it('renders exactly the available slots across times, capacity and enabled state', async () => {
 		const now = Date.now();
-		fixture.componentRef.setInput('canChooseDateTime', true);
-		fixture.componentRef.setInput(
-			'slots',
-			[-1, 0, 1].map((offset) => ({
-				id: String(offset),
-				programYear: 2025,
-				enabled: true,
-				dateTime: new Date(now + offset),
-				maxSlots: 10,
-				slotsReserved: 0,
-			})),
-		);
-		await fixture.whenStable();
-		expect(component.availableSlots().map((slot) => slot.id)).toEqual([
-			'1',
-		]);
-		expect(
-			fixture.nativeElement.querySelectorAll('[data-select-slot-id]'),
-		).toHaveLength(1);
 		const selected = vi.fn();
 		component.selectRequested.subscribe(selected);
-		component.select({
-			id: 'expired',
-			programYear: 2025,
-			enabled: true,
-			dateTime: new Date(now),
-			maxSlots: 10,
-		});
-		expect(selected).not.toHaveBeenCalled();
+		fixture.componentRef.setInput('canChooseDateTime', true);
+		const slotInput = fc.tuple(
+			fc.oneof(
+				fc.constantFrom(-1, 0, 1),
+				fc.integer({ min: -86400000, max: 172800000 }),
+			),
+			fc.boolean(),
+			fc.integer({ min: 1, max: 20 }),
+			fc.option(fc.integer({ min: 0, max: 25 }), { nil: undefined }),
+		);
+		await fc.assert(
+			fc.asyncProperty(
+				fc.array(slotInput, { maxLength: 12 }),
+				async (inputs) => {
+					const slots = inputs.map(
+						(
+							[offset, enabled, maxSlots, slotsReserved],
+							index,
+						) => ({
+							id: String(index),
+							programYear: 2025,
+							dateTime: new Date(now + offset),
+							enabled,
+							maxSlots,
+							slotsReserved,
+						}),
+					);
+					const expectedIds = inputs.flatMap(
+						([offset, enabled, capacity, reserved], i) =>
+							offset > 0 && enabled && (reserved ?? 0) < capacity
+								? [String(i)]
+								: [],
+					);
+					fixture.componentRef.setInput('slots', slots);
+					await fixture.whenStable();
+					expect(
+						component.availableSlots().map((slot) => slot.id),
+					).toEqual(expectedIds);
+					const rows = Array.from(
+						(fixture.nativeElement as HTMLElement).querySelectorAll(
+							'[data-select-slot-id]',
+						),
+					);
+					expect(
+						rows
+							.map((row) =>
+								row.getAttribute('data-select-slot-id'),
+							)
+							.sort(),
+					).toEqual([...expectedIds].sort());
+					expect(
+						rows.every((row) => row.tagName === 'ION-ITEM'),
+					).toBe(true);
+					for (const slot of slots.filter(
+						(slot) =>
+							!slot.enabled || slot.dateTime.valueOf() <= now,
+					))
+						component.select(slot);
+					expect(selected).not.toHaveBeenCalled();
+				},
+			),
+			{
+				seed: 20261210,
+				numRuns: 30,
+				examples: [
+					[
+						[
+							[-1, true, 10, 0],
+							[0, true, 10, 0],
+							[1, true, 10, 0],
+							[1, false, 10, 0],
+							[1, true, 10, 10],
+						],
+					],
+				],
+			},
+		);
 	});
 
 	it('should create', () => {
@@ -111,29 +162,6 @@ describe('ScheduleCardComponent', () => {
 			fixture.nativeElement.querySelector('[data-schedule-loading]'),
 		).toBeNull();
 		expect(fixture.nativeElement.querySelector('ion-note')).not.toBeNull();
-	});
-
-	it('does not expose disabled slots as current availability', () => {
-		fixture.componentRef.setInput('slots', [
-			{
-				id: 'enabled',
-				programYear: 2025,
-				dateTime: new Date('2025-12-01T10:00:00'),
-				maxSlots: 10,
-				enabled: true,
-			},
-			{
-				id: 'disabled',
-				programYear: 2025,
-				dateTime: new Date('2025-12-02T10:00:00'),
-				maxSlots: 10,
-				enabled: false,
-			},
-		]);
-
-		expect(component.availableSlots().map((slot) => slot.id)).toEqual([
-			'enabled',
-		]);
 	});
 
 	it('groups available slots by their Denver calendar day', async () => {
@@ -197,30 +225,6 @@ describe('ScheduleCardComponent', () => {
 		const text = fixture.nativeElement.textContent;
 		expect(text).toContain('Saturday, December 12, 2026');
 		expect(text).toContain('5PM - 6PM');
-	});
-
-	it('makes each available time slot a direct selection target', async () => {
-		fixture.componentRef.setInput('canChooseDateTime', true);
-		fixture.componentRef.setInput('slots', [
-			{
-				id: 'morning',
-				programYear: 2025,
-				dateTime: new Date('2025-12-01T10:00:00'),
-				maxSlots: 10,
-				enabled: true,
-			},
-		]);
-		await fixture.whenStable();
-
-		const slot = fixture.nativeElement.querySelector(
-			'[data-select-slot-id="morning"]',
-		);
-		expect(slot?.tagName).toBe('ION-ITEM');
-		expect(
-			fixture.nativeElement.querySelector(
-				'ion-button[data-select-slot-id]',
-			),
-		).toBeNull();
 	});
 
 	it('cancels changing an existing appointment without selecting a new slot', async () => {

@@ -1,3 +1,4 @@
+import * as fc from 'fast-check';
 import { beforeEach, describe, expect, it, type Mocked, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { ErrorHandlerService } from './error-handler.service';
@@ -170,32 +171,51 @@ describe('ErrorHandlerService', () => {
 		expect(present).toHaveBeenCalledOnce();
 	});
 
-	it.each([
-		[new Error('Timeout has occurred'), 'Timeout has occurred'],
-		[
-			{ message: 'Unable to load registration information' },
-			'Unable to load registration information',
-		],
-		[
-			{
-				code: 'functions/failed-precondition',
-				message: 'Registration is closed.',
-				details: { reason: 'closed' },
-			},
-			'Registration is closed.',
-		],
-		[undefined, 'An unexpected error occurred. Please try again.'],
-	])(
-		'shows useful text for errors without string details: %s',
-		async (error, message) => {
-			alertControllerService.create.mockResolvedValue({
-				present: vi.fn().mockResolvedValue(undefined),
-				onDidDismiss: vi.fn().mockResolvedValue({}),
-			} as unknown as HTMLIonAlertElement);
-			await service.handleError(error);
-			const options = alertControllerService.create.mock.calls[0][0];
-			expect(options?.message).toBe(message);
-			expect(options?.subHeader ?? '').not.toContain('undefined');
-		},
-	);
+	it('shows useful text for errors with missing or non-string details', async () => {
+		const text = fc
+			.string({ minLength: 1, maxLength: 40 })
+			.map((value) => `Message ${value}`);
+		const errorCase = fc.oneof(
+			text.map((message) => ({ error: new Error(message), message })),
+			fc
+				.tuple(
+					text,
+					fc.constantFrom(
+						undefined,
+						null,
+						{ reason: 'closed' },
+						5,
+						' ',
+					),
+				)
+				.map(([message, details]) => ({
+					error: {
+						code: 'functions/failed-precondition',
+						message,
+						details,
+					},
+					message,
+				})),
+			fc
+				.constantFrom(undefined, null, {}, { message: ' ' })
+				.map((error) => ({
+					error,
+					message: 'An unexpected error occurred. Please try again.',
+				})),
+		);
+		alertControllerService.create.mockResolvedValue({
+			present: vi.fn().mockResolvedValue(undefined),
+			onDidDismiss: vi.fn().mockResolvedValue({}),
+		} as unknown as HTMLIonAlertElement);
+		await fc.assert(
+			fc.asyncProperty(errorCase, async ({ error, message }) => {
+				alertControllerService.create.mockClear();
+				await service.handleError(error);
+				const options = alertControllerService.create.mock.calls[0][0];
+				expect(options?.message).toBe(message);
+				expect(options?.subHeader ?? '').not.toContain('undefined');
+			}),
+			{ seed: 20261210, numRuns: 60 },
+		);
+	});
 });

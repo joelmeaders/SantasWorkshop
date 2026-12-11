@@ -117,7 +117,7 @@ test.describe('staff identity, authorization, and runtime controls', () => {
 		await expect(page).toHaveURL(/\/admin\/landing$/, { timeout: 30000 });
 	});
 
-	test('STAFF-008 allows check-in staff to search by name and open registration review', async ({
+	test('STAFF-008 allows check-in staff to find a registration by every lookup method and check in', async ({
 		page,
 		seedPublicParams,
 		seedAdminUser,
@@ -144,30 +144,63 @@ test.describe('staff identity, authorization, and runtime controls', () => {
 		await fillAdminSignInForm(page, account);
 		await page.click('#adminSignInButton');
 		await page.waitForURL('**/admin/landing', { timeout: 30000 });
-		await page.goto('/admin/search/by-name');
-		await page
-			.locator('ion-input[formControlName="lastName"] input')
-			.fill('Operator');
-		await page
-			.locator('ion-input[formControlName="zipCode"] input')
-			.fill('80202');
-		await page.getByRole('link', { name: 'Search', exact: true }).click();
-		await expect(page.locator('.result-item')).toHaveCount(1);
-		await expect(page.locator('.result-item')).toContainText(
-			/lookup Operator/i,
-		);
-		await page.locator('.result-item').click();
-		await expect(page).toHaveURL(/\/admin\/checkin\/review/);
-		await expect(
-			page.getByText('Lookup Operator', { exact: true }),
-		).toBeVisible();
-		await expect(
-			page.locator('admin-review .page-actions ion-button'),
-		).toHaveCount(0);
-		await expect(
-			page.getByRole('button', { name: 'Change Date/Time', exact: true }),
-		).toHaveCount(0);
-		await expect(page.locator('ion-footer')).toBeVisible();
+		const searches = [
+			{
+				button: 'Name & Zip Code',
+				host: 'admin-by-name',
+				fields: [
+					['Last name', 'Operator'],
+					['Zip code', '80202'],
+				],
+			},
+			{
+				button: 'Email Address',
+				host: 'admin-by-email',
+				fields: [['Email', 'checkin-lookup-registration-e2e@test.com']],
+			},
+			{
+				button: 'Registration Code',
+				host: 'admin-by-code',
+				fields: [['Code', 'LOOKUP01']],
+			},
+		] as const;
+		for (const search of searches) {
+			await page.goto('/admin/search');
+			await page
+				.getByRole('button', { name: search.button, exact: true })
+				.click();
+			const form = page.locator(search.host);
+			for (const [label, value] of search.fields)
+				await form
+					.getByRole('textbox', { name: label, exact: true })
+					.fill(value);
+			await form.getByRole('link', { name: 'Reset', exact: true }).click();
+			for (const [label, value] of search.fields) {
+				const input = form.getByRole('textbox', { name: label, exact: true });
+				await expect(input).toHaveValue('');
+				await input.fill(value);
+			}
+			await form.getByRole('link', { name: 'Search', exact: true }).click();
+			await expect(page.locator('.result-item')).toHaveCount(1);
+			await expect(page.locator('.result-item')).toContainText(
+				/lookup Operator/i,
+			);
+			await page.locator('.result-item').click();
+			await expect(page).toHaveURL(/\/admin\/checkin\/review/);
+			await expect(
+				page.getByText('Lookup Operator', { exact: true }),
+			).toBeVisible();
+			await expect(
+				page.locator('admin-review .page-actions ion-button'),
+			).toHaveCount(0);
+			await expect(
+				page.getByRole('button', { name: 'Change Date/Time', exact: true }),
+			).toHaveCount(0);
+			await expect(page.locator('ion-footer')).toBeVisible();
+		}
+		await page.getByText('Yes, check in', { exact: true }).click();
+		await expect(page).toHaveURL(/\/admin\/checkin\/confirmation$/);
+		await expect(page.getByText('Give the shopper 1 coupon.')).toBeVisible();
 	});
 
 	test('STAFF-004 signs out and blocks protected operational routes', async ({

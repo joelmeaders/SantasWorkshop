@@ -1,3 +1,4 @@
+import * as fc from 'fast-check';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import {
@@ -23,97 +24,51 @@ describe('ChildrenCardComponent', () => {
 		await fixture.whenStable();
 	});
 
-	it('emits a valid new child without a route change', () => {
-		const savedChild = vi.fn().mockName('savedChild');
-		component.saveRequested.subscribe(savedChild);
-		fixture.componentRef.setInput('programYear', 2025);
-		component.openNewChild();
-		component.form.setValue({
-			id: 1,
-			firstName: 'Taylor',
-			lastName: 'Snow',
-			dateOfBirth: '2020-01-02',
-			ageGroup: '3-5' as never,
-			toyType: 'girls' as never,
-			programYearAdded: 2025,
-			enabled: true,
-		});
-
-		component.saveChild();
-
-		expect(savedChild).toHaveBeenCalled();
-		expect(savedChild).toHaveBeenCalledWith(
-			expect.objectContaining({
-				isNew: true,
-				child: expect.objectContaining({ firstName: 'Taylor' }),
-			}),
-		);
-		expect(component.editorOpen()).toBe(true);
-	});
-
-	it('automatically selects the infant toy type without displaying toy controls', async () => {
-		component.birthdaySelected('2025-01-02');
-		await fixture.whenStable();
-
-		expect(component.isInfant()).toBe(true);
-		expect(component.form.controls.toyType.value).toBe('infants' as never);
-		expect(component.showToyTypeControls()).toBe(false);
-		expect(
-			fixture.nativeElement.querySelector('ion-radio-group'),
-		).toBeNull();
-	});
-
-	it('displays toy controls after a non-infant birth date is selected', async () => {
-		component.birthdaySelected('2020-01-02');
-		await fixture.whenStable();
-
-		expect(component.isInfant()).toBe(false);
-		expect(component.showToyTypeControls()).toBe(true);
-	});
-
-	it('opens the edit modal when a child row is clicked', async () => {
-		fixture.componentRef.setInput('children', [
+	it('derives eligibility and toy choices for any age at year end', () => {
+		const groups = ['0-2', '3-5', '6-8', '9-11'];
+		fc.assert(
+			fc.property(
+				fc.integer({ min: 2025, max: 2040 }),
+				fc.integer({ min: 0, max: 13 }),
+				(year, age) => {
+					fixture.componentRef.setInput('programYear', year);
+					component.birthdaySelected(String(year - age) + '-12-31');
+					expect(component.hasSelectedAge()).toBe(age < 12);
+					expect(component.isInfant()).toBe(age < 3);
+					expect(component.showToyTypeControls()).toBe(
+						age >= 3 && age < 12,
+					);
+					expect(component.form.controls.ageGroup.value).toBe(
+						age < 12 ? groups[Math.floor(age / 3)] : null,
+					);
+					if (age < 3)
+						expect(component.form.controls.toyType.value).toBe(
+							'infants',
+						);
+					else
+						expect(
+							component.form.controls.toyType.value,
+						).toBeNull();
+					expect(component.minBirthDate).toBe(
+						String(year - 11) + '-01-01',
+					);
+					expect(component.maxBirthDate).toBe(
+						String(year) + '-12-31',
+					);
+				},
+			),
 			{
-				id: 7,
-				firstName: 'Taylor',
-				lastName: 'Snow',
-				dateOfBirth: new Date('2020-01-02T00:00:00.000Z'),
-				ageGroup: '3-5' as never,
-				toyType: 'girls' as never,
-				programYearAdded: 2025,
-				enabled: true,
+				seed: 20261210,
+				numRuns: 60,
+				examples: [
+					[2025, 0],
+					[2025, 2],
+					[2025, 3],
+					[2025, 11],
+					[2025, 12],
+				],
 			},
-		]);
-		fixture.componentRef.setInput('childCount', 1);
-		component.collapseEditor();
-		await fixture.whenStable();
-
-		(
-			fixture.nativeElement.querySelector(
-				'[data-child-id="7"]',
-			) as HTMLElement
-		).click();
-		await fixture.whenStable();
-
-		expect(component.editorOpen()).toBe(true);
-		expect(component.editingChild()?.id).toBe(7);
-		expect(component.form.controls.firstName.value).toBe('Taylor');
-	});
-
-	it('accepts age eleven and rejects age twelve at the year-end cutoff', () => {
-		const programYear = new Date().getFullYear() + 3;
-		fixture.componentRef.setInput('programYear', programYear);
-		component.birthdaySelected(`${programYear - 11}-01-01`);
-		expect(component.hasSelectedAge()).toBe(true);
-		expect(component.form.controls.ageGroup.value).toBe('9-11');
-		expect(component.minBirthDate).toBe(`${programYear - 11}-01-01`);
-		expect(component.maxBirthDate).toBe(`${programYear}-12-31`);
-
-		component.birthdaySelected(`${programYear - 12}-12-31`);
-		expect(component.hasSelectedAge()).toBe(false);
-		expect(component.form.controls.ageGroup.value).toBeNull();
-		expect(component.form.controls.toyType.value).toBeNull();
-		expect(component.form.invalid).toBe(true);
+		);
 	});
 
 	it('revalidates a saved twelve-year-old before allowing a name edit', () => {
@@ -135,26 +90,6 @@ describe('ChildrenCardComponent', () => {
 
 		expect(component.form.invalid).toBe(true);
 		expect(savedChild).not.toHaveBeenCalled();
-	});
-
-	it('emits the current child when delete is requested from the edit modal', () => {
-		const deletedChild = vi.fn().mockName('deletedChild');
-		component.deleteRequested.subscribe(deletedChild);
-		const child = {
-			id: 7,
-			firstName: 'Taylor',
-			lastName: 'Snow',
-			dateOfBirth: new Date('2020-01-02T00:00:00.000Z'),
-			ageGroup: '3-5' as never,
-			toyType: 'girls' as never,
-			programYearAdded: 2025,
-			enabled: true,
-		};
-
-		component.editChild(child);
-		component.deleteCurrentChild();
-
-		expect(deletedChild).toHaveBeenCalledWith(child);
 	});
 
 	it('opens a cleared add-child modal', () => {

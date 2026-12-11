@@ -1,3 +1,4 @@
+import * as fc from 'fast-check';
 import { beforeEach, describe, expect, it, type Mocked } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ModalController } from '@ionic/angular/standalone';
@@ -41,25 +42,40 @@ describe('ReferralSelectionModalComponent', () => {
 		);
 	});
 
-	it('trims and prefixes a valid Other answer', async () => {
-		component.setChoice('Other');
-		component.otherForm.controls.other.setValue('  Neighbor  ');
-
-		await component.save();
-
-		expect(modalController.dismiss).toHaveBeenCalledWith(
-			'Other:Neighbor',
-			'confirm',
+	it('trims Other referrals and accepts only lengths 3 through 20', async () => {
+		await fc.assert(
+			fc.asyncProperty(
+				fc.integer({ min: 0, max: 25 }),
+				fc.integer({ min: 0, max: 4 }),
+				async (length, padding) => {
+					modalController.dismiss.mockClear();
+					const answer = 'a'.repeat(length);
+					component.setChoice('Other');
+					component.otherForm.controls.other.setValue(
+						' '.repeat(padding) + answer + ' '.repeat(padding),
+					);
+					await component.save();
+					if (length >= 3 && length <= 20)
+						expect(
+							modalController.dismiss,
+						).toHaveBeenCalledExactlyOnceWith(
+							'Other:' + answer,
+							'confirm',
+						);
+					else expect(modalController.dismiss).not.toHaveBeenCalled();
+				},
+			),
+			{
+				seed: 20261210,
+				numRuns: 40,
+				examples: [
+					[2, 0],
+					[3, 2],
+					[20, 2],
+					[21, 0],
+				],
+			},
 		);
-	});
-
-	it('requires a three-to-twenty-character Other answer', async () => {
-		component.setChoice('Other');
-		component.otherForm.controls.other.setValue('ab');
-
-		await component.save();
-
-		expect(modalController.dismiss).not.toHaveBeenCalled();
 	});
 
 	it('returns to the list when reset is selected', () => {
@@ -84,14 +100,17 @@ describe('ReferralSelectionModalComponent', () => {
 		const optionLists = fixture.nativeElement.querySelectorAll(
 			'ul.referral-options',
 		) as NodeListOf<HTMLUListElement>;
-		const referralButton = fixture.nativeElement.ownerDocument.getElementById(
-			'referral-Denver Human Services DHS',
-		) as HTMLButtonElement;
+		const referralButton =
+			fixture.nativeElement.ownerDocument.getElementById(
+				'referral-Denver Human Services DHS',
+			) as HTMLButtonElement;
 
 		expect(optionLists.length).toBeGreaterThan(0);
 		expect(referralButton.tagName).toBe('BUTTON');
 		expect(referralButton.closest('li')).toBeTruthy();
-		expect(fixture.nativeElement.querySelector('[role="listitem"]')).toBeNull();
+		expect(
+			fixture.nativeElement.querySelector('[role="listitem"]'),
+		).toBeNull();
 	});
 
 	it('filters the rendered choices while the user types', async () => {

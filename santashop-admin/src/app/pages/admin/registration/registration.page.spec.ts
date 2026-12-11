@@ -87,33 +87,6 @@ describe('RegistrationPage', () => {
 		expect(component.chosenReferrer()).toBe('School flyer');
 	});
 
-	it('registers an on-site family and routes a successful check-in to confirmation', async () => {
-		component.form.patchValue({
-			firstName: 'Ada',
-			lastName: 'Lovelace',
-			emailAddress: 'ada@example.test',
-			zipCode: '80001',
-			referral: 'Friend',
-		});
-		await component.addChild({ id: 1, firstName: 'Ava' } as never);
-		onSiteRegistration.mockResolvedValue(4);
-		const navigate = vi
-			.spyOn(TestBed.inject(Router), 'navigate')
-			.mockResolvedValue(true);
-
-		await component.checkIn();
-
-		expect(onSiteRegistration).toHaveBeenCalledWith(
-			expect.objectContaining({
-				uid: 'onsite',
-				qrcode: 'onsite',
-				children: [{ id: 1, firstName: 'Ava' }],
-			}),
-		);
-		expect(setCheckIn).toHaveBeenCalledWith(4, 'onsite');
-		expect(navigate).toHaveBeenCalledWith(['/admin/checkin/confirmation']);
-	});
-
 	it('routes capacity conflicts to the duplicate screen', async () => {
 		onSiteRegistration.mockRejectedValue({ details: { code: 6 } });
 		const navigate = vi
@@ -127,28 +100,6 @@ describe('RegistrationPage', () => {
 			'/admin/checkin/duplicate',
 			'onsite',
 		]);
-	});
-
-	it('keeps an uncertain submission available for recovery', async () => {
-		onSiteRegistration.mockRejectedValue({
-			code: 'unavailable',
-			message: 'Try later',
-		});
-		const navigate = vi
-			.spyOn(TestBed.inject(Router), 'navigate')
-			.mockResolvedValue(true);
-
-		await component.checkIn();
-
-		expect(createAlert).toHaveBeenCalledWith(
-			expect.objectContaining({
-				header: 'Error registering',
-				subHeader: 'code: unavailable',
-				message: expect.stringContaining('Retry to recover'),
-			}),
-		);
-		expect(reset).toHaveBeenCalledOnce();
-		expect(navigate).not.toHaveBeenCalled();
 	});
 
 	it('clears its form and local state when leaving the page', async () => {

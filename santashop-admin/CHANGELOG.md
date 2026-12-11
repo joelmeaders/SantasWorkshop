@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2026.12.2] - 2026-12-11
+
+### Changed
+
+- Make required fields clearer in Admin on-site registration.
+
 ## [2026.12.1] - 2026-12-10
 
 ### Changed

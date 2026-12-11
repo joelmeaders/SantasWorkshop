@@ -14,6 +14,8 @@
 				</span>
 			</ion-list-header>
 
+			<p>{{ 'Fields marked * are required.' | adminText }}</p>
+
 			<form
 				class="registration-fields"
 				[formGroup]="form"
@@ -27,14 +29,18 @@
 				<ion-item>
 					<ion-input
 						type="text"
-						label="{{ 'First Name' | adminText }}"
+						[required]="true"
 						labelPlacement="stacked"
 						autocomplete="off"
 						formControlName="firstName"
-						placeholder="{{ 'required' | adminText }}"
 						minlength="2"
 						maxlength="20"
-					/>
+					>
+						<span slot="label"
+							>{{ 'First Name' | adminText }}
+							<strong class="required-mark" aria-hidden="true"></strong></span
+						>
+					</ion-input>
 					@if (form.controls['firstName'].dirty) {
 					<ion-note color="danger" slot="error">
 						{{ 'Enter between 2-20 characters' | adminText }}
@@ -44,14 +50,18 @@
 				<ion-item>
 					<ion-input
 						type="text"
-						label="{{ 'Last Name' | adminText }}"
+						[required]="true"
 						labelPlacement="stacked"
 						autocomplete="off"
 						formControlName="lastName"
-						placeholder="{{ 'required' | adminText }}"
 						minlength="2"
 						maxlength="25"
-					/>
+					>
+						<span slot="label"
+							>{{ 'Last Name' | adminText }}
+							<strong class="required-mark" aria-hidden="true"></strong></span
+						>
+					</ion-input>
 					@if (form.controls['lastName'].dirty) {
 					<ion-note color="danger" slot="error">
 						{{ 'Enter between 2-25 characters' | adminText }}
@@ -61,12 +71,16 @@
 				<ion-item>
 					<ion-input
 						type="email"
-						label="{{ 'Email' | adminText }}"
+						[required]="true"
 						labelPlacement="stacked"
 						autocomplete="off"
 						formControlName="emailAddress"
-						placeholder="{{ 'required' | adminText }}"
-					/>
+					>
+						<span slot="label"
+							>{{ 'Email' | adminText }}
+							<strong class="required-mark" aria-hidden="true"></strong></span
+						>
+					</ion-input>
 					@if (form.controls['lastName'].dirty) {
 					<ion-note color="danger" slot="error">
 						{{ 'Must be a valid email address' | adminText }}
@@ -77,14 +91,18 @@
 					<ion-input
 						type="text"
 						inputmode="numeric"
-						label="{{ 'Zip Code' | adminText }}"
+						[required]="true"
 						labelPlacement="stacked"
 						autocomplete="off"
 						formControlName="zipCode"
-						placeholder="{{ 'required' | adminText }}"
 						minlength="5"
 						maxlength="5"
-					/>
+					>
+						<span slot="label"
+							>{{ 'Zip Code' | adminText }}
+							<strong class="required-mark" aria-hidden="true"></strong></span
+						>
+					</ion-input>
 					@if (form.controls['lastName'].dirty) {
 					<ion-note color="danger" slot="error">
 						{{ 'Enter 5 digit zip code' | adminText }}
@@ -107,10 +125,13 @@
 				</ion-item>
 
 				<ion-item-divider class="margin-top">
-					<ion-label> {{ 'Referred By' | adminText }} </ion-label>
+					<ion-label id="onsite-referral-required"
+						>{{ 'Referred By (required)' | adminText }}</ion-label
+					>
 					<ion-button
 						slot="end"
 						fill="clear"
+						aria-describedby="onsite-referral-required"
 						(click)="chooseReferral()"
 					>
 						{{ 'Pick Agency' | adminText }}
@@ -121,7 +142,12 @@
 						/>
 					</ion-button>
 				</ion-item-divider>
-				<ion-item (click)="chooseReferral()" button detail>
+				<ion-item
+					(click)="chooseReferral()"
+					button
+					detail
+					aria-describedby="onsite-referral-required"
+				>
 					<ion-label>
 						{{ form.controls['referral'].value ? chosenReferrer() :
 						('None Selected' | adminText) }}
@@ -136,7 +162,9 @@
 
 			<div class="margin-top">
 				@if (children(); as children) {
+				<p>{{ 'At least one child is required.' | adminText }}</p>
 				<admin-manage-children
+					[markRequiredFields]="true"
 					[children]="children"
 					(adddedChild)="addChild($event)"
 					(editedChild)="editChild($event)"

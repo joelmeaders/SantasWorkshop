@@ -76,3 +76,13 @@ ion-badge {
 		grid-column: 1 / -1;
 	}
 }
+
+.required-mark::after {
+	content: '';
+	display: inline-block;
+	width: 0.65em;
+	height: 0.65em;
+	vertical-align: 0.15em;
+	background-color: currentColor;
+	mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M6 0v12M.8 3l10.4 6m0-6L.8 9' stroke='black' stroke-width='2'/%3E%3C/svg%3E") center / contain no-repeat;
+}

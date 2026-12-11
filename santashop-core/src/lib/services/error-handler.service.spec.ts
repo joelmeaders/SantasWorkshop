@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it, type Mocked, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { ErrorHandlerService } from './error-handler.service';
 import { AlertController, LoadingController } from '@ionic/angular/standalone';
-import { IError } from '@santashop/models';
 import { AnalyticsWrapper } from './_analytics-wrapper';
 
 describe('ErrorHandlerService', () => {
@@ -57,35 +56,6 @@ describe('ErrorHandlerService', () => {
 		) as Mocked<LoadingController>;
 	});
 
-	it('handleError(): should make expected calls', async () => {
-		// Arrange
-		const error: IError = {
-			code: 'Ohno',
-			message: 'It happened again',
-			details: 'some stack trace maybe',
-		};
-
-		const createAlertSpy = alertControllerService.create;
-		const alertStub = {
-			present: () => {
-				/* mock */
-			},
-			onDidDismiss: () => {
-				/* mock */
-			},
-		} as HTMLIonAlertElement;
-		createAlertSpy.mockResolvedValue(alertStub);
-
-		const logSpy = analyticsWrapper.logErrorEvent;
-
-		// Act
-		await service.handleError(error, 'Error Encountered', true);
-
-		// Assert
-		expect(createAlertSpy).toHaveBeenCalled();
-		expect(logSpy).toHaveBeenCalledWith(error.code, error.message);
-	});
-
 	it('handleError(): should dismiss an active loading overlay before presenting the alert', async () => {
 		const dismiss = vi.fn().mockResolvedValue(true);
 		const present = vi.fn().mockResolvedValue(undefined);
@@ -104,6 +74,11 @@ describe('ErrorHandlerService', () => {
 		});
 
 		expect(dismiss).toHaveBeenCalledOnce();
+		expect(alertControllerService.create).toHaveBeenCalledOnce();
+		expect(analyticsWrapper.logErrorEvent).toHaveBeenCalledWith(
+			'auth/invalid-credential',
+			'Invalid credentials',
+		);
 		expect(present).toHaveBeenCalledOnce();
 		expect(dismiss.mock.invocationCallOrder[0]).toBeLessThan(
 			present.mock.invocationCallOrder[0],

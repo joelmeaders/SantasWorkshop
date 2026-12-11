@@ -1,3 +1,4 @@
+import fc from 'fast-check';
 import { beforeEach, describe, expect, it, type Mocked } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ModalController } from '@ionic/angular/standalone';
@@ -19,36 +20,49 @@ describe('ReferralModalComponent', () => {
 		await fixture.whenStable();
 	});
 
-	it('filters referrals case-insensitively and preserves the full list for blank input', async () => {
-		component.filter({ detail: { value: 'denver' } });
-		await fixture.whenStable();
-		expect(component.referrals()).toEqual(
+	it('filters the searchbar input case-insensitively and restores all referrals when blank', async () => {
+		expect(component.allReferrals).toEqual(
 			expect.arrayContaining([
 				'Denver Human Services DHS',
 				'Denver Health',
+				'Whiz Kids',
 			]),
 		);
-
-		component.filter({ detail: { value: '' } });
-		await fixture.whenStable();
-		expect(component.referrals()).toHaveLength(component.allReferrals.length);
-	});
-
-	it('filters referrals from the searchbar input event', async () => {
 		const searchbar = fixture.nativeElement.querySelector(
 			'ion-searchbar',
 		) as HTMLElement;
-
-		searchbar.dispatchEvent(
-			new CustomEvent('ionInput', { detail: { value: 'Whiz' } }),
+		await fc.assert(
+			fc.asyncProperty(
+				fc.constantFrom(...component.allReferrals, '', 'xyz123'),
+				fc.boolean(),
+				async (name, useLowerCase) => {
+					const query = useLowerCase ? name.toLowerCase() : name;
+					searchbar.dispatchEvent(
+						new CustomEvent('ionInput', {
+							detail: { value: query },
+						}),
+					);
+					await fixture.whenStable();
+					expect(component.referrals()).toEqual(
+						component.allReferrals.filter((referral) =>
+							referral
+								.toLowerCase()
+								.includes(query.toLowerCase()),
+						),
+					);
+				},
+			),
+			{
+				seed: 20261211,
+				numRuns: 40,
+				examples: [
+					['denver', false],
+					['Whiz', false],
+					['', false],
+				],
+			},
 		);
-		await fixture.whenStable();
-
-		expect(component.referrals()).toEqual([
-			'Whiz Kids',
-		]);
 	});
-
 	it('dismisses a standard choice immediately', async () => {
 		const modal = TestBed.inject(
 			ModalController,
@@ -60,18 +74,47 @@ describe('ReferralModalComponent', () => {
 		expect(modal.dismiss).toHaveBeenCalledWith('SNAP');
 	});
 
-	it('keeps Other selected until it is explicitly saved', async () => {
+	it('saves only explicitly submitted custom referrals of 3 to 20 trimmed characters', async () => {
 		const modal = TestBed.inject(
 			ModalController,
 		) as Mocked<ModalController>;
-
-		await component.setValue('Other');
-		await fixture.whenStable();
-		expect(modal.dismiss).not.toHaveBeenCalled();
-
-		component.otherName.set('  Hosted QA  ');
-		await component.saveOther();
-		expect(modal.dismiss).toHaveBeenCalledWith('Other:Hosted QA');
+		await fc.assert(
+			fc.asyncProperty(
+				fc
+					.integer({ min: 0, max: 24 })
+					.map((length) => 'a'.repeat(length)),
+				fc.integer({ min: 0, max: 4 }),
+				async (name, padding) => {
+					modal.dismiss.mockClear();
+					await component.setValue('Other');
+					expect(modal.dismiss).not.toHaveBeenCalled();
+					component.otherName.set(
+						' '.repeat(padding) + name + ' '.repeat(padding),
+					);
+					await component.saveOther();
+					if (name.length >= 3 && name.length <= 20) {
+						expect(modal.dismiss).toHaveBeenCalledExactlyOnceWith(
+							'Other:' + name,
+						);
+					} else {
+						expect(modal.dismiss).not.toHaveBeenCalled();
+					}
+				},
+			),
+			{
+				seed: 20261211,
+				numRuns: 40,
+				examples: [
+					['', 0],
+					['', 2],
+					['ab', 0],
+					['abc', 0],
+					['Hosted QA', 2],
+					['a'.repeat(20), 2],
+					['a'.repeat(21), 0],
+				],
+			},
+		);
 	});
 	it('cancels Other without saving the entered referral', async () => {
 		const modal = TestBed.inject(
@@ -81,17 +124,5 @@ describe('ReferralModalComponent', () => {
 		component.otherName.set('Hosted QA');
 		await component.dismiss();
 		expect(modal.dismiss).toHaveBeenCalledWith();
-	});
-
-	it('does not save empty, short, or overlong custom referrals', async () => {
-		const modal = TestBed.inject(
-			ModalController,
-		) as Mocked<ModalController>;
-		await component.setValue('Other');
-		for (const name of ['', '  ', 'ab', 'a'.repeat(21)]) {
-			component.otherName.set(name);
-			await component.saveOther();
-		}
-		expect(modal.dismiss).not.toHaveBeenCalled();
 	});
 });

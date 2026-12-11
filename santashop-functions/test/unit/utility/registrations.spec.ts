@@ -51,47 +51,72 @@ describe('registrations utility', () => {
 		);
 	});
 
-	it('calculates registration stats from the children collection', () => {
-		const registration = createRegistration({
-			qrcode: 'onsite',
-			children: [
-				{
-					id: 1,
-					firstName: 'Pepper',
-					lastName: 'Elf',
-					dateOfBirth: new Date('2024-01-10T00:00:00.000Z'),
-					ageGroup: AgeGroup.age02,
-					toyType: ToyType.infant,
-					programYearAdded: 2025,
-					enabled: true,
+	it('counts every child in the correct age and toy buckets', () => {
+		const groups = [AgeGroup.age35, AgeGroup.age68, AgeGroup.age911];
+		const categories = [
+			{ ageGroup: AgeGroup.age02, toyType: ToyType.infant },
+			...groups.flatMap((ageGroup) =>
+				[ToyType.boy, ToyType.girl].map((toyType) => ({
+					ageGroup,
+					toyType,
+				})),
+			),
+		];
+		fc.assert(
+			fc.property(
+				fc.array(fc.integer({ min: 0, max: 2 }), {
+					minLength: 7,
+					maxLength: 7,
+				}),
+				fc.boolean(),
+				fc.boolean(),
+				(counts, onsite, edited) => {
+					const [
+						infants,
+						boys35,
+						girls35,
+						boys68,
+						girls68,
+						boys911,
+						girls911,
+					] = counts;
+					const child = createRegistration().children![0];
+					const roster = categories.flatMap((category, index) =>
+						Array.from({ length: counts[index] }, () => ({
+							...child,
+							...category,
+						})),
+					);
+					const registration = createRegistration({
+						qrcode: onsite ? 'onsite' : 'ABCD2345',
+						children: roster.map((entry, id) => ({ ...entry, id })),
+					});
+					expect(
+						calculateRegistrationStats(registration, edited),
+					).toEqual({
+						preregistered: !onsite,
+						children: roster.length,
+						ageGroup02: infants,
+						ageGroup35: boys35 + girls35,
+						ageGroup68: boys68 + girls68,
+						ageGroup911: boys911 + girls911,
+						toyTypeInfant: infants,
+						toyTypeBoy: boys35 + boys68 + boys911,
+						toyTypeGirl: girls35 + girls68 + girls911,
+						modifiedAtCheckIn: edited,
+						zipCode: '80205',
+					});
 				},
-				{
-					id: 2,
-					firstName: 'Jovie',
-					lastName: 'Elf',
-					dateOfBirth: new Date('2017-01-10T00:00:00.000Z'),
-					ageGroup: AgeGroup.age68,
-					toyType: ToyType.girl,
-					programYearAdded: 2025,
-					enabled: true,
-				},
-			],
-		});
-
-		const stats = calculateRegistrationStats(registration, true);
-
-		expect(stats).toEqual({
-			preregistered: false,
-			children: 2,
-			ageGroup02: 1,
-			ageGroup35: 0,
-			ageGroup68: 1,
-			ageGroup911: 0,
-			toyTypeInfant: 1,
-			toyTypeBoy: 0,
-			toyTypeGirl: 1,
-			modifiedAtCheckIn: true,
-			zipCode: '80205',
-		});
+			),
+			{
+				seed: 20261211,
+				numRuns: 50,
+				examples: [
+					[[1, 0, 0, 0, 1, 0, 0], true, true],
+					[[0, 0, 0, 0, 0, 0, 0], false, false],
+					[[1, 1, 1, 1, 1, 1, 1], false, true],
+				],
+			},
+		);
 	});
 });

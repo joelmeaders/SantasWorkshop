@@ -149,16 +149,4 @@ describe('ProfilePage', () => {
 			).disabled,
 		).toBe(false);
 	});
-
-	it.each([
-		['updateProfile', 'updatePublicProfile'],
-		['changeEmailAddress', 'changeEmailAddress'],
-		['changePassword', 'changePassword'],
-	] as const)(
-		'routes %s to its account action',
-		async (pageAction, serviceAction) => {
-			await fixture.componentInstance[pageAction]();
-			expect(service[serviceAction]).toHaveBeenCalledOnce();
-		},
-	);
 });

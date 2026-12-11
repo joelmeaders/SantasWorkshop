@@ -1,3 +1,4 @@
+import * as fc from 'fast-check';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { AppStateService } from './app-state.service';
@@ -9,7 +10,9 @@ describe('AppStateService', () => {
 	let service: AppStateService;
 	let publicParameters$: Subject<PublicParameters | null>;
 
-	const parameters = (overrides: Partial<PublicParameters> = {}): PublicParameters =>
+	const parameters = (
+		overrides: Partial<PublicParameters> = {},
+	): PublicParameters =>
 		({
 			admin: {
 				preRegistrationEnabled: true,
@@ -57,8 +60,8 @@ describe('AppStateService', () => {
 			],
 		});
 		const received: WaitingListSettings[] = [];
-		TestBed.inject(AppStateService).waitingListSettings$.subscribe((value) =>
-			received.push(value),
+		TestBed.inject(AppStateService).waitingListSettings$.subscribe(
+			(value) => received.push(value),
 		);
 		waitingListSettings$.next({
 			joiningEnabled: true,
@@ -78,47 +81,83 @@ describe('AppStateService', () => {
 		]);
 	});
 
-	it('maps public and admin flags from a shared parameter document', () => {
-		const values: {
-			preRegistration: boolean[];
-			onsite: boolean[];
-			checkin: boolean[];
-			cancel: boolean[];
-			change: boolean[];
-			maintenance: boolean[];
-			registration: boolean[];
-			weather: boolean[];
-			account: boolean[];
-		} = {
-			preRegistration: [],
-			onsite: [],
-			checkin: [],
-			cancel: [],
-			change: [],
-			maintenance: [],
-			registration: [],
-			weather: [],
-			account: [],
-		};
-		service.preRegistrationEnabled$.subscribe((value) =>
-			values.preRegistration.push(value),
+	it('maps independent public and admin flags from a shared parameter document', () => {
+		const streams = [
+			service.preRegistrationEnabled$,
+			service.onsiteRegistrationEnabled$,
+			service.checkinEnabled$,
+			service.allowCancelRegistration$,
+			service.allowChangeRegistration$,
+			service.isMaintenanceModeEnabled$,
+			service.isRegistrationEnabled$,
+			service.shopClosedWeather$,
+			service.createAccountEnabled$,
+		];
+		const values: boolean[][] = streams.map(() => []);
+		streams.forEach((stream, index) =>
+			stream.subscribe((value) => values[index].push(value)),
 		);
-		service.onsiteRegistrationEnabled$.subscribe((value) => values.onsite.push(value));
-		service.checkinEnabled$.subscribe((value) => values.checkin.push(value));
-		service.allowCancelRegistration$.subscribe((value) => values.cancel.push(value));
-		service.allowChangeRegistration$.subscribe((value) => values.change.push(value));
-		service.isMaintenanceModeEnabled$.subscribe((value) => values.maintenance.push(value));
-		service.isRegistrationEnabled$.subscribe((value) => values.registration.push(value));
-		service.shopClosedWeather$.subscribe((value) => values.weather.push(value));
-		service.createAccountEnabled$.subscribe((value) => values.account.push(value));
-
-		publicParameters$.next(parameters());
-
-		expect(values).toEqual({
-			preRegistration: [false, true], onsite: [false, true], checkin: [false, true],
-			cancel: [false, true], change: [false, true], maintenance: [true],
-			registration: [true], weather: [true], account: [true],
-		});
+		expect(values).toEqual([
+			[false],
+			[false],
+			[false],
+			[false],
+			[false],
+			[],
+			[],
+			[],
+			[],
+		]);
+		fc.assert(
+			fc.property(
+				fc.array(fc.boolean(), { minLength: 9, maxLength: 9 }),
+				(flags) => {
+					const [
+						preRegistrationEnabled,
+						onsiteRegistrationEnabled,
+						checkinEnabled,
+						allowCancelRegistration,
+						allowChangeRegistration,
+						maintenanceModeEnabled,
+						registrationEnabled,
+						weatherModeEnabled,
+						createAccountEnabled,
+					] = flags;
+					publicParameters$.next(
+						parameters({
+							admin: {
+								preRegistrationEnabled,
+								onsiteRegistrationEnabled,
+								checkinEnabled,
+								allowCancelRegistration,
+								allowChangeRegistration,
+							},
+							maintenanceModeEnabled,
+							registrationEnabled,
+							weatherModeEnabled,
+							createAccountEnabled,
+						}),
+					);
+					expect(values.map((history) => history.at(-1))).toEqual(
+						flags,
+					);
+				},
+			),
+			{
+				seed: 20261211,
+				numRuns: 40,
+				examples: [
+					[Array(9).fill(true)],
+					[Array(9).fill(false)],
+					...Array.from({ length: 9 }, (_, enabled): [boolean[]] => [
+						Array.from(
+							{ length: 9 },
+							(_, index) => index === enabled,
+						),
+					]),
+				],
+			},
+		);
 	});
 
 	it('waits for startup and selects one operational notice per settings snapshot', () => {
@@ -149,7 +188,11 @@ describe('AppStateService', () => {
 		startupSettled$.next();
 		publicParameters$.next(parameters({ registrationEnabled: false }));
 		publicParameters$.next(open);
-		publicParameters$.next({ ...open, weatherModeEnabled: true, registrationEnabled: false });
+		publicParameters$.next({
+			...open,
+			weatherModeEnabled: true,
+			registrationEnabled: false,
+		});
 		publicParameters$.next({ ...open, registrationEnabled: false });
 		expect(notices).toEqual([
 			undefined,
@@ -164,7 +207,9 @@ describe('AppStateService', () => {
 		const registrations: boolean[] = [];
 		const messages: unknown[] = [];
 		const alerts: unknown[] = [];
-		service.isRegistrationEnabled$.subscribe((value) => registrations.push(value));
+		service.isRegistrationEnabled$.subscribe((value) =>
+			registrations.push(value),
+		);
 		service.messageDoc$.subscribe((value) => messages.push(value));
 		service.globalAlert$.subscribe((value) => alerts.push(value));
 		const value = parameters();

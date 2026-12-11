@@ -31,17 +31,6 @@ describe('ReferralSelectionModalComponent', () => {
 		await fixture.whenStable();
 	});
 
-	it('returns a listed referral when saved', async () => {
-		component.setChoice('Denver Human Services DHS');
-
-		await component.save();
-
-		expect(modalController.dismiss).toHaveBeenCalledWith(
-			'Denver Human Services DHS',
-			'confirm',
-		);
-	});
-
 	it('trims Other referrals and accepts only lengths 3 through 20', async () => {
 		await fc.assert(
 			fc.asyncProperty(

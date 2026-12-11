@@ -1,22 +1,37 @@
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { newOnboardUserForm } from './sign-up.form';
 
 describe('newOnboardUserForm', () => {
-	it('accepts a normal valid email address longer than 40 characters', () => {
-		const form = newOnboardUserForm();
-		const emailAddress = 'joelmeaders+qa0907-customer-journeys@gmail.com';
-
-		form.controls.emailAddress.setValue(emailAddress);
-
-		expect(emailAddress.length).toBeGreaterThan(40);
-		expect(form.controls.emailAddress.valid).toBe(true);
-	});
-
-	it('keeps the backend email length safety bound', () => {
-		const form = newOnboardUserForm();
-
-		form.controls.emailAddress.setValue(`${'a'.repeat(242)}@example.test`);
-
-		expect(form.controls.emailAddress.hasError('maxlength')).toBe(true);
+	it('accepts valid long emails and enforces the backend maximum length', () => {
+		const email = newOnboardUserForm().controls.emailAddress;
+		fc.assert(
+			fc.property(
+				fc.integer({ min: 1, max: 260 }),
+				fc.boolean(),
+				(length, useAlias) => {
+					const localPart =
+						useAlias && length >= 5
+							? `${'a'.repeat(length - 4)}+q-a`
+							: 'a'.repeat(length);
+					const address = `${localPart}@example.test`;
+					email.setValue(address);
+					expect(email.hasError('maxlength')).toBe(
+						address.length > 254,
+					);
+					if (length <= 64) expect(email.valid).toBe(true);
+				},
+			),
+			{
+				seed: 20261211,
+				numRuns: 40,
+				examples: [
+					[28, true],
+					[64, false],
+					[241, false],
+					[242, false],
+				],
+			},
+		);
 	});
 });

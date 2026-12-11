@@ -1,3 +1,4 @@
+import fc from 'fast-check';
 import { beforeEach, describe, expect, it, type Mocked, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { AlertController } from '@ionic/angular/standalone';
@@ -125,30 +126,56 @@ describe('ScheduleEditorPage', () => {
 		expect(fixture.nativeElement.textContent).not.toContain('1 slots');
 	});
 
-	it('updateCapacity() should reject an empty value', async () => {
-		// Arrange
+	it('updates inline capacity only for non-negative whole numbers', async () => {
 		const slot = createRow({ id: 'slot-1' });
-
-		// Act
-		await component.updateCapacity(slot, createValueEvent(''));
-
-		// Assert
-		expect(scheduleEditorService.bulkUpdate).not.toHaveBeenCalled();
-		expect(alerts.create).toHaveBeenCalled();
+		await fc.assert(
+			fc.asyncProperty(
+				fc.oneof(
+					fc.integer({ min: -100, max: 100 }).map(String),
+					fc
+						.integer({ min: -100, max: 100 })
+						.map((value) => String(value + 0.5)),
+					fc.constantFrom('', 'invalid', null),
+				),
+				async (value) => {
+					alerts.create.mockClear();
+					scheduleEditorService.bulkUpdate.mockClear();
+					await component.updateCapacity(
+						slot,
+						createValueEvent(value),
+					);
+					const number = Number(value);
+					if (
+						value !== '' &&
+						value !== null &&
+						Number.isInteger(number) &&
+						number >= 0
+					) {
+						expect(
+							scheduleEditorService.bulkUpdate,
+						).toHaveBeenCalledExactlyOnceWith([slot], {
+							maxSlots: number,
+						});
+						expect(alerts.create).not.toHaveBeenCalled();
+					} else {
+						expect(
+							scheduleEditorService.bulkUpdate,
+						).not.toHaveBeenCalled();
+						expect(alerts.create).toHaveBeenCalledWith(
+							expect.objectContaining({
+								header: 'Invalid capacity',
+							}),
+						);
+					}
+				},
+			),
+			{
+				seed: 20261211,
+				numRuns: 40,
+				examples: [[''], ['1.5'], ['-1'], ['0'], ['1'], [null]],
+			},
+		);
 	});
-
-	it('updateCapacity() should reject a fractional value', async () => {
-		// Arrange
-		const slot = createRow({ id: 'slot-1' });
-
-		// Act
-		await component.updateCapacity(slot, createValueEvent('1.5'));
-
-		// Assert
-		expect(scheduleEditorService.bulkUpdate).not.toHaveBeenCalled();
-		expect(alerts.create).toHaveBeenCalled();
-	});
-
 	it('applyBulkEdit() should reject invalid negative capacities', async () => {
 		// Arrange
 		component.selectedSlotIds = new Set(['slot-1']);

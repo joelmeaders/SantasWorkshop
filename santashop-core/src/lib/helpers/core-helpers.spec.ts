@@ -37,30 +37,47 @@ describe('core helpers', () => {
 		});
 	});
 
-	it('converts dates and timestamps and parses local calendar dates', () => {
-		const date = new Date('2026-12-10T12:00:00Z');
-		expect(dateToTimestamp(date).toDate()).toEqual(date);
-		expect(timestampToDate({ toDate: () => date } as unknown as Date)).toBe(
-			date,
-		);
-		expect(timestampToDate(date)).toBe(date);
-		const local = yyyymmddToLocalDate('2026-12-15');
-		expect([
-			local.getFullYear(),
-			local.getMonth(),
-			local.getDate(),
-		]).toEqual([2026, 11, 15]);
-	});
-
-	it('serializes birth dates without shifting the calendar day', () => {
-		expect(dateToCalendarString(new Date(Date.UTC(2016, 11, 31)))).toBe(
-			'2016-12-31',
-		);
-		expect(dateToCalendarString(new Date(Date.UTC(2017, 0, 1)))).toBe(
-			'2017-01-01',
-		);
-		expect(dateToCalendarString(new Date(2017, 0, 2, 12))).toBe(
-			'2017-01-02',
+	it('preserves calendar dates across local dates and UTC-midnight Firestore dates', () => {
+		fc.assert(
+			fc.property(
+				fc.integer({ min: 1900, max: 2050 }),
+				fc.integer({ min: 1, max: 12 }),
+				fc.integer({ min: 1, max: 28 }),
+				(year, month, day) => {
+					const calendar = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+					const utc = new Date(Date.UTC(year, month - 1, day));
+					const localNoon = new Date(year, month - 1, day, 12);
+					const local = yyyymmddToLocalDate(calendar);
+					expect(local).toEqual(new Date(year, month - 1, day));
+					expect(dateToCalendarString(utc)).toBe(calendar);
+					expect(dateToCalendarString(localNoon)).toBe(calendar);
+					const instant = new Date(
+						Date.UTC(year, month - 1, day, 12),
+					);
+					const stored = dateToTimestamp(instant);
+					expect(stored.toDate()).toEqual(instant);
+					expect(timestampToDate(stored as unknown as Date)).toEqual(
+						instant,
+					);
+					expect(timestampToDate(localNoon)).toBe(localNoon);
+					expect(
+						timestampToDate({
+							toDate: () => instant,
+						} as unknown as Date),
+					).toBe(instant);
+				},
+			),
+			{
+				seed: 20261211,
+				numRuns: 60,
+				examples: [
+					[2016, 12, 31],
+					[2017, 1, 1],
+					[2017, 1, 2],
+					[2026, 12, 10],
+					[2026, 12, 15],
+				],
+			},
 		);
 	});
 

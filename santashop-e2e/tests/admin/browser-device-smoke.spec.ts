@@ -71,12 +71,14 @@ test.describe('staff browser and device compatibility', () => {
 		await clearData();
 	});
 
-	test('BROWSER-ADMIN-001 keeps sign-in and manual scan entry usable when camera permission is denied', async ({
+	test('BROWSER-ADMIN-001 keeps sign-in and manual scan entry usable when camera access fails', async ({
 		page,
+		browserName,
 		seedAdminUser,
 		seedPublicParams,
 	}) => {
 		await page.addInitScript(() => {
+			if (!navigator.mediaDevices?.getUserMedia) return;
 			Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {
 				configurable: true,
 				value: async () => {
@@ -109,16 +111,24 @@ test.describe('staff browser and device compatibility', () => {
 			.toBe(true);
 		await checkInNav.click();
 		await expect(page).toHaveURL(/\/admin\/checkin(?:\/scan)?$/);
-		await page.locator('#startCameraButton').click();
-		await expect(page.locator('html')).toHaveAttribute(
-			'data-camera-permission-requested',
-			'true',
+		// Some desktop WebKit builds expose no media API. Manual entry must
+		// still work after an unsuccessful camera start in that environment.
+		const hasMediaApi = await page.evaluate(
+			() => typeof navigator.mediaDevices?.getUserMedia === 'function',
 		);
-		await expect(
-			page.getByText(
-				'Allow camera access to scan, or enter the code manually.',
-			),
-		).toBeVisible();
+		if (browserName !== 'webkit') expect(hasMediaApi).toBe(true);
+		await page.locator('#startCameraButton').click();
+		if (hasMediaApi) {
+			await expect(page.locator('html')).toHaveAttribute(
+				'data-camera-permission-requested',
+				'true',
+			);
+			await expect(
+				page.getByText(
+					'Allow camera access to scan, or enter the code manually.',
+				),
+			).toBeVisible();
+		}
 		const resolutions: unknown[] = [];
 		page.on('request', (request) => {
 			if (

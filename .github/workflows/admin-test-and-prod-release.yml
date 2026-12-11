@@ -53,12 +53,12 @@ jobs:
     secrets:
       TEST_FIREBASE_API_KEY: ${{ secrets.TEST_FIREBASE_API_KEY }}
       FIREBASE_SERVICE_ACCOUNT_SANTAS_WORKSHOP_TEST: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_SANTAS_WORKSHOP_TEST }}
-    if: always() && !cancelled() && needs.prepare_release.result == 'success'
+    if: always() && !cancelled() && needs.prepare_release.result == 'success' && needs.prepare_release.outputs.direct_prod != 'true'
   deploy_prod:
     needs:
       - prepare_release
       - release
-    if: always() && !cancelled() && needs.prepare_release.result == 'success' && needs.release.result == 'success' && (github.event_name == 'push' || inputs.deployment_target == 'prod')
+    if: always() && !cancelled() && needs.prepare_release.result == 'success' && (needs.release.result == 'success' || (needs.prepare_release.outputs.direct_prod == 'true' && needs.release.result == 'skipped')) && (github.event_name == 'push' || inputs.deployment_target == 'prod')
     uses: ./.github/workflows/ui-target.yml
     with:
       target: admin

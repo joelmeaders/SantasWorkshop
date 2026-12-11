@@ -138,3 +138,38 @@ for (const [commitMessage, skipped] of [
 		);
 		assert.equal(result.skipTests, skipped);
 	});
+
+for (const [message, directProd] of [
+	['Emergency repair [emergency prod]', true],
+	['Emergency repair [EMERGENCY PROD]', true],
+	['Ordinary repair\n\nDocuments [emergency prod]', false],
+]) {
+	test(`direct production marker is subject-only: ${JSON.stringify(message)}`, async () => {
+		const f = fixture();
+		const result = await verifyRelease(
+			{ ...f.options, commitMessage: message },
+			f.api,
+		);
+		assert.equal(result.directProd, directProd);
+		assert.equal(result.skipTests, directProd);
+		if (directProd)
+			assert.match(
+				releaseSummary(result),
+				/TEST deployment skipped by owner/,
+			);
+	});
+}
+test('non-owner cannot declare a direct production emergency', async () => {
+	const f = fixture();
+	await assert.rejects(
+		verifyRelease(
+			{
+				...f.options,
+				actor: 'contributor',
+				commitMessage: 'Fix [emergency prod]',
+			},
+			f.api,
+		),
+		/repository owner/,
+	);
+});

@@ -16,6 +16,7 @@ import {
 	filter,
 	from,
 	fromEvent,
+	interval,
 	merge,
 	of,
 	switchMap,
@@ -23,6 +24,8 @@ import {
 	throttleTime,
 	type Observable,
 } from 'rxjs';
+
+const UPDATE_CHECK_INTERVAL_MS = 300_000;
 
 export type AppUpdateNotice = 'ready' | 'failed' | 'unrecoverable' | null;
 
@@ -103,10 +106,14 @@ export class AppUpdateService {
 				filter(Boolean),
 				take(1),
 				switchMap(() =>
-					merge(of(undefined), returnToApp$).pipe(
-						throttleTime(300_000, undefined, {
+					merge(
+						of(undefined),
+						interval(UPDATE_CHECK_INTERVAL_MS),
+						returnToApp$,
+					).pipe(
+						throttleTime(UPDATE_CHECK_INTERVAL_MS, undefined, {
 							leading: true,
-							trailing: false,
+							trailing: true,
 						}),
 						exhaustMap(() => this.checkForUpdate()),
 					),

@@ -22,6 +22,8 @@ on:
         value: ${{ jobs.verify.outputs.sha }}
       skip_tests:
         value: ${{ jobs.verify.outputs.skip_tests }}
+      direct_prod:
+        value: ${{ jobs.verify.outputs.direct_prod }}
 permissions:
   contents: read
 jobs:
@@ -30,6 +32,7 @@ jobs:
     outputs:
       sha: ${{ steps.verify.outputs.sha }}
       skip_tests: ${{ steps.verify.outputs.skip_tests }}
+      direct_prod: ${{ steps.verify.outputs.direct_prod }}
     steps:
       # This is workflow source, never the unchecked release_ref.
       - uses: actions/checkout@v7

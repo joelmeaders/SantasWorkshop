@@ -49,13 +49,30 @@ unit, integration, and browser suites. The summary records the skip explicitly.
 It does not change PR checks or the independent Storybook workflow.
 
 Skipped test jobs do not block TEST or the production approval. Tests that run
-and fail still block release. A failed, cancelled, or skipped TEST deployment
-never offers production. Dependency installation, lint/build steps, artifact
+and fail still block release. A failed or cancelled TEST deployment never offers production. Ordinary releases also never offer production after a skipped TEST deployment. Dependency installation, lint/build steps, artifact
 audits, configuration checks, and deployment checks still run. Functions load
 test mode always stops in TEST.
 
 Use `[skip tests]` for this fast path. GitHub's `[skip ci]` and `[ci skip]` markers
 skip the entire push workflow, including deployment and the approval step.
+
+### Direct production for a time-critical emergency
+
+Only the owner may use `[emergency prod]` in the squash commit subject for an
+urgent repair after explicitly approving the PR merge. This skips the release
+test suites and TEST deployment, but keeps the exact-SHA gate, affected-target
+selection, production environment approval, build/configuration checks, and
+post-deployment verification. Ordinary releases are unchanged. PR protections
+are unchanged; any exception to them must be explicitly approved by the owner.
+
+Before approving production, review the candidate and confirm no older release
+for the affected target is still waiting to deploy. Record the previous known-
+good release. Verify production after deployment, and for UI fixes have staff
+finish or reconcile the current check-in before accepting the Refresh page
+prompt; check one staff device before refreshing others. Hosting rollback does
+not restore Functions or undo data/email side effects. Use the supported
+Functions release procedure for backend recovery. Never use this for routine
+releases or to alter production data.
 
 ### Manual releases and rollback
 

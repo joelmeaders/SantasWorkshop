@@ -71,18 +71,43 @@ export default defineConfig({
 	 * Most customers use the application on a phone. Keep the integrated suite
 	 * on one Chromium-backed mobile profile for fast, representative feedback.
 	 */
-	projects: [
-		{
-			name: 'mobile-chrome',
-			testIgnore: /desktop-smoke\.spec\.ts$/,
-			use: { ...devices['Pixel 5'] },
-		},
-		{
-			name: 'desktop-chrome-smoke',
-			testMatch: /desktop-smoke\.spec\.ts$/,
-			use: { ...devices['Desktop Chrome'] },
-		},
-	],
+	projects:
+		process.env['E2E_COMPATIBILITY'] === 'true'
+			? [
+					{
+						name: 'firefox-smoke',
+						testMatch: /browser-device-smoke\.spec\.ts$/,
+						grep: /BROWSER-(PUB|ADMIN)-001/,
+						use: {
+							...devices['Desktop Firefox'],
+							viewport: { width: 393, height: 851 },
+						},
+					},
+					{
+						name: 'phone-webkit-smoke',
+						testMatch: /browser-device-smoke\.spec\.ts$/,
+						grep: /BROWSER-(PUB|ADMIN)-001/,
+						use: { ...devices['iPhone 13'] },
+					},
+					{
+						name: 'tablet-webkit-smoke',
+						testMatch: /browser-device-smoke\.spec\.ts$/,
+						grep: /BROWSER-(PUB|ADMIN)-001/,
+						use: { ...devices['iPad Mini'] },
+					},
+				]
+			: [
+					{
+						name: 'mobile-chrome',
+						testIgnore: /desktop-smoke\.spec\.ts$/,
+						use: { ...devices['Pixel 5'] },
+					},
+					{
+						name: 'desktop-chrome-smoke',
+						testMatch: /desktop-smoke\.spec\.ts$/,
+						use: { ...devices['Desktop Chrome'] },
+					},
+				],
 
 	/* Run your local dev server before starting the tests */
 	// Note: We don't use webServer here because we need to coordinate

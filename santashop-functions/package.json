@@ -48,6 +48,7 @@
 		"babel-loader": "catalog:functions",
 		"core-js": "catalog:functions",
 		"eslint": "catalog:functions",
+		"fast-check": "catalog:",
 		"@vitest/coverage-v8": "catalog:functions",
 		"ts-loader": "catalog:functions",
 		"typescript": "catalog:functions",

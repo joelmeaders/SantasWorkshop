@@ -803,6 +803,9 @@ importers:
       express:
         specifier: catalog:functions
         version: 5.3.0
+      fast-check:
+        specifier: 'catalog:'
+        version: 4.11.0
       globals:
         specifier: 'catalog:'
         version: 17.14.0

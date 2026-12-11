@@ -1,3 +1,4 @@
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { ToyType } from '@santashop/models';
 import {
@@ -36,81 +37,65 @@ describe('registration mutation support', () => {
 		).toThrow(/already used for a different operation/);
 	});
 
-	it('canonicalizes children and applies age-appropriate toy validation', () => {
-		const child = canonicalizeChild({
-			id: 2,
-			firstName: ' Noelle ',
-			lastName: ' Elf ',
-			dateOfBirth: new Date(PROGRAM_YEAR - 5, 5, 10),
-			toyType: ToyType.girl,
-		});
-		expect(child).toMatchObject({
-			id: 2,
-			firstName: 'Noelle',
-			lastName: 'Elf',
-			toyType: ToyType.girl,
-		});
-		expect(() =>
-			canonicalizeChild({
-				id: 3,
-				firstName: 'Baby',
-				lastName: 'Elf',
-				dateOfBirth: new Date(PROGRAM_YEAR - 1, 5, 10),
-				toyType: ToyType.girl,
-			}),
-		).toThrow(/Infant children must use the infant toy type/);
-	});
-
-	it('accepts age 11 and rejects age 12 at the program-year cutoff', () => {
-		const eligibleChild = canonicalizeChild({
-			id: 4,
-			firstName: 'Older',
-			lastName: 'Elf',
-			dateOfBirth: new Date(PROGRAM_YEAR - 11, 0, 1),
-			toyType: ToyType.girl,
-		});
-
-		expect(eligibleChild.ageGroup).toBe('9-11');
-		expect(() =>
-			canonicalizeChild({
-				id: 5,
-				firstName: 'Too Old',
-				lastName: 'Elf',
-				dateOfBirth: new Date(PROGRAM_YEAR - 12, 11, 31),
-				toyType: ToyType.girl,
-			}),
-		).toThrow(/eligible age range/);
-	});
-
-	it('normalizes date-only and event-time birth dates to UTC calendar dates', () => {
-		const expectedDate = new Date(`${PROGRAM_YEAR}-12-31T00:00:00.000Z`);
-		const dateOnlyChild = canonicalizeChild({
-			id: 6,
-			firstName: 'New',
-			lastName: 'Year',
-			dateOfBirth: `${PROGRAM_YEAR}-12-31`,
-			toyType: ToyType.infant,
-		});
-		const legacyDateChild = canonicalizeChild({
-			id: 7,
-			firstName: 'New',
-			lastName: 'Year',
-			dateOfBirth: new Date(`${PROGRAM_YEAR}-12-31T07:00:00.000Z`),
-			toyType: ToyType.infant,
-		});
-		const legacyTimestampChild = canonicalizeChild({
-			id: 8,
-			firstName: 'New',
-			lastName: 'Year',
-			dateOfBirth: {
-				toDate: () => new Date(`${PROGRAM_YEAR}-12-31T07:00:00.000Z`),
+	it('canonicalizes eligible children and rejects incompatible ages and toys', () => {
+		const groups = ['0-2', '3-5', '6-8', '9-11'];
+		fc.assert(
+			fc.property(
+				fc.integer({ min: -1, max: 13 }),
+				fc.constantFrom('01-01', '06-10', '12-31'),
+				(age, birthday) => {
+					const date = `${PROGRAM_YEAR - age}-${birthday}`;
+					const birthDate = new Date(date + 'T00:00:00.000Z');
+					const eventDate = new Date(date + 'T07:00:00.000Z');
+					const data = {
+						id: 2,
+						firstName: ' Noelle ',
+						lastName: ' Elf ',
+						dateOfBirth: date,
+						toyType: age < 3 ? ToyType.infant : ToyType.girl,
+					};
+					if (age < 0 || age >= 12) {
+						expect(() => canonicalizeChild(data)).toThrow(
+							/eligible age range/,
+						);
+						return;
+					}
+					for (const dateOfBirth of [
+						date,
+						eventDate,
+						{ toDate: () => eventDate },
+					]) {
+						expect(
+							canonicalizeChild({ ...data, dateOfBirth }),
+						).toMatchObject({
+							id: 2,
+							firstName: 'Noelle',
+							lastName: 'Elf',
+							dateOfBirth: birthDate,
+							ageGroup: groups[Math.floor(age / 3)],
+							toyType: data.toyType,
+						});
+					}
+					expect(() =>
+						canonicalizeChild({
+							...data,
+							toyType: age < 3 ? ToyType.girl : ToyType.infant,
+						}),
+					).toThrow(/infant toy type/i);
+				},
+			),
+			{
+				seed: 20261210,
+				numRuns: 60,
+				examples: [
+					[0, '12-31'],
+					[1, '06-10'],
+					[5, '06-10'],
+					[11, '01-01'],
+					[12, '12-31'],
+				],
 			},
-			toyType: ToyType.infant,
-		});
-
-		expect(dateOnlyChild.dateOfBirth).toEqual(expectedDate);
-		expect(legacyDateChild.dateOfBirth).toEqual(expectedDate);
-		expect(legacyTimestampChild.dateOfBirth).toEqual(expectedDate);
+		);
 	});
 
 	it('rejects an overflowing date-only birth date', () => {

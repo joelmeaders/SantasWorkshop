@@ -89,16 +89,6 @@ describe('AuthService', () => {
 		service = TestBed.inject(AuthService);
 	});
 
-	it('currentUser$: should make expected calls', async () => {
-		// Arrange
-
-		// Act
-		await firstValueFrom(service.currentUser$);
-
-		// Assert
-		expect(authStateSpy).toHaveBeenCalledTimes(1);
-	});
-
 	it('currentUser$ emits the refreshed identity for cached consumers', async () => {
 		const refreshedUser = {
 			...mockUser,
@@ -112,6 +102,7 @@ describe('AuthService', () => {
 
 		await service.refreshCurrentUser();
 
+		expect(authStateSpy).toHaveBeenCalledTimes(1);
 		expect(values).toEqual([mockUser, refreshedUser]);
 		subscription.unsubscribe();
 	});

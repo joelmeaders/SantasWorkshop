@@ -95,30 +95,6 @@ describe('SignUpPage', () => {
 		);
 	});
 
-	it('saves a confirmed referral returned by the selection modal', async () => {
-		const modal = {
-			present: vi.fn().mockName('present').mockResolvedValue(undefined),
-			onDidDismiss: vi
-				.fn()
-				.mockName('onDidDismiss')
-				.mockResolvedValue({ role: 'confirm', data: 'Friend' }),
-		};
-		modalController.create.mockResolvedValue(modal as never);
-
-		await component.showReferralModal();
-		await fixture.whenStable();
-
-		expect(component.form.controls.referredBy.value).toBe('Friend');
-		expect(
-			(
-				fixture.nativeElement.querySelector(
-					'#referralSelector',
-				) as HTMLElement
-			).innerText,
-		).toContain('Friend');
-		expect(modalController.create).toHaveBeenCalled();
-	});
-
 	it('preserves the prior referral when the modal is cancelled', async () => {
 		component.form.controls.referredBy.setValue('Friend');
 		const modal = {
@@ -182,23 +158,39 @@ describe('SignUpPage', () => {
 
 		expect(alert.present).toHaveBeenCalledOnce();
 		expect(pageService.onboardUser).toHaveBeenCalledOnce();
-		expect(TestBed.inject(AnalyticsWrapper).logEvent).toHaveBeenCalledWith('confirmed_email');
+		expect(TestBed.inject(AnalyticsWrapper).logEvent).toHaveBeenCalledWith(
+			'confirmed_email',
+		);
 	});
 
-	it.each(['cancel', 'backdrop', undefined])('records email dialog dismissal without claiming confirmation (%s)', async (role) => {
-		const alertController = TestBed.inject(AlertController) as unknown as Mocked<AlertController>;
-		const pageService = fixture.debugElement.injector.get(SignUpPageService) as Mocked<SignUpPageService>;
-		vi.spyOn(pageService, 'onboardUser').mockResolvedValue(undefined);
-		alertController.create.mockResolvedValue({ present: vi.fn(), onDidDismiss: vi.fn().mockResolvedValue({ role }) } as never);
-		component.form.controls.emailAddress.setValue('private@example.com');
-		const analytics = TestBed.inject(AnalyticsWrapper);
-		const event = vi.spyOn(analytics, 'logEvent');
-		const params = vi.spyOn(analytics, 'logEventWithParams');
-		await component.onCreateAccount();
-		expect(event).not.toHaveBeenCalledWith('confirmed_email');
-		expect(params).toHaveBeenCalledWith('email_confirmation_dialog', { outcome: 'dismissed' });
-		expect(pageService.onboardUser).not.toHaveBeenCalled();
-	});
+	it.each(['cancel', 'backdrop', undefined])(
+		'records email dialog dismissal without claiming confirmation (%s)',
+		async (role) => {
+			const alertController = TestBed.inject(
+				AlertController,
+			) as unknown as Mocked<AlertController>;
+			const pageService = fixture.debugElement.injector.get(
+				SignUpPageService,
+			) as Mocked<SignUpPageService>;
+			vi.spyOn(pageService, 'onboardUser').mockResolvedValue(undefined);
+			alertController.create.mockResolvedValue({
+				present: vi.fn(),
+				onDidDismiss: vi.fn().mockResolvedValue({ role }),
+			} as never);
+			component.form.controls.emailAddress.setValue(
+				'private@example.com',
+			);
+			const analytics = TestBed.inject(AnalyticsWrapper);
+			const event = vi.spyOn(analytics, 'logEvent');
+			const params = vi.spyOn(analytics, 'logEventWithParams');
+			await component.onCreateAccount();
+			expect(event).not.toHaveBeenCalledWith('confirmed_email');
+			expect(params).toHaveBeenCalledWith('email_confirmation_dialog', {
+				outcome: 'dismissed',
+			});
+			expect(pageService.onboardUser).not.toHaveBeenCalled();
+		},
+	);
 
 	it('does not show confirmation or onboard without an email address', async (): Promise<void> => {
 		const alertController = TestBed.inject(

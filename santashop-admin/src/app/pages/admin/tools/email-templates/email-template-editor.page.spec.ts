@@ -116,16 +116,6 @@ describe('EmailTemplateEditorPage', () => {
 		await fixture.whenStable();
 	});
 
-	it('loads the template details when entering the page', async () => {
-		// Act
-		await component.ionViewWillEnter();
-
-		// Assert
-		expect(emailTemplateService.getEmailTemplate).toHaveBeenCalledWith(
-			'registration-confirmation',
-		);
-	});
-
 	it('merges subject placeholders into the runtime field mapping list', async () => {
 		// Act
 		await component.ionViewWillEnter();
@@ -401,36 +391,31 @@ describe('EmailTemplateEditorPage', () => {
 		);
 	});
 
-	it('deletes a confirmed saved template and routes back to the template list', async () => {
+	it('keeps the editor open and reports a failed template deletion', async () => {
 		await component.ionViewWillEnter();
 		const alerts = TestBed.inject(
 			AlertController,
 		) as Mocked<AlertController>;
-		const confirmation = {
+		const navigate = vi.spyOn(TestBed.inject(Router), 'navigate');
+		alerts.create.mockResolvedValueOnce({
 			present: vi.fn().mockResolvedValue(undefined),
 			onDidDismiss: vi.fn().mockResolvedValue({ role: 'destructive' }),
-		};
-		const deleted = {
-			present: vi.fn().mockResolvedValue(undefined),
-			onDidDismiss: vi.fn().mockResolvedValue(undefined),
-		};
-		alerts.create.mockResolvedValueOnce(
-			confirmation as unknown as HTMLIonAlertElement,
+		} as unknown as HTMLIonAlertElement);
+		emailTemplateService.deleteEmailTemplate.mockRejectedValueOnce(
+			new Error('Template deletion unavailable'),
 		);
-		alerts.create.mockResolvedValueOnce(
-			deleted as unknown as HTMLIonAlertElement,
-		);
-		emailTemplateService.deleteEmailTemplate.mockResolvedValue(undefined);
-		const router = TestBed.inject(Router);
-		const navigate = vi.spyOn(router, 'navigate');
 
 		await component.deleteTemplate();
 
-		expect(emailTemplateService.deleteEmailTemplate).toHaveBeenCalledWith(
-			'registration-confirmation',
+		expect(alerts.create).toHaveBeenCalledWith(
+			expect.objectContaining({
+				header: 'Something went wrong',
+				message: 'Template deletion unavailable',
+			}),
 		);
-		expect(navigate).toHaveBeenCalledWith(['/admin/email-templates']);
+		expect(navigate).not.toHaveBeenCalled();
 	});
+
 	it('invalidates seasonal review after content changes and blocks publication of unsaved edits', async () => {
 		await component.ionViewWillEnter();
 		component.form.controls['seasonalReviewRequired'].setValue(true);

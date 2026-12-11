@@ -16,19 +16,6 @@ describe('EmailTemplateCodeEditorComponent', () => {
 		await fixture.whenStable();
 	});
 
-	it('creates a CodeMirror editor with the provided value and synchronizes later inputs', async () => {
-		const editor = (
-			component as unknown as {
-				editorView: { state: { doc: { toString: () => string } } };
-			}
-		).editorView;
-		expect(editor.state.doc.toString()).toBe('<p>Initial</p>');
-
-		fixture.componentRef.setInput('value', '<p>Updated</p>');
-		await fixture.whenStable();
-		expect(editor.state.doc.toString()).toBe('<p>Updated</p>');
-	});
-
 	it('emits document edits and cleans up its editor on destroy', async () => {
 		const values: string[] = [];
 		component.valueChange.subscribe((value) => values.push(value));

@@ -85,7 +85,13 @@ test.describe('admin email-template tools', () => {
 		await page
 			.locator('ion-input[formControlName="subjectPart"] input')
 			.fill('Updated {{firstName}}');
-		await page.locator('.cm-content').fill('<p>Updated {{firstName}}</p>');
+		const htmlEditor = page.locator('.cm-content');
+		// CodeMirror manages selection itself; use real keyboard input to replace the draft.
+		await htmlEditor.press('ControlOrMeta+A');
+		await htmlEditor.press('Backspace');
+		await expect(htmlEditor).toHaveText('');
+		await page.keyboard.insertText('<p>Updated {{firstName}}</p>');
+		await expect(htmlEditor).toHaveText('<p>Updated {{firstName}}</p>');
 		await page.locator('section.action-row ion-button').first().click();
 		await expect(page.locator('ion-alert')).toContainText(
 			'Revision r2 saved.',
@@ -100,6 +106,48 @@ test.describe('admin email-template tools', () => {
 		await expect(
 			page.getByText('Revision r2', { exact: true }),
 		).toBeVisible();
+
+		await page.goto('/admin/email-templates');
+		const savedTemplate = page.locator('ion-item').filter({
+			hasText: 'E2E Registration Template',
+		});
+		await expect(savedTemplate).toContainText('e2e-registration-template');
+		await expect(savedTemplate).toContainText('Registration confirmation');
+		await expect(savedTemplate).toContainText('Saved r2');
+		await savedTemplate.click();
+		await expect(page).toHaveURL(
+			/\/admin\/email-templates\/e2e-registration-template$/,
+		);
+		await expect(
+			page.locator('ion-input[formControlName="subjectPart"] input'),
+		).toHaveValue('Updated {{firstName}}');
+		await expect(page.locator('.cm-content')).toHaveText(
+			'<p>Updated {{firstName}}</p>',
+		);
+		const revisionOne = page.locator('ion-item').filter({
+			has: page.getByText('Revision r1', { exact: true }),
+		});
+		await revisionOne
+			.getByRole('button', { name: 'Load', exact: true })
+			.click();
+		await expect(
+			page.locator('ion-input[formControlName="subjectPart"] input'),
+		).toHaveValue('Hello {{firstName}}');
+		await expect(page.locator('.cm-content')).toHaveText(
+			'<p>Hello {{firstName}}</p>',
+		);
+		const revisionTwo = page.locator('ion-item').filter({
+			has: page.getByText('Revision r2', { exact: true }),
+		});
+		await revisionTwo
+			.getByRole('button', { name: 'Load', exact: true })
+			.click();
+		await expect(
+			page.locator('ion-input[formControlName="subjectPart"] input'),
+		).toHaveValue('Updated {{firstName}}');
+		await expect(page.locator('.cm-content')).toHaveText(
+			'<p>Updated {{firstName}}</p>',
+		);
 
 		await page.locator('section.action-row ion-button').nth(3).click();
 		const deleteAlert = page.locator('ion-alert');

@@ -1,3 +1,4 @@
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import type { Registration } from '../../../src/models';
 import {
@@ -77,61 +78,64 @@ describe('reporting statistics compatibility and cohort definitions', () => {
 		expect(stats.checkedInRegistrations).toBe(1);
 	});
 
-	it('counts only appointments before today and suppresses attendance rates for unknown legacy statuses', () => {
-		const pastRegistration = {
+	it('counts past attendance cohorts independently of today and cancelled registrations', () => {
+		const appointment = {
 			registrationSubmittedOn: submitted,
 			dateTimeSlot: { dateTime: past },
 		};
-		const stats = calculate(
-			[
-				registration('confirmed', {
-					...pastRegistration,
-					hasCheckedIn: true,
+		const cohorts: Partial<Registration>[] = [
+			{ ...appointment, hasCheckedIn: true },
+			{ ...appointment, hasCheckedIn: false },
+			appointment,
+			appointment,
+			{ ...appointment, dateTimeSlot: { dateTime: today } },
+			{ ...appointment, cancelledOn: past },
+		];
+		fc.assert(
+			fc.property(
+				fc.array(fc.integer({ min: 0, max: 6 }), {
+					minLength: 6,
+					maxLength: 6,
 				}),
-				registration('unchecked', {
-					...pastRegistration,
-					hasCheckedIn: false,
-				}),
-				registration('unknown', pastRegistration),
-				registration('legacy-checkin', pastRegistration),
-				registration('today', {
-					registrationSubmittedOn: submitted,
-					dateTimeSlot: { dateTime: today },
-				}),
-				registration('cancelled', {
-					...pastRegistration,
-					cancelledOn: past,
-				}),
-			],
-			['legacy-checkin'],
+				(counts) => {
+					const [confirmed, unchecked, unknown, legacy] = counts;
+					const records = cohorts.flatMap((data, group) =>
+						Array.from({ length: counts[group] }, (_, index) =>
+							registration(group + '-' + index, data),
+						),
+					);
+					const legacyIds = records
+						.filter(({ id }) => id.startsWith('3-'))
+						.map(({ id }) => id);
+					const stats = calculate(records, legacyIds);
+					const pastAppointments =
+						confirmed + unchecked + unknown + legacy;
+					const attended = confirmed + legacy;
+					expect(stats).toMatchObject({
+						pastAppointmentRegistrations: pastAppointments,
+						attendedPastAppointments: attended,
+						unconfirmedPastAppointments: unchecked + unknown,
+						attendanceStatusUnavailable: unknown,
+					});
+					expect(stats.attendanceRate).toBe(
+						pastAppointments && !unknown
+							? attended / pastAppointments
+							: undefined,
+					);
+					if (!records.length)
+						expect(stats.completionRate).toBeUndefined();
+				},
+			),
+			{
+				seed: 20261211,
+				numRuns: 50,
+				examples: [
+					[[1, 1, 1, 1, 1, 1]],
+					[[1, 1, 0, 0, 0, 0]],
+					[[0, 0, 0, 0, 0, 0]],
+				],
+			},
 		);
-		expect(stats).toMatchObject({
-			pastAppointmentRegistrations: 4,
-			attendedPastAppointments: 2,
-			unconfirmedPastAppointments: 2,
-			attendanceStatusUnavailable: 1,
-		});
-		expect(stats.attendanceRate).toBeUndefined();
-	});
-
-	it('uses a matching known cohort for attendance rates and no rate for an empty cohort', () => {
-		const pastRegistration = {
-			registrationSubmittedOn: submitted,
-			dateTimeSlot: { dateTime: past },
-		};
-		const stats = calculate([
-			registration('confirmed', {
-				...pastRegistration,
-				hasCheckedIn: true,
-			}),
-			registration('unchecked', {
-				...pastRegistration,
-				hasCheckedIn: false,
-			}),
-		]);
-		expect(stats.attendanceRate).toBe(0.5);
-		expect(calculate([]).attendanceRate).toBeUndefined();
-		expect(calculate([]).completionRate).toBeUndefined();
 	});
 
 	it('accepts stored Firestore timestamps and ISO dates but rejects invalid or future submission dates', () => {
@@ -220,20 +224,43 @@ describe('durable daily observations', () => {
 		).toEqual(next);
 	});
 
-	it('keeps observed profile counts through repeated runs and missing source records', () => {
-		const first = mergeDailyProfileCounts(undefined, [
-			{ dateKey: '2025-11-01', count: 2 },
-		]);
-		expect(mergeDailyProfileCounts(first, [])).toEqual(first);
-		expect(
-			mergeDailyProfileCounts(first, [
-				{ dateKey: '2025-11-01', count: 1 },
-			]),
-		).toEqual(first);
-		expect(
-			mergeDailyProfileCounts(first, [
-				{ dateKey: '2025-11-01', count: 3 },
-			]),
-		).toEqual([{ dateKey: '2025-11-01', count: 3 }]);
+	it('keeps the highest observed profile count per day, in order, across repeated runs', () => {
+		const days = ['2025-11-01', '2025-11-02', '2025-12-11'];
+		const observation = fc.record({
+			dateKey: fc.constantFrom(...days),
+			count: fc.integer({ min: 0, max: 10000 }),
+		});
+		const counts = fc.array(observation, { maxLength: 10 });
+		fc.assert(
+			fc.property(counts, counts, (first, next) => {
+				const initial = mergeDailyProfileCounts(undefined, first);
+				const merged = mergeDailyProfileCounts(initial, next);
+				const expected = days.flatMap((dateKey) => {
+					const values = [...first, ...next]
+						.filter((entry) => entry.dateKey === dateKey)
+						.map((entry) => entry.count);
+					return values.length
+						? [{ dateKey, count: Math.max(...values) }]
+						: [];
+				});
+				expect(merged).toEqual(expected);
+				expect(mergeDailyProfileCounts(merged, [])).toEqual(expected);
+				expect(mergeDailyProfileCounts(merged, next)).toEqual(expected);
+			}),
+			{
+				seed: 20261211,
+				numRuns: 50,
+				examples: [
+					[
+						[{ dateKey: days[0], count: 2 }],
+						[{ dateKey: days[0], count: 1 }],
+					],
+					[
+						[{ dateKey: days[0], count: 2 }],
+						[{ dateKey: days[0], count: 3 }],
+					],
+				],
+			},
+		);
 	});
 });

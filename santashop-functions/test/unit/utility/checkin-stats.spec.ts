@@ -24,27 +24,6 @@ const createCheckIn = (overrides: Partial<CheckIn> = {}): CheckIn => ({
 });
 
 describe('addCheckInToAggregatedStats', () => {
-	it('creates the local-time bucket for a first check-in', () => {
-		const now = new Date('2026-12-12T17:16:00.000Z');
-
-		expect(
-			addCheckInToAggregatedStats(undefined, createCheckIn(), now),
-		).toEqual({
-			lastUpdated: now,
-			dateTimeCount: [
-				{
-					dateKey: '2026-12-12',
-					date: 12,
-					hour: 10,
-					customerCount: 1,
-					childCount: 2,
-					pregisteredCount: 1,
-					modifiedCount: 0,
-				},
-			],
-		});
-	});
-
 	it('conserves attendance counters and preserves previous aggregates for arbitrary check-ins', () => {
 		const visit = fc.record({
 			registrationCode: fc.constantFrom('ABCD2345', 'onsite'),
@@ -123,7 +102,25 @@ describe('addCheckInToAggregatedStats', () => {
 					});
 				},
 			),
-			{ seed: 20261210, numRuns: 100 },
+			{
+				seed: 20261210,
+				numRuns: 100,
+				examples: [
+					[
+						false,
+						[
+							{
+								registrationCode: 'ABCD2345',
+								stats: {
+									children: 2,
+									preregistered: true,
+									modifiedAtCheckIn: false,
+								},
+							},
+						],
+					],
+				],
+			},
 		);
 	});
 

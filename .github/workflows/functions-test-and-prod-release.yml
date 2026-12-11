@@ -179,7 +179,7 @@ jobs:
       target: ${{ matrix.target }}
       release_ref: ${{ needs.prepare_release.outputs.sha }}
   deploy_test:
-    if: always() && !cancelled() && needs.prepare_release.result == 'success' && (needs.unit_tests.result == 'success' || needs.unit_tests.result == 'skipped') && (needs.integration_tests.result == 'success' || needs.integration_tests.result == 'skipped') && (needs.e2e.result == 'success' || needs.e2e.result == 'skipped')
+    if: always() && !cancelled() && needs.prepare_release.result == 'success' && needs.prepare_release.outputs.direct_prod != 'true' && (needs.unit_tests.result == 'success' || needs.unit_tests.result == 'skipped') && (needs.integration_tests.result == 'success' || needs.integration_tests.result == 'skipped') && (needs.e2e.result == 'success' || needs.e2e.result == 'skipped')
     needs:
       - changes
       - prepare_release
@@ -287,7 +287,7 @@ jobs:
       - changes
       - prepare_release
       - deploy_test
-    if: always() && !cancelled() && needs.prepare_release.result == 'success' && needs.deploy_test.result == 'success' && !inputs.load_test_mode && (github.event_name == 'push' || inputs.deployment_target == 'prod')
+    if: always() && !cancelled() && needs.prepare_release.result == 'success' && (needs.deploy_test.result == 'success' || (needs.prepare_release.outputs.direct_prod == 'true' && needs.deploy_test.result == 'skipped')) && !inputs.load_test_mode && (github.event_name == 'push' || inputs.deployment_target == 'prod')
     environment: production
     concurrency:
       group: production-functions

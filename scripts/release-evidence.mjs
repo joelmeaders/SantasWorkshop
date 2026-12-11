@@ -72,12 +72,10 @@ export async function verifyRelease(options, api) {
 	if (typeof commitMessage !== 'string')
 		throw new Error('commit_message must be a string.');
 	// Only an explicit subject marker skips tests; PR descriptions can mention it.
+	const subject = commitMessage.split(/\r?\n/, 1)[0].toLowerCase();
+	const directProd = subject.includes('[emergency prod]');
 	const skipTests =
-		requestedSkip ||
-		commitMessage
-			.split(/\r?\n/, 1)[0]
-			.toLowerCase()
-			.includes('[skip tests]');
+		requestedSkip || directProd || subject.includes('[skip tests]');
 	if ((mode === 'prod' || skipTests) && actor !== repository.split('/')[0])
 		throw new Error(
 			'Only the repository owner can request skipped test suites or production promotion.',
@@ -97,7 +95,7 @@ export async function verifyRelease(options, api) {
 		throw new Error(
 			'The selected commit must be on master (an ancestor of its current tip).',
 		);
-	return { sha, unit, mode, skipTests, actor };
+	return { sha, unit, mode, skipTests, directProd, actor };
 }
 
 export function releaseSummary(result) {
@@ -105,7 +103,9 @@ export function releaseSummary(result) {
 		`### Release selection: ${result.unit}`,
 		`- Immutable SHA: \`${result.sha}\``,
 		`- Test suites: ${result.skipTests ? 'SKIPPED by owner ' + result.actor : 'enabled; skipped jobs do not block promotion'}.`,
-		'- TEST deployment must succeed in this workflow run before production is offered.',
+		result.directProd
+			? '- EMERGENCY: TEST deployment skipped by owner; production approval and deployment checks remain required.'
+			: '- TEST deployment must succeed in this workflow run before production is offered.',
 		'- Production waits for the production environment approval. This gate does not approve or deploy.',
 		'',
 	].join('\n');
@@ -132,7 +132,7 @@ if (
 		if (process.env.GITHUB_OUTPUT)
 			appendFileSync(
 				process.env.GITHUB_OUTPUT,
-				`sha=${result.sha}\nskip_tests=${result.skipTests}\n`,
+				`sha=${result.sha}\nskip_tests=${result.skipTests}\ndirect_prod=${result.directProd}\n`,
 			);
 		if (process.env.GITHUB_STEP_SUMMARY)
 			appendFileSync(

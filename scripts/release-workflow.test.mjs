@@ -254,6 +254,7 @@ async function dryRun(
 							outputs: {
 								sha: result.sha,
 								skip_tests: String(result.skipTests),
+								direct_prod: String(result.directProd),
 							},
 						};
 					} else if (
@@ -698,3 +699,71 @@ test('UI build entrypoints prepare libraries once and preserve standalone comman
 	);
 	assert.ok(defaults >= 0 && defaults < preparation && preparation < build);
 });
+
+for (const unit of ['app', 'admin', 'functions']) {
+	const emergency = {
+		name: 'push',
+		paths: [`santashop-${unit}/src/index.ts`],
+		message: 'Critical repair [emergency prod]',
+	};
+	test(`${unit}: emergency skips TEST but waits for production approval`, async () => {
+		const trace = await dryRun(
+			unit,
+			{},
+			fixture(unit).api,
+			undefined,
+			undefined,
+			emergency,
+		);
+		assert.deepEqual(trace.errors, []);
+		assert.deepEqual(deploymentTargets(trace), []);
+		assert.equal(trace.pendingApprovals.length, 1);
+		assert.equal(suiteCommands(trace).length, 0);
+		assert.deepEqual(trace.productionSecrets, []);
+	});
+	test(`${unit}: approved emergency deploys only production from the exact SHA`, async () => {
+		const trace = await dryRun(
+			unit,
+			{},
+			fixture(unit).api,
+			undefined,
+			undefined,
+			{ ...emergency, approval: 'approved' },
+		);
+		assert.deepEqual(trace.errors, []);
+		assert.deepEqual(deploymentTargets(trace), ['santas-workshop-193b5']);
+		assert.equal(suiteCommands(trace).length, 0);
+		assert.ok(
+			trace.checkouts
+				.filter(({ job }) => !job.includes('verify'))
+				.every(({ ref }) => ref === releaseSha),
+		);
+		if (unit === 'functions')
+			assert.equal(trace.deployments[0].rules, 'false');
+	});
+	test(`${unit}: non-owner emergency is blocked`, async () => {
+		const trace = await dryRun(
+			unit,
+			{},
+			fixture(unit).api,
+			undefined,
+			undefined,
+			{ ...emergency, actor: 'contributor', approval: 'approved' },
+		);
+		assert.ok(trace.errors.some((error) => error.includes('owner')));
+		assert.deepEqual(deploymentTargets(trace), []);
+		assert.deepEqual(trace.pendingApprovals, []);
+	});
+	test(`${unit}: emergency production build failure prevents deployment`, async () => {
+		const trace = await dryRun(
+			unit,
+			{},
+			fixture(unit).api,
+			undefined,
+			(step) => step.run === 'pnpm install --frozen-lockfile',
+			{ ...emergency, approval: 'approved' },
+		);
+		assert.ok(trace.errors.length);
+		assert.deepEqual(deploymentTargets(trace), []);
+	});
+}

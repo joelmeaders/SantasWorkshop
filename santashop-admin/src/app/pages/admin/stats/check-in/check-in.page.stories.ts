@@ -1,4 +1,10 @@
-import { type Meta, type StoryObj } from '@storybook/angular-vite';
+import type { CheckInTimingReport } from '@santashop/models';
+import { LOAD_CHECK_IN_TIMING } from './check-in-timing.component';
+import {
+	applicationConfig,
+	type Meta,
+	type StoryObj,
+} from '@storybook/angular-vite';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import {
 	adminStoryDecorators,
@@ -73,5 +79,53 @@ export const NoCheckInsYet: Story = {
 			),
 		).toBeVisible();
 		await userEvent.click(canvas.getByText('Refresh report'));
+	},
+};
+
+export const ScheduledVsActual: Story = {
+	decorators: [
+		applicationConfig({
+			providers: [
+				{
+					provide: LOAD_CHECK_IN_TIMING,
+					useValue: async (): Promise<CheckInTimingReport> => ({
+						paired: 96,
+						walkIns: 12,
+						unpaired: 4,
+						buckets: [10, 20, 40, 16, 10],
+						days: [
+							{
+								date: '2026-12-11',
+								paired: 50,
+								early: 15,
+								onTime: 20,
+								late: 15,
+								meanMinutes: -2.5,
+							},
+							{
+								date: '2026-12-12',
+								paired: 46,
+								early: 15,
+								onTime: 20,
+								late: 11,
+								meanMinutes: 4.3,
+							},
+						],
+					}),
+				},
+			],
+		}),
+	],
+	play: async ({ canvasElement }): Promise<void> => {
+		const canvas = within(canvasElement);
+		await userEvent.click(
+			canvas.getByText('Analyze check-in timing', { exact: true }),
+		);
+		await expect(
+			await canvas.findByRole('heading', {
+				name: 'Arrival timing for matched check-ins',
+			}),
+		).toBeVisible();
+		await expect(canvas.getByText('96')).toBeVisible();
 	},
 };

@@ -6,6 +6,17 @@ cloud inventory, or proof that the application is acyclic. Exported endpoints
 and their resource/security options are defined in
 [`src/index.ts`](../santashop-functions/src/index.ts).
 
+## Check-in timing report
+
+The Admin Check-In Stats page calls `checkInTiming` only on request. The
+administrator-only, App Check-protected handler reads at most 10,001 projected
+check-in documents to enforce a 10,000-record cap, then loads the minimum fields
+for candidate appointments in batches. It returns only summary counts and
+scheduled-day timing; it does not write, trigger another function, or backfill.
+It uses the current saved booking rather than a booking-time snapshot. The
+annual reset removes the source records, so this comparison is current-season
+only and is not part of archived check-in totals.
+
 ## Customer mutations and configuration
 
 App callables pass through `FunctionsWrapper` to authenticated backend handlers.

@@ -285,6 +285,13 @@
 			],
 			"rewrites": [
 				{
+					"source": "/checkInTiming",
+					"function": {
+						"functionId": "checkInTiming",
+						"region": "us-central1"
+					}
+				},
+				{
 					"source": "/listRegistrationReviewCases",
 					"function": {
 						"functionId": "listRegistrationReviewCases",

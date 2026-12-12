@@ -16,6 +16,7 @@ const SAME_ORIGIN_CALLABLES = {
 	'santashop-app': ['getShopperAccessStatus', 'requestPasswordReset'],
 	'santashop-admin': [
 		'callableGetShopperAccess',
+		'checkInTiming',
 		'callableSetShopperAccess',
 		'requestPasswordReset',
 		...ADMIN_REVIEW_CALLABLES,

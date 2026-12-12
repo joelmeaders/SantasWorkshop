@@ -65,12 +65,15 @@ describe('RegistrationPage', () => {
 			'form > ion-item ion-input',
 		) as NodeListOf<HTMLIonInputElement>;
 
-		expect([...inputs].map((input) => input.label)).toEqual([
-			'First Name',
-			'Last Name',
-			'Email',
-			'Zip Code',
-		]);
+		expect(
+			[...inputs].map((input) =>
+				input.querySelector('[slot="label"]')?.textContent?.trim(),
+			),
+		).toEqual(['First Name', 'Last Name', 'Email', 'Zip Code']);
+		expect([...inputs].every((input) => input.required)).toBe(true);
+		expect(
+			[...inputs].every((input) => input.querySelector('.required-mark')),
+		).toBe(true);
 	});
 
 	it('maintains children and records a referral selected through the modal', async () => {

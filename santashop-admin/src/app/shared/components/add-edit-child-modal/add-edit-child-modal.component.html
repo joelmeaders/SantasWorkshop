@@ -26,6 +26,9 @@
 					</ion-note>
 				</span>
 			</ion-list-header>
+			@if (markRequiredFields) {
+				<p>{{ 'Fields marked * are required.' | adminText }}</p>
+			}
 			<ion-item-divider>
 				<ion-label> {{ 'Child Information' | adminText }} </ion-label>
 			</ion-item-divider>
@@ -33,14 +36,30 @@
 				<ion-item>
 					<ion-input
 						type="text"
-						label="{{ 'First Name' | adminText }}"
+						[label]="
+							markRequiredFields
+								? undefined
+								: ('First Name' | adminText)
+						"
+						[required]="markRequiredFields"
 						labelPlacement="stacked"
 						autocomplete="off"
 						formControlName="firstName"
-						placeholder="{{ 'required' | adminText }}"
+						[placeholder]="
+							markRequiredFields
+								? undefined
+								: ('required' | adminText)
+						"
 						minlength="2"
 						maxlength="20"
-					/>
+					>
+						@if (markRequiredFields) {
+							<span slot="label"
+								>{{ 'First Name' | adminText }}
+								<strong class="required-mark" aria-hidden="true"></strong></span
+							>
+						}
+					</ion-input>
 					@if (
 						this.form.controls['firstName'].dirty &&
 						this.form.controls['firstName'].invalid
@@ -53,14 +72,30 @@
 				<ion-item>
 					<ion-input
 						type="text"
-						label="{{ 'Last Name' | adminText }}"
+						[label]="
+							markRequiredFields
+								? undefined
+								: ('Last Name' | adminText)
+						"
+						[required]="markRequiredFields"
 						labelPlacement="stacked"
 						autocomplete="off"
 						formControlName="lastName"
-						placeholder="{{ 'required' | adminText }}"
+						[placeholder]="
+							markRequiredFields
+								? undefined
+								: ('required' | adminText)
+						"
 						minlength="2"
 						maxlength="25"
-					/>
+					>
+						@if (markRequiredFields) {
+							<span slot="label"
+								>{{ 'Last Name' | adminText }}
+								<strong class="required-mark" aria-hidden="true"></strong></span
+							>
+						}
+					</ion-input>
 					@if (
 						this.form.controls['lastName'].dirty &&
 						this.form.controls['lastName'].invalid
@@ -73,14 +108,26 @@
 				<ion-item>
 					<ion-input
 						(ionChange)="birthdaySelected($event)"
-						label="{{ 'Birth Date' | adminText }}"
+						[label]="
+							markRequiredFields
+								? undefined
+								: ('Birth Date' | adminText)
+						"
+						[required]="markRequiredFields"
 						labelPlacement="stacked"
 						formControlName="dateOfBirth"
 						autocomplete="off"
 						type="date"
 						[min]="minBirthDate"
 						[max]="maxBirthDate"
-					/>
+					>
+						@if (markRequiredFields) {
+							<span slot="label"
+								>{{ 'Birth Date' | adminText }}
+								<strong class="required-mark" aria-hidden="true"></strong></span
+							>
+						}
+					</ion-input>
 					@if (
 						this.form.controls['dateOfBirth'].dirty &&
 						this.form.controls['dateOfBirth'].invalid
@@ -94,10 +141,18 @@
 					}
 				</ion-item>
 				@if (!isInfant()) {
-					<ion-radio-group formControlName="toyType">
+					<ion-radio-group
+						formControlName="toyType"
+						[attr.aria-required]="
+							markRequiredFields ? 'true' : null
+						"
+					>
 						<ion-item-divider>
 							<ion-label>
 								{{ 'Choose Toy Type' | adminText }}
+								@if (markRequiredFields) {
+									<strong class="required-mark" aria-hidden="true"></strong>
+								}
 							</ion-label>
 						</ion-item-divider>
 						<ion-item>

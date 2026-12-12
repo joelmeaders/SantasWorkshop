@@ -67,7 +67,8 @@ export class DuplicatePage {
 					!registration.registrationSubmittedOn &&
 					currentCancelledOn !== undefined &&
 					cancellation?.supersededConfirmationCode === code &&
-					cancellation?.replacementConfirmationCode === registration.qrcode &&
+					cancellation?.replacementConfirmationCode ===
+						registration.qrcode &&
 					currentCancelledOn.getTime() ===
 						asDate(cancellation?.cancelledOn)?.getTime();
 				const details =

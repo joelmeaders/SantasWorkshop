@@ -112,36 +112,42 @@ describe('DuplicatePage', () => {
 	it.each([
 		['NEWCODE1', ['Casey Checkin', 'OLDCODE1', '0']],
 		['OTHERQR1', ['Not available', 'OLDCODE1', 'Not available']],
-	] as const)('matches a canceled alias against the stored cancellation (%s)', async (replacementConfirmationCode, values) => {
-		const cancelledOn = new Date('2026-12-11T16:00:00Z');
-		TestBed.inject(CheckInContextService).setBlockedScan(
-			{
-				disposition: 'cancelled',
-				registration: {
-					uid: 'customer-1',
-					firstName: 'Casey',
-					lastName: 'Checkin',
-					qrcode: 'NEWCODE1',
-					cancelledOn,
-					children: [],
-				} as never,
-				// The callable can return an empty object for plain JS Dates.
-				attempt: { inputMethod: 'manual', priorEventOn: {} } as never,
-				cancellation: {
-					supersededConfirmationCode: 'OLDCODE1',
-					replacementConfirmationCode,
-					cancelledOn,
-				} as never,
-			},
-			'OLDCODE1',
-		);
-		await fixture.whenStable();
-		expect(
-			[...fixture.nativeElement.querySelectorAll('dl dd')].map((value) =>
-				value.textContent.trim(),
-			),
-		).toEqual(values);
-	});
+	] as const)(
+		'matches a canceled alias against the stored cancellation (%s)',
+		async (replacementConfirmationCode, values) => {
+			const cancelledOn = new Date('2026-12-11T16:00:00Z');
+			TestBed.inject(CheckInContextService).setBlockedScan(
+				{
+					disposition: 'cancelled',
+					registration: {
+						uid: 'customer-1',
+						firstName: 'Casey',
+						lastName: 'Checkin',
+						qrcode: 'NEWCODE1',
+						cancelledOn,
+						children: [],
+					} as never,
+					// The callable can return an empty object for plain JS Dates.
+					attempt: {
+						inputMethod: 'manual',
+						priorEventOn: {},
+					} as never,
+					cancellation: {
+						supersededConfirmationCode: 'OLDCODE1',
+						replacementConfirmationCode,
+						cancelledOn,
+					} as never,
+				},
+				'OLDCODE1',
+			);
+			await fixture.whenStable();
+			expect(
+				[...fixture.nativeElement.querySelectorAll('dl dd')].map(
+					(value) => value.textContent.trim(),
+				),
+			).toEqual(values);
+		},
+	);
 
 	it('shows the scanned canceled alias and not the newer registration details', async () => {
 		const context = TestBed.inject(CheckInContextService);

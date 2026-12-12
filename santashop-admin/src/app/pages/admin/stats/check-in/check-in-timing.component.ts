@@ -9,22 +9,24 @@ import {
 	signal,
 } from '@angular/core';
 import { FunctionsWrapper } from '@santashop/core/admin';
-import type { CheckInTimingReport } from '@santashop/models';
+import type { CheckInTimingSnapshot } from '@santashop/models';
 import { IonButton } from '@ionic/angular/standalone';
+import { AdminDatePipe } from '../../../../shared/preferences/admin-date.pipe';
 import { AdminTextPipe } from '../../../../shared/preferences/admin-text.pipe';
 import { ReportTableComponent } from '../../../../shared/components/report-table/report-table.component';
 
 export const LOAD_CHECK_IN_TIMING = new InjectionToken<
-	(year: number) => Promise<CheckInTimingReport>
+	(year: number) => Promise<CheckInTimingSnapshot | null>
 >('Load check-in timing', {
 	factory: () => {
 		const injector = inject(Injector);
-		return async (year): Promise<CheckInTimingReport> => {
+		return async (year): Promise<CheckInTimingSnapshot | null> => {
 			const { data } = await injector
 				.get(FunctionsWrapper)
-				.callableWrapper<{ year: number }, CheckInTimingReport>(
-					'checkInTiming',
-				)({ year });
+				.callableWrapper<
+					{ year: number },
+					CheckInTimingSnapshot | null
+				>('checkInTiming')({ year });
 			return data;
 		};
 	},
@@ -35,15 +37,17 @@ export const LOAD_CHECK_IN_TIMING = new InjectionToken<
 	templateUrl: './check-in-timing.component.html',
 	styleUrl: './check-in-timing.component.scss',
 	changeDetection: ChangeDetectionStrategy.OnPush,
-	imports: [AdminTextPipe, IonButton, ReportTableComponent],
+	imports: [AdminDatePipe, AdminTextPipe, IonButton, ReportTableComponent],
 })
 export class CheckInTimingComponent {
 	private readonly loadTiming = inject(LOAD_CHECK_IN_TIMING);
 	public readonly year = input.required<number>();
-	public readonly result = signal<CheckInTimingReport | undefined>(undefined);
-	public readonly state = signal<'idle' | 'loading' | 'ready' | 'error'>(
-		'idle',
+	public readonly result = signal<CheckInTimingSnapshot | undefined>(
+		undefined,
 	);
+	public readonly state = signal<
+		'idle' | 'loading' | 'ready' | 'empty' | 'error'
+	>('idle');
 	public readonly ranges = [
 		'More than 30 minutes early',
 		'Over 5, up to 30 minutes early',
@@ -72,13 +76,14 @@ export class CheckInTimingComponent {
 		),
 	);
 
-	public async analyze(year: number): Promise<void> {
+	public async load(year: number): Promise<void> {
 		if (this.state() === 'loading') return;
 		this.state.set('loading');
 		this.result.set(undefined);
 		try {
-			this.result.set(await this.loadTiming(year));
-			this.state.set('ready');
+			const snapshot = await this.loadTiming(year);
+			this.result.set(snapshot ?? undefined);
+			this.state.set(snapshot ? 'ready' : 'empty');
 		} catch {
 			this.state.set('error');
 		}

@@ -1,8 +1,60 @@
 import type { CheckInTimingReport } from '@santashop/models';
+import type { Registration } from '../models';
+import { readStatsDate } from './reporting-stats';
 
 export type TimingPair =
 	| { kind: 'walkIn' | 'unpaired' }
 	| { kind: 'paired'; appointment: Date; checkedIn: Date };
+
+export function collectCheckInTiming(
+	checkIns: readonly { id: string; data(): Record<string, unknown> }[],
+	registrations: readonly { id: string; data: Registration }[],
+	programYear: number,
+	timeZone: string,
+	now: Date,
+): TimingPair[] {
+	const localYear = new Intl.DateTimeFormat('en', {
+		timeZone,
+		year: 'numeric',
+	});
+	const year = String(programYear);
+	const bookings = new Map(registrations.map(({ id, data }) => [id, data]));
+	const pairs: TimingPair[] = [];
+	for (const checkIn of checkIns) {
+		const data = checkIn.data();
+		const checkedIn = readStatsDate(data['checkInDateTime']);
+		if (
+			checkedIn &&
+			(checkedIn > now || localYear.format(checkedIn) !== year)
+		) {
+			continue;
+		}
+		const code = data['registrationCode'];
+		if (code === 'onsite') {
+			pairs.push({ kind: 'walkIn' });
+			continue;
+		}
+		const booking = bookings.get(checkIn.id);
+		const appointment = readStatsDate(booking?.dateTimeSlot?.dateTime);
+		const submitted = readStatsDate(booking?.registrationSubmittedOn);
+		if (
+			!checkedIn ||
+			!appointment ||
+			!submitted ||
+			typeof code !== 'string' ||
+			!code ||
+			booking?.qrcode !== code ||
+			booking?.cancelledOn ||
+			localYear.format(appointment) !== year ||
+			submitted > checkedIn
+		) {
+			pairs.push({ kind: 'unpaired' });
+			continue;
+		}
+		pairs.push({ kind: 'paired', appointment, checkedIn });
+	}
+	return pairs;
+}
 
 export function summarizeCheckInTiming(
 	pairs: TimingPair[],

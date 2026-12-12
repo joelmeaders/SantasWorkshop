@@ -30,3 +30,8 @@ export interface CheckInTimingReport {
 		meanMinutes: number;
 	}[];
 }
+
+export interface CheckInTimingSnapshot extends CheckInTimingReport {
+	/** ISO timestamp of the last successful overnight calculation. */
+	calculatedAt: string;
+}

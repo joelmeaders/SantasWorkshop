@@ -4,20 +4,24 @@
 	</h2>
 	<p>
 		{{
-			'Current season only. Compares check-in with the current saved appointment, not the original booking. The report is unavailable after the annual reset. Dates use Denver time.'
+			'Updated overnight for the current season. Compares check-in with the saved appointment, not the original booking. Dates use Denver time.'
 				| adminText
 		}}
 	</p>
 
 	<ion-button
 		fill="outline"
-		(click)="analyze(year())"
+		(click)="load(year())"
 		[disabled]="state() === 'loading'"
 	>
-		{{ 'Analyze check-in timing' | adminText }}
+		{{ 'Load overnight report' | adminText }}
 	</ion-button>
 	@if (state() === 'loading') {
-		<p role="status">{{ 'Analyzing check-in timing.' | adminText }}</p>
+		<p role="status">{{ 'Loading the overnight report.' | adminText }}</p>
+	} @else if (state() === 'empty') {
+		<p role="status">
+			{{ 'No overnight report is available yet.' | adminText }}
+		</p>
 	} @else if (state() === 'error') {
 		<p role="alert">
 			{{ 'Check-in timing could not be loaded. Try again.' | adminText }}
@@ -25,6 +29,10 @@
 	}
 
 	@if (result(); as report) {
+		<p>
+			{{ 'Last calculated' | adminText }}:
+			{{ report.calculatedAt | adminDate: 'medium' }}
+		</p>
 		<dl class="timing-grid">
 			<div>
 				<dt>{{ 'Matched check-ins' | adminText }}</dt>

@@ -1,4 +1,4 @@
-import type { CheckInTimingReport } from '@santashop/models';
+import type { CheckInTimingSnapshot } from '@santashop/models';
 import { LOAD_CHECK_IN_TIMING } from './check-in-timing.component';
 import {
 	applicationConfig,
@@ -88,7 +88,8 @@ export const ScheduledVsActual: Story = {
 			providers: [
 				{
 					provide: LOAD_CHECK_IN_TIMING,
-					useValue: async (): Promise<CheckInTimingReport> => ({
+					useValue: async (): Promise<CheckInTimingSnapshot> => ({
+						calculatedAt: '2026-12-13T06:59:00.000Z',
 						paired: 96,
 						walkIns: 12,
 						unpaired: 4,
@@ -119,7 +120,7 @@ export const ScheduledVsActual: Story = {
 	play: async ({ canvasElement }): Promise<void> => {
 		const canvas = within(canvasElement);
 		await userEvent.click(
-			canvas.getByText('Analyze check-in timing', { exact: true }),
+			canvas.getByText('Load overnight report', { exact: true }),
 		);
 		await expect(
 			await canvas.findByRole('heading', {
@@ -127,5 +128,6 @@ export const ScheduledVsActual: Story = {
 			}),
 		).toBeVisible();
 		await expect(canvas.getByText('96')).toBeVisible();
+		await expect(canvas.getByText(/Last calculated/)).toBeVisible();
 	},
 };

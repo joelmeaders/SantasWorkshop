@@ -7,6 +7,12 @@ and this project adheres to a versioning scheme of `year.minor.patch`.
 
 ## [Unreleased]
 
+## [2026.12.3] - 2026-12-12
+
+### Added
+
+- Compare scheduled and actual Admin check-ins, show registration details on blocked scans, and strengthen the shared test suites.
+
 ## [2026.12.2] - 2026-12-11
 
 ### Changed

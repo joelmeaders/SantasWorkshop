@@ -6,6 +6,12 @@
 
 - Add authenticated shopper status reads and admin/owner status and audit callables for the shopper-access UI. Existing Firestore and Storage rules and registration permissions are unchanged.
 
+## [2026.10.36] - 2026-12-12
+
+### Added
+
+- Add an administrator-only read-only callable for aggregate check-in timing.
+
 ## [2026.10.35] - 2026-12-08
 
 ### Changed

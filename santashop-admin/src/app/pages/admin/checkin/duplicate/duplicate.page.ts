@@ -56,7 +56,7 @@ export class DuplicatePage {
 			map((result) => {
 				if (!result || !('attempt' in result)) return undefined;
 
-				const { registration, attempt } = result;
+				const { registration, attempt, cancellation } = result;
 				const code = result.scannedCode ?? registration.qrcode;
 				const priorEventOn = asDate(attempt.priorEventOn);
 				const currentCancelledOn = asDate(registration.cancelledOn);
@@ -66,7 +66,10 @@ export class DuplicatePage {
 				const matchesCancellation =
 					!registration.registrationSubmittedOn &&
 					currentCancelledOn !== undefined &&
-					currentCancelledOn.getTime() === priorEventOn?.getTime();
+					cancellation?.supersededConfirmationCode === code &&
+					cancellation?.replacementConfirmationCode === registration.qrcode &&
+					currentCancelledOn.getTime() ===
+						asDate(cancellation?.cancelledOn)?.getTime();
 				const details =
 					result.disposition !== 'cancelled' ||
 					(code !== undefined && code === registration.qrcode) ||

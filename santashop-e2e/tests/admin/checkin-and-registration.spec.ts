@@ -24,6 +24,15 @@ const scanManualCode = async (
 	await alert.getByRole('button', { name: 'OK', exact: true }).click();
 };
 
+const expectBlockedRegistration = async (
+	page: import('@playwright/test').Page,
+	code: string,
+): Promise<void> => {
+	await expect(
+		page.locator('dl[aria-label="Registration details"] dd'),
+	).toHaveText(['Casey Checkin', code, '1']);
+};
+
 const registration = {
 	uid: 'checkin-registration-e2e',
 	firstName: 'Casey',
@@ -160,6 +169,7 @@ test.describe('check-in and staff registration operations', () => {
 		});
 		await signInAdminViaUi(page, defaultAdminAccount());
 		await scanManualCode(page, 'E2EDUP01');
+		await expectBlockedRegistration(page, 'E2EDUP01');
 		await expect(page).toHaveURL(
 			/\/admin\/checkin\/duplicate\/duplicate-checkin-e2e$/,
 		);
@@ -206,6 +216,7 @@ test.describe('check-in and staff registration operations', () => {
 		});
 		await signInAdminViaUi(page, defaultAdminAccount());
 		await scanManualCode(page, 'E2ELATE1');
+		await expectBlockedRegistration(page, 'E2ELATE1');
 		await expect(
 			page.getByText('This ticket was already used.'),
 		).toBeVisible();
@@ -263,6 +274,7 @@ test.describe('check-in and staff registration operations', () => {
 		await signInAdminViaUi(page, defaultAdminAccount());
 
 		await scanManualCode(page, 'E2EOLD01');
+		await expectBlockedRegistration(page, 'E2EOLD01');
 		await expect(
 			page.getByText('Canceled registration code', { exact: true }),
 		).toBeVisible();
@@ -285,6 +297,7 @@ test.describe('check-in and staff registration operations', () => {
 			.getByRole('button', { name: 'Start Over', exact: true })
 			.click();
 		await scanManualCode(page, 'E2ENEW01');
+		await expectBlockedRegistration(page, 'E2ENEW01');
 		await expect(
 			page.getByText('Canceled registration code', { exact: true }),
 		).toBeVisible();

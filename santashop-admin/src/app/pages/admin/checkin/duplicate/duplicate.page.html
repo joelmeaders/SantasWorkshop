@@ -42,6 +42,29 @@
 		}
 	</div>
 
+	<dl
+		class="registration-details"
+		aria-label="{{ 'Registration details' | adminText }}"
+	>
+		<div>
+			<dt>{{ 'Customer name' | adminText }}</dt>
+			<dd>{{ result.details?.name || ('Not available' | adminText) }}</dd>
+		</div>
+		<div>
+			<dt>{{ 'Registration Code' | adminText }}</dt>
+			<dd dir="ltr">
+				{{ result.code || ('Not available' | adminText) }}
+			</dd>
+		</div>
+		<div>
+			<dt>{{ 'Children' | adminText }}</dt>
+			<dd>
+				{{ result.details?.childCount ?? ('Not available' | adminText)
+				}}
+			</dd>
+		</div>
+	</dl>
+
 	<ion-list aria-label="{{ 'Blocked scan timeline' | adminText }}">
 		<ion-item>
 			<ion-label>

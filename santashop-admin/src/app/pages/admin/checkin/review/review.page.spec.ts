@@ -258,7 +258,10 @@ describe('ReviewPage', () => {
 
 		await component.checkIn();
 
-		expect(setBlockedScan).toHaveBeenCalledWith(details);
+		expect(setBlockedScan).toHaveBeenCalledWith(
+			details,
+			currentRegistration.value?.['qrcode'],
+		);
 		expect(navigate).toHaveBeenCalledWith([
 			'/admin/checkin/duplicate',
 			'customer-1',

@@ -19,7 +19,7 @@ export class CheckInContextService {
 	public readonly inputMethod$ = this.inputMethod.asObservable();
 
 	private readonly blockedScan = new BehaviorSubject<
-		ResolveRegistrationScanResult | undefined
+		(ResolveRegistrationScanResult & { scannedCode?: string }) | undefined
 	>(undefined);
 	public readonly blockedScan$ = this.blockedScan.asObservable();
 	private readonly registration = new BehaviorSubject<
@@ -96,8 +96,11 @@ export class CheckInContextService {
 		this.blockedScan.next(undefined);
 	}
 
-	public setBlockedScan(result: ResolveRegistrationScanResult): void {
-		this.blockedScan.next(result);
+	public setBlockedScan(
+		result: ResolveRegistrationScanResult,
+		scannedCode?: string,
+	): void {
+		this.blockedScan.next({ ...result, scannedCode });
 		if ('attempt' in result)
 			this.inputMethod.next(result.attempt.inputMethod);
 	}

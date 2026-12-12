@@ -262,7 +262,7 @@ describe('ScanPage', () => {
 		});
 		await fixture.whenStable();
 
-		expect(setBlockedScan).toHaveBeenCalledWith(result);
+		expect(setBlockedScan).toHaveBeenCalledWith(result, 'ABCDEFGH');
 		expect(navigate).toHaveBeenCalledWith([
 			'/admin/checkin/duplicate',
 			'customer-1',

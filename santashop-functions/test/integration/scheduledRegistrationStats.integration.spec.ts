@@ -1,10 +1,13 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import scheduledRegistrationStats from '../../src/fn/scheduledRegistrationStats';
+import callableCheckInTiming from '../../src/fn/callableCheckInTiming';
+import type { CallableRequest } from 'firebase-functions/v2/https';
 import { COLLECTION_SCHEMA } from '@santashop/models';
 import {
 	clearEmulatorData,
 	createTimestamp,
 	getDocument,
+	getFirestore,
 	setDocument,
 } from '../helpers/admin-emulator';
 
@@ -47,6 +50,64 @@ describe.sequential('scheduledRegistrationStats integration', () => {
 				'registration-2025',
 			),
 		).toMatchObject({ completedRegistrations: 2 });
+	});
+
+	it('serves the overnight arrival summary and retains it when source records are reset', async () => {
+		const request = {
+			data: { year: 2025 },
+			auth: { uid: 'staff', token: { roles: ['admin'] } },
+		} as CallableRequest<{ year: number }>;
+		await expect(callableCheckInTiming(request)).resolves.toBeNull();
+		for (const id of ['matched', 'replaced']) {
+			await setDocument(COLLECTION_SCHEMA.registrations, id, {
+				uid: id,
+				programYear: 2025,
+				qrcode: 'CURRENT',
+				registrationSubmittedOn: createTimestamp(
+					'2025-12-01T17:00:00Z',
+				),
+				dateTimeSlot: {
+					dateTime: createTimestamp('2025-12-10T18:00:00Z'),
+				},
+			});
+		}
+		for (const [id, registrationCode] of [
+			['matched', 'CURRENT'],
+			['replaced', 'OLD'],
+			['walk-in', 'onsite'],
+		]) {
+			await setDocument(COLLECTION_SCHEMA.checkins, id, {
+				registrationCode,
+				checkInDateTime: createTimestamp('2025-12-10T18:10:00Z'),
+			});
+		}
+		await scheduledRegistrationStats();
+		const snapshot = await callableCheckInTiming(request);
+		expect(snapshot).toEqual({
+			calculatedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
+			paired: 1,
+			walkIns: 1,
+			unpaired: 1,
+			buckets: [0, 0, 0, 1, 0],
+			days: [
+				{
+					date: '2025-12-10',
+					paired: 1,
+					early: 0,
+					onTime: 0,
+					late: 1,
+					meanMinutes: 10,
+				},
+			],
+		});
+		const db = getFirestore();
+		await db.recursiveDelete(db.collection(COLLECTION_SCHEMA.checkins));
+		await db.recursiveDelete(
+			db.collection(COLLECTION_SCHEMA.registrations),
+		);
+		await expect(callableCheckInTiming(request)).resolves.toEqual(snapshot);
+		await scheduledRegistrationStats();
+		await expect(callableCheckInTiming(request)).resolves.toEqual(snapshot);
 	});
 
 	it('preserves dated observations through repeated runs and later missing source records', async () => {

@@ -50,8 +50,13 @@ test.describe('public entry and runtime operating controls', () => {
 		page,
 		seedScenario,
 		seedDateTimeSlots,
+		setBookingClock,
 	}) => {
 		await seedScenario('create-account-enabled');
+		// Keep the appointment in the future for both the browser and booking service.
+		const bookingStart = e2eDateTime(12, 1, 0);
+		await page.clock.install({ time: new Date(bookingStart) });
+		await setBookingClock(bookingStart);
 		await seedDateTimeSlots([
 			{
 				id: 'spanish-registration-slot',

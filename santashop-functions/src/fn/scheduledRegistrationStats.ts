@@ -11,6 +11,10 @@ import {
 	getZonedDateKey,
 } from '../models';
 import { normalizeDateTime } from '../utility/date-time-format';
+import {
+	collectCheckInTiming,
+	summarizeCheckInTiming,
+} from '../utility/check-in-timing';
 import { createFunctionLogger } from '../utility/observability';
 import {
 	getStatsDocumentId,
@@ -67,6 +71,21 @@ export default async function scheduledRegistrationStats(): Promise<void> {
 		id: doc.id,
 		data: toRegistration(doc.data()),
 	}));
+	// Reuse the records already loaded for the overnight registration report.
+	const timingPairs = collectCheckInTiming(
+		checkinsSnapshot.docs,
+		records,
+		PROGRAM_YEAR,
+		SHOP_TIME_ZONE,
+		now,
+	);
+	const checkInTiming =
+		timingPairs.length > 0
+			? {
+					...summarizeCheckInTiming(timingPairs, SHOP_TIME_ZONE),
+					calculatedAt: now.toISOString(),
+				}
+			: undefined;
 	// Preserve the original submitted-registration population of the demographics report.
 	const registrations = records
 		.map(({ data }) => data)
@@ -131,10 +150,13 @@ export default async function scheduledRegistrationStats(): Promise<void> {
 	await admin.firestore().runTransaction(async (transaction) => {
 		const previous = (await transaction.get(statsRef)).data() as
 			RegistrationStats | undefined;
+		// An empty source after the annual reset must not erase the last summary.
+		const timingSnapshot = checkInTiming ?? previous?.checkInTiming;
 		transaction.set(
 			statsRef,
 			{
 				...stats,
+				...(timingSnapshot ? { checkInTiming: timingSnapshot } : {}),
 				dailySnapshots: appendDailyRegistrationSnapshot(
 					previous?.dailySnapshots,
 					operational,

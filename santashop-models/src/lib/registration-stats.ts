@@ -1,3 +1,5 @@
+import type { CheckInTimingSnapshot } from './check-in-stats';
+
 export interface RegistrationStats {
 	/** Optional on reports calculated before schema version 2. */
 	schemaVersion?: number;
@@ -6,6 +8,7 @@ export interface RegistrationStats {
 	operational?: RegistrationOperationalStats;
 	/** First observation per local calendar day, retained when source records reset. */
 	dailySnapshots?: RegistrationDailySnapshot[];
+	checkInTiming?: CheckInTimingSnapshot;
 	completedRegistrations: number;
 
 	dateTimeCount: RegistrationDateTimeStats[];

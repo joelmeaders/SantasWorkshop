@@ -32,6 +32,7 @@ import {
 	AgeGroup,
 	COLLECTION_SCHEMA,
 	ToyType,
+	type BlockedScanDisposition,
 	type CheckIn,
 	type CheckInAggregatedStats,
 	type DateTimeSlot,
@@ -403,6 +404,7 @@ export interface AdminStoryOptions {
 	readonly routeParams?: Readonly<Record<string, string>>;
 	readonly emailTemplates?: readonly EmailTemplateSummary[];
 	readonly emptyStats?: boolean;
+	readonly blockedScanDisposition?: BlockedScanDisposition;
 }
 
 export interface AdminStoryFixtures {
@@ -562,10 +564,19 @@ const createProviders = (
 		key: demoEmailTemplate.key,
 	};
 	const paramMap = convertToParamMap(routeParams);
+	const disposition = options.blockedScanDisposition ?? 'duplicate-risk';
+	const demoAttempt = demoRiskAttempts[0];
 	const blockedScan = {
-		disposition: 'duplicate-risk' as const,
-		registration: demoRegistration,
-		attempt: demoRiskAttempts[0],
+		disposition,
+		registration:
+			disposition === 'cancelled'
+				? {
+						...demoRegistration,
+						registrationSubmittedOn: undefined,
+						cancelledOn: demoAttempt.priorEventOn,
+					}
+				: demoRegistration,
+		attempt: { ...demoAttempt, outcome: disposition },
 		priorCheckIn: demoCheckIn,
 	};
 	return [

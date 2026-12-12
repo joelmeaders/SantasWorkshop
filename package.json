@@ -1,6 +1,6 @@
 {
 	"name": "santasworkshop",
-	"version": "2026.12.2",
+	"version": "2026.12.3",
 	"author": "Joel Meaders",
 	"private": true,
 	"scripts": {
@@ -164,6 +164,7 @@
 		"eslint": "catalog:",
 		"eslint-config-prettier": "catalog:",
 		"eslint-plugin-prettier": "catalog:",
+		"fast-check": "catalog:",
 		"firebase-tools": "catalog:",
 		"handlebars": "catalog:",
 		"ng-packagr": "catalog:",

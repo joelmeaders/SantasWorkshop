@@ -1,3 +1,4 @@
+import * as fc from 'fast-check';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { TimeSlotPipe } from './time-slot.pipe';
 
@@ -15,22 +16,35 @@ describe('TimeSlotPipe', () => {
 		expect(pipe.transform('2026-03-08T08:00:00Z')).toBe('1AM - 3AM');
 	});
 
-	it('should format time slot correctly for morning hours', () => {
-		const date = new Date('2024-01-01T10:00:00-07:00');
-		const result = pipe.transform(date);
-		expect(result).toBe('10AM - 11AM');
-	});
-
-	it('should format time slot correctly for afternoon hours', () => {
-		const date = new Date('2024-01-01T14:00:00-07:00');
-		const result = pipe.transform(date);
-		expect(result).toBe('2PM - 3PM');
-	});
-
-	it('should handle AM to PM transition', () => {
-		const date = new Date('2024-01-01T11:00:00-07:00');
-		const result = pipe.transform(date);
-		expect(result).toBe('11AM - 12PM');
+	it('formats winter Denver hours consistently for date, string, and timestamp inputs', () => {
+		const label = (hour: number): string =>
+			`${hour % 12 || 12}${hour < 12 ? 'AM' : 'PM'}`;
+		fc.assert(
+			fc.property(
+				fc.integer({ min: 0, max: 23 }),
+				fc.integer({ min: 0, max: 59 }),
+				(hour, minute) => {
+					// Denver stays at UTC-7 on this winter test day.
+					const date = new Date(
+						Date.UTC(2024, 0, 1, hour + 7, minute),
+					);
+					const expected = `${label(hour)} - ${label((hour + 1) % 24)}`;
+					expect(pipe.transform(date)).toBe(expected);
+					expect(pipe.transform(date.toISOString())).toBe(expected);
+					const offsetInput = `2024-01-01T${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}:00-07:00`;
+					expect(pipe.transform(offsetInput)).toBe(expected);
+					expect(pipe.transform(date.getTime())).toBe(expected);
+				},
+			),
+			{
+				seed: 20261211,
+				numRuns: 40,
+				examples: Array.from(
+					{ length: 24 },
+					(_, hour): [number, number] => [hour, 0],
+				),
+			},
+		);
 	});
 
 	it('should handle timezone parameter', () => {
@@ -43,16 +57,5 @@ describe('TimeSlotPipe', () => {
 	it('should return empty string for null/undefined', () => {
 		expect(pipe.transform(null as any)).toBe('');
 		expect(pipe.transform(undefined as any)).toBe('');
-	});
-
-	it('should handle string date input', () => {
-		const result = pipe.transform('2024-01-01T10:00:00-07:00');
-		expect(result).toBe('10AM - 11AM');
-	});
-
-	it('should handle timestamp input', () => {
-		const timestamp = new Date('2024-01-01T10:00:00-07:00').getTime();
-		const result = pipe.transform(timestamp);
-		expect(result).toBe('10AM - 11AM');
 	});
 });

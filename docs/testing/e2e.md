@@ -240,8 +240,20 @@ accounts, children, and slots needed by the test. Do not depend on another test'
 [playwright.config.ts](../../santashop-e2e/playwright.config.ts) runs headless mobile Chromium with the Pixel 5 profile
 plus the `desktop-chrome-smoke` project for `desktop-smoke.spec.ts`,
 stops after one failure, and retains failure screenshots, video, and traces.
-Firefox and WebKit projects remain disabled. See [reports and evidence](#reports-and-evidence)
-for report commands and artifact locations.
+Run the two existing account-entry and camera-fallback smoke scenarios on Firefox,
+phone WebKit, and tablet WebKit separately with `E2E_COMPATIBILITY=true`. This
+opt-in mode runs only six browser cases, not the complete suite, and leaves CI unchanged.
+
+```text
+pnpm --filter @santashop/e2e exec playwright install firefox webkit
+E2E_COMPATIBILITY=true pnpm run e2e:test
+```
+
+On PowerShell, set `$env:E2E_COMPATIBILITY = 'true'` before running the suite and
+clear it afterward. WebKit on Windows does not expose a camera API; the smoke
+verifies manual entry remains available when a camera cannot start. The
+Chromium camera test decodes a synthetic QR video, not physical iOS hardware.
+See [reports and evidence](#reports-and-evidence) for report commands and artifacts.
 
 ## Emulator boundaries and validation
 

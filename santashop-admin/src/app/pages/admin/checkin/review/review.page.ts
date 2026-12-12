@@ -319,7 +319,10 @@ export class ReviewPage {
 				err.details?.disposition === 'duplicate-risk' ||
 				err.details?.disposition === 'cancelled'
 			) {
-				this.checkinContext.setBlockedScan(err.details);
+				this.checkinContext.setBlockedScan(
+					err.details,
+					registration.qrcode,
+				);
 				this.router.navigate([
 					'/admin/checkin/duplicate',
 					registration.uid,

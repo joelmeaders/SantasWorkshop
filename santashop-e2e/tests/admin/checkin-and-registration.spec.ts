@@ -24,6 +24,15 @@ const scanManualCode = async (
 	await alert.getByRole('button', { name: 'OK', exact: true }).click();
 };
 
+const expectBlockedRegistration = async (
+	page: import('@playwright/test').Page,
+	code: string,
+): Promise<void> => {
+	await expect(
+		page.locator('dl[aria-label="Registration details"] dd'),
+	).toHaveText(['Casey Checkin', code, '1']);
+};
+
 const registration = {
 	uid: 'checkin-registration-e2e',
 	firstName: 'Casey',
@@ -55,42 +64,48 @@ test.describe('check-in and staff registration operations', () => {
 		await page.locator('#manualCheckInCodeButton').click();
 		const alert = page.locator('ion-alert').last();
 		await expect(alert).toBeVisible();
-		await alert.locator('input').fill(registration.code);
-		await alert.getByRole('button', { name: 'OK', exact: true }).click();
+		const input = alert.locator('input');
+		await expect(input).toHaveAttribute(
+			'placeholder',
+			'Code (8 letters or numbers)',
+		);
+		await expect(input).toHaveAttribute('minlength', '8');
+		await expect(input).toHaveAttribute('maxlength', '8');
+		const resolutions: unknown[] = [];
+		page.on('request', (request) => {
+			if (
+				request.method() === 'POST' &&
+				request.url().endsWith('/resolveRegistrationScan')
+			) {
+				resolutions.push(request.postDataJSON());
+			}
+		});
+		const ok = alert.getByRole('button', { name: 'OK', exact: true });
+		for (const code of ['', 'XYZ', 'zzzzzzz', 'ABCD!234']) {
+			await input.fill(code);
+			await ok.click();
+			await expect(alert).toContainText(
+				'Enter 8 letters or numbers, as shown below the QR image.',
+			);
+			await expect(alert).toBeVisible();
+			await expect(input).toHaveValue(code);
+			expect(resolutions).toHaveLength(0);
+		}
+		await input.fill(registration.code.toLowerCase());
+		await ok.click();
 		await expect(page).toHaveURL(/\/admin\/checkin\/review$/);
+		await expect(alert).toHaveCount(0);
+		expect(resolutions).toEqual([
+			expect.objectContaining({
+				data: { code: registration.code, inputMethod: 'manual' },
+			}),
+		]);
 		await expect(
 			page.getByText('Casey Checkin', { exact: true }),
 		).toBeVisible();
 		await page.getByText('Yes, check in', { exact: true }).click();
 		await expect(page).toHaveURL(/\/admin\/checkin\/confirmation$/);
-		await expect(
-			page.getByText('Give the shopper 1 coupon.'),
-		).toBeVisible();
-	});
-
-	test('CHECKIN-005 presents a scanned registration for staff review before normal confirmation', async ({
-		page,
-		seedRegistration,
-	}) => {
-		await seedRegistration(registration);
-		await signInAdminViaUi(page, defaultAdminAccount());
-		await page.goto('/admin/checkin/scan');
-		await page.locator('#manualCheckInCodeButton').click();
-		const alert = page.locator('ion-alert').last();
-		await alert.locator('input').fill(registration.code);
-		await alert.getByRole('button', { name: 'OK', exact: true }).click();
-		await expect(page).toHaveURL(/\/admin\/checkin\/review$/);
-		await expect(
-			page.getByText('Review the registration details.'),
-		).toBeVisible();
-		await expect(
-			page.getByText('Test Child', { exact: true }),
-		).toBeVisible();
-		await expect(
-			page.getByText('Yes, check in', { exact: true }),
-		).toBeVisible();
-		await page.getByText('Yes, check in', { exact: true }).click();
-		await expect(page).toHaveURL(/\/admin\/checkin\/confirmation$/);
+		await expect(page.getByText('Give the shopper 1 coupon.')).toBeVisible();
 	});
 
 	test('CHECKIN-004 keeps an unknown manual code out of check-in and offers staff lookup recovery', async ({
@@ -154,6 +169,7 @@ test.describe('check-in and staff registration operations', () => {
 		});
 		await signInAdminViaUi(page, defaultAdminAccount());
 		await scanManualCode(page, 'E2EDUP01');
+		await expectBlockedRegistration(page, 'E2EDUP01');
 		await expect(page).toHaveURL(
 			/\/admin\/checkin\/duplicate\/duplicate-checkin-e2e$/,
 		);
@@ -200,6 +216,7 @@ test.describe('check-in and staff registration operations', () => {
 		});
 		await signInAdminViaUi(page, defaultAdminAccount());
 		await scanManualCode(page, 'E2ELATE1');
+		await expectBlockedRegistration(page, 'E2ELATE1');
 		await expect(
 			page.getByText('This ticket was already used.'),
 		).toBeVisible();
@@ -257,6 +274,7 @@ test.describe('check-in and staff registration operations', () => {
 		await signInAdminViaUi(page, defaultAdminAccount());
 
 		await scanManualCode(page, 'E2EOLD01');
+		await expectBlockedRegistration(page, 'E2EOLD01');
 		await expect(
 			page.getByText('Canceled registration code', { exact: true }),
 		).toBeVisible();
@@ -279,6 +297,7 @@ test.describe('check-in and staff registration operations', () => {
 			.getByRole('button', { name: 'Start Over', exact: true })
 			.click();
 		await scanManualCode(page, 'E2ENEW01');
+		await expectBlockedRegistration(page, 'E2ENEW01');
 		await expect(
 			page.getByText('Canceled registration code', { exact: true }),
 		).toBeVisible();
@@ -763,9 +782,12 @@ test.describe('check-in and staff registration operations', () => {
 		).toBeVisible();
 	});
 
-	test('ADMIN-PRE-001 creates a staff pre-registration with a selected slot', async ({
+	test('ADMIN-PRE-001 persists a staff pre-registration, resets the form, and rejects a duplicate', async ({
 		page,
 		seedDateTimeSlots,
+		inspectRegistrationBoundary,
+		inspectRegistrationQrLifecycle,
+		inspectQueuedRegistrationEmails,
 	}) => {
 		await seedDateTimeSlots([
 			{
@@ -777,61 +799,58 @@ test.describe('check-in and staff registration operations', () => {
 		]);
 		await signInAdminViaUi(page, defaultAdminAccount());
 		await page.goto('/admin/pre-registration');
-		await fillIonicInput(
-			page,
-			'ion-input[formControlName="firstName"]',
-			'Pre',
-		);
-		await fillIonicInput(
-			page,
-			'ion-input[formControlName="lastName"]',
-			'Registered',
-		);
-		await fillIonicInput(
-			page,
-			'ion-input[formControlName="emailAddress"]',
-			'pre.registered-e2e@test.com',
-		);
-		await fillIonicInput(
-			page,
-			'ion-input[formControlName="zipCode"]',
-			'80202',
-		);
-		await page.getByText('Pick Agency', { exact: true }).click();
-		await page
-			.locator('ion-modal')
-			.getByText('SNAP', { exact: true })
-			.click();
-		await page
-			.locator('ion-select[formControlName="dateTimeSlot"]')
-			.click();
-		await page.locator('ion-alert').getByRole('radio').first().click();
-		await page
-			.locator('ion-alert')
-			.getByRole('button', { name: 'OK', exact: true })
-			.click();
-		await page.locator('admin-manage-children ion-item[button]').click();
-		const modal = page.locator('ion-modal');
-		await expect(modal).toBeVisible({ timeout: 10000 });
-		await fillIonicInput(
-			modal.page(),
-			'ion-modal ion-input[formControlName="firstName"]',
-			'Kid',
-		);
-		await fillIonicInput(
-			modal.page(),
-			'ion-modal ion-input[formControlName="lastName"]',
-			'One',
-		);
-		const childDateOfBirth = `${E2E_PROGRAM_YEAR - 1}-01-01`;
-		await fillIonicInput(
-			modal.page(),
-			'ion-modal ion-input[formControlName="dateOfBirth"]',
-			childDateOfBirth,
-		);
-		await modal
-			.locator('ion-input[formControlName="dateOfBirth"]')
-			.evaluate(
+		const enterRegistration = async (): Promise<void> => {
+			await fillIonicInput(
+				page,
+				'ion-input[formControlName="firstName"]',
+				'Pre',
+			);
+			await fillIonicInput(
+				page,
+				'ion-input[formControlName="lastName"]',
+				'Registered',
+			);
+			await fillIonicInput(
+				page,
+				'ion-input[formControlName="emailAddress"]',
+				'pre.registered-e2e@test.com',
+			);
+			await fillIonicInput(
+				page,
+				'ion-input[formControlName="zipCode"]',
+				'80202',
+			);
+			await page.getByText('Pick Agency', { exact: true }).click();
+			await page
+				.locator('ion-modal')
+				.getByText('SNAP', { exact: true })
+				.click();
+			await page.locator('ion-select[formControlName="dateTimeSlot"]').click();
+			await page.locator('ion-alert').getByRole('radio').first().click();
+			await page
+				.locator('ion-alert')
+				.getByRole('button', { name: 'OK', exact: true })
+				.click();
+			await page.locator('admin-manage-children ion-item[button]').click();
+			const modal = page.locator('ion-modal');
+			await expect(modal).toBeVisible({ timeout: 10000 });
+			await fillIonicInput(
+				modal.page(),
+				'ion-modal ion-input[formControlName="firstName"]',
+				'Kid',
+			);
+			await fillIonicInput(
+				modal.page(),
+				'ion-modal ion-input[formControlName="lastName"]',
+				'One',
+			);
+			const childDateOfBirth = `${E2E_PROGRAM_YEAR - 1}-01-01`;
+			await fillIonicInput(
+				modal.page(),
+				'ion-modal ion-input[formControlName="dateOfBirth"]',
+				childDateOfBirth,
+			);
+			await modal.locator('ion-input[formControlName="dateOfBirth"]').evaluate(
 				(element, dateOfBirth) =>
 					element.dispatchEvent(
 						new CustomEvent('ionChange', {
@@ -841,91 +860,231 @@ test.describe('check-in and staff registration operations', () => {
 					),
 				childDateOfBirth,
 			);
-		await modal.getByRole('button', { name: /save/i }).click();
-		await page.getByText('Yes, continue', { exact: true }).click();
+			await modal.getByRole('button', { name: /save/i }).click();
+			await page.getByText('Yes, continue', { exact: true }).click();
+		};
+		await enterRegistration();
 		await expect(page.locator('ion-alert')).toContainText(
 			'Registration Complete',
 			{ timeout: 20000 },
 		);
+		const email = 'pre.registered-e2e@test.com';
+		const before = await inspectRegistrationBoundary(email);
+		expect(before).toMatchObject({
+			authUserCount: 1,
+			userDocumentCount: 1,
+			registrationCount: 1,
+			ownedQrObjectCount: 1,
+			searchIndexCount: 1,
+		});
+		expect(before.registration).toMatchObject({
+			firstName: 'Pre',
+			lastName: 'Registered',
+			emailAddress: email,
+			zipCode: '80202',
+			dateTimeSlot: { id: 'pre-register-slot' },
+		});
+		expect(before.registration.children).toEqual([
+			expect.objectContaining({
+				firstName: 'Kid',
+				lastName: 'One',
+				dateOfBirth: String(E2E_PROGRAM_YEAR - 1) + '-01-01T00:00:00.000Z',
+			}),
+		]);
+		expect(before.registration.registrationSubmittedOn).toBeTruthy();
+		const qr = await inspectRegistrationQrLifecycle(email);
+		expect(qr.current.object.exists).toBe(true);
+		expect(qr.searchIndex.exists).toBe(true);
+		const queued = await inspectQueuedRegistrationEmails(email);
+		expect(
+			queued.some(
+				(entry) =>
+					entry.hasConfirmationCode &&
+					entry.qrCodeStoragePath === qr.current.path,
+			),
+		).toBe(true);
+		await page
+			.locator('ion-alert')
+			.getByRole('button', { name: 'OK', exact: true })
+			.click();
+		await expect(
+			page.locator('ion-input[formControlName="firstName"] input'),
+		).toHaveValue('');
+		await expect(page.locator('ion-loading:not(.overlay-hidden)')).toHaveCount(
+			0,
+		);
+		await expect(page.getByText('Kid One', { exact: true })).toHaveCount(0);
+		await enterRegistration();
+		await expect(page.locator('ion-alert')).toContainText(
+			'This customer already has an account.',
+		);
+		await page
+			.locator('ion-alert')
+			.getByRole('button', { name: 'OK', exact: true })
+			.click();
+		await expect(
+			page.locator('ion-input[formControlName="firstName"] input'),
+		).toHaveValue('Pre');
+		const after = await inspectRegistrationBoundary(email);
+		expect(after.authUserCount).toBe(before.authUserCount);
+		expect(after.registrationCount).toBe(before.registrationCount);
+		expect(after.ownedQrObjectCount).toBe(before.ownedQrObjectCount);
+		expect(after.emailCount).toBe(before.emailCount);
 	});
 
-	test('ADMIN-REG-001 completes a staff-created walk-in registration and check-in', async ({
-		page,
-		seedAdminUser,
-	}) => {
-		const account = defaultAdminAccount({
-			uid: 'onsite-checkin-staff',
-			emailAddress: 'onsite-checkin-staff@test.com',
-			roles: ['checkin'],
-		});
-		await seedAdminUser(account);
-		await page.goto('/');
-		await fillAdminSignInForm(page, account);
-		await page.click('#adminSignInButton');
-		await expect(page).toHaveURL(/\/admin\/landing$/);
-		await page.goto('/admin/registration');
-		await expect(page).toHaveURL(/\/admin\/registration$/);
-		await fillIonicInput(
-			page,
-			'ion-input[formControlName="firstName"]',
-			'Walk',
+	for (const loseResponse of [false, true]) {
+		test(
+			loseResponse
+				? 'ADMIN-REG-002 recovers a walk-in after a lost successful response without a second check-in'
+				: 'ADMIN-REG-001 completes a staff-created walk-in registration and check-in',
+			async ({ page, seedAdminUser, request }) => {
+				const account = defaultAdminAccount({
+					uid: 'onsite-checkin-staff',
+					emailAddress: 'onsite-checkin-staff@test.com',
+					roles: ['checkin'],
+				});
+				await seedAdminUser(account);
+				await page.goto('/');
+				await fillAdminSignInForm(page, account);
+				await page.click('#adminSignInButton');
+				await expect(page).toHaveURL(/\/admin\/landing$/);
+				await page.goto('/admin/registration');
+				await expect(page).toHaveURL(/\/admin\/registration$/);
+				await fillIonicInput(
+					page,
+					'ion-input[formControlName="firstName"]',
+					'Walk',
+				);
+				await fillIonicInput(
+					page,
+					'ion-input[formControlName="lastName"]',
+					'In',
+				);
+				await fillIonicInput(
+					page,
+					'ion-input[formControlName="emailAddress"]',
+					'walk.in-e2e@test.com',
+				);
+				await fillIonicInput(
+					page,
+					'ion-input[formControlName="zipCode"]',
+					'80203',
+				);
+				await page.getByText('Pick Agency', { exact: true }).click();
+				await page
+					.locator('ion-modal')
+					.getByText('SNAP', { exact: true })
+					.click();
+				await page.locator('admin-manage-children ion-item[button]').click();
+				const modal = page.locator('ion-modal');
+				await expect(modal).toBeVisible({ timeout: 10000 });
+				await fillIonicInput(
+					modal.page(),
+					'ion-modal ion-input[formControlName="firstName"]',
+					'Kid',
+				);
+				await fillIonicInput(
+					modal.page(),
+					'ion-modal ion-input[formControlName="lastName"]',
+					'Walk',
+				);
+				const childDateOfBirth = `${E2E_PROGRAM_YEAR - 1}-12-31`;
+				await fillIonicInput(
+					modal.page(),
+					'ion-modal ion-input[formControlName="dateOfBirth"]',
+					childDateOfBirth,
+				);
+				await modal
+					.locator('ion-input[formControlName="dateOfBirth"]')
+					.evaluate(
+						(element, dateOfBirth) =>
+							element.dispatchEvent(
+								new CustomEvent('ionChange', {
+									detail: { value: dateOfBirth },
+									bubbles: true,
+								}),
+							),
+						childDateOfBirth,
+					);
+				await modal.getByRole('button', { name: /save/i }).click();
+				const readCollection = async (
+					collection: string,
+				): Promise<{ name: string; fields: unknown }[]> => {
+					const response = await request.get(
+						`${E2E_FIRESTORE_EMULATOR_URL}/v1/projects/${E2E_PROJECT_ID}/databases/(default)/documents/${collection}`,
+						{ headers: { Authorization: 'Bearer owner' } },
+					);
+					expect(response.ok()).toBe(true);
+					return (await response.json()).documents ?? [];
+				};
+				const assertOneCheckin = async (): Promise<void> => {
+					const registrations = await readCollection('onsiteregistrations');
+					const checkins = await readCollection('checkins');
+					expect(registrations).toHaveLength(1);
+					expect(checkins).toHaveLength(1);
+					expect(checkins[0].name.split('/').at(-1)).toBe(
+						registrations[0].name.split('/').at(-1),
+					);
+					expect(registrations[0].fields).toMatchObject({
+						firstName: { stringValue: 'Walk' },
+						lastName: { stringValue: 'In' },
+						qrcode: { stringValue: 'onsite' },
+					});
+					expect(checkins[0].fields).toMatchObject({
+						stats: {
+							mapValue: { fields: { children: { integerValue: '1' } } },
+						},
+					});
+					const stats = (await readCollection('stats')).find((doc) =>
+						doc.name.endsWith('/checkin-' + E2E_PROGRAM_YEAR),
+					);
+					expect(stats?.fields).toMatchObject({
+						dateTimeCount: {
+							arrayValue: {
+								values: [
+									{
+										mapValue: {
+											fields: {
+												customerCount: { integerValue: '1' },
+												childCount: { integerValue: '1' },
+											},
+										},
+									},
+								],
+							},
+						},
+					});
+				};
+				if (loseResponse) {
+					await page.route(
+						'**/us-central1/onSiteRegistration',
+						async (route) => {
+							const response = await route.fetch();
+							expect(response.ok()).toBe(true);
+							await assertOneCheckin();
+							await route.abort('connectionreset');
+						},
+						{ times: 1 },
+					);
+					await page.getByText('Yes, continue', { exact: true }).click();
+					await expect(page.locator('ion-alert')).toContainText(
+						'Retry to recover the same family submission.',
+					);
+					await page
+						.locator('ion-alert ion-backdrop')
+						.click({ position: { x: 5, y: 5 } });
+					await expect(page.locator('ion-alert')).toHaveCount(0);
+					await expect(
+						page.locator('ion-input[formControlName="firstName"] input'),
+					).toHaveValue('Walk');
+				}
+				await page.getByText('Yes, continue', { exact: true }).click();
+				await expect(page).toHaveURL(/\/admin\/checkin\/confirmation$/);
+				await expect(
+					page.getByText('Give the shopper 1 coupon.'),
+				).toBeVisible();
+				await assertOneCheckin();
+			},
 		);
-		await fillIonicInput(
-			page,
-			'ion-input[formControlName="lastName"]',
-			'In',
-		);
-		await fillIonicInput(
-			page,
-			'ion-input[formControlName="emailAddress"]',
-			'walk.in-e2e@test.com',
-		);
-		await fillIonicInput(
-			page,
-			'ion-input[formControlName="zipCode"]',
-			'80203',
-		);
-		await page.getByText('Pick Agency', { exact: true }).click();
-		await page
-			.locator('ion-modal')
-			.getByText('SNAP', { exact: true })
-			.click();
-		await page.locator('admin-manage-children ion-item[button]').click();
-		const modal = page.locator('ion-modal');
-		await expect(modal).toBeVisible({ timeout: 10000 });
-		await fillIonicInput(
-			modal.page(),
-			'ion-modal ion-input[formControlName="firstName"]',
-			'Kid',
-		);
-		await fillIonicInput(
-			modal.page(),
-			'ion-modal ion-input[formControlName="lastName"]',
-			'Walk',
-		);
-		const childDateOfBirth = `${E2E_PROGRAM_YEAR - 1}-12-31`;
-		await fillIonicInput(
-			modal.page(),
-			'ion-modal ion-input[formControlName="dateOfBirth"]',
-			childDateOfBirth,
-		);
-		await modal
-			.locator('ion-input[formControlName="dateOfBirth"]')
-			.evaluate(
-				(element, dateOfBirth) =>
-					element.dispatchEvent(
-						new CustomEvent('ionChange', {
-							detail: { value: dateOfBirth },
-							bubbles: true,
-						}),
-					),
-				childDateOfBirth,
-			);
-		await modal.getByRole('button', { name: /save/i }).click();
-		await page.getByText('Yes, continue', { exact: true }).click();
-		await expect(page).toHaveURL(/\/admin\/checkin\/confirmation$/);
-		await expect(
-			page.getByText('Give the shopper 1 coupon.'),
-		).toBeVisible();
-	});
+	}
 });

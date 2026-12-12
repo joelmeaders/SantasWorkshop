@@ -1,3 +1,4 @@
+import { CheckInTimingComponent } from './check-in-timing.component';
 import { AdminLanguageService } from '../../../../shared/preferences/admin-language.service';
 import {
 	AdminChartPipe,
@@ -82,6 +83,7 @@ type CheckInStatsLoadState =
 		AdminTextPipe,
 		ReportTableComponent,
 		ReportFreshnessComponent,
+		CheckInTimingComponent,
 		HeaderComponent,
 		FormsModule,
 		BaseChartDirective,

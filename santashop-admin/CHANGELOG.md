@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2026.12.3] - 2026-12-12
+
+### Added
+
+- Add a scheduled-versus-actual check-in report and registration details for duplicate and canceled scans.
+
 ## [2026.12.2] - 2026-12-11
 
 ### Changed

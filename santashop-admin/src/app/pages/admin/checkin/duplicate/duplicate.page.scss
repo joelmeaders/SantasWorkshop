@@ -25,3 +25,36 @@ ion-button {
 	max-width: 44rem;
 	margin-inline: auto;
 }
+
+.registration-details {
+	max-width: 44rem;
+	margin: 0 auto 1rem;
+	padding: 0 1rem;
+	border: 1px solid var(--admin-border);
+	border-radius: 0.75rem;
+	background: var(--admin-surface);
+
+	div {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 0.75rem;
+		padding-block: 0.75rem;
+	}
+
+	div + div {
+		border-top: 1px solid var(--admin-border);
+	}
+
+	dt {
+		font-weight: 600;
+	}
+
+	dd {
+		margin: 0;
+	}
+
+	dt,
+	dd {
+		overflow-wrap: anywhere;
+	}
+}

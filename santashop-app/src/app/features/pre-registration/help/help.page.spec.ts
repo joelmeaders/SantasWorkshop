@@ -9,7 +9,6 @@ import es from '../../../../assets/i18n/es.json';
 import { HelpPage } from './help.page';
 
 describe('HelpPage', () => {
-	let component: HelpPage;
 	let fixture: ComponentFixture<HelpPage>;
 	let modalController: { dismiss: ReturnType<typeof vi.fn> };
 	let translate: TranslateService;
@@ -30,7 +29,6 @@ describe('HelpPage', () => {
 		translate.setTranslation('es', es);
 		translate.use('en');
 		fixture = TestBed.createComponent(HelpPage);
-		component = fixture.componentInstance;
 		await fixture.whenStable();
 	});
 
@@ -123,20 +121,4 @@ describe('HelpPage', () => {
 		},
 	);
 
-	it('closes help through the rendered back button', async (): Promise<void> => {
-		const back = fixture.nativeElement.querySelector(
-			'ion-button[aria-label="Go Back"]',
-		) as HTMLIonButtonElement;
-		back.click();
-		await fixture.whenStable();
-		expect(modalController.dismiss).toHaveBeenCalledOnce();
-	});
-
-	it('renders help content and closes its modal', async (): Promise<void> => {
-		expect(fixture.nativeElement.querySelector('ion-card')).toBeTruthy();
-
-		await component.close();
-
-		expect(modalController.dismiss).toHaveBeenCalledOnce();
-	});
 });

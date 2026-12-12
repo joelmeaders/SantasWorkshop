@@ -64,10 +64,6 @@ describe('PublicMenuComponent', () => {
 		await fixture.whenStable();
 	});
 
-	it('should create', () => {
-		expect(component).toBeTruthy();
-	});
-
 	it('navigates account actions, opens help, and saves the selected language', async (): Promise<void> => {
 		const popover = TestBed.inject(PopoverController) as any;
 		const modal = TestBed.inject(ModalController) as any;

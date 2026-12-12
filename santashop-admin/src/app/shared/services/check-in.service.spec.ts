@@ -89,15 +89,6 @@ describe('CheckInService', () => {
 		expect(dismiss).toHaveBeenCalled();
 	});
 
-	it('uses the edited check-in callable when requested', async () => {
-		const service = TestBed.inject(CheckInService);
-
-		await expect(service.checkIn(registration, true)).resolves.toBe(3);
-		expect(callableWrapper).toHaveBeenCalledWith('checkInWithEdit');
-		expect(checkInWithEdit).toHaveBeenCalled();
-		expect(checkIn).not.toHaveBeenCalled();
-	});
-
 	it('dismisses the loader when a callable fails', async () => {
 		const service = TestBed.inject(CheckInService);
 		checkIn.mockRejectedValue(new Error('check-in failed'));

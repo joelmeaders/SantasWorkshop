@@ -24,6 +24,15 @@
 			</ion-button>
 		</div>
 
+		@if (year === programYear) {
+		<admin-check-in-timing [year]="programYear" />
+		} @else {
+		<p>
+			{{ 'Arrival timing is only available for the current season.' |
+			adminText }}
+		</p>
+		}
+
 		<ion-grid>
 			@let currentState = checkInState(); @if (!currentState ||
 			currentState.status === 'loading') {

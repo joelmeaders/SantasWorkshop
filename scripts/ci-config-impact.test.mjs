@@ -72,6 +72,7 @@ test('leaf Functions test scripts and test tools run Functions tests without dep
 		{ scripts: { 'test:unit': 'new command' } },
 		{ devDependencies: { vitest: 'catalog:functions' } },
 		{ devDependencies: { eslint: 'catalog:functions' } },
+		{ devDependencies: { 'fast-check': 'catalog:' } },
 	]) {
 		const paths = configImpact(
 			'santashop-functions/package.json',
@@ -496,6 +497,50 @@ test('package integrity changes affect every importer that uses the resolved pac
 		configImpact('pnpm-lock.yaml', dump(before), dump(after)),
 		[input('admin'), input('app')],
 	);
+});
+
+test('root dev-only fast-check changes validate properties without deploy selection', () => {
+	const dependency = 'fast-check';
+	const manifest = { devDependencies: { [dependency]: 'catalog:' } };
+	const before = lockFixture();
+	const after = structuredClone(before);
+	after.importers['.'].devDependencies[dependency] = {
+		specifier: 'catalog:',
+		version: '1.0.0',
+	};
+	after.packages['fast-check@1.0.0'] = {
+		resolution: { integrity: 'fast-check' },
+	};
+	after.snapshots['fast-check@1.0.0'] = {};
+	const read = reader({ 'package.json': manifest });
+
+	for (const paths of [
+		configImpact('package.json', '{}', json(manifest), read, read),
+		configImpact(
+			'pnpm-workspace.yaml',
+			'{}',
+			dump({ catalog: { [dependency]: '1.0.0' } }),
+			read,
+			read,
+		),
+		configImpact('pnpm-lock.yaml', dump(before), dump(after), read, read),
+	]) {
+		const selection = selectChanges(paths);
+		assert.deepEqual(selection.ui, ['app', 'admin']);
+		assert.equal(selection.functions, true);
+		assert.deepEqual(selection.deploy, []);
+	}
+
+	const runtime = configImpact(
+		'package.json',
+		'{}',
+		json({ dependencies: { [dependency]: 'catalog:' } }),
+	);
+	assert.deepEqual(selectChanges(runtime).deploy, [
+		'app',
+		'admin',
+		'functions',
+	]);
 });
 
 test('root Angular tooling updates do not select Functions', () => {

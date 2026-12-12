@@ -26,6 +26,7 @@ import {
 	distinctUntilChanged,
 	EMPTY,
 	from,
+	map,
 	Observable,
 	of,
 	Subject,
@@ -106,6 +107,7 @@ export class ScanPage {
 			tap((request) => (this.lastInputMethod = request.inputMethod)),
 			switchMap((request) =>
 				from(this.registrationScan.resolve(request)).pipe(
+					map((result) => ({ result, scannedCode: request.code })),
 					catchError((error: unknown) =>
 						from(this.scanResolutionError(error)).pipe(
 							switchMap(() => EMPTY),
@@ -113,7 +115,7 @@ export class ScanPage {
 					),
 				),
 			),
-			switchMap((result) => {
+			switchMap(({ result, scannedCode }) => {
 				this.logDisposition(result);
 				if (result.disposition === 'eligible') {
 					this.checkinContext.setRegistration(
@@ -127,7 +129,7 @@ export class ScanPage {
 					result.disposition === 'duplicate-risk' ||
 					result.disposition === 'cancelled'
 				) {
-					this.checkinContext.setBlockedScan(result);
+					this.checkinContext.setBlockedScan(result, scannedCode);
 					return this.router.navigate([
 						'/admin/checkin/duplicate',
 						result.registration.uid,

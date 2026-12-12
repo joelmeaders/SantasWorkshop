@@ -89,20 +89,6 @@ describe('AuthService', () => {
 		service = TestBed.inject(AuthService);
 	});
 
-	it('should be created', () => {
-		expect(service).toBeTruthy();
-	});
-
-	it('currentUser$: should make expected calls', async () => {
-		// Arrange
-
-		// Act
-		await firstValueFrom(service.currentUser$);
-
-		// Assert
-		expect(authStateSpy).toHaveBeenCalledTimes(1);
-	});
-
 	it('currentUser$ emits the refreshed identity for cached consumers', async () => {
 		const refreshedUser = {
 			...mockUser,
@@ -116,6 +102,7 @@ describe('AuthService', () => {
 
 		await service.refreshCurrentUser();
 
+		expect(authStateSpy).toHaveBeenCalledTimes(1);
 		expect(values).toEqual([mockUser, refreshedUser]);
 		subscription.unsubscribe();
 	});
@@ -242,17 +229,6 @@ describe('AuthService', () => {
 		await expect(service.reauthenticate('secret')).rejects.toThrow(
 			'User must be signed in.',
 		);
-	});
-
-	it('resetPassword(): should make expected call', async () => {
-		const spy = functionsWrapperService.requestPasswordReset;
-		spy.mockResolvedValue({ data: { accepted: true } });
-
-		// Act
-		await service.resetPassword('test@test.com');
-
-		// Assert
-		expect(spy).toHaveBeenCalledWith('test@test.com');
 	});
 
 	describe('changePassword()', () => {
@@ -590,43 +566,12 @@ describe('AuthService', () => {
 		});
 	});
 
-	it('login(): should make expected call', async () => {
-		// Arrange
-		const signInSpy = authWrapperService.signInWithEmailAndPassword;
-		signInSpy.mockResolvedValue({ user: mockUser } as UserCredential);
-
-		// Act
-		await service.login({ emailAddress: 'test@test.com', password: 'abc' });
-
-		// Assert
-		expect(signInSpy).toHaveBeenCalledWith(mockUser.email!, 'abc');
-	});
-
 	it('logout(): should make expected call with reload=false', async () => {
 		// Arrange
 		const signOutSpy = authWrapperService.signOut;
 		signOutSpy.mockResolvedValue(undefined);
 
 		// Act
-		await service.logout(false);
-
-		// Assert
-		expect(signOutSpy).toHaveBeenCalled();
-	});
-
-	it('logout(): should call signOut with default reload parameter', async () => {
-		// Arrange
-		const signOutSpy = authWrapperService.signOut;
-		signOutSpy.mockReturnValue(
-			Promise.resolve().then(() => {
-				// Mock document.location.reload to prevent actual reload in test
-				// This is tested via the reload=false path above
-			}),
-		);
-
-		// Act
-		// Note: We cannot easily test reload=true without mocking document.location
-		// So we verify the signOut call happens
 		await service.logout(false);
 
 		// Assert

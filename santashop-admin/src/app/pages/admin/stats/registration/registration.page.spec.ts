@@ -50,10 +50,6 @@ describe('RegistrationPage', () => {
 		await fixture.whenStable();
 	});
 
-	it('should create', () => {
-		expect(component).toBeTruthy();
-	});
-
 	it('keeps legacy totals while marking new calculations and timestamps unavailable', async () => {
 		collection.read.mockImplementation(
 			(id: string) =>
@@ -387,37 +383,6 @@ describe('RegistrationPage', () => {
 		expect(component.getTotalCount([2, [3, 7], null, 4])).toBe(9);
 	});
 
-	it('keeps saved appointment totals without showing capacity when slot records are absent', async () => {
-		collection.read.mockImplementation(
-			(id: string) =>
-				of(
-					id.startsWith('schedule-')
-						? {
-								dateTimeCounts: [
-									{
-										dateTime: new Date(
-											'2026-12-10T18:00:00Z',
-										),
-										count: 7,
-									},
-								],
-							}
-						: undefined,
-				) as never,
-		);
-		collection.readMany.mockReturnValue(of([]) as never);
-		component.refresh();
-		await fixture.whenStable();
-		expect(component.registrationCountBySchedule()).toBe(7);
-		expect(component.capacityByDay()).toEqual([]);
-		expect(fixture.nativeElement.textContent).not.toContain(
-			'Capacity by Day',
-		);
-		expect(fixture.nativeElement.textContent).toContain(
-			'Appointments by Day',
-		);
-	});
-
 	it('refreshes saved report inputs, retries errors, and skips live records for past years', async () => {
 		collection.read.mockReturnValue(throwError(() => new Error('offline')));
 		component.refresh();
@@ -467,6 +432,38 @@ describe('RegistrationPage', () => {
 		]);
 		expect(fixture.nativeElement.textContent).toContain('Capacity by Day');
 	});
+
+	it('keeps saved appointment totals without showing capacity when slot records are absent', async () => {
+		collection.read.mockImplementation(
+			(id: string) =>
+				of(
+					id.startsWith('schedule-')
+						? {
+								dateTimeCounts: [
+									{
+										dateTime: new Date(
+											'2026-12-10T18:00:00Z',
+										),
+										count: 7,
+									},
+								],
+							}
+						: undefined,
+				) as never,
+		);
+		collection.readMany.mockReturnValue(of([]) as never);
+		component.refresh();
+		await fixture.whenStable();
+		expect(component.registrationCountBySchedule()).toBe(7);
+		expect(component.capacityByDay()).toEqual([]);
+		expect(fixture.nativeElement.textContent).not.toContain(
+			'Capacity by Day',
+		);
+		expect(fixture.nativeElement.textContent).toContain(
+			'Appointments by Day',
+		);
+	});
+
 	it('applies chart colors when the first report arrives synchronously', () => {
 		collection.read.mockImplementation(
 			(id: string) =>

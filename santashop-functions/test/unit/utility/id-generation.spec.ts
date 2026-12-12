@@ -1,17 +1,17 @@
+import * as fc from 'fast-check';
 import { describe, expect, it, vi } from 'vitest';
 import { generateId } from '../../../src/utility/id-generation';
 
 describe('id-generation utility', () => {
-	it('creates IDs with the requested length', () => {
-		const generatedId = generateId(8);
-
-		expect(generatedId).toHaveLength(8);
-	});
-
-	it('uses only supported alphabet and number characters', () => {
-		const generatedId = generateId(64);
-
-		expect(generatedId).toMatch(/^[A-HJ-NP-Z2-9]+$/u);
+	it('generates the requested length using only supported characters', () => {
+		fc.assert(
+			fc.property(fc.integer({ min: 0, max: 128 }), (length) => {
+				const id = generateId(length);
+				expect(id).toHaveLength(length);
+				expect(id).toMatch(/^[A-HJ-NP-Z2-9]*$/u);
+			}),
+			{ seed: 20261210, numRuns: 50, examples: [[8], [64]] },
+		);
 	});
 
 	it('builds deterministic output when randomness is stubbed', () => {

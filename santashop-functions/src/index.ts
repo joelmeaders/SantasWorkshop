@@ -261,6 +261,13 @@ export const callableGetShopperAccess = onCall(
 	),
 );
 
+export const checkInTiming = onCall<{ year: number }>(
+	LOW_VOLUME_OPTIONS,
+	observeCallableHandler('checkInTiming', async (request) =>
+		(await import('./fn/callableCheckInTiming')).default(request),
+	),
+);
+
 export const listRegistrationReviewCases = onCall<ReviewQueueRequest>(
 	LOW_VOLUME_OPTIONS,
 	observeCallableHandler('listRegistrationReviewCases', async (request) =>

@@ -1,3 +1,4 @@
+import * as fc from 'fast-check';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Child } from '@santashop/models';
 import {
@@ -36,36 +37,75 @@ describe('core helpers', () => {
 		});
 	});
 
-	it('converts dates and timestamps and parses local calendar dates', () => {
-		const date = new Date('2026-12-10T12:00:00Z');
-		expect(dateToTimestamp(date).toDate()).toEqual(date);
-		expect(timestampToDate({ toDate: () => date } as unknown as Date)).toBe(date);
-		expect(timestampToDate(date)).toBe(date);
-		const local = yyyymmddToLocalDate('2026-12-15');
-		expect([local.getFullYear(), local.getMonth(), local.getDate()]).toEqual([
-			2026,
-			11,
-			15,
-		]);
+	it('preserves calendar dates across local dates and UTC-midnight Firestore dates', () => {
+		fc.assert(
+			fc.property(
+				fc.integer({ min: 1900, max: 2050 }),
+				fc.integer({ min: 1, max: 12 }),
+				fc.integer({ min: 1, max: 28 }),
+				(year, month, day) => {
+					const calendar = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+					const utc = new Date(Date.UTC(year, month - 1, day));
+					const localNoon = new Date(year, month - 1, day, 12);
+					const local = yyyymmddToLocalDate(calendar);
+					expect(local).toEqual(new Date(year, month - 1, day));
+					expect(dateToCalendarString(utc)).toBe(calendar);
+					expect(dateToCalendarString(localNoon)).toBe(calendar);
+					const instant = new Date(
+						Date.UTC(year, month - 1, day, 12),
+					);
+					const stored = dateToTimestamp(instant);
+					expect(stored.toDate()).toEqual(instant);
+					expect(timestampToDate(stored as unknown as Date)).toEqual(
+						instant,
+					);
+					expect(timestampToDate(localNoon)).toBe(localNoon);
+					expect(
+						timestampToDate({
+							toDate: () => instant,
+						} as unknown as Date),
+					).toBe(instant);
+				},
+			),
+			{
+				seed: 20261211,
+				numRuns: 60,
+				examples: [
+					[2016, 12, 31],
+					[2017, 1, 1],
+					[2017, 1, 2],
+					[2026, 12, 10],
+					[2026, 12, 15],
+				],
+			},
+		);
 	});
 
-	it('serializes birth dates without shifting the calendar day', () => {
-		expect(dateToCalendarString(new Date(Date.UTC(2016, 11, 31)))).toBe(
-			'2016-12-31',
+	it('age increments on the birthday across years', () => {
+		fc.assert(
+			fc.property(
+				fc.integer({ min: 1900, max: 2050 }),
+				fc.integer({ min: 0, max: 11 }),
+				fc.integer({ min: 2, max: 28 }),
+				fc.integer({ min: 1, max: 100 }),
+				(year, month, day, age) => {
+					const birthday = new Date(year, month, day);
+					expect(
+						getAgeFromDate(
+							birthday,
+							new Date(year + age, month, day - 1),
+						),
+					).toBe(age - 1);
+					expect(
+						getAgeFromDate(
+							birthday,
+							new Date(year + age, month, day),
+						),
+					).toBe(age);
+				},
+			),
+			{ seed: 20261210, numRuns: 100 },
 		);
-		expect(dateToCalendarString(new Date(Date.UTC(2017, 0, 1)))).toBe(
-			'2017-01-01',
-		);
-		expect(dateToCalendarString(new Date(2017, 0, 2, 12))).toBe(
-			'2017-01-02',
-		);
-	});
-
-	it('calculates age before and after the birthday', () => {
-		const birthday = new Date(2010, 5, 20);
-		expect(getAgeFromDate(birthday, new Date(2026, 5, 19))).toBe(15);
-		expect(getAgeFromDate(birthday, new Date(2026, 5, 20))).toBe(16);
-		expect(getAgeFromDate(birthday, new Date(2026, 4, 30))).toBe(15);
 	});
 
 	it('deep copies arrays, dates, nested objects, and primitives', () => {
@@ -109,18 +149,45 @@ describe('core helpers', () => {
 		expect(ageValid(new Date(Date.UTC(2019, 0, 1)), 2030)).toBe(true);
 		expect(ageValid(new Date(2018, 11, 31), 2030)).toBe(false);
 		expect(ageValid(new Date(Number.NaN), 2030)).toBe(false);
-		expect(firstNameValid('A')).toBe(false);
-		expect(firstNameValid('A'.repeat(21))).toBe(false);
-		expect(firstNameValid('Ada')).toBe(true);
-		expect(lastNameValid('A')).toBe(false);
-		expect(lastNameValid('A'.repeat(26))).toBe(false);
-		expect(lastNameValid('Lovelace')).toBe(true);
+		fc.assert(
+			fc.property(fc.integer({ min: 0, max: 30 }), (length) => {
+				const name = 'A'.repeat(length);
+				expect(firstNameValid(name)).toBe(length >= 2 && length <= 20);
+				expect(lastNameValid(name)).toBe(length >= 2 && length <= 25);
+			}),
+			{
+				seed: 20261210,
+				numRuns: 32,
+				examples: [[1], [2], [20], [21], [25], [26]],
+			},
+		);
 	});
 
 	it.each([
-		[{ firstName: 'Ada', lastName: 'Lovelace', dateOfBirth: new Date(2000, 0, 1) }, 'invalid_age'],
-		[{ firstName: 'A', lastName: 'Lovelace', dateOfBirth: new Date(2018, 0, 1) }, 'invalid_firstname'],
-		[{ firstName: 'Ada', lastName: 'L', dateOfBirth: new Date(2018, 0, 1) }, 'invalid_lastname'],
+		[
+			{
+				firstName: 'Ada',
+				lastName: 'Lovelace',
+				dateOfBirth: new Date(2000, 0, 1),
+			},
+			'invalid_age',
+		],
+		[
+			{
+				firstName: 'A',
+				lastName: 'Lovelace',
+				dateOfBirth: new Date(2018, 0, 1),
+			},
+			'invalid_firstname',
+		],
+		[
+			{
+				firstName: 'Ada',
+				lastName: 'L',
+				dateOfBirth: new Date(2018, 0, 1),
+			},
+			'invalid_lastname',
+		],
 	] as const)('rejects invalid child data with %s', (input, code) => {
 		vi.useFakeTimers();
 		vi.setSystemTime(new Date(2026, 7, 1));

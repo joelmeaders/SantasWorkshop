@@ -1,0 +1,84 @@
+<section aria-labelledby="check-in-timing-title">
+	<h2 id="check-in-timing-title">
+		{{ 'Scheduled vs. actual check-in' | adminText }}
+	</h2>
+	<p>
+		{{
+			'Updated overnight for the current season. Compares check-in with the saved appointment, not the original booking. Dates use Denver time.'
+				| adminText
+		}}
+	</p>
+
+	<ion-button
+		fill="outline"
+		(click)="load(year())"
+		[disabled]="state() === 'loading'"
+	>
+		{{ 'Load overnight report' | adminText }}
+	</ion-button>
+	@if (state() === 'loading') {
+		<p role="status">{{ 'Loading the overnight report.' | adminText }}</p>
+	} @else if (state() === 'empty') {
+		<p role="status">
+			{{ 'No overnight report is available yet.' | adminText }}
+		</p>
+	} @else if (state() === 'error') {
+		<p role="alert">
+			{{ 'Check-in timing could not be loaded. Try again.' | adminText }}
+		</p>
+	}
+
+	@if (result(); as report) {
+		<p>
+			{{ 'Last calculated' | adminText }}:
+			{{ report.calculatedAt | adminDate: 'medium' }}
+		</p>
+		<dl class="timing-grid">
+			<div>
+				<dt>{{ 'Matched check-ins' | adminText }}</dt>
+				<dd>{{ report.paired | adminText }}</dd>
+			</div>
+			<div>
+				<dt>{{ 'Walk-ins' | adminText }}</dt>
+				<dd>{{ report.walkIns | adminText }}</dd>
+			</div>
+			<div>
+				<dt>
+					{{ 'Missing or unmatched appointment data' | adminText }}
+				</dt>
+				<dd>{{ report.unpaired | adminText }}</dd>
+			</div>
+		</dl>
+		@if (report.paired > 0) {
+			<h3>{{ 'Arrival timing for matched check-ins' | adminText }}</h3>
+			<dl class="timing-grid">
+				@for (range of ranges; track range; let index = $index) {
+					<div>
+						<dt>{{ range | adminText }}</dt>
+						<dd>{{ report.buckets[index] | adminText }}</dd>
+					</div>
+				}
+			</dl>
+			<p>
+				{{
+					'Negative minutes mean early; positive minutes mean late.'
+						| adminText
+				}}
+			</p>
+			<admin-report-table
+				caption="{{ 'Arrival timing by scheduled day' | adminText }}"
+				[columns]="dayColumns"
+				[rows]="dayRows()"
+				[columnFormats]="{ '0': 'calendar-date' }"
+				filename="scheduled-vs-actual-check-in"
+			/>
+		} @else {
+			<p>
+				{{
+					'No check-ins could be matched to a saved appointment.'
+						| adminText
+				}}
+			</p>
+		}
+	}
+</section>

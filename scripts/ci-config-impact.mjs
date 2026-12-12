@@ -62,7 +62,7 @@ function projectInput(project) {
 function packageDependencyInput(project, dependency, field) {
 	if (
 		field === 'devDependencies' &&
-		/eslint|vitest|^globals$|^prettier$|^playwright$|^@playwright\/test$|^@testing-library\//.test(
+		/eslint|vitest|^globals$|^prettier$|^fast-check$|^playwright$|^@playwright\/test$|^@testing-library\//.test(
 			dependency,
 		)
 	) {
@@ -181,7 +181,12 @@ function rootScriptImpact(name, before, after) {
 	return result;
 }
 
-function rootDependencyImpact(name, readers) {
+function rootDependencyImpact(name, readers, field) {
+	if (name === 'fast-check' && field === 'devDependencies')
+		return [
+			'test-helpers/__tooling__',
+			'santashop-functions/__config__.spec.ts',
+		];
 	if (/storybook|^@types\/react$|^react(?:-dom)?$/.test(name))
 		return [STORYBOOK];
 	if (
@@ -243,7 +248,7 @@ function packageImpact(before, after, readers) {
 				result.push(...rootScriptImpact(name, before, after));
 		} else if (dependencyFields.includes(key)) {
 			for (const name of changedKeys(before[key], after[key]))
-				result.push(...rootDependencyImpact(name, readers));
+				result.push(...rootDependencyImpact(name, readers, key));
 		} else if (
 			key === 'pnpm' &&
 			equal(
@@ -359,7 +364,7 @@ function catalogImpact(name, dependency, readers) {
 				expected.includes(manifest[candidate]?.[dependency]),
 			)) {
 				for (const input of project === '.'
-					? rootDependencyImpact(dependency, readers)
+					? rootDependencyImpact(dependency, readers, field)
 					: [packageDependencyInput(project, dependency, field)])
 					consumers.add(input);
 			}
@@ -488,7 +493,7 @@ function lockImpact(before, after, readers) {
 				) {
 					result.push(
 						...(name === '.'
-							? rootDependencyImpact(dependency, readers)
+							? rootDependencyImpact(dependency, readers, field)
 							: [
 									packageDependencyInput(
 										name,

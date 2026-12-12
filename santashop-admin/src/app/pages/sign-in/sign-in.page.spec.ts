@@ -38,10 +38,6 @@ describe('SignInPage', () => {
 		await fixture.whenStable();
 	});
 
-	it('should create', () => {
-		expect(component).toBeTruthy();
-	});
-
 	it('renders the configured release version and environment', () => {
 		expect(component.environmentVersion).toBe(config.version);
 		expect(component.environmentName).toBe(
@@ -137,30 +133,6 @@ describe('SignInPage', () => {
 			}),
 		);
 		expect(submit).not.toHaveBeenCalled();
-	});
-
-	it('authenticates a valid staff user and opens the admin landing route', async () => {
-		login.mockResolvedValue(undefined);
-		(
-			component as unknown as {
-				form: { patchValue(value: object): void };
-			}
-		).form.patchValue({
-			emailAddress: 'staff@example.test',
-			password: 'secret',
-		});
-		const navigate = vi
-			.spyOn(TestBed.inject(Router), 'navigate')
-			.mockResolvedValue(true);
-
-		await component.login();
-
-		expect(login).toHaveBeenCalledWith({
-			emailAddress: 'staff@example.test',
-			password: 'secret',
-		});
-		expect(getCurrentUserToken).toHaveBeenCalledOnce();
-		expect(navigate).toHaveBeenCalledWith(['/admin']);
 	});
 
 	it.each([

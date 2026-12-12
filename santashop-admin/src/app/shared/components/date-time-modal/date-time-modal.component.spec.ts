@@ -24,9 +24,6 @@ describe('DateTimeModalComponent', () => {
 		await fixture.whenStable();
 	});
 
-	it('should create', () => {
-		expect(component).toBeTruthy();
-	});
 	it('groups and displays slots using Denver time across UTC midnight', async () => {
 		const early = createSlot('early', '2026-12-20T23:00:00Z', 3, 0);
 		const late = createSlot('late', '2026-12-21T00:00:00Z', 3, 0);

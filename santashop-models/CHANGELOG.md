@@ -2,6 +2,12 @@
 
 All notable changes to the shared models library will be documented in this file.
 
+## [2026.09.0-beta.17] - 2026-12-12
+
+### Added
+
+- Define the aggregate check-in timing report contract.
+
 ## [2026.09.0-beta.16] - 2026-12-08
 
 ### Changed

@@ -6,7 +6,6 @@ import { DuplicatePage } from './duplicate.page';
 const meta = {
 	title: 'Admin/Check-In/Blocked Scan',
 	component: DuplicatePage,
-	decorators: adminStoryDecorators(),
 	parameters: {
 		docs: {
 			description: {
@@ -15,17 +14,42 @@ const meta = {
 			},
 		},
 	},
-	play: async ({ canvasElement }): Promise<void> => {
-		const canvas = within(canvasElement);
-		await expect(await canvas.findByRole('alert')).toHaveTextContent(
-			'This ticket was already used.',
-		);
-		await expect(canvas.getByText('Do not issue tickets or coupons.')).toBeVisible();
-		await expect(canvas.getByRole('list', { name: 'Blocked scan timeline' })).toBeVisible();
-	},
 } satisfies Meta<typeof DuplicatePage>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const SuspiciousDuplicate: Story = {};
+const expectBlockedRegistration = async (
+	canvasElement: HTMLElement,
+	warning: string,
+): Promise<void> => {
+	const canvas = within(canvasElement);
+	await expect(await canvas.findByRole('alert')).toHaveTextContent(warning);
+	await expect(
+		canvas.getByText('Do not issue tickets or coupons.'),
+	).toBeVisible();
+	const details = within(canvas.getByLabelText('Registration details'));
+	await expect(
+		details.getByText('Elena Rivera', { exact: true }),
+	).toBeVisible();
+	await expect(details.getByText('SW26A101', { exact: true })).toBeVisible();
+	await expect(details.getByText('2', { exact: true })).toBeVisible();
+	await expect(
+		canvas.getByRole('list', { name: 'Blocked scan timeline' }),
+	).toBeVisible();
+};
+
+export const SuspiciousDuplicate: Story = {
+	decorators: adminStoryDecorators(),
+	play: async ({ canvasElement }) =>
+		expectBlockedRegistration(
+			canvasElement,
+			'This ticket was already used.',
+		),
+};
+
+export const CanceledRegistration: Story = {
+	decorators: adminStoryDecorators({ blockedScanDisposition: 'cancelled' }),
+	play: async ({ canvasElement }) =>
+		expectBlockedRegistration(canvasElement, 'Canceled registration code'),
+};

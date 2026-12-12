@@ -37,7 +37,12 @@ test.describe('optional waiting list', () => {
 		page,
 		request,
 		seedDateTimeSlots,
+		setBookingClock,
 	}) => {
+		// Keep the later test appointment bookable regardless of when CI runs.
+		const bookingStart = e2eDateTime(12, 12, 15);
+		await page.clock.install({ time: new Date(bookingStart) });
+		await setBookingClock(bookingStart);
 		await createAccountViaUi(page, randomAccount());
 		const card = page.locator('app-waiting-list');
 		const join = card.locator('#joinWaitingListButton');

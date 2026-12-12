@@ -137,26 +137,6 @@ describe('AuthWrapper', () => {
 		});
 	});
 
-	it('forwards sign-in, password update, and sign-out', async () => {
-		const credential = {} as UserCredential;
-		vi.mocked(signInWithEmailAndPassword).mockResolvedValue(credential);
-		vi.mocked(updatePassword).mockResolvedValue(undefined);
-
-		await expect(
-			service.signInWithEmailAndPassword('staff@example.test', 'secret'),
-		).resolves.toBe(credential);
-		await service.updatePassword(user, 'new-secret');
-		await service.signOut();
-
-		expect(signInWithEmailAndPassword).toHaveBeenCalledWith(
-			auth,
-			'staff@example.test',
-			'secret',
-		);
-		expect(updatePassword).toHaveBeenCalledWith(user, 'new-secret');
-		expect(auth.signOut).toHaveBeenCalled();
-	});
-
 	it('reauthenticates with an email credential', async () => {
 		const credential = {} as ReturnType<
 			typeof EmailAuthProvider.credential

@@ -4,9 +4,11 @@ import {
 	InjectionToken,
 	Injector,
 	computed,
+	effect,
 	inject,
 	input,
 	signal,
+	untracked,
 } from '@angular/core';
 import { FunctionsWrapper } from '@santashop/core/admin';
 import type { CheckInTimingSnapshot } from '@santashop/models';
@@ -41,7 +43,7 @@ export const LOAD_CHECK_IN_TIMING = new InjectionToken<
 })
 export class CheckInTimingComponent {
 	private readonly loadTiming = inject(LOAD_CHECK_IN_TIMING);
-	public readonly year = input.required<number>();
+	public readonly year = input.required<number | null>();
 	public readonly result = signal<CheckInTimingSnapshot | undefined>(
 		undefined,
 	);
@@ -76,10 +78,16 @@ export class CheckInTimingComponent {
 		),
 	);
 
-	public async load(year: number): Promise<void> {
-		if (this.state() === 'loading') return;
+	constructor() {
+		effect(() => {
+			if (this.year() !== null) untracked(() => void this.load());
+		});
+	}
+
+	public async load(): Promise<void> {
+		const year = this.year();
+		if (year === null || this.state() === 'loading') return;
 		this.state.set('loading');
-		this.result.set(undefined);
 		try {
 			const snapshot = await this.loadTiming(year);
 			this.result.set(snapshot ?? undefined);

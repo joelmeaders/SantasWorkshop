@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2026.12.4] - 2026-12-12
+
+### Changed
+
+- Keep the scheduled-versus-actual report visible below Shopper Check-Ins.
+
 ## [2026.12.3] - 2026-12-12
 
 ### Added

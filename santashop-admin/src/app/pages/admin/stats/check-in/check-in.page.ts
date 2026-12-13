@@ -12,6 +12,7 @@ import {
 	computed,
 	inject,
 	signal,
+	viewChild,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ChartConfiguration } from 'chart.js';
@@ -107,6 +108,7 @@ export class CheckInPage {
 	private readonly httpService = inject(AdminReadRepository);
 	public readonly programYear = inject(PROGRAM_YEAR);
 	private readonly shopDays = inject(SHOP_DAYS, { optional: true }) ?? [];
+	private readonly timing = viewChild(CheckInTimingComponent);
 
 	public readonly schedule = getShopSchedule(this.programYear, this.shopDays);
 
@@ -400,6 +402,7 @@ export class CheckInPage {
 
 	public refresh(): void {
 		this.refreshYear.next();
+		void this.timing()?.load();
 	}
 
 	public addValues(values?: (number | [number, number] | null)[]): number {

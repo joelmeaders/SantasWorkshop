@@ -7,6 +7,12 @@ and this project adheres to a versioning scheme of `year.minor.patch`.
 
 ## [Unreleased]
 
+## [2026.12.4] - 2026-12-12
+
+### Changed
+
+- Load the Admin scheduled-versus-actual report automatically below Shopper Check-Ins.
+
 ## [2026.12.3] - 2026-12-12
 
 ### Added

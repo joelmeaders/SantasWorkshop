@@ -8,7 +8,7 @@ and their resource/security options are defined in
 
 ## Check-in timing report
 
-The Admin Check-In Stats page calls `checkInTiming` only on request. The
+The Admin Check-In Stats page automatically reads `checkInTiming` for the current program year. The
 administrator-only, App Check-protected handler reads at most 10,001 projected
 check-in documents to enforce a 10,000-record cap, then loads the minimum fields
 for candidate appointments in batches. It returns only summary counts and

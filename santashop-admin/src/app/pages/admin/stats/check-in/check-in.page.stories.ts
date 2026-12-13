@@ -48,6 +48,11 @@ const meta = {
 				'No check-ins have been recorded for this year.',
 			),
 		).toBeVisible();
+		await expect(
+			canvas.getByRole('heading', {
+				name: 'Scheduled vs. actual check-in',
+			}),
+		).toBeVisible();
 		fixtures.checkInStats$.next(loadedStats);
 		await expect(
 			await canvas.findByRole('heading', {
@@ -67,16 +72,28 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const CurrentSeason: Story = {};
+const emptyTiming = applicationConfig({
+	providers: [
+		{
+			provide: LOAD_CHECK_IN_TIMING,
+			useValue: async (): Promise<null> => null,
+		},
+	],
+});
+
+export const CurrentSeason: Story = { decorators: [emptyTiming] };
 
 export const NoCheckInsYet: Story = {
-	decorators: adminStoryDecorators({ emptyStats: true }),
+	decorators: [...adminStoryDecorators({ emptyStats: true }), emptyTiming],
 	play: async ({ canvasElement }): Promise<void> => {
 		const canvas = within(canvasElement);
 		await expect(
 			await canvas.findByText(
 				'No check-ins have been recorded for this year.',
 			),
+		).toBeVisible();
+		await expect(
+			await canvas.findByText('No overnight report is available yet.'),
 		).toBeVisible();
 		await userEvent.click(canvas.getByText('Refresh report'));
 	},
@@ -119,9 +136,6 @@ export const ScheduledVsActual: Story = {
 	],
 	play: async ({ canvasElement }): Promise<void> => {
 		const canvas = within(canvasElement);
-		await userEvent.click(
-			canvas.getByText('Load overnight report', { exact: true }),
-		);
 		await expect(
 			await canvas.findByRole('heading', {
 				name: 'Arrival timing for matched check-ins',
@@ -129,5 +143,20 @@ export const ScheduledVsActual: Story = {
 		).toBeVisible();
 		await expect(canvas.getByText('96')).toBeVisible();
 		await expect(canvas.getByText(/Last calculated/)).toBeVisible();
+		const shoppers = canvas.getByRole('heading', {
+			name: 'Shopper Check-Ins',
+		});
+		const timing = canvas.getByRole('heading', {
+			name: 'Scheduled vs. actual check-in',
+		});
+		const details = canvas.getByRole('heading', { name: 'Report details' });
+		await expect(
+			shoppers.compareDocumentPosition(timing) &
+				Node.DOCUMENT_POSITION_FOLLOWING,
+		).toBeTruthy();
+		await expect(
+			timing.compareDocumentPosition(details) &
+				Node.DOCUMENT_POSITION_FOLLOWING,
+		).toBeTruthy();
 	},
 };

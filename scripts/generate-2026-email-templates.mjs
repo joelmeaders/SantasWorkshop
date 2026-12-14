@@ -14,166 +14,147 @@ const logo =
 const facebook = 'https://www.facebook.com/denversantaclausshop/';
 const map =
 	'https://www.google.com/maps/search/?api=1&query=1812%2035th%20Street%20Denver%20CO%2080216';
-const copies = {
-	en: {
-		dates: 'Shop dates: December 11, 12, 14, and 15, 2026.',
+function seasonalCopy(language) {
+	const text = (english, spanish) => language === 'es' ? spanish : english;
+	return {
+		dates: text(
+			'Shop dates: December 11, 12, 14, and 15, 2026.',
+			'Fechas de la tienda: 11, 12, 14 y 15 de diciembre de 2026.',
+		),
 		waitingList: {
-			title: 'More appointment times are open!',
-			intro: 'We added more spots at the Denver Santa Claus Shop. These spots will fill very fast. Visit the site now to choose a date and time and finish your registration.',
-			booking: 'Choose an available appointment time when registering.',
-			notice: 'This email does not save a spot for you.',
-			button: 'Choose a date and time',
-			manage: 'Manage waiting list emails',
-			faq: 'Questions? Read our FAQ',
-			faqUrl: 'https://denversantaclausshop.org/faq-english/',
-			footer: 'You received this email because you joined our waiting list. You can leave the list at any time.',
-			team: 'Your Denver Santa Claus Shop volunteers',
+			title: text('More appointment times are open!', '¡Hay más horarios disponibles!'),
+			intro: text(
+				'We added more spots at the Denver Santa Claus Shop. These spots will fill very fast. Visit the site now to choose a date and time and finish your registration.',
+				'Agregamos más lugares en Denver Santa Claus Shop. Se llenarán muy rápido. Entra al sitio ahora para elegir una fecha y hora y terminar tu registro.',
+			),
+			booking: text(
+				'Choose an available appointment time when registering.',
+				'Elige una hora de cita disponible al inscribirte.',
+			),
+			notice: text('This email does not save a spot for you.', 'Este correo no reserva un lugar para ti.'),
+			button: text('Choose a date and time', 'Elegir fecha y hora'),
+			manage: text('Manage waiting list emails', 'Administrar correos de la lista de espera'),
+			faq: text('Questions? Read our FAQ', '¿Tienes preguntas? Lee las preguntas frecuentes'),
+			faqUrl: text(
+				'https://denversantaclausshop.org/faq-english/',
+				'https://denversantaclausshop.org/faq-espanol/',
+			),
+			footer: text(
+				'You received this email because you joined our waiting list. You can leave the list at any time.',
+				'Recibiste este correo porque te uniste a nuestra lista de espera. Puedes salir de la lista en cualquier momento.',
+			),
+			team: text('Your Denver Santa Claus Shop volunteers', 'Tus voluntarios de Denver Santa Claus Shop'),
 		},
-		tradition: 'A Denver holiday tradition',
-		mission: 'A Toy for Every Girl & Boy',
-		greeting: 'Hello {{firstName}},',
+		tradition: text('A Denver holiday tradition', 'Una tradición navideña de Denver'),
+		mission: text('A Toy for Every Girl & Boy', 'Un juguete para cada niña y niño'),
+		greeting: text('Hello {{firstName}},', 'Hola {{firstName}}:'),
 		confirmation: {
-			title: 'A little holiday magic.<br>A place for your family.',
-			subject: 'Your {{eventName}} ticket is here',
-			preview:
+			title: text(
+				'A little holiday magic.<br>A place for your family.',
+				'Un poquito de magia.<br>Un lugar para tu familia.',
+			),
+			subject: text('Your {{eventName}} ticket is here', 'Tu boleto para {{eventName}} ya está aquí'),
+			preview: text(
 				'Your appointment, your ticket, and a little holiday cheer — all in one place.',
-			intro: 'You’re registered for {{eventName}}! We look forward to welcoming your family and helping make the season a little brighter.',
-		},
-		reminder: {
-			title: 'Your visit is coming up.<br>Let’s get ready for joy.',
-			subject: 'A friendly reminder: your {{eventName}} visit',
-			preview:
-				'Keep your ticket handy. Here is everything you need for your visit.',
-			intro: 'We’re getting ready to welcome you to {{eventName}}. Here’s a friendly reminder of your appointment and what to bring.',
-		},
-		cancellation: {
-			title: 'Plans change.<br>We understand.',
-			subject: 'Your {{eventName}} registration was cancelled',
-			preview:
-				'Your previous appointment and ticket are no longer valid. You can register again if your plans change.',
-			intro: 'Your registration for {{eventName}} has been cancelled. Your previous appointment is no longer reserved, and your previous ticket and confirmation code are no longer valid.',
-		},
-		appointment: 'YOUR APPOINTMENT',
-		previous: 'CANCELLED APPOINTMENT',
-		timezone: 'Denver time · Mountain Time',
-		ticket: 'Your holiday ticket',
-		ticketHelp:
-			'Show this QR code when you arrive. Keep the confirmation code below handy, too.',
-		qrAlt: 'Your personal check-in QR code',
-		code: 'CONFIRMATION CODE',
-		bring: 'Three things to bring',
-		items: [
-			'This ticket and QR code',
-			'Your photo ID',
-			'Proof of each child’s age, such as a birth certificate or a school or medical form. Bring a copy or photo of the birth certificate, not the original.',
-		],
-		punctual:
-			'Please arrive at your scheduled time. You can view available appointments before changing your appointment. Before you check in, sign in and choose Cancel Registration on your confirmation page if that option is available. Canceling releases your appointment.',
-		alternate:
-			'If another adult shops for your family, they must bring your QR code, their own photo ID, and proof of each child’s age.',
-		account:
-			'Your username is the email address this message was sent to. We do not have access to your password.',
-		transit: 'Plan your trip with RTD',
-		manage: 'View or change registration',
-		register: 'Register again',
-		again: 'If you would still like to attend, sign in and complete a new registration. You’ll receive a new ticket after registering.',
-		venue: 'Shop Venue',
-		directions:
-			'At the corner of Brighton Blvd and 35th Street. Parking is free on the south side of the building.',
-		opening:
-			'Please arrive at your scheduled appointment time.',
-		map: 'View Shop Venue on map',
-		faq: 'What to expect',
-		help: 'A question before your visit?',
-		helpText:
-			'Our FAQs cover what to bring and how the Shop works. You can also contact us on Facebook.',
-		faqButton: 'Read the FAQs',
-		contact: 'Contact us on Facebook',
-		closing: 'With warm wishes,',
-		team: 'Your Denver Santa Claus Shop volunteers',
-		footer: 'A little kindness. A little wonder. A season to remember.',
-		site: 'Our website',
-	},
-	es: {
-		dates: 'Fechas de la tienda: 11, 12, 14 y 15 de diciembre de 2026.',
-		waitingList: {
-			title: '¡Hay más horarios disponibles!',
-			intro: 'Agregamos más lugares en Denver Santa Claus Shop. Se llenarán muy rápido. Entra al sitio ahora para elegir una fecha y hora y terminar tu registro.',
-			booking: 'Elige una hora de cita disponible al inscribirte.',
-			notice: 'Este correo no reserva un lugar para ti.',
-			button: 'Elegir fecha y hora',
-			manage: 'Administrar correos de la lista de espera',
-			faq: '¿Tienes preguntas? Lee las preguntas frecuentes',
-			faqUrl: 'https://denversantaclausshop.org/faq-espanol/',
-			footer: 'Recibiste este correo porque te uniste a nuestra lista de espera. Puedes salir de la lista en cualquier momento.',
-			team: 'Tus voluntarios de Denver Santa Claus Shop',
-		},
-		tradition: 'Una tradición navideña de Denver',
-		mission: 'Un juguete para cada niña y niño',
-		greeting: 'Hola {{firstName}}:',
-		confirmation: {
-			title: 'Un poquito de magia.<br>Un lugar para tu familia.',
-			subject: 'Tu boleto para {{eventName}} ya está aquí',
-			preview:
 				'Tu cita, tu boleto y un poquito de alegría navideña, en un solo lugar.',
-			intro: '¡Tu inscripción para {{eventName}} está lista! Nos encantará recibir a tu familia y compartir un poco de alegría esta temporada.',
+			),
+			intro: text(
+				'You’re registered for {{eventName}}! We look forward to welcoming your family and helping make the season a little brighter.',
+				'¡Tu inscripción para {{eventName}} está lista! Nos encantará recibir a tu familia y compartir un poco de alegría esta temporada.',
+			),
 		},
 		reminder: {
-			title: 'Tu visita se acerca.<br>¡Preparémonos para la alegría!',
-			subject: 'Te recordamos tu visita a {{eventName}}',
-			preview:
+			title: text(
+				'Your visit is coming up.<br>Let’s get ready for joy.',
+				'Tu visita se acerca.<br>¡Preparémonos para la alegría!',
+			),
+			subject: text('A friendly reminder: your {{eventName}} visit', 'Te recordamos tu visita a {{eventName}}'),
+			preview: text(
+				'Keep your ticket handy. Here is everything you need for your visit.',
 				'Ten tu boleto a mano. Aquí encontrarás lo que necesitas para tu visita.',
-			intro: 'Nos estamos preparando para recibirte en {{eventName}}. Te recordamos tu cita y lo que necesitas traer.',
+			),
+			intro: text(
+				'We’re getting ready to welcome you to {{eventName}}. Here’s a friendly reminder of your appointment and what to bring.',
+				'Nos estamos preparando para recibirte en {{eventName}}. Te recordamos tu cita y lo que necesitas traer.',
+			),
 		},
 		cancellation: {
-			title: 'Los planes cambian.<br>Lo entendemos.',
-			subject: 'Tu inscripción para {{eventName}} fue cancelada',
-			preview:
+			title: text('Plans change.<br>We understand.', 'Los planes cambian.<br>Lo entendemos.'),
+			subject: text(
+				'Your {{eventName}} registration was cancelled',
+				'Tu inscripción para {{eventName}} fue cancelada',
+			),
+			preview: text(
+				'Your previous appointment and ticket are no longer valid. You can register again if your plans change.',
 				'Tu cita y tu boleto anteriores ya no son válidos. Puedes inscribirte de nuevo si cambian tus planes.',
-			intro: 'Tu inscripción para {{eventName}} fue cancelada. Tu cita anterior ya no está reservada, y tu boleto y código de confirmación anteriores ya no son válidos.',
+			),
+			intro: text(
+				'Your registration for {{eventName}} has been cancelled. Your previous appointment is no longer reserved, and your previous ticket and confirmation code are no longer valid.',
+				'Tu inscripción para {{eventName}} fue cancelada. Tu cita anterior ya no está reservada, y tu boleto y código de confirmación anteriores ya no son válidos.',
+			),
 		},
-		appointment: 'TU CITA',
-		previous: 'CITA CANCELADA',
-		timezone: 'Hora de Denver · Hora de la Montaña',
-		ticket: 'Tu boleto navideño',
-		ticketHelp:
+		appointment: text('YOUR APPOINTMENT', 'TU CITA'),
+		previous: text('CANCELLED APPOINTMENT', 'CITA CANCELADA'),
+		timezone: text('Denver time · Mountain Time', 'Hora de Denver · Hora de la Montaña'),
+		ticket: text('Your holiday ticket', 'Tu boleto navideño'),
+		ticketHelp: text(
+			'Show this QR code when you arrive. Keep the confirmation code below handy, too.',
 			'Muestra este código QR al llegar. Ten también a mano el código de confirmación que aparece abajo.',
-		qrAlt: 'Tu código QR personal para el ingreso',
-		code: 'CÓDIGO DE CONFIRMACIÓN',
-		bring: 'Tres cosas que debes traer',
+		),
+		qrAlt: text('Your personal check-in QR code', 'Tu código QR personal para el ingreso'),
+		code: text('CONFIRMATION CODE', 'CÓDIGO DE CONFIRMACIÓN'),
+		bring: text('Three things to bring', 'Tres cosas que debes traer'),
 		items: [
-			'Este boleto y código QR',
-			'Tu identificación con foto',
-			'Un comprobante de la edad de cada niño, como un acta de nacimiento o un formulario escolar o médico. Trae una copia o foto del acta de nacimiento, no el original.',
+			text('This ticket and QR code', 'Este boleto y código QR'),
+			text('Your photo ID', 'Tu identificación con foto'),
+			text(
+				'Proof of each child’s age, such as a birth certificate or a school or medical form. Bring a copy or photo of the birth certificate, not the original.',
+				'Un comprobante de la edad de cada niño, como un acta de nacimiento o un formulario escolar o médico. Trae una copia o foto del acta de nacimiento, no el original.',
+			),
 		],
-		punctual:
+		punctual: text(
+			'Please arrive at your scheduled time. You can view available appointments before changing your appointment. Before you check in, sign in and choose Cancel Registration on your confirmation page if that option is available. Canceling releases your appointment.',
 			'Por favor, llega a la hora de tu cita. Puedes ver las citas disponibles antes de cambiar tu cita. Antes de registrarte al llegar al evento, inicia sesión y selecciona Cancelar registro en la página de confirmación si la opción está disponible. Al cancelar, liberas tu cita.',
-		alternate:
+		),
+		alternate: text(
+			'If another adult shops for your family, they must bring your QR code, their own photo ID, and proof of each child’s age.',
 			'Si otro adulto hace las compras para tu familia, debe traer tu código QR, su propia identificación con foto y un comprobante de la edad de cada niño.',
-		account:
+		),
+		account: text(
+			'Your username is the email address this message was sent to. We do not have access to your password.',
 			'Tu nombre de usuario es la dirección de correo electrónico a la que se envió este mensaje. No tenemos acceso a tu contraseña.',
-		transit: 'Planifica tu viaje con RTD',
-		manage: 'Ver o cambiar mi inscripción',
-		register: 'Inscribirme de nuevo',
-		again: 'Si todavía deseas asistir, inicia sesión y completa una nueva inscripción. Recibirás un nuevo boleto después de inscribirte.',
-		venue: 'Lugar de la tienda',
-		directions:
+		),
+		transit: text('Plan your trip with RTD', 'Planifica tu viaje con RTD'),
+		manage: text('View or change registration', 'Ver o cambiar mi inscripción'),
+		register: text('Register again', 'Inscribirme de nuevo'),
+		again: text(
+			'If you would still like to attend, sign in and complete a new registration. You’ll receive a new ticket after registering.',
+			'Si todavía deseas asistir, inicia sesión y completa una nueva inscripción. Recibirás un nuevo boleto después de inscribirte.',
+		),
+		venue: text('Shop Venue', 'Lugar de la tienda'),
+		directions: text(
+			'At the corner of Brighton Blvd and 35th Street. Parking is free on the south side of the building.',
 			'En la esquina de Brighton Blvd y 35th Street. El estacionamiento es gratuito en el lado sur del edificio.',
-		opening:
-			'Llega a la hora de tu cita programada.',
-		map: 'Ver el lugar de la tienda en el mapa',
-		faq: 'Qué puedes esperar',
-		help: '¿Tienes alguna pregunta?',
-		helpText:
+		),
+		opening: text('Please arrive at your scheduled appointment time.', 'Llega a la hora de tu cita programada.'),
+		map: text('View Shop Venue on map', 'Ver el lugar de la tienda en el mapa'),
+		faq: text('What to expect', 'Qué puedes esperar'),
+		help: text('A question before your visit?', '¿Tienes alguna pregunta?'),
+		helpText: text(
+			'Our FAQs cover what to bring and how the Shop works. You can also contact us on Facebook.',
 			'En las preguntas frecuentes encontrarás qué traer y cómo funciona la tienda. También puedes contactarnos por Facebook.',
-		faqButton: 'Leer las preguntas frecuentes',
-		contact: 'Contactarnos por Facebook',
-		closing: 'Con nuestros mejores deseos,',
-		team: 'El equipo de voluntarios de Denver Santa Claus Shop',
-		footer: 'Un poco de cariño. Un poco de ilusión. Una Navidad para recordar.',
-		site: 'Nuestro sitio web',
-	},
-};
+		),
+		faqButton: text('Read the FAQs', 'Leer las preguntas frecuentes'),
+		contact: text('Contact us on Facebook', 'Contactarnos por Facebook'),
+		closing: text('With warm wishes,', 'Con nuestros mejores deseos,'),
+		team: text('Your Denver Santa Claus Shop volunteers', 'El equipo de voluntarios de Denver Santa Claus Shop'),
+		footer: text(
+			'A little kindness. A little wonder. A season to remember.',
+			'Un poco de cariño. Un poco de ilusión. Una Navidad para recordar.',
+		),
+		site: text('Our website', 'Nuestro sitio web'),
+	};
+}
 
 const button = (label, url) =>
 	`<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="#155344" style="border-radius:8px;text-align:center;mso-padding-alt:16px 24px"><a href="${url}" style="display:inline-block;padding:16px 24px;border:1px solid #155344;border-radius:8px;color:#ffffff;font-size:16px;font-weight:bold;text-decoration:none;line-height:1.4">${label}</a></td></tr></table>`;
@@ -195,14 +176,13 @@ function writeStarter(output, details, samples, indent = 2) {
 
 export async function generateStarters({ output = directory, waitingListOnly = false } = {}) {
 	mkdirSync(output, { recursive: true });
-	for (const [language, copy] of Object.entries(copies)) {
-		writeWaitingList(output, language, copy);
-	}
+	const editions = ['en', 'es'].map((language) => ({ language, copy: seasonalCopy(language) }));
+	for (const { language, copy } of editions) writeWaitingList(output, language, copy);
 	if (waitingListOnly) return;
 
 	const require = createRequire(new URL('../santashop-functions/package.json', import.meta.url));
 	const previewQr = await require('qrcode').toDataURL('PREVIEW-ONLY-JOY26ABC', { width: 432, margin: 4 });
-	for (const [language, copy] of Object.entries(copies)) {
+	for (const { language, copy } of editions) {
 		for (const kind of ['confirmation', 'reminder', 'cancellation']) {
 			writeRegistration(output, language, copy, kind, previewQr);
 		}

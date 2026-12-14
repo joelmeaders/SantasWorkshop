@@ -1,5 +1,5 @@
 import { AdminLanguageService } from '../../../../shared/preferences/admin-language.service';
-import { createAdminAlert } from '../../../../shared/preferences/admin-overlays';
+import { presentAdminAlert } from '../../../../shared/preferences/admin-overlays';
 import { AdminDatePipe } from '../../../../shared/preferences/admin-date.pipe';
 import { AdminTextPipe } from '../../../../shared/preferences/admin-text.pipe';
 
@@ -182,15 +182,13 @@ export class ReviewPage {
 		if (!this.isAdmin() || !this.allowCancelRegistration()) return;
 		const registration = this.registration();
 
-		const alert = await createAdminAlert(this.alertController, () => ({
+		const alert = await presentAdminAlert(this.alertController, () => ({
 			header: 'Are you sure you want to do this?',
 			subHeader: registration?.emailAddress,
 			message:
 				'Check that the email address is accurate. Deleting this reservation cannot be undone!',
 			buttons: ['Ok', 'Cancel'],
 		}));
-
-		await alert.present();
 		const response = await alert.onDidDismiss();
 		if (response.role == 'cancel') return;
 
@@ -273,14 +271,13 @@ export class ReviewPage {
 					this.wasEdited = true;
 				} catch (error: unknown) {
 					const err = error as { message?: string };
-					const alert = await createAdminAlert(
+					await presentAdminAlert(
 						this.alertController,
 						() => ({
 							header: 'Error changing date/time',
 							message: err.message ?? String(error),
 						}),
 					);
-					await alert.present();
 				}
 			} else {
 				const withoutDateTime = { ...registration };
@@ -330,7 +327,7 @@ export class ReviewPage {
 				return;
 			}
 
-			const alert = await createAdminAlert(this.alertController, () => ({
+			const alert = await presentAdminAlert(this.alertController, () => ({
 				header: 'Error checking in',
 				subHeader: this.language.text('code: {{v0}}', {
 					v0: registration.qrcode,
@@ -338,8 +335,6 @@ export class ReviewPage {
 				message: err?.message ?? String(error),
 				buttons: ['OK'],
 			}));
-
-			await alert.present();
 			this.checkinContext.reset();
 			await alert.onDidDismiss();
 			await this.router.navigate(['/admin/checkin/scan']);
@@ -356,13 +351,11 @@ export class ReviewPage {
 
 	private async missingRegistrationError(error: unknown): Promise<undefined> {
 		const err = error as { message?: string };
-		const alert = await createAdminAlert(this.alertController, () => ({
+		const alert = await presentAdminAlert(this.alertController, () => ({
 			header: 'Error',
 			message: err.message ?? String(error),
 			buttons: [{ text: 'OK' }, { text: 'Try Search', role: 'search' }],
 		}));
-
-		await alert.present();
 		const { role } = await alert.onDidDismiss();
 
 		if (role === 'search') this.router.navigate(['admin/search']);

@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { OnSiteRegistrationRequest } from '@santashop/models';
 import { AdminLanguageService } from '../../../shared/preferences/admin-language.service';
-import { createAdminAlert } from '../../../shared/preferences/admin-overlays';
+import { presentAdminAlert } from '../../../shared/preferences/admin-overlays';
 import { CheckInContextService } from '../../../shared/services/check-in-context.service';
 import { CheckInService } from '../../../shared/services/check-in.service';
 import { StaffRegistration, registrationImports } from '../staff-registration';
@@ -76,7 +76,7 @@ export class RegistrationPage extends StaffRegistration {
 				return;
 			}
 
-			const alert = await createAdminAlert(this.alertController, () => ({
+			const alert = await presentAdminAlert(this.alertController, () => ({
 				header: 'Error registering',
 				subHeader: this.language.text('code: {{v0}}', {
 					v0: err.code ?? 'unknown',
@@ -90,8 +90,6 @@ export class RegistrationPage extends StaffRegistration {
 					' ' +
 					(err?.message ?? String(error)),
 			}));
-
-			await alert.present();
 			this.checkinContext.reset();
 			await alert.onDidDismiss();
 		} finally {

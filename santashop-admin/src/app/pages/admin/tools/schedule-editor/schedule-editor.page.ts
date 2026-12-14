@@ -17,7 +17,7 @@ import { HeaderComponent } from '../../../../shared/components/header/header.com
 import { AdminDatePipe } from '../../../../shared/preferences/admin-date.pipe';
 import { AdminTimeSlotPipe } from '../../../../shared/preferences/admin-time-slot.pipe';
 import { AdminLanguageService } from '../../../../shared/preferences/admin-language.service';
-import { createAdminAlert } from '../../../../shared/preferences/admin-overlays';
+import { presentAdminAlert } from '../../../../shared/preferences/admin-overlays';
 import { AdminTextPipe } from '../../../../shared/preferences/admin-text.pipe';
 import { buildDateRange, createHourlyScheduleSlots, parseLocalDateInput } from './schedule-generator';
 import { BulkSlotUpdate, checkedCapacity, ScheduleEditorService } from './schedule-editor.service';
@@ -175,7 +175,7 @@ export class ScheduleEditorPage {
 			);
 			return validation ? this.language.text(validation, { v0: instructions }) : instructions;
 		};
-		const alert = await createAdminAlert(this.alerts, () => ({
+		const alert = await presentAdminAlert(this.alerts, () => ({
 			header: 'Initialize schedules?',
 			message: message(),
 			inputs: [
@@ -196,7 +196,6 @@ export class ScheduleEditorPage {
 				},
 			],
 		}));
-		await alert.present();
 		const { data, role } = await alert.onDidDismiss<{ values?: Partial<Confirmation> }>();
 		const password = data?.values?.password?.trim();
 		const phrase = data?.values?.phrase?.trim();
@@ -335,7 +334,7 @@ export class ScheduleEditorPage {
 	public async confirmDelete(slot: ScheduleEditorRow): Promise<void> {
 		const { id, dateTime, slotsReserved = 0 } = slot;
 		if (!id) return;
-		const alert = await createAdminAlert(this.alerts, () => ({
+		await presentAdminAlert(this.alerts, () => ({
 			header: 'Delete schedule?',
 			subHeader: this.language.text('{{v0}} {{v1}}', {
 				v0: dateTime.toLocaleDateString(this.language.locale(), { timeZone: EVENT_TIME_ZONE }),
@@ -360,7 +359,6 @@ export class ScheduleEditorPage {
 				},
 			],
 		}));
-		await alert.present();
 	}
 
 	private buildYearOptions(): number[] {
@@ -369,8 +367,7 @@ export class ScheduleEditorPage {
 	}
 
 	private async showError(header: string, message: string): Promise<void> {
-		const alert = await createAdminAlert(this.alerts, () => ({ header, message, buttons: ['OK'] }));
-		await alert.present();
+		await presentAdminAlert(this.alerts, () => ({ header, message, buttons: ['OK'] }));
 	}
 
 	private errorMessage(error: unknown): string {

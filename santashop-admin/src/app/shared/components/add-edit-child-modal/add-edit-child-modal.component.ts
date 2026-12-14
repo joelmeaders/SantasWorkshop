@@ -1,4 +1,4 @@
-import { createAdminAlert } from '../../preferences/admin-overlays';
+import { presentAdminAlert } from '../../preferences/admin-overlays';
 import { AdminTextPipe } from '../../preferences/admin-text.pipe';
 import { Component, ChangeDetectionStrategy, OnInit, ChangeDetectorRef, inject, Input, signal } from '@angular/core';
 import { UntypedFormControl, UntypedFormGroup, Validators, ReactiveFormsModule } from '@angular/forms';
@@ -99,7 +99,7 @@ export class AddEditChildModalComponent implements OnInit {
 	}
 
 	private async childTooOldAlert(): Promise<void> {
-		const alert = await createAdminAlert(this.alertController, () => ({
+		const alert = await presentAdminAlert(this.alertController, () => ({
 			header: 'This child is too old',
 			message: 'Children must be 11 years old or younger.',
 			buttons: [
@@ -108,8 +108,6 @@ export class AddEditChildModalComponent implements OnInit {
 				},
 			],
 		}));
-
-		await alert.present();
 		await alert.onDidDismiss();
 	}
 

@@ -1,4 +1,4 @@
-import { createAdminAlert } from '../../shared/preferences/admin-overlays';
+import { presentAdminAlert } from '../../shared/preferences/admin-overlays';
 import { AdminTextPipe } from '../../shared/preferences/admin-text.pipe';
 import {
 	ChangeDetectionStrategy,
@@ -119,7 +119,7 @@ export class SignInPage {
 			if (errorString.includes('auth/too-many-requests'))
 				header = 'Account locked out';
 
-			const alert = await createAdminAlert(this.alertController, () => ({
+			await presentAdminAlert(this.alertController, () => ({
 				header,
 				message: errorString.includes('auth/too-many-requests')
 					? 'Too many sign-in attempts. Wait a few minutes and try again.'
@@ -128,8 +128,6 @@ export class SignInPage {
 						: 'Unable to sign in. Please check your email and password and try again.',
 				buttons: ['Ok'],
 			}));
-
-			await alert.present();
 		} finally {
 			this.isSubmitting.set(false);
 		}
@@ -158,14 +156,12 @@ export class SignInPage {
 	}
 
 	private async presentAccessDeniedAlert(): Promise<void> {
-		const alert = await createAdminAlert(this.alertController, () => ({
+		await presentAdminAlert(this.alertController, () => ({
 			header: 'Access Denied',
 			message:
 				'Your account is signed in, but it does not have staff access. Contact an administrator if you need access.',
 			buttons: ['Ok'],
 		}));
-
-		await alert.present();
 	}
 
 	private getErrorMessage(error: unknown): string {

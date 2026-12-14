@@ -1,5 +1,5 @@
 import { AdminLanguageService } from '../../../shared/preferences/admin-language.service';
-import { createAdminAlert } from '../../../shared/preferences/admin-overlays';
+import { adminMessage, presentAdminAlert, withAdminLoading } from '../../../shared/preferences/admin-overlays';
 import { AdminTextPipe } from '../../../shared/preferences/admin-text.pipe';
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -110,7 +110,7 @@ export class UsersPage {
 	public async resetPassword(account: StaffAccount): Promise<void> {
 		let password = '';
 
-		const alert = await createAdminAlert(this.alerts, () => ({
+		const alert = await presentAdminAlert(this.alerts, () => ({
 			header: 'Reset Password',
 			message: this.language.text('Set a new password for {{v0}}.', {
 				v0: account.displayName,
@@ -139,8 +139,6 @@ export class UsersPage {
 				},
 			],
 		}));
-
-		await alert.present();
 		const result = await alert.onDidDismiss();
 
 		if (result.role !== 'confirm' || password.length < 8) {
@@ -160,7 +158,7 @@ export class UsersPage {
 	}
 
 	public async deleteUser(account: StaffAccount): Promise<void> {
-		const alert = await createAdminAlert(this.alerts, () => ({
+		const alert = await presentAdminAlert(this.alerts, () => ({
 			header: 'Delete User',
 			message: this.language.text(
 				'Delete {{v0}}? This cannot be undone.',
@@ -173,8 +171,6 @@ export class UsersPage {
 				{ text: 'Delete', role: 'destructive' },
 			],
 		}));
-
-		await alert.present();
 		const result = await alert.onDidDismiss();
 
 		if (result.role !== 'destructive') {
@@ -191,7 +187,7 @@ export class UsersPage {
 	private async presentEditor(account?: StaffAccount): Promise<void> {
 		const isOwner = this.isOwner();
 		if (account && !this.canManage(account, isOwner)) {
-			await this.showAlert(
+			await adminMessage(this.alerts,
 				'Owner access required',
 				'Only a project owner may alter an administrator.',
 			);
@@ -225,39 +221,12 @@ export class UsersPage {
 		loadingMessage: string,
 		successMessage: string,
 	): Promise<void> {
-		const loading = await this.loading.create({
-			message: loadingMessage,
-			translucent: true,
-			backdropDismiss: false,
-		});
-		await loading.present();
-
 		try {
-			await action();
-			await this.dismissLoading();
-			await this.showAlert('Success', successMessage);
+			await withAdminLoading(this.loading, loadingMessage, action);
+			await adminMessage(this.alerts, 'Success', successMessage);
 		} catch (error) {
-			await this.dismissLoading();
 			const err = error as { details?: string; message?: string };
-			await this.showAlert(
-				'Something went wrong',
-				err.details ?? err.message ?? 'Please try again.',
-			);
+			await adminMessage(this.alerts, 'Something went wrong', err.details ?? err.message ?? 'Please try again.');
 		}
-	}
-
-	private async dismissLoading(): Promise<void> {
-		if (await this.loading.getTop()) {
-			await this.loading.dismiss();
-		}
-	}
-
-	private async showAlert(header: string, message: string): Promise<void> {
-		const alert = await createAdminAlert(this.alerts, () => ({
-			header,
-			message,
-			buttons: ['OK'],
-		}));
-		await alert.present();
 	}
 }

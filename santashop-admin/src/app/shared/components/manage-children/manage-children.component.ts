@@ -1,4 +1,4 @@
-import { createAdminAlert } from '../../preferences/admin-overlays';
+import { presentAdminAlert } from '../../preferences/admin-overlays';
 import { AdminTextPipe } from '../../preferences/admin-text.pipe';
 import {
 	Component,
@@ -93,7 +93,7 @@ export class ManageChildrenComponent {
 		const child = this.children().find((e) => e.id === childId);
 		if (!child) return;
 
-		const alert = await createAdminAlert(this.alertController, () => ({
+		const alert = await presentAdminAlert(this.alertController, () => ({
 			header: 'Are you sure?',
 			subHeader: `${child.firstName} ${child.lastName}`,
 			message: 'Delete this child from the registration?',
@@ -110,8 +110,6 @@ export class ManageChildrenComponent {
 				},
 			],
 		}));
-
-		await alert.present();
 		const result = await alert.onDidDismiss();
 		if (result.role === 'cancel') return;
 

@@ -1,6 +1,6 @@
 import { AdminLanguageService } from '../../preferences/admin-language.service';
 import { AdminTimeSlotPipe } from '../../preferences/admin-time-slot.pipe';
-import { createAdminAlert } from '../../preferences/admin-overlays';
+import { presentAdminAlert } from '../../preferences/admin-overlays';
 import { AdminDatePipe } from '../../preferences/admin-date.pipe';
 import { AdminTextPipe } from '../../preferences/admin-text.pipe';
 import {
@@ -126,7 +126,7 @@ export class DateTimeModalComponent {
 	}
 
 	private async confirmChangeDate(): Promise<boolean> {
-		const alert = await createAdminAlert(this.alertController, () => ({
+		const alert = await presentAdminAlert(this.alertController, () => ({
 			header: 'Confirm Changes',
 			subHeader: 'Are you sure you want to change the date/time?',
 			message:
@@ -141,8 +141,6 @@ export class DateTimeModalComponent {
 				},
 			],
 		}));
-
-		await alert.present();
 
 		return alert.onDidDismiss().then((e) => e.role !== 'cancel');
 	}

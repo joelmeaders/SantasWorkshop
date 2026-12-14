@@ -20,7 +20,7 @@ import {
 } from 'ionicons/icons';
 import { HeaderComponent } from '../../../../shared/components/header/header.component';
 import { AdminLanguageService } from '../../../../shared/preferences/admin-language.service';
-import { createAdminAlert } from '../../../../shared/preferences/admin-overlays';
+import { adminMessage, confirmAdminAction, withAdminLoading } from '../../../../shared/preferences/admin-overlays';
 import { AdminTextPipe } from '../../../../shared/preferences/admin-text.pipe';
 import { EmailTemplateService } from './email-template.service';
 import { EmailTemplateCodeEditorComponent } from './email-template-code-editor.component';
@@ -223,7 +223,7 @@ export class EmailTemplateEditorPage implements AfterViewInit {
 		const locale = language === 'es' ? 'Spanish' : 'English';
 		const fallbackNotice = locale === 'English' && deliveryProfile !== DELIVERY_PROFILES.waitingListCapacity
 			? ' Spanish messages also use this template when no Spanish template is published.' : '';
-		const confirmation = await createAdminAlert(this.alerts, () => ({
+		const confirmed = await confirmAdminAction(this.alerts, () => ({
 			header: 'Publish and activate template?',
 			subHeader: this.language.text('{{v0}} · {{v1}}', {
 				v0: this.language.text(profile), v1: this.language.text(locale),
@@ -232,13 +232,8 @@ export class EmailTemplateEditorPage implements AfterViewInit {
 				'Publishing makes this template active for all {{v0}} messages in {{v1}}. It replaces the template currently used for those messages.{{v2}}',
 				{ v0: this.language.text(profile.toLowerCase()), v1: this.language.text(locale), v2: this.language.text(fallbackNotice) },
 			),
-			buttons: [
-				{ text: 'Cancel', role: 'cancel' },
-				{ text: 'Publish and activate', role: 'confirm' },
-			],
-		}));
-		await confirmation.present();
-		if ((await confirmation.onDidDismiss()).role !== 'confirm') return;
+		}), 'Publish and activate');
+		if (!confirmed) return;
 
 		await this.run('Publishing to AWS SES…', 'Publish failed.', async () => {
 			const { template, revision } = await this.emailTemplateService.publishEmailTemplate({ key, revisionId });
@@ -253,41 +248,23 @@ export class EmailTemplateEditorPage implements AfterViewInit {
 
 	public async deleteTemplate(): Promise<void> {
 		const key = this.form.controls['key'].value;
-		if (!key || this.isCreateMode()) {
-			return;
-		}
-
-		const confirmation = await createAdminAlert(this.alerts, () => ({
+		if (!key || this.isCreateMode()) return;
+		const confirmed = await confirmAdminAction(this.alerts, () => ({
 			header: 'Delete email template?',
 			message: this.language.text(
-				'Delete {{v0}} and all of its saved revisions? This cannot be undone.',
-				{ v0: key },
+				'Delete {{v0}} and all of its saved revisions? This cannot be undone.', { v0: key },
 			),
-			buttons: [
-				{ text: 'Cancel', role: 'cancel' },
-				{ text: 'Delete', role: 'destructive' },
-			],
-		}));
-		await confirmation.present();
-		const result = await confirmation.onDidDismiss();
-		if (result.role !== 'destructive') {
-			return;
-		}
+		}), 'Delete', 'destructive');
+		if (!confirmed) return;
 
-		await this.presentLoading('Deleting template…');
 		try {
-			await this.emailTemplateService.deleteEmailTemplate(key);
-			await this.dismissLoading();
-			const alert = await createAdminAlert(this.alerts, () => ({
-				header: 'Deleted',
-				message: this.language.text('{{v0}} was deleted.', { v0: key }),
-				buttons: ['OK'],
-			}));
-			await alert.present();
+			await withAdminLoading(this.loadingController, 'Deleting template…', () =>
+				this.emailTemplateService.deleteEmailTemplate(key));
+			const alert = await adminMessage(this.alerts, 'Deleted', () =>
+				this.language.text('{{v0}} was deleted.', { v0: key }));
 			await alert.onDidDismiss();
 			await this.router.navigate(['/admin/email-templates']);
 		} catch (error) {
-			await this.dismissLoading();
 			await this.showError(error, 'Could not delete this template.');
 		}
 	}
@@ -384,9 +361,7 @@ export class EmailTemplateEditorPage implements AfterViewInit {
 				throw new Error('Template files must not exceed 1 MB.');
 			const content = await file.text();
 			if (/\.json$/i.test(file.name)) {
-				const draft = parseTemplatePackage(content);
-				if (await this.confirmImport())
-					await this.openImportedDraft(draft);
+				await this.importPackage(content);
 			} else if (/\.html?$/i.test(file.name)) {
 				validateTemplateHtml(content);
 				if (await this.confirmImport()) this.onHtmlChange(content);
@@ -401,47 +376,31 @@ export class EmailTemplateEditorPage implements AfterViewInit {
 	public async loadStarter(key: string): Promise<void> {
 		if (!this.starterOptions.some((option) => option.key === key)) return;
 		try {
-			const response = await fetch(
-				'assets/email-templates/2026/' + key + '.json',
-			);
-			if (!response.ok)
-				throw new Error('Could not load the starter template.');
-			const draft = parseTemplatePackage(await response.text());
-			if (await this.confirmImport()) await this.openImportedDraft(draft);
+			const response = await fetch('assets/email-templates/2026/' + key + '.json');
+			if (!response.ok) throw new Error('Could not load the starter template.');
+			await this.importPackage(await response.text());
 		} catch (error) {
 			await this.showError(error, 'Could not load the starter template.');
 		}
 		this.changeDetector.markForCheck();
 	}
 	private async confirmImport(): Promise<boolean> {
-		if (
-			!this.html() &&
-			!this.form.controls['subjectPart'].value &&
-			!this.form.dirty
-		)
-			return true;
-		const alert = await createAdminAlert(this.alerts, () => ({
+		if (!this.html() && !this.form.controls['subjectPart'].value && !this.form.dirty) return true;
+		return confirmAdminAction(this.alerts, () => ({
 			header: 'Replace editor draft?',
-			message:
-				'This replaces the current editor content. Saved revisions stay available.',
-			buttons: [
-				{ text: 'Keep editing', role: 'cancel' },
-				{ text: 'Replace draft', role: 'confirm' },
-			],
-		}));
-		await alert.present();
-		return (await alert.onDidDismiss()).role === 'confirm';
+			message: 'This replaces the current editor content. Saved revisions stay available.',
+		}), 'Replace draft', 'confirm', 'Keep editing');
 	}
-	private async openImportedDraft(
-		draft: SaveEmailTemplateRevisionRequest,
-	): Promise<void> {
+
+	private async importPackage(content: string): Promise<void> {
+		const draft = parseTemplatePackage(content);
+		if (!(await this.confirmImport())) return;
 		// Navigate first so refreshing an imported draft cannot reopen the source record.
 		if (this.route.snapshot.paramMap.get('key')) {
-			await this.router.navigate(['/admin/email-templates/create'], {
-				state: { emailTemplateDraft: draft },
-			});
+			await this.router.navigate(['/admin/email-templates/create'], { state: { emailTemplateDraft: draft } });
 		} else this.applyImportedDraft(draft);
 	}
+
 	private applyImportedDraft(draft: SaveEmailTemplateRevisionRequest): void {
 		this.beginDraft();
 		this.form.patchValue({ ...draft, seasonalDetailsReviewed: false });
@@ -532,59 +491,23 @@ export class EmailTemplateEditorPage implements AfterViewInit {
 	}
 
 	private async run(message: string, failure: string, work: () => Promise<void>): Promise<void> {
-		await this.presentLoading(message);
 		try {
-			await work();
+			await withAdminLoading(this.loadingController, message, work);
 		} catch (error) {
 			await this.showError(error, failure);
-		} finally {
-			await this.dismissLoading();
 		}
 	}
 
 	private syncPreviewFrame(): void {
-		if (!this.previewFrame) {
-			return;
-		}
-
-		this.previewFrame.nativeElement.srcdoc = this.previewHtml;
+		if (this.previewFrame) this.previewFrame.nativeElement.srcdoc = this.previewHtml;
 	}
 
-	private async presentLoading(
-		message: string,
-	): Promise<HTMLIonLoadingElement> {
-		const loading = await this.loadingController.create({
-			message,
-			translucent: true,
-			backdropDismiss: false,
-		});
-		await loading.present();
-		return loading;
-	}
-
-	private async dismissLoading(): Promise<void> {
-		if (await this.loadingController.getTop()) {
-			await this.loadingController.dismiss();
-		}
-	}
-
-	private async showMessage(
-		header: string,
-		message: string | (() => string),
-	): Promise<void> {
-		const alert = await createAdminAlert(this.alerts, () => ({
-			header,
-			message: typeof message === 'function' ? message() : message,
-			buttons: ['OK'],
-		}));
-		await alert.present();
+	private async showMessage(header: string, message: string | (() => string)): Promise<void> {
+		await adminMessage(this.alerts, header, message);
 	}
 
 	private async showError(error: unknown, fallback: string): Promise<void> {
 		const err = error as { details?: string; message?: string };
-		await this.showMessage(
-			'Something went wrong',
-			err.details ?? err.message ?? fallback,
-		);
+		await this.showMessage('Something went wrong', err.details ?? err.message ?? fallback);
 	}
 }

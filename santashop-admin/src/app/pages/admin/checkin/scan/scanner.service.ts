@@ -2,7 +2,7 @@ import {
 	readAdminPreference,
 	saveAdminPreference,
 } from '../../../../shared/preferences/admin-theme.service';
-import { createAdminAlert } from '../../../../shared/preferences/admin-overlays';
+import { presentAdminAlert } from '../../../../shared/preferences/admin-overlays';
 import { Injectable, OnDestroy, inject } from '@angular/core';
 import { AlertController } from '@ionic/angular/standalone';
 import { BehaviorSubject, Subject } from 'rxjs';
@@ -135,13 +135,11 @@ export class ScannerService implements OnDestroy {
 		name?: string;
 		message?: string;
 	}): Promise<void> {
-		const alert = await createAdminAlert(this.alertController, () => ({
+		await presentAdminAlert(this.alertController, () => ({
 			header: 'Error',
 			subHeader: error.name,
 			message: error.message,
 			buttons: ['Ok'],
 		}));
-
-		await alert.present();
 	}
 }

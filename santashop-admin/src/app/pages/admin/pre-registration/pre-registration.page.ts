@@ -3,7 +3,7 @@ import { LoadingController } from '@ionic/angular/standalone';
 import { FunctionsWrapper } from '@santashop/core/admin/firestore';
 import { Registration } from '@santashop/models';
 import { firstValueFrom } from 'rxjs';
-import { createAdminAlert } from '../../../shared/preferences/admin-overlays';
+import { presentAdminAlert } from '../../../shared/preferences/admin-overlays';
 import { registrationChildren } from '../../../shared/helpers/registration-children';
 import { SearchService } from '../search/search.service';
 import { StaffRegistration, registrationImports } from '../staff-registration';
@@ -46,14 +46,12 @@ export class PreRegistrationPage extends StaffRegistration {
 			await this.functions.callableWrapper<Registration, number>('callableAdminPreRegister')(registration);
 		} catch (error: unknown) {
 			const err = error as { message?: string };
-			const alert = await createAdminAlert(this.alertController, () => ({
+			await presentAdminAlert(this.alertController, () => ({
 				header: 'Error registering',
 				subHeader:
 					'Something went wrong and this customer was not registered.',
 				message: err?.message ?? String(error),
 			}));
-
-			await alert.present();
 			return;
 		} finally {
 			await loading.dismiss();
@@ -61,14 +59,12 @@ export class PreRegistrationPage extends StaffRegistration {
 
 		this.reset();
 
-		const alert = await createAdminAlert(this.alertController, () => ({
+		await presentAdminAlert(this.alertController, () => ({
 			header: 'Registration Complete',
 			subHeader: 'A confirmation email has been queued for the customer.',
 			message: 'You can now register another customer.',
 			buttons: ['OK'],
 		}));
-
-		await alert.present();
 	}
 
 	public async checkIfCustomerExists(): Promise<boolean> {
@@ -79,15 +75,13 @@ export class PreRegistrationPage extends StaffRegistration {
 
 		if (results.length === 0) return false;
 
-		const alert = await createAdminAlert(this.alertController, () => ({
+		await presentAdminAlert(this.alertController, () => ({
 			header: 'Error registering',
 			subHeader: 'This customer already has an account.',
 			message:
 				'You cannot create another account with this email address',
 			buttons: ['OK'],
 		}));
-
-		await alert.present();
 
 		return true;
 	}

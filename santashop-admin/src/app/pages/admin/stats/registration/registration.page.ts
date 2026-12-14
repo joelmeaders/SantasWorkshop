@@ -2,13 +2,12 @@ import { ChangeDetectionStrategy, Component, computed } from '@angular/core';
 import { eventDateTime } from '../../../../shared/preferences/admin-language.service';
 import { reportLabel, reportDate, type ReportCell } from '../../../../shared/helpers/report-export';
 import { AnnualReport, reportImports } from '../annual-report';
-import { chartHour, chartTotal, reportColors, reportLabels, sortByCount, totalCount } from '../report-chart';
+import { chartHour, chartTotal, sortByCount, totalCount } from '../report-chart';
 import { IonTitle } from '@ionic/angular/standalone';
 import { timestampToDate } from '@santashop/core/admin/firestore';
 import {
-	groupByDay, COLLECTION_SCHEMA, DateTimeSlot, EVENT_TIME_ZONE, RegistrationStats, ScheduleStats, getZonedDateParts,
+	groupByDay, COLLECTION_SCHEMA, DateTimeSlot, RegistrationStats, ScheduleStats, getZonedDateParts,
 } from '@santashop/models';
-import type { ChartConfiguration, ChartData } from 'chart.js';
 import { where } from 'firebase/firestore/lite';
 import { forkJoin, of } from 'rxjs';
 import { AdminNumberPipe } from '../../../../shared/preferences/admin-number.pipe';
@@ -164,9 +163,8 @@ export class RegistrationPage extends AnnualReport {
 			return stats.reduce((total, entry) => total + entry[group].total, 0);
 		}),
 	);
-	public readonly colorSettings = reportColors();
 	protected readonly groupChart = computed(() => ({
-		datasets: [{ ...this.colorSettings, data: this.girlBoyInfantCounts() }],
+		datasets: [{ data: this.girlBoyInfantCounts() }],
 		labels: ['Girls', 'Boys', 'Infants'],
 	}));
 
@@ -201,97 +199,40 @@ export class RegistrationPage extends AnnualReport {
 					const { hour, minute } = getZonedDateParts(date);
 					return chartHour(hour, minute);
 				}),
-				datasets: [{ ...this.colorSettings, label: this.friendlyDay(day), data: slots.map((row) => row.count) }],
+				datasets: [{ label: this.friendlyDay(day), data: slots.map((row) => row.count) }],
 			};
 		});
 	});
 
-	public readonly topTenZipCodesCountData = computed<ChartData<'pie', number[], string | string[]>>(() => {
+	public readonly topTenZipCodesCountData = computed(() => {
 		const sorted = this.zipCodes();
 		const data = sorted.slice(0, 4).map((row) => ({ zip: String(row.zip), count: row.count }));
 		if (sorted.length > 4) data.push({ zip: 'Other', count: totalCount(sorted.slice(4)) });
 		return {
 			labels: data.map(({ zip, count }) => [zip, this.language.text('{{count}} Shoppers', { count })]),
-			datasets: [{ ...this.colorSettings, data: data.map((row) => row.count) }],
+			datasets: [{ data: data.map((row) => row.count) }],
 		};
 	});
 
-	public readonly capacityByDay = computed<DayCapacityChart[]>(() => {
+	public readonly capacityByDay = computed(() => {
 		const slots = this.state().data?.slots;
 		if (this.year !== this.programYear || !slots?.length) return [];
-		const days = byDay(slots.map((slot) => ({ ...slot, date: timestampToDate(slot.dateTime) }))
-			.sort((a, b) => Number(a.date) - Number(b.date)));
+		const days = byDay(slots.map((slot) => ({ ...slot, date: timestampToDate(slot.dateTime) })));
 		return this.shopDays().map((day) => {
 			const appointments = days.get(day) ?? [];
-			const dateLabel = appointments[0]?.date.toLocaleDateString('en-US', {
-				timeZone: EVENT_TIME_ZONE, month: 'short', day: 'numeric',
-			}) ?? '';
 			const total = appointments.reduce((sum, slot) => sum + (slot.maxSlots ?? 0), 0);
 			const used = appointments.reduce((sum, slot) => sum + (slot.slotsReserved ?? 0), 0);
 			const booked = Math.min(used, total);
 			const remaining = Math.max(total - booked, 0);
 			const overflow = Math.max(used - total, 0);
 			return {
-				label: this.friendlyDay(day), dateLabel, total, used, remaining, overflow,
+				label: this.friendlyDay(day), total, used, remaining, overflow,
 				percent: total === 0 ? 0 : (used / total) * 100,
 				chartData: {
 					labels: ['Used', overflow ? 'Overflow' : 'Remaining'],
-					datasets: [{
-						data: [booked, overflow || remaining],
-						backgroundColor: [
-							'rgba(63, 81, 181, 0.85)',
-							overflow ? 'rgba(255, 99, 132, 0.85)' : 'rgba(102, 187, 106, 0.8)',
-						],
-						borderColor: ['#ffffff', '#ffffff'],
-						borderWidth: 1,
-					}],
+					datasets: [{ data: [booked, overflow || remaining] }],
 				},
 			};
 		});
 	});
-
-	public zipCodeOptions: ChartConfiguration['options'] = {
-		responsive: true,
-		plugins: {
-			datalabels: {
-				...reportLabels,
-				formatter: (_, ctx) => ctx.chart.data.labels?.[ctx.dataIndex] ?? '',
-			},
-		},
-	};
-
-	public chartOptions: ChartConfiguration['options'] = {
-		responsive: true,
-		plugins: {
-			datalabels: {
-				...reportLabels,
-				formatter: (value, ctx) => {
-					const label = ctx.chart.data.labels?.[ctx.dataIndex];
-					const text = Array.isArray(label) ? label.join(' ') : typeof label === 'string' ? label : '';
-					const count = typeof value === 'number' ? this.language.numberFormat().format(value) : '';
-					return `${count} ${text}`;
-				},
-			},
-		},
-	};
-
-	public barChartOptions: ChartConfiguration['options'] = {
-		responsive: true,
-		scales: { x: {}, y: { min: 0, max: 450 } },
-		plugins: {
-			legend: { display: false },
-			datalabels: { ...reportLabels, anchor: 'end', align: 'bottom' },
-		},
-	};
-}
-
-interface DayCapacityChart {
-	label: string;
-	dateLabel: string;
-	percent: number;
-	used: number;
-	total: number;
-	remaining: number;
-	overflow: number;
-	chartData: ChartData<'doughnut', number[], string | string[]>;
 }

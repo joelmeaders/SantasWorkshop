@@ -37,7 +37,7 @@
 							<p class="ion-padding-horizontal">{{ group.help | adminText }}</p>
 						}
 						<admin-report-chart class="referrer-container" [heading]="group.title"
-							[options]="group.options" [data]="{ datasets: group.data.chart(), labels: [''] }" />
+							[kind]="group.kind" [data]="{ datasets: group.data.chart(), labels: [''] }" />
 					</ion-col>
 				}
 			</ion-row>

@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
-import { Chart, type ChartConfiguration } from 'chart.js';
+import { Chart } from 'chart.js';
 import ChartDataLabels, { type Context } from 'chartjs-plugin-datalabels';
 import { BaseChartDirective, provideCharts, withDefaultRegisterables } from 'ng2-charts';
 import { AdminLanguageService } from '../../../shared/preferences/admin-language.service';
@@ -8,6 +8,8 @@ import { AdminThemeService } from '../../../shared/preferences/admin-theme.servi
 Chart.register(ChartDataLabels);
 
 const colors = ['#a52336', '#326969', '#655080', '#876100', '#47619c', '#9e4b23', '#595959'];
+
+type ReportChart = 'check-ins' | 'appointments' | 'totals' | 'zip-totals' | 'referrals' | 'top-zips';
 
 interface CountChart {
 	labels?: (string | string[])[];
@@ -29,9 +31,11 @@ export class ReportChartComponent {
 	private readonly language = inject(AdminLanguageService);
 	private readonly theme = inject(AdminThemeService);
 	public readonly heading = input.required<string>();
-	public readonly type = input<'bar' | 'doughnut'>('bar');
+	public readonly kind = input.required<ReportChart>();
 	public readonly data = input.required<CountChart>();
-	public readonly options = input<ChartConfiguration['options']>();
+	public readonly type = computed(() =>
+		this.kind() === 'totals' || this.kind() === 'zip-totals' ? 'doughnut' as const : 'bar' as const,
+	);
 
 	public readonly chartData = computed(() => {
 		const { labels, datasets } = this.data();
@@ -64,29 +68,43 @@ export class ReportChartComponent {
 	});
 
 	public readonly chartOptions = computed(() => {
-		const options = this.options();
-		const plugins = options?.plugins;
-		const color = this.theme.dark() ? '#f4f1ed' : '#242321';
-		const grid = this.theme.dark() ? '#3c3a38' : '#d8d6d2';
-		const scales = options?.scales && Object.fromEntries(
-			Object.entries(options.scales).map(([name, scale]) => [name, {
-				...scale, ticks: { ...scale?.ticks, color }, grid: { ...scale?.grid, color: grid },
-				title: { ...(scale && 'title' in scale && scale.title), color },
-			}]),
-		);
+		const kind = this.kind();
+		const ranking = kind === 'referrals' || kind === 'top-zips';
+		const hourly = kind === 'check-ins' || kind === 'appointments';
+		const dark = this.theme.dark();
+		const color = dark ? '#f4f1ed' : '#242321';
+		const axis = { ticks: { color }, grid: { color: dark ? '#3c3a38' : '#d8d6d2' }, title: { color } };
+		// Keep the usual comparison scale, but never clip an overbooked slot.
+		const max = kind === 'appointments' ? Math.max(450, ...this.data().datasets.flatMap(({ data }) => data)) : undefined;
 		return {
-			...options, animation: false as const, color, locale: this.language.locale(), responsive: true,
-			...(scales && { scales }),
+			animation: false as const, color, locale: this.language.locale(), responsive: true,
+			...(ranking && { indexAxis: 'y' as const, maintainAspectRatio: false, layout: { padding: 0 } }),
+			...(this.type() === 'bar' && { scales: {
+				x: { ...axis, ...(ranking && { min: 0 }) }, y: { ...axis, min: 0, ...(max && { max }) },
+			} }),
 			plugins: {
-				...plugins,
-				legend: { ...plugins?.legend, labels: { ...plugins?.legend?.labels, color } },
+				legend: { display: false, labels: { color } },
 				datalabels: {
-					...plugins?.datalabels,
-					display: plugins?.datalabels?.display ??
-						((ctx: Context): boolean => ctx.dataset.data[ctx.dataIndex] !== 0),
+					display: (ctx: Context): boolean => ctx.dataset.data[ctx.dataIndex] !== 0,
 					color: '#fff', font: { size: 12, weight: 'bold' as const }, textShadowBlur: 0, textStrokeWidth: 0,
+					anchor: hourly ? 'end' as const : 'start' as const,
+					align: kind === 'appointments' ? 'bottom' as const : 'end' as const,
+					...(hourly ? {} : { formatter: (value: unknown, ctx: Context): string | string[] => this.formatLabel(value, ctx) }),
 				},
 			},
 		};
 	});
+
+	private formatLabel(value: unknown, { chart, dataIndex, dataset }: Context): string | string[] {
+		const count = typeof value === 'number' ? this.language.numberFormat().format(value) : '';
+		const kind = this.kind();
+		if (kind === 'referrals' || kind === 'top-zips') {
+			const suffix = kind === 'top-zips' ? ' ' + this.language.text('Shoppers') : '';
+			return `${count}${suffix} - ${dataset.label}`;
+		}
+		const label = chart.data.labels?.[dataIndex];
+		const text = Array.isArray(label) || typeof label === 'string' ? label : '';
+		if (kind === 'zip-totals') return text;
+		return `${count} ${Array.isArray(text) ? text.join(' ') : text}`;
+	}
 }

@@ -104,8 +104,7 @@
 						</ion-text>
 					</ion-toolbar>
 					<admin-report-chart [heading]="graphView() === 'customerCount' ? 'Shopper Check-Ins' : 'Children'"
-						[data]="{ datasets: slot.datasets, labels: slot.datasets[0].dataSeriesLabels }"
-						[options]="barChartOptions" />
+						kind="check-ins" [data]="slot" />
 				</ion-col>
 				} }
 			</ion-row>

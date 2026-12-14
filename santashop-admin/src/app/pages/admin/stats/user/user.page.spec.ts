@@ -4,7 +4,6 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import {
 	createStatsPage,
 	type StatsPageFixture,
-	requireDefined,
 } from '../../../../../test-helpers';
 import { UserPage } from './user.page';
 import { UserStats } from '@santashop/models';
@@ -39,8 +38,8 @@ describe('UserPage', () => {
 		expect(component.referralRows()).toEqual([['Unknown', 2]]);
 		expect(component.zipRows()).toEqual([['Unknown', 2]]);
 		collection.read.mockReturnValue(of(undefined));
-		component.year = 2025;
-		component.refresh();
+		component.selectYear(2025);
+		expect(component.exportContext()).toContainEqual(['Year', 2025]);
 		expect(component.referralRows()).toEqual([]);
 		expect(component.zipRows()).toEqual([]);
 		expect(component.userRecord()).toBeUndefined();
@@ -73,6 +72,7 @@ describe('UserPage', () => {
 				zipCodeCount: rows,
 				dailySignups: [
 					{ dateKey: '2026-09-09', count: totalUsers + 9 },
+					{ dateKey: '2026-09-02', count: 0 },
 				],
 				signupDatesUnavailable: 0,
 				signupDatesOutsideProgramYear: 0,
@@ -109,6 +109,7 @@ describe('UserPage', () => {
 				expect(total).toEqual(['Total', totalUsers]);
 			}
 			expect(component.signupRows()).toEqual([
+				['2026-09-02', 0],
 				['2026-09-09', totalUsers + 9],
 			]);
 			expect(component.signupExportContext()).toContainEqual([
@@ -136,25 +137,6 @@ describe('UserPage', () => {
 			numRuns: 8,
 			examples: [[[3, 8, 5]], [Array(11).fill(1)]],
 		});
-	});
-
-	it('formats labels through both chart data-label formatters', () => {
-		for (const [config, label] of [
-			[component.barChartOptions, ''],
-			[component.zipCodeChartOptions, ' Shoppers'],
-		] as const) {
-			const formatter =
-				requireDefined(config).plugins?.datalabels?.formatter;
-			if (!formatter) throw new Error('Missing report formatter');
-			for (const value of [0, 4, undefined]) {
-				const context = {
-					dataset: { data: [value], label: 'Friend' },
-				} as import('chartjs-plugin-datalabels').Context;
-				expect(formatter(value, context)).toBe(
-					(value ?? '') + label + ' - Friend',
-				);
-			}
-		}
 	});
 
 	it('retries a failed report once on re-entry', () => {

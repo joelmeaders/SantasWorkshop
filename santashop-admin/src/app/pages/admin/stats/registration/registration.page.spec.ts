@@ -5,6 +5,7 @@ import {
 	createStatsPage,
 	type StatsPageFixture,
 } from '../../../../../test-helpers';
+import { AdminLanguageService } from '../../../../shared/preferences/admin-language.service';
 import { RegistrationPage } from './registration.page';
 import { SHOP_DAYS } from '@santashop/core/admin/firestore';
 import {
@@ -401,25 +402,14 @@ describe('RegistrationPage', () => {
 			},
 		);
 	});
-	it('keeps ZIP and age labels readable without inventing missing counts', () => {
-		const group = component.chartOptions?.plugins?.datalabels?.formatter;
-		const zip = component.zipCodeOptions?.plugins?.datalabels?.formatter;
-		if (!group || !zip) throw new Error('Missing report formatter');
-		const context = (
-			labels?: unknown[],
-		): import('chartjs-plugin-datalabels').Context =>
-			({
-				dataIndex: 0,
-				chart: { data: { labels } },
-			}) as import('chartjs-plugin-datalabels').Context;
-		expect(group(0, context(['Infants']))).toBe('0 Infants');
-		expect(group(1200, context([['Age', '3–5']]))).toBe('1,200 Age 3–5');
-		expect(group(undefined, context()).trim()).toBe('');
-		expect(zip(4, context(['80219']))).toBe('80219');
-		for (const labels of [undefined, []])
-			expect(zip(0, context(labels))).toBe('');
+	it('retains large appointment counts in both chart and totals', () => {
+		reports(undefined, { dateTimeCounts: [{ dateTime: first, count: 601 }] }, []);
+		component.refresh();
+		expect(component.appointmentTotals()).toEqual(['Total', 601]);
+		expect(component.familiesBySlotsChartData()[0].datasets[0].data).toEqual([601]);
 	});
-	it('applies chart colors when the first report arrives synchronously', () => {
+
+	it('supplies ZIP and capacity data when the first report arrives synchronously', () => {
 		reports(
 			{
 				completedRegistrations: 1,
@@ -429,12 +419,8 @@ describe('RegistrationPage', () => {
 			[slot(first, 20, 5)],
 		);
 		component = TestBed.runInInjectionContext(() => new RegistrationPage());
-		expect(component.topTenZipCodesCountData().datasets[0]).toMatchObject(
-			component.colorSettings,
-		);
-		expect(
-			component.capacityByDay()[0].chartData.datasets[0].backgroundColor,
-		).toEqual(['rgba(63, 81, 181, 0.85)', 'rgba(102, 187, 106, 0.8)']);
+		expect(component.topTenZipCodesCountData().datasets[0].data).toEqual([1]);
+		expect(component.capacityByDay()[0].chartData.datasets[0].data).toEqual([5, 15]);
 	});
 
 	it('cancels an old report on refresh and releases pending reads on destruction', () => {
@@ -462,4 +448,23 @@ describe('RegistrationPage', () => {
 		TestBed.resetTestingModule();
 		expect(pendingReport.observed).toBe(false);
 	});
+});
+
+it('localizes program days without changing booking totals or downloaded times', async () => {
+	const days = [1, 2, 3, 11, 12, 13, 21, 22, 23];
+	const { component, collection } = createStatsPage<RegistrationPage, RegistrationStats>(
+		RegistrationPage, { provide: SHOP_DAYS, useValue: days },
+	);
+	const slots = days.map((day) => ({ dateTime: new Date(Date.UTC(2026, 11, day, 18)), count: day }));
+	collection.read.mockImplementation((id) => of(id.startsWith('schedule-') ? { dateTimeCounts: slots } : undefined) as never);
+	collection.readMany.mockReturnValue(of([]) as never);
+	component.refresh();
+	const labels = (): string[] => component.familiesBySlotsChartData().map((chart) => chart.datasets[0].label);
+	expect(labels()).toEqual(['1st', '2nd', '3rd', '11th', '12th', '13th', '21st', '22nd', '23rd']);
+	const rows = structuredClone(component.appointmentRows());
+	const totals = component.appointmentTotals();
+	await TestBed.inject(AdminLanguageService).setLanguage('es');
+	expect(labels()).toEqual(days.map((day) => 'Día ' + day));
+	expect(component.appointmentRows()).toEqual(rows);
+	expect(component.appointmentTotals()).toEqual(totals);
 });

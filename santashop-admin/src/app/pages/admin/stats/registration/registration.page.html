@@ -71,7 +71,7 @@
 								{{ capacity.percent | adminNumber: '1.0-1' }}%
 							</div>
 						</div>
-						<admin-report-chart type="doughnut" [data]="capacity.chartData" [options]="chartOptions"
+						<admin-report-chart kind="totals" [data]="capacity.chartData"
 							[heading]="('Capacity by Day' | adminText) + ', ' + capacity.label" />
 						<div class="capacity-card__meta">
 							<span>
@@ -111,7 +111,7 @@
 						(slot.datasets[0].label), v1:
 						(getTotalCount(slot.datasets[0].data))} }}
 					</h3>
-					<admin-report-chart heading="Appointments by Day" [data]="slot" [options]="barChartOptions" />
+					<admin-report-chart heading="Appointments by Day" kind="appointments" [data]="slot" />
 				</ion-col>
 				}
 			</ion-row>
@@ -134,8 +134,7 @@
 				>
 					<h2>{{ 'Children by Group' | adminText }}</h2>
 					@if (!statsNull()) {
-					<admin-report-chart type="doughnut" heading="Children by Group"
-						[data]="groupChart()" [options]="chartOptions" />
+					<admin-report-chart kind="totals" heading="Children by Group" [data]="groupChart()" />
 					} @else {
 					<ion-title>
 						{{ 'No child group data for this year' | adminText }}
@@ -149,8 +148,7 @@
 						{{ 'The four largest groups are shown separately. Other
 						includes all remaining ZIP codes.' | adminText }}
 					</p>
-					<admin-report-chart type="doughnut" heading="Shoppers by ZIP Code"
-						[data]="pieData" [options]="zipCodeOptions" />
+					<admin-report-chart kind="zip-totals" heading="Shoppers by ZIP Code" [data]="pieData" />
 				</ion-col>
 				}
 			</ion-row>

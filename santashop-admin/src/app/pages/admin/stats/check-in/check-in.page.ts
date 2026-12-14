@@ -1,10 +1,9 @@
 import { ChangeDetectionStrategy, Component, computed, signal, viewChild } from '@angular/core';
 import { reportLabel, reportDate, type ReportCell } from '../../../../shared/helpers/report-export';
 import { AnnualReport, reportImports } from '../annual-report';
-import { chartHour, chartTotal, reportColors } from '../report-chart';
+import { chartHour, chartTotal } from '../report-chart';
 import { calendarDateKey, groupByDay, CheckInAggregatedStats, CheckInDateTimeCount } from '@santashop/models';
 import { IonButton, IonIcon, IonSpinner, IonText, IonTitle, IonToolbar } from '@ionic/angular/standalone';
-import { ChartConfiguration } from 'chart.js';
 import { addIcons } from 'ionicons';
 import { refreshSharp } from 'ionicons/icons';
 import { CheckInTimingComponent } from './check-in-timing.component';
@@ -105,26 +104,15 @@ export class CheckInPage extends AnnualReport {
 			? 'Show children'
 			: 'Show shoppers',
 	);
-	public readonly colorSettings = reportColors();
 	public readonly addValues = chartTotal;
 	public readonly checkInsByDayHour = computed(() => {
 		const view = this.graphView();
 		const days = groupByDay(this.dateTimeStats(), (entry) => this.getDateKey(entry));
 		return Array.from(days, ([date, entries]) => ({
-			datasets: [{
-				...this.colorSettings,
-				label: this.language.calendarDate(date),
-				data: entries.map((entry) => entry[view]),
-				dataSeriesLabels: entries.map(({ hour }) => chartHour(hour)),
-			}],
+			labels: entries.map(({ hour }) => chartHour(hour)),
+			datasets: [{ label: this.language.calendarDate(date), data: entries.map((entry) => entry[view]) }],
 		}));
 	});
-
-	public barChartOptions: ChartConfiguration['options'] = {
-		responsive: true,
-		scales: { x: {}, y: { min: 0 } },
-		plugins: { legend: { display: false }, datalabels: { anchor: 'end', align: 'end' } },
-	};
 
 	constructor() {
 		super();

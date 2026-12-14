@@ -1,9 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, type Signal } from '@angular/core';
 import { reportLabel, type ReportCell } from '../../../../shared/helpers/report-export';
 import { AnnualReport, reportImports } from '../annual-report';
-import { reportLabels, sortByCount, totalCount } from '../report-chart';
+import { sortByCount, totalCount } from '../report-chart';
 import { IonToolbar } from '@ionic/angular/standalone';
-import type { ChartConfiguration } from 'chart.js';
 import { UserStats } from '@santashop/models';
 
 interface Ranking {
@@ -89,40 +88,15 @@ export class UserPage extends AnnualReport {
 		],
 	]);
 
-	public barChartOptions = this.horizontalChart(false);
-	public zipCodeChartOptions = this.horizontalChart(true);
-
 	protected readonly breakdowns = [
 		{
 			title: 'How Shoppers Heard About Us', help: 'The ten most common answers.',
 			caption: 'Shopper referrals', file: 'shopper-referrals-', columns: this.referralColumns,
-			data: this.referrals, options: this.barChartOptions,
+			data: this.referrals, kind: 'referrals',
 		},
 		{
-			title: 'Top 10 ZIP Codes', caption: 'Shopper ZIP codes', file: 'shopper-zip-codes-',
-			columns: this.zipColumns, data: this.zips, options: this.zipCodeChartOptions,
+			title: 'Top 10 ZIP Codes', help: undefined, caption: 'Shopper ZIP codes', file: 'shopper-zip-codes-',
+			columns: this.zipColumns, data: this.zips, kind: 'top-zips',
 		},
-	];
-
-	private horizontalChart(showShoppers: boolean): ChartConfiguration['options'] {
-		return {
-			responsive: true,
-			maintainAspectRatio: false,
-			indexAxis: 'y',
-			scales: { x: { min: 0 }, y: { min: 0 } },
-			layout: { padding: 0 },
-			plugins: {
-				legend: { display: false },
-				datalabels: {
-					...reportLabels,
-					formatter: (_, ctx): string => {
-						const value = ctx.dataset.data[0];
-						const count = typeof value === 'number' ? this.language.numberFormat().format(value) : '';
-						const suffix = showShoppers ? ` ${this.language.text('Shoppers')}` : '';
-						return `${count}${suffix} - ${ctx.dataset.label}`;
-					},
-				},
-			},
-		};
-	}
+	] as const;
 }

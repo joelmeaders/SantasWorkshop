@@ -125,7 +125,7 @@ describe('CheckInPage', () => {
 				'Older reports use December when no month was saved',
 			]);
 			const day = (label: string, n: number, hour: string) => ({
-				datasets: [{ label, data: [n], dataSeriesLabels: [hour] }],
+				labels: [hour], datasets: [{ label, data: [n] }],
 			});
 			expect(component.checkInsByDayHour()).toMatchObject([
 				day(local ? 'Sep 5, 2026' : 'Dec 10, 2026', a, '9am'),

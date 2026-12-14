@@ -1,5 +1,5 @@
 import {
-	AfterViewInit, ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, ViewChild, computed, inject, signal,
+	ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, computed, effect, inject, signal, viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { merge } from 'rxjs';
@@ -44,7 +44,7 @@ type MappingGroup = FormGroup<Record<keyof EmailTemplateFieldDefinition, FormCon
 		IonIcon, IonInput, IonItem, IonLabel, IonList, IonNote, IonSelect, IonSelectOption, IonTextarea,
 	],
 })
-export class EmailTemplateEditorPage implements AfterViewInit {
+export class EmailTemplateEditorPage {
 	public readonly language = inject(AdminLanguageService);
 	private readonly changeDetector = inject(ChangeDetectorRef);
 	private readonly route = inject(ActivatedRoute);
@@ -53,8 +53,11 @@ export class EmailTemplateEditorPage implements AfterViewInit {
 	private readonly loadingController = inject(LoadingController);
 	private readonly alerts = inject(AlertController);
 
-	@ViewChild('previewFrame')
-	private readonly previewFrame?: ElementRef<HTMLIFrameElement>;
+	private readonly previewFrame = viewChild<ElementRef<HTMLIFrameElement>>('previewFrame');
+	private readonly preview = signal('');
+	public get previewHtml(): string {
+		return this.preview();
+	}
 
 	public readonly pageTitle = 'Email Template Editor';
 	public readonly subjectPlaceholder =
@@ -74,11 +77,11 @@ export class EmailTemplateEditorPage implements AfterViewInit {
 		})),
 	);
 	private draftId = 0;
+	protected readonly editorState = signal<'loading' | 'ready' | 'failed'>('loading');
 	private writeId?: number;
 	private reviewedContent?: string;
 	private savedContent?: string;
 	public readonly html = signal('');
-	public previewHtml = '';
 	public readonly revisions = signal<EmailTemplateRevision[]>([]);
 	public readonly currentTemplate = signal<EmailTemplateSummary | undefined>(undefined);
 	public readonly selectedRevisionId = signal<string | undefined>(undefined);
@@ -105,6 +108,10 @@ export class EmailTemplateEditorPage implements AfterViewInit {
 	});
 
 	constructor() {
+		effect(() => {
+			const frame = this.previewFrame();
+			if (frame) frame.nativeElement.srcdoc = this.preview();
+		});
 		const { subjectPart, textPart, language, deliveryProfile } = this.form.controls;
 		merge(subjectPart.valueChanges, textPart.valueChanges).pipe(takeUntilDestroyed()).subscribe(() => {
 			this.invalidateReview();
@@ -130,16 +137,14 @@ export class EmailTemplateEditorPage implements AfterViewInit {
 		}
 		const key = this.route.snapshot.paramMap.get('key');
 		if (!key) return this.beginDraft();
+		this.editorState.set('loading');
 		await this.request('read', 'Loading template…', 'Could not load that template.',
 			() => this.emailTemplateService.getEmailTemplate(key), (detail) => this.applyTemplateDetail(detail));
 	}
 
 	public ionViewWillLeave(): void {
 		this.draftId++;
-	}
-
-	public ngAfterViewInit(): void {
-		this.syncPreviewFrame();
+		this.editorState.set('loading');
 	}
 
 	public revisionBadgeColor(revision: EmailTemplateRevision): string {
@@ -181,8 +186,7 @@ export class EmailTemplateEditorPage implements AfterViewInit {
 	}
 
 	public refreshPreview(): void {
-		this.previewHtml = renderEmailTemplatePreview(this.html(), this.fieldMappings.getRawValue());
-		this.syncPreviewFrame();
+		this.preview.set(renderEmailTemplatePreview(this.html(), this.fieldMappings.getRawValue()));
 	}
 
 	public async sendTestEmail(): Promise<void> {
@@ -213,10 +217,13 @@ export class EmailTemplateEditorPage implements AfterViewInit {
 					template, currentHtml: html,
 					revisions: [revision, ...this.revisions().filter((row) => row.id !== revision.id)],
 				});
-				await this.showMessage('Saved', () => this.language.text('Revision r{{v0}} saved.', { v0: revision.revisionNumber }));
-				if (draft.createOnly && this.currentTemplate() === template) {
-					await this.router.navigate(['/admin/email-templates', template.key], { replaceUrl: true });
+				if (draft.createOnly) {
+					// Retire the create form before the edit route can expose a second editor.
+					this.editorState.set('loading');
+					const opened = await this.router.navigate(['/admin/email-templates', template.key], { replaceUrl: true });
+					if (!opened) this.editorState.set('ready');
 				}
+				await this.showMessage('Saved', () => this.language.text('Revision r{{v0}} saved.', { v0: revision.revisionNumber }));
 			});
 	}
 
@@ -281,6 +288,7 @@ export class EmailTemplateEditorPage implements AfterViewInit {
 
 	private beginDraft(draft?: SaveEmailTemplateRevisionRequest): void {
 		this.draftId++;
+		this.editorState.set('ready');
 		this.currentTemplate.set(undefined);
 		this.revisions.set([]);
 		this.selectedRevisionId.set(undefined);
@@ -296,6 +304,7 @@ export class EmailTemplateEditorPage implements AfterViewInit {
 	}
 
 	private applyTemplateDetail({ template, revisions, currentHtml }: EmailTemplateDetail): void {
+		this.editorState.set('ready');
 		this.currentTemplate.set(template);
 		this.revisions.set(revisions);
 		this.selectedRevisionId.set(template.currentRevisionId);
@@ -447,18 +456,17 @@ export class EmailTemplateEditorPage implements AfterViewInit {
 		const id = ++this.draftId;
 		if (mode === 'write') this.writeId = id;
 		try {
+			// Ionic places loaders above alerts. Close the loader before awaiting a success dialog.
 			const result = await withAdminLoading(this.loadingController, message, async () =>
 				id === this.draftId ? { value: await work() } : undefined);
 			if (result && id === this.draftId) await apply(result.value);
 		} catch (error) {
-			if (id === this.draftId) await this.showError(error, failure);
+			if (id !== this.draftId) return;
+			if (this.editorState() === 'loading') this.editorState.set(mode === 'read' ? 'failed' : 'ready');
+			await this.showError(error, failure);
 		} finally {
 			if (this.writeId === id) this.writeId = undefined;
 		}
-	}
-
-	private syncPreviewFrame(): void {
-		if (this.previewFrame) this.previewFrame.nativeElement.srcdoc = this.previewHtml;
 	}
 
 	private async showMessage(header: string, message: string | (() => string)): Promise<void> {

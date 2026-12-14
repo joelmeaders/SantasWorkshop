@@ -2,6 +2,9 @@
 @let ok = 'OK' | adminText;
 @let cancel = 'Cancel' | adminText;
 <ion-content class="ion-padding-horizontal">
+	@if (editorState() === 'failed') {
+		<ion-button (click)="ionViewWillEnter()">{{ 'Try Again' | adminText }}</ion-button>
+	} @else if (editorState() === 'ready') {
 	<div class="editor-layout">
 		<section class="editor-main">
 			<ion-card>
@@ -239,4 +242,5 @@
 			</ion-card>
 		</aside>
 	</div>
+	}
 </ion-content>

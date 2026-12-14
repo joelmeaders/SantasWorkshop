@@ -1,14 +1,12 @@
 import { createHash } from 'node:crypto';
 import type { ResendRegistrationEmailRequest } from '@santashop/models';
-import { normalizeDateTime } from '../utility/date-time-format';
 import {
-	EMAIL_EVENT_MAX_AGE_MS,
-	getSupersededReason,
-} from './sendRegistrationEmail';
+	EMAIL_EVENT_MAX_AGE_MS, deliveryPrefix, isCancellation, recoveryMismatch, clearedReview, pendingProvider,
+	type EmailJob,
+} from '../utility/registration-delivery';
 import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import {
 	COLLECTION_SCHEMA,
-	EMAIL_TEMPLATE_KEYS,
 	Registration,
 } from '../models';
 import admin from '../firebase-admin';
@@ -63,30 +61,24 @@ export default async function callableResendRegistrationEmail(
 		const registrationSnapshot = await transaction.get(registrationDocRef);
 		if (original && originalRef) {
 			const recovered = await transaction.get(emailDocRef);
-			const job = original.data();
+			const job = original.data() as EmailJob | undefined;
 			const registration = registrationSnapshot.data() as
 				Registration | undefined;
-			if (!job || (job['registrationUid'] ?? original.id) !== customerId)
+			if (!job || (job.registrationUid ?? original.id) !== customerId)
 				throw new HttpsError(
 					'not-found',
 					'Email job not found for this customer.',
 				);
-			if (recovered.exists || job['recoveryQueueId']) return;
-			if (job['recoveryOfQueueId'])
+			if (recovered.exists || job.recoveryQueueId) return;
+			if (job.recoveryOfQueueId)
 				throw new HttpsError(
 					'failed-precondition',
 					'This email already used its recovery allowance. Contact support.',
 				);
 			if (
-				job['deliveryProviderMessageId'] ||
-				job['deliveryProviderAcceptedOn'] ||
-				[
-					'sent',
-					'accepted',
-					'simulated',
-					'suppressed',
-					'superseded',
-				].includes(job['deliveryState'])
+				job.deliveryProviderMessageId ||
+				job.deliveryProviderAcceptedOn ||
+				['sent', 'accepted', 'simulated', 'suppressed', 'superseded'].includes(job.deliveryState ?? '')
 			)
 				throw new HttpsError(
 					'failed-precondition',
@@ -95,14 +87,14 @@ export default async function callableResendRegistrationEmail(
 			const expired =
 				Date.now() - original.createTime!.toMillis() >=
 				EMAIL_EVENT_MAX_AGE_MS;
-			if (job['deliveryState'] !== 'failed' && !expired)
+			if (job.deliveryState !== 'failed' && !expired)
 				throw new HttpsError(
 					'failed-precondition',
 					'This email is still pending.',
 				);
 			if (
-				(job['deliveryRequiresReviewOn'] ||
-					job['deliveryState'] === 'sending') &&
+				(job.deliveryRequiresReviewOn ||
+					job.deliveryState === 'sending') &&
 				data.acknowledgeUncertainDelivery !== true
 			)
 				throw new HttpsError(
@@ -110,69 +102,18 @@ export default async function callableResendRegistrationEmail(
 					'Delivery is uncertain. Review it and explicitly acknowledge the possible duplicate before recovery.',
 				);
 
-			const cancellation =
-				job['queueSource'] === 'registration-cancellation';
-			const staleReason = getSupersededReason({
-				document: job,
-				registration,
-			});
-			if (staleReason)
-				throw new HttpsError('failed-precondition', staleReason);
-			if (
-				!registration ||
-				job['code'] !== registration.qrcode ||
-				job['email'] !== registration.emailAddress ||
-				(cancellation
-					? !registration.cancelledOn ||
-						job['cancellationLogId'] !==
-							registration.cancellationLogId
-					: job['appointmentSlotId'] !==
-							registration.dateTimeSlot?.id ||
-						!registration.registrationSubmittedOn ||
-						(job['appointmentDateTime'] &&
-							(!registration.dateTimeSlot?.dateTime ||
-								normalizeDateTime(
-									job['appointmentDateTime'],
-								).getTime() !==
-									normalizeDateTime(
-										registration.dateTimeSlot.dateTime,
-									).getTime())))
-			) {
-				throw new HttpsError(
-					'failed-precondition',
-					'This email belongs to an older registration.',
-				);
-			}
-			if (!cancellation) {
-				const currentRequestedOn =
-					job['templateKey'] === EMAIL_TEMPLATE_KEYS.eventReminder
-						? (registration.eventReminderQueuedOn ??
-							registration.reminderEmailQueuedOn)
-						: registration.reminderEmailQueuedOn;
-				const originalRequestedOn =
-					job['deliveryRequestedOn'] ?? job['queuedOn'];
-				if (
-					!currentRequestedOn ||
-					!originalRequestedOn ||
-					normalizeDateTime(currentRequestedOn).getTime() !==
-						normalizeDateTime(originalRequestedOn).getTime()
-				)
-					throw new HttpsError(
-						'failed-precondition',
-						'A newer email request replaced this email.',
-					);
-			}
-			if (!cancellation) ensureQrReady(registration);
+			const mismatch = recoveryMismatch(job, registration);
+			if (mismatch) throw new HttpsError('failed-precondition', mismatch);
+			const cancellation = isCancellation(job);
+			if (!cancellation && registration) ensureQrReady(registration);
 			const requestedOn = new Date();
 			transaction.create(emailDocRef, {
 				...job,
 				recoveryOfQueueId: recoveryId,
 				...queuedDelivery(requestedOn),
 				deliveryAttemptCount: 0,
-				deliveryProviderAcceptedOn: false,
-				deliveryProviderMessageId: false,
-				deliveryRequiresReviewOn: false,
-				deliveryRequiresReviewReason: false,
+				...pendingProvider,
+				...clearedReview,
 			});
 			transaction.update(originalRef, {
 				recoveryQueueId: emailDocRef.id,
@@ -181,10 +122,7 @@ export default async function callableResendRegistrationEmail(
 				deliveryRequiresReviewReason: 'Replaced by targeted recovery.',
 			});
 			if (!cancellation) {
-				const prefix =
-					job['templateKey'] === EMAIL_TEMPLATE_KEYS.eventReminder
-						? 'eventReminder'
-						: 'reminderEmail';
+				const prefix = deliveryPrefix(job);
 				transaction.update(registrationDocRef, {
 					[prefix + 'QueuedOn']: requestedOn,
 					[prefix + 'FailedOn']: false,

@@ -1,3 +1,4 @@
+import { escapeEmailHtml } from '../utility/email-links';
 import { emailCommand, emailSendOptions, getEmailSendClient } from '../utility/email-transport';
 import { createHash } from 'node:crypto';
 import {
@@ -48,19 +49,11 @@ const toDate = (value: unknown): Date | undefined => {
 	return undefined;
 };
 
-const escapeHtml = (value: string): string =>
-	value
-		.replaceAll('&', '&amp;')
-		.replaceAll('<', '&lt;')
-		.replaceAll('>', '&gt;')
-		.replaceAll('"', '&quot;')
-		.replaceAll("'", '&#39;');
-
 export const buildPasswordResetEmail = (
 	resetLink: string,
 	language: CustomerLanguage,
 ): { subject: string; text: string; html: string } => {
-	const safeLink = escapeHtml(resetLink);
+	const safeLink = escapeEmailHtml(resetLink);
 	if (language === 'es') {
 		return {
 			subject: 'Restablece tu contraseña de Denver Santa Claus Shop',
@@ -170,8 +163,8 @@ export default async function requestPasswordReset(
 
 		let delivered = false;
 		if (
-			process.env.FUNCTIONS_EMULATOR !== 'true' ||
-			process.env.SANTASHOP_SEND_EMAILS_FROM_EMULATOR === 'true'
+			process.env['FUNCTIONS_EMULATOR'] !== 'true' ||
+			process.env['SANTASHOP_SEND_EMAILS_FROM_EMULATOR'] === 'true'
 		) {
 			delivered = await sendPasswordResetEmail(
 				emailAddress,

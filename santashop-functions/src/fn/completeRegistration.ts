@@ -3,7 +3,7 @@ import admin from '../firebase-admin';
 import { COLLECTION_SCHEMA, type DateTimeSlot, type Registration, type User } from '../models';
 import { assertRegistrationReviewAllowed } from '../utility/registration-review-denylist-access';
 import { getBookingNow } from '../utility/booking-clock';
-import { appointmentEmail, searchIndex } from '../utility/registration-documents';
+import { appointmentEmail, registrationContact, searchIndex } from '../utility/registration-documents';
 import { createFunctionLogger } from '../utility/observability';
 import { PROGRAM_YEAR } from '../utility/runtime-config';
 import { mutateRegistration, mutationRequest } from './registrationMutation';
@@ -55,10 +55,8 @@ export default async function completeRegistration(
 			const completed: Registration = {
 				...draft,
 				...appointmentSelection(draft, slot),
-				firstName: user.firstName,
-				lastName: user.lastName,
+				...registrationContact(user),
 				emailAddress: user.emailAddress.toLowerCase(),
-				zipCode: user.zipCode,
 				children,
 				registrationSubmittedOn: now,
 				includedInCounts: false,

@@ -1,4 +1,4 @@
-import { isEmailAddress } from '../models';
+import { isEmailAddress, type ChangeUserInfo } from '../models';
 import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import { getErrorCode, getErrorMessage } from './errors';
 
@@ -48,7 +48,7 @@ export const requireArray = <T>(value: unknown, label: string): T[] => {
 	return value as T[];
 };
 
-export const requireTrimmedString = (value: unknown, label: string): string => {
+export const requireTrimmedString = (value: unknown, label: string, maxLength?: number): string => {
 	if (typeof value !== 'string') {
 		throw new CallableValidationError(`${label} must be a string.`);
 	}
@@ -57,9 +57,19 @@ export const requireTrimmedString = (value: unknown, label: string): string => {
 	if (!normalized) {
 		throw new CallableValidationError(`${label} is required.`);
 	}
-
+	if (maxLength !== undefined && normalized.length > maxLength)
+		throw new CallableValidationError(`${label} must be ${maxLength} characters or fewer.`);
 	return normalized;
 };
+
+export function requireContactNames(
+	data: Record<string, unknown>, maxLength?: number,
+): Pick<ChangeUserInfo, 'firstName' | 'lastName'> {
+	return {
+		firstName: requireTrimmedString(data['firstName'], 'First name', maxLength),
+		lastName: requireTrimmedString(data['lastName'], 'Last name', maxLength),
+	};
+}
 
 export const requireOptionalTrimmedString = (
 	value: unknown,

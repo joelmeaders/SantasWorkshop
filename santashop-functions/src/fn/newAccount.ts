@@ -1,190 +1,88 @@
-import { assertRegistrationReviewAllowed } from '../utility/registration-review-denylist-access';
-import { getPublicParametersForMutation } from '../utility/public-parameters';
-import { normalizeEmailLanguage } from '../utility/email-templates';
 import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
-import {
-	type OnboardUser,
-	SIGNUP_PASSWORD_MIN_LENGTH,
-	SIGNUP_PASSWORD_MAX_LENGTH,
-} from '../models';
-import {
-	prepareAccountProvisioning,
-	finalizeAccountProvisioning,
-} from './accountProvisioning';
-import { requireMutationId } from './registrationMutationSupport';
-import { getErrorCode } from '../utility/errors';
 import admin from '../firebase-admin';
-import { createFunctionLogger } from '../utility/observability';
+import { type OnboardUser, SIGNUP_PASSWORD_MIN_LENGTH as min, SIGNUP_PASSWORD_MAX_LENGTH as max } from '../models';
 import {
-	CallableValidationError,
-	requireBoolean,
-	requireAuthenticatedUid,
-	requireCallableData,
-	requireEmailAddress,
-	requireTrimmedString,
-	requireZipCodeValue,
-	throwMappedAuthHttpsError,
-	withCallableValidation,
+	CallableValidationError, requireAuthenticatedUid, requireBoolean, requireCallableData, requireContactNames,
+	requireEmailAddress, requireTrimmedString, requireZipCodeValue, throwMappedAuthHttpsError, withCallableValidation,
 } from '../utility/callable-validation';
+import { normalizeEmailLanguage } from '../utility/email-templates';
+import { getErrorCode } from '../utility/errors';
+import { createFunctionLogger } from '../utility/observability';
+import { getPublicParametersForMutation } from '../utility/public-parameters';
+import { assertRegistrationReviewAllowed } from '../utility/registration-review-denylist-access';
+import { prepareAccountProvisioning, finalizeAccountProvisioning } from './accountProvisioning';
+import { requireMutationId } from './registrationMutationSupport';
 
 const log = createFunctionLogger('newAccount');
 
-export default async function newAccount(
-	request: CallableRequest<OnboardUser | { resume: true }>,
-): Promise<string> {
-	if (
-		typeof request.data === 'object' &&
-		request.data !== null &&
-		'resume' in request.data &&
-		request.data.resume === true
-	) {
-		const uid = requireAuthenticatedUid(request);
-		await finalizeAccountProvisioning(uid);
-		return uid;
-	}
-	const data = withCallableValidation(() => {
-		const requestData = requireCallableData(request.data);
-		const password = requirePassword(requestData['password'], 'Password');
-		const passwordConfirmation = requirePassword(
-			requestData['password2'],
-			'Password confirmation',
-		);
-		if (password !== passwordConfirmation) {
-			throw new CallableValidationError(
-				'Password confirmation must match the password.',
-			);
-		}
+function requirePassword(value: unknown, label: string): string {
+	if (typeof value !== 'string') throw new CallableValidationError(label + ' must be a string.');
+	if (value.length < min || value.length > max)
+		throw new CallableValidationError(`${label} must be between ${min} and ${max} characters.`);
+	return value;
+}
 
-		const acceptedLegalTerms = requireBoolean(
-			requestData['legal'],
-			'Accepted legal terms',
-		);
-		if (!acceptedLegalTerms) {
-			throw new CallableValidationError(
-				'Terms of service and privacy policy must be accepted.',
-			);
-		}
+function requireReferredBy(value: unknown): string {
+	const answer = requireTrimmedString(value, 'Referred by', 200);
+	if (answer === 'Other') throw new CallableValidationError('An answer is required when Other is selected.');
+	if (!answer.startsWith('Other:')) return answer;
+	const other = requireTrimmedString(answer.slice('Other:'.length), 'Other referral answer');
+	if (other.length < 3 || other.length > 20)
+		throw new CallableValidationError('Other referral answer must be between 3 and 20 characters.');
+	return `Other:${other}`;
+}
 
+async function createAccount(input: unknown): Promise<string> {
+	const { mutationId, password, ...profile } = withCallableValidation(() => {
+		const data = requireCallableData(input);
+		const secret = requirePassword(data['password'], 'Password');
+		if (secret !== requirePassword(data['password2'], 'Password confirmation'))
+			throw new CallableValidationError('Password confirmation must match the password.');
+		if (!requireBoolean(data['legal'], 'Accepted legal terms'))
+			throw new CallableValidationError('Terms of service and privacy policy must be accepted.');
+
+		// Persisted signup fingerprints depend on the order of the profile fields.
 		return {
-			mutationId: requireMutationId(requestData['mutationId']),
-			preferredLanguage: normalizeEmailLanguage(
-				requestData['preferredLanguage'],
-			),
-			firstName: requireName(requestData['firstName'], 'First name'),
-			lastName: requireName(requestData['lastName'], 'Last name'),
-			emailAddress: requireEmailAddress(requestData['emailAddress']),
-			password,
-			zipCode: requireZipCodeValue(requestData['zipCode']),
-			referredBy: requireReferredBy(requestData['referredBy']),
-			newsletter: requestData['newsletter'] === true,
+			mutationId: requireMutationId(data['mutationId']),
+			password: secret,
+			preferredLanguage: normalizeEmailLanguage(data['preferredLanguage']),
+			...requireContactNames(data, 100),
+			emailAddress: requireEmailAddress(data['emailAddress']),
+			zipCode: requireZipCodeValue(data['zipCode']),
+			referredBy: requireReferredBy(data['referredBy']),
+			newsletter: data['newsletter'] === true,
 		};
 	});
-
 	const parameters = await getPublicParametersForMutation();
-	if (
-		!parameters?.createAccountEnabled ||
-		parameters.maintenanceModeEnabled ||
-		parameters.weatherModeEnabled
-	) {
-		throw new HttpsError(
-			'failed-precondition',
-			'Account creation is currently unavailable.',
-		);
-	}
+	if (!parameters?.createAccountEnabled || parameters.maintenanceModeEnabled || parameters.weatherModeEnabled)
+		throw new HttpsError('failed-precondition', 'Account creation is currently unavailable.');
 
-	await assertRegistrationReviewAllowed(admin.firestore(), {
-		email: data.emailAddress,
-	});
+	const email = profile.emailAddress;
+	await assertRegistrationReviewAllowed(admin.firestore(), { email });
+	const auth = admin.auth();
 	try {
-		await admin.auth().getUserByEmail(data.emailAddress);
-		throw new HttpsError(
-			'already-exists',
-			'This account already exists. Sign in to continue setup.',
-		);
+		await auth.getUserByEmail(email);
+		throw new HttpsError('already-exists', 'This account already exists. Sign in to continue setup.');
 	} catch (error) {
 		if (error instanceof HttpsError) throw error;
-		if (getErrorCode(error) !== 'auth/user-not-found')
-			handleAuthError(error);
+		if (getErrorCode(error) !== 'auth/user-not-found') throwMappedAuthHttpsError(error, 'Unable to create the account.');
 	}
-	const { password, mutationId, ...profile } = data;
 	const uid = await prepareAccountProvisioning(mutationId, profile);
 	try {
-		await admin.auth().createUser({
-			uid,
-			email: data.emailAddress,
-			password,
-			disabled: false,
-			displayName: `${data.firstName} ${data.lastName}`,
+		await auth.createUser({
+			uid, email, password, disabled: false, displayName: `${profile.firstName} ${profile.lastName}`,
 		});
 	} catch (error) {
-		log.warn('Signup Auth creation did not return success', {
-			uid,
-			errorCode: getErrorCode(error),
-		});
-		handleAuthError(error);
+		log.warn('Signup Auth creation did not return success', { uid, errorCode: getErrorCode(error) });
+		throwMappedAuthHttpsError(error, 'Unable to create the account.');
 	}
-	await finalizeAccountProvisioning(uid);
 	return uid;
 }
 
-const handleAuthError = (error: unknown): never =>
-	throwMappedAuthHttpsError(error, 'Unable to create the account.');
-
-const requireName = (value: unknown, label: string): string => {
-	const normalized = requireTrimmedString(value, label);
-	if (normalized.length > 100) {
-		throw new CallableValidationError(
-			`${label} must be 100 characters or fewer.`,
-		);
-	}
-
-	return normalized;
-};
-
-const requireReferredBy = (value: unknown): string => {
-	const normalized = requireTrimmedString(value, 'Referred by');
-	if (normalized.length > 200) {
-		throw new CallableValidationError(
-			'Referred by must be 200 characters or fewer.',
-		);
-	}
-
-	if (normalized === 'Other') {
-		throw new CallableValidationError(
-			'An answer is required when Other is selected.',
-		);
-	}
-
-	if (!normalized.startsWith('Other:')) return normalized;
-
-	const otherValue = requireTrimmedString(
-		normalized.slice('Other:'.length),
-		'Other referral answer',
-	);
-	if (otherValue.length < 3 || otherValue.length > 20) {
-		throw new CallableValidationError(
-			'Other referral answer must be between 3 and 20 characters.',
-		);
-	}
-
-	return `Other:${otherValue}`;
-};
-
-const requirePassword = (value: unknown, label: string): string => {
-	if (typeof value !== 'string')
-		throw new CallableValidationError(label + ' must be a string.');
-	if (
-		value.length < SIGNUP_PASSWORD_MIN_LENGTH ||
-		value.length > SIGNUP_PASSWORD_MAX_LENGTH
-	) {
-		throw new CallableValidationError(
-			label +
-				' must be between ' +
-				SIGNUP_PASSWORD_MIN_LENGTH +
-				' and ' +
-				SIGNUP_PASSWORD_MAX_LENGTH +
-				' characters.',
-		);
-	}
-	return value;
-};
+export default async function newAccount(request: CallableRequest<OnboardUser | { resume: true }>): Promise<string> {
+	const input = request.data;
+	const resume = typeof input === 'object' && input !== null && 'resume' in input && input.resume === true;
+	const uid = resume ? requireAuthenticatedUid(request) : await createAccount(input);
+	await finalizeAccountProvisioning(uid);
+	return uid;
+}

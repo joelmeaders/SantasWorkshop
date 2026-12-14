@@ -4,6 +4,13 @@ import {
 import { formatRegistrationDateTime, type DateTimeValue } from './date-time-format';
 import { PROGRAM_YEAR } from './runtime-config';
 
+type Contact = Pick<User, 'firstName' | 'lastName' | 'emailAddress' | 'zipCode'>;
+
+// Only these fields belong on the registration. Keep consent, referrals and language on the user.
+export function registrationContact({ firstName, lastName, emailAddress, zipCode }: Contact): Contact {
+	return { firstName, lastName, emailAddress, zipCode };
+}
+
 type SearchContact = Omit<RegistrationSearchIndex, 'code' | 'customerId' | 'emailAddress'>;
 
 export function searchContact(

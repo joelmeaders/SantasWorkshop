@@ -13,7 +13,6 @@ import {
 	initializeFirestore,
 } from 'firebase/firestore';
 import { config } from '../config';
-import { SearchService } from './pages/admin/search/search.service';
 import { StaffService } from './pages/admin/users/staff.service';
 import { DateTimeModalService } from './shared/components/date-time-modal/date-time-modal.service';
 import { LookupService } from './shared/services/lookup.service';
@@ -60,7 +59,6 @@ export const ADMIN_FIRESTORE_ROUTE_PROVIDERS: Provider[] = [
 	FireRepoLite,
 	AppStateService,
 	DateTimeModalService,
-	SearchService,
 	StaffService,
 	LookupService,
 	ScanRiskService,

@@ -15,7 +15,7 @@ import {
 import { FireRepoLite } from '@santashop/core/admin/firestore';
 import { of, Subject, throwError } from 'rxjs';
 import { deferred } from '../../../../../../test-helpers/vitest';
-import { SearchService } from '../search/search.service';
+import { LookupService } from '../../../shared/services/lookup.service';
 
 describe('PreRegistrationPage', () => {
 	let component: PreRegistrationPage;
@@ -72,7 +72,7 @@ describe('PreRegistrationPage', () => {
 				},
 				provideCallables({ callableAdminPreRegister: callable }),
 				{
-					provide: SearchService,
+					provide: LookupService,
 					useValue: { searchUsersByEmailAddress },
 				},
 				{ provide: ModalController, useValue: { create: createModal } },

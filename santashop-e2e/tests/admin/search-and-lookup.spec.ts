@@ -40,6 +40,28 @@ test.describe('staff customer lookup', () => {
 		await expect(page.locator('.result-item')).toContainText('Zero Claus');
 		await expect(page.locator('.result-item')).toContainText('01234');
 	});
+	test('looks up a saved search draft by keyboard and keeps invalid ZIPs on the form', async ({ page }) => {
+		await signInAdminViaUi(page, defaultAdminAccount());
+		await page.goto('/admin/search');
+		const lastName = page.getByRole('textbox', { name: 'Last name', exact: true, disabled: false });
+		const zip = page.getByRole('textbox', { name: 'Zip code', exact: true, disabled: false });
+		await lastName.fill('Claus');
+		await zip.fill('8020');
+		await zip.press('Enter');
+		await expect(page).toHaveURL(/\/admin\/search$/);
+		await expect(zip).toHaveAccessibleDescription('Invalid zip code. Must have 5 digits');
+		await zip.fill('80202');
+		await page.getByRole('button', { name: 'Email Address' }).press('Enter');
+		const email = page.getByRole('textbox', { name: 'Email', exact: true, disabled: false });
+		await email.fill('clara.claus@example.com');
+		await page.getByRole('button', { name: 'Name & Zip Code' }).press('Space');
+		await expect(lastName).toHaveValue('Claus');
+		await expect(zip).toHaveValue('80202');
+		await zip.press('Enter');
+		await expect(page).toHaveURL(/\/admin\/search\/results$/);
+		await expect(page.locator('.result-item')).toContainText('Clara Claus');
+	});
+
 	test('REFRESH-005 reloads the active search without re-entering its criteria', async ({
 		page,
 		seedRegistrationSearchIndex,

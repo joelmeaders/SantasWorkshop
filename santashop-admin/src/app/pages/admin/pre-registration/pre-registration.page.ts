@@ -5,7 +5,7 @@ import { Registration } from '@santashop/models';
 import { firstValueFrom } from 'rxjs';
 import { presentAdminAlert, withAdminLoading } from '../../../shared/preferences/admin-overlays';
 import { registrationChildren } from '../../../shared/helpers/registration-children';
-import { SearchService } from '../search/search.service';
+import { LookupService } from '../../../shared/services/lookup.service';
 import { StaffRegistration, registrationImports } from '../staff-registration';
 
 @Component({
@@ -16,7 +16,7 @@ import { StaffRegistration, registrationImports } from '../staff-registration';
 	imports: registrationImports,
 })
 export class PreRegistrationPage extends StaffRegistration {
-	private readonly searchService = inject(SearchService);
+	private readonly searchService = inject(LookupService);
 	private readonly functions = inject(FunctionsWrapper);
 	private readonly loadingController = inject(LoadingController);
 

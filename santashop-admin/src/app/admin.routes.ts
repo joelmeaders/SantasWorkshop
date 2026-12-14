@@ -25,17 +25,13 @@ const checkIn: Routes = [
 		import('./pages/admin/checkin/duplicate/duplicate.page').then(m => m.DuplicatePage)),
 ];
 
+const searchPage: PageLoader = () => import('./pages/admin/search/search.page').then(m => m.SearchPage);
+
 const search: Routes = [
-	{
-		path: '', pathMatch: 'full',
-		loadComponent: () => import('./pages/admin/search/search.page').then(m => m.SearchPage),
-	},
-	page('by-name', 'Search By Name', () =>
-		import('./pages/admin/search/by-name/by-name.page').then(m => m.ByNamePage)),
-	page('by-email', 'Search By Email', () =>
-		import('./pages/admin/search/by-email/by-email.page').then(m => m.ByEmailPage)),
-	page('by-code', 'Search By Code', () =>
-		import('./pages/admin/search/by-code/by-code.page').then(m => m.ByCodePage)),
+	{ path: '', pathMatch: 'full', loadComponent: searchPage },
+	{ ...page('by-name', 'Search By Name', searchPage), data: { method: 'name' } },
+	{ ...page('by-email', 'Search By Email', searchPage), data: { method: 'email' } },
+	{ ...page('by-code', 'Search By Code', searchPage), data: { method: 'code' } },
 	page('results', 'Search Results', () =>
 		import('./pages/admin/search/results/results.page').then(m => m.ResultsPage)),
 ];

@@ -2,7 +2,7 @@ import { AdminTextPipe } from '../../../../shared/preferences/admin-text.pipe';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { RegistrationSearchIndex } from '@santashop/models';
-import { SearchService } from '../search.service';
+import { LookupService } from '../../../../shared/services/lookup.service';
 import { HeaderComponent } from '../../../../shared/components/header/header.component';
 
 import { RouterLink } from '@angular/router';
@@ -37,7 +37,7 @@ function orderBy(...fields: (keyof RegistrationSearchIndex)[]): SortFnType {
 	],
 })
 export class ResultsPage {
-	private readonly searchService = inject(SearchService);
+	private readonly searchService = inject(LookupService);
 
 	public readonly sortLast = orderBy('lastName', 'firstName', 'zip');
 	public readonly sortFirst = orderBy('firstName', 'lastName', 'zip');

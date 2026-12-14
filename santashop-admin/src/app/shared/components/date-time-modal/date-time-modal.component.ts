@@ -1,4 +1,3 @@
-import { groupByDay } from '../../helpers/schedule';
 import { AdminLanguageService } from '../../preferences/admin-language.service';
 import { AdminTimeSlotPipe } from '../../preferences/admin-time-slot.pipe';
 import { createAdminAlert } from '../../preferences/admin-overlays';
@@ -34,7 +33,7 @@ import {
 import { Observable, map, of, switchMap, distinctUntilChanged } from 'rxjs';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import type { DateTimeSlot } from '@santashop/models';
-import { createZonedDate, getZonedDateKey } from '@santashop/models';
+import { groupByDay, createZonedDate, getZonedDateKey } from '@santashop/models';
 
 @Component({
 	selector: 'admin-date-time-modal',

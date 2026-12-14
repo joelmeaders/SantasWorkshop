@@ -18,12 +18,11 @@ import {
 	trackAnalyticsOperation,
 	AuthService,
 	FireRepoLite,
-	IFireRepoCollection,
 	PROGRAM_YEAR,
-	timestampToDate,
+	watchAppointmentSlots,
 	validateChild,
 } from '@santashop/core';
-import { COLLECTION_SCHEMA, Child, DateTimeSlot } from '@santashop/models';
+import { Child, DateTimeSlot } from '@santashop/models';
 import {
 	BehaviorSubject,
 	firstValueFrom,
@@ -32,8 +31,7 @@ import {
 	of,
 	tap,
 } from 'rxjs';
-import { filter, map, take, timeout } from 'rxjs/operators';
-import { where } from 'firebase/firestore';
+import { filter, take, timeout } from 'rxjs/operators';
 import { PreRegistrationService } from '../../../core';
 import { EmailChangeRecoveryService } from '../../../core/services/email-change-recovery.service';
 import {
@@ -160,38 +158,15 @@ export class OverviewPage implements AfterViewInit, OnDestroy {
 	}
 
 	public readonly availableSlots = toSignal(
-		this.slotRefresh
-			.pipe(
-				switchMap(() =>
-					this.dateTimeSlotCollection()
-						.readMany(
-							[where('programYear', '==', this.programYear)],
-							'id',
-						)
-						.pipe(
-							tap(() => this.scheduleError.set(false)),
-							catchError(() => {
-								this.scheduleError.set(true);
-								return of(undefined);
-							}),
-						),
-				),
-			)
-			.pipe(
-				map((slots) =>
-					slots
-						?.map((slot) => ({
-							...slot,
-							dateTime: timestampToDate(slot.dateTime),
-						}))
-						.sort(
-							(left, right) =>
-								left.dateTime.valueOf() -
-								right.dateTime.valueOf(),
-						),
-				),
-			),
-		{ initialValue: undefined },
+		this.slotRefresh.pipe(
+			switchMap(() => watchAppointmentSlots(this.fireRepo, this.programYear, 'all').pipe(
+				tap(() => this.scheduleError.set(false)),
+				catchError(() => {
+					this.scheduleError.set(true);
+					return of(undefined);
+				}),
+			)),
+		),
 	);
 
 	public ngAfterViewInit(): void {
@@ -455,12 +430,6 @@ export class OverviewPage implements AfterViewInit, OnDestroy {
 		if (!['children', 'appointment', 'review'].includes(hash)) return;
 		window.setTimeout(() => document.getElementById(hash)?.focus());
 	};
-
-	private dateTimeSlotCollection(): IFireRepoCollection<DateTimeSlot> {
-		return this.fireRepo.collection<DateTimeSlot>(
-			COLLECTION_SCHEMA.dateTimeSlots,
-		);
-	}
 
 	private createMutationId(): string {
 		if (typeof globalThis.crypto?.randomUUID === 'function') {

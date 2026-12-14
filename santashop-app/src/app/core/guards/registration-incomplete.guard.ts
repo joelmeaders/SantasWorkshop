@@ -1,38 +1,7 @@
-import { Injectable, inject } from '@angular/core';
-import {
-	CanActivate,
-	CanActivateChild,
-	Router,
-	UrlTree,
-} from '@angular/router';
-import { Observable } from 'rxjs';
-import { map, take } from 'rxjs/operators';
-import { PreRegistrationService } from '../services/pre-registration.service';
+import { Injectable } from '@angular/core';
+import { RegistrationGuard } from './registration-guard';
 
-@Injectable({
-	providedIn: 'root',
-})
-export class RegistrationIncompleteGuard
-	implements CanActivate, CanActivateChild
-{
-	private readonly service = inject(PreRegistrationService);
-	private readonly router = inject(Router);
-
-	public readonly isComplete$ =
-		this.service.registrationCompleteResolved$.pipe(
-			take(1),
-			map((isComplete) =>
-				isComplete
-					? true
-					: this.router.parseUrl('pre-registration/overview'),
-			),
-		);
-
-	public canActivate(): Observable<boolean | UrlTree> {
-		return this.isComplete$;
-	}
-
-	public canActivateChild(): Observable<boolean | UrlTree> {
-		return this.isComplete$;
-	}
+@Injectable({ providedIn: 'root' })
+export class RegistrationIncompleteGuard extends RegistrationGuard {
+	protected readonly requiresCompletion = true;
 }

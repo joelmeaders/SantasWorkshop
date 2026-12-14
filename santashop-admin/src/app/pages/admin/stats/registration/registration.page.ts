@@ -1,4 +1,3 @@
-import { groupByDay } from '../../../../shared/helpers/schedule';
 import { ChangeDetectionStrategy, Component, computed } from '@angular/core';
 import { provideCharts, withDefaultRegisterables } from 'ng2-charts';
 import { reportDate, ReportCell, ReportLabel } from '../../../../shared/helpers/report-export';
@@ -7,7 +6,7 @@ import { chartTotal, reportColors, reportLabels, sortByCount, totalCount } from 
 import { IonTitle } from '@ionic/angular/standalone';
 import { timestampToDate } from '@santashop/core/admin/firestore';
 import {
-	COLLECTION_SCHEMA, DateTimeSlot, EVENT_TIME_ZONE, RegistrationStats, ScheduleStats, getZonedDateParts,
+	groupByDay, COLLECTION_SCHEMA, DateTimeSlot, EVENT_TIME_ZONE, RegistrationStats, ScheduleStats, getZonedDateParts,
 } from '@santashop/models';
 import { Chart, ChartConfiguration, ChartData } from 'chart.js';
 import ChartDataLabels from 'chartjs-plugin-datalabels';

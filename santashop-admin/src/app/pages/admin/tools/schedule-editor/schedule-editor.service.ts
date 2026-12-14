@@ -1,7 +1,6 @@
 import { Injectable, inject } from '@angular/core';
-import { FireRepoLite, IFireRepoCollection, PROGRAM_YEAR, timestampToDate } from '@santashop/core/admin/firestore';
+import { FireRepoLite, IFireRepoCollection, PROGRAM_YEAR, watchAppointmentSlots } from '@santashop/core/admin/firestore';
 import { COLLECTION_SCHEMA, DateTimeSlot, OwnerOperation, PreviewOwnerOperationResponse } from '@santashop/models';
-import { where } from 'firebase/firestore';
 import { BehaviorSubject, combineLatest, firstValueFrom, map, shareReplay, switchMap } from 'rxjs';
 import { OwnerOperationsService } from '../owner-operations/owner-operations.service';
 
@@ -37,10 +36,8 @@ export class ScheduleEditorService {
 	public readonly year$ = this.year.asObservable().pipe(shareReplay(1));
 
 	public readonly slots$ = combineLatest([this.year, this.refreshTrigger]).pipe(
-		switchMap(([year]) => this.collection().readMany([where('programYear', '==', year)], 'id')),
-		map((slots) => slots.map((slot) => ({
-			...slot, dateTime: timestampToDate(slot.dateTime), slotsReserved: slot.slotsReserved ?? 0,
-		})).sort((a, b) => a.dateTime.valueOf() - b.dateTime.valueOf())),
+		switchMap(([year]) => watchAppointmentSlots(this.fireRepo, year, 'all')),
+		map((slots) => slots.map((slot) => ({ ...slot, slotsReserved: slot.slotsReserved ?? 0 }))),
 		shareReplay({ bufferSize: 1, refCount: true }),
 	);
 

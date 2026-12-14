@@ -3,7 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule, ReactiveFormsModule, UntypedFormControl, UntypedFormGroup, Validators } from '@angular/forms';
 import { AuthService, PROGRAM_YEAR, shopSchedule } from '@santashop/core/admin/firestore';
-import { DateTimeSlot, EVENT_TIME_ZONE, createZonedDate, getZonedDateKey, getZonedDateParts } from '@santashop/models';
+import { groupByDay, DateTimeSlot, EVENT_TIME_ZONE, createZonedDate, getZonedDateKey, getZonedDateParts } from '@santashop/models';
 import {
 	AlertController, IonBadge, IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle,
 	IonCheckbox, IonContent, IonIcon, IonInput, IonItem, IonNote, IonSelect, IonSelectOption, IonToggle,
@@ -14,7 +14,6 @@ import {
 } from 'ionicons/icons';
 import { firstValueFrom, map, shareReplay } from 'rxjs';
 import { HeaderComponent } from '../../../../shared/components/header/header.component';
-import { groupByDay } from '../../../../shared/helpers/schedule';
 import { AdminDatePipe } from '../../../../shared/preferences/admin-date.pipe';
 import { AdminTimeSlotPipe } from '../../../../shared/preferences/admin-time-slot.pipe';
 import { AdminLanguageService } from '../../../../shared/preferences/admin-language.service';

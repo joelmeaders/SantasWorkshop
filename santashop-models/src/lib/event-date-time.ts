@@ -111,3 +111,15 @@ export const createZonedDate = (
 		`The selected hour does not exist in ${timeZone} on ${calendarDate}.`,
 	);
 };
+
+// Preserve the first occurrence of each day and the order within it.
+export function groupByDay<T, Day>(rows: readonly T[], key: (row: T) => Day): Map<Day, T[]> {
+	const groups = new Map<Day, T[]>();
+	for (const row of rows) {
+		const day = key(row);
+		const group = groups.get(day);
+		if (group) group.push(row);
+		else groups.set(day, [row]);
+	}
+	return groups;
+}

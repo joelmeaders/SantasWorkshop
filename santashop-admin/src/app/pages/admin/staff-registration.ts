@@ -10,7 +10,7 @@ import {
 import type { Child, DateTimeSlot } from '@santashop/models';
 import { addIcons } from 'ionicons';
 import { checkmarkCircle, searchOutline } from 'ionicons/icons';
-import { injectEnabledSlots } from '../../shared/components/date-time-modal/date-time-modal.service';
+import { FireRepoLite, PROGRAM_YEAR, watchAppointmentSlots } from '@santashop/core/admin/firestore';
 import { HeaderComponent } from '../../shared/components/header/header.component';
 import { ManageChildrenComponent } from '../../shared/components/manage-children/manage-children.component';
 import { ReferralModalComponent } from '../../shared/components/referral-modal/referral-modal.component';
@@ -45,7 +45,9 @@ export abstract class StaffRegistration {
 
 	protected constructor(protected readonly onsite: boolean) {
 		addIcons({ searchOutline, checkmarkCircle });
-		this.availableSlots = onsite ? signal(undefined) : toSignal(injectEnabledSlots('open'));
+		this.availableSlots = onsite ? signal(undefined) : toSignal(
+			watchAppointmentSlots(inject(FireRepoLite), inject(PROGRAM_YEAR), 'open'),
+		);
 		this.form = new UntypedFormGroup({
 			...nameControls(),
 			emailAddress: new FormControl(null, [Validators.required, Validators.email]),

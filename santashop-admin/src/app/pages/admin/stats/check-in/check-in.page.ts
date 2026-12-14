@@ -1,10 +1,9 @@
-import { groupByDay } from '../../../../shared/helpers/schedule';
 import { ChangeDetectionStrategy, Component, computed, signal, viewChild } from '@angular/core';
 import { provideCharts, withDefaultRegisterables } from 'ng2-charts';
 import { reportDate, ReportCell, ReportLabel } from '../../../../shared/helpers/report-export';
 import { AnnualReport, reportImports } from '../annual-report';
 import { chartTotal, reportColors } from '../report-chart';
-import { CheckInAggregatedStats, CheckInDateTimeCount } from '@santashop/models';
+import { groupByDay, CheckInAggregatedStats, CheckInDateTimeCount } from '@santashop/models';
 import { IonButton, IonIcon, IonSpinner, IonText, IonTitle, IonToolbar } from '@ionic/angular/standalone';
 import { ChartConfiguration } from 'chart.js';
 import { addIcons } from 'ionicons';

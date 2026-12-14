@@ -1,4 +1,5 @@
 import { createRequire } from 'node:module';
+import { isDeepStrictEqual as equal } from 'node:util';
 import { posix } from 'node:path';
 
 // Reuse the YAML parser already installed with ESLint.
@@ -8,107 +9,36 @@ const SHARED = 'scripts/__shared-input__';
 const UI = 'santashop-core/__build-input__';
 const E2E = 'firebase.e2e.json';
 const STORYBOOK = '.storybook/__tooling__';
-const projects = [
-	'santashop-app',
-	'santashop-admin',
-	'santashop-core',
-	'santashop-models',
-	'santashop-functions',
-	'santashop-e2e',
-];
-const dependencyFields = [
-	'dependencies',
-	'devDependencies',
-	'optionalDependencies',
-	'peerDependencies',
-];
+const projects = ['app', 'admin', 'core', 'models', 'functions', 'e2e'].map((name) => 'santashop-' + name);
+const dependencyFields = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'];
+const metadata = ['description', 'author', 'license', 'keywords', 'homepage', 'repository', 'bugs'];
 
-function canonical(value) {
-	if (Array.isArray(value)) return value.map(canonical);
-	if (value && typeof value === 'object') {
-		return Object.fromEntries(
-			Object.keys(value)
-				.sort((a, b) => a < b ? -1 : Number(a > b))
-				.map((key) => [key, canonical(value[key])]),
-		);
-	}
-	return value;
-}
-
-function equal(a, b) {
-	return JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
+function keys(a = {}, b = {}) {
+	return new Set([...Object.keys(a), ...Object.keys(b)]);
 }
 
 function changedKeys(a = {}, b = {}) {
-	return [...new Set([...Object.keys(a), ...Object.keys(b)])].filter(
-		(key) => !equal(a[key], b[key]),
-	);
+	return [...keys(a, b)].filter((key) => !equal(a[key], b[key]));
 }
 
-function omit(object, keys) {
-	return Object.fromEntries(
-		Object.entries(object).filter(([key]) => !keys.includes(key)),
-	);
+function sameExcept(a, b, ignored) {
+	return [...keys(a, b)].every((key) => ignored.includes(key) || equal(a[key], b[key]));
 }
 
 function projectInput(project) {
-	return project === 'santashop-e2e'
-		? E2E
-		: projects.includes(project)
-			? `${project}/__build-input__`
-			: SHARED;
+	if (project === 'santashop-e2e') return E2E;
+	return projects.includes(project) ? `${project}/__build-input__` : SHARED;
 }
 
-function packageDependencyInput(project, dependency, field) {
-	if (
-		field === 'devDependencies' &&
-		/eslint|vitest|^globals$|^prettier$|^fast-check$|^playwright$|^@playwright\/test$|^@testing-library\//.test(
-			dependency,
-		)
-	) {
-		return project === 'santashop-e2e'
-			? E2E
-			: `${project}/__config__.spec.ts`;
-	}
-	return projectInput(project);
+function validationInput(project) {
+	return project === 'santashop-e2e' ? E2E : `${project}/__config__.spec.ts`;
 }
 
-function validationScript(name) {
-	return /^(?:pre|post)?(?:test|lint)(?::|$)/.test(name);
-}
-
-function leafPackageImpact(project, before, after) {
-	const result = [];
-	for (const key of changedKeys(before, after)) {
-		if (
-			[
-				'description',
-				'author',
-				'license',
-				'keywords',
-				'homepage',
-				'repository',
-				'bugs',
-				'contributors',
-			].includes(key)
-		)
-			continue;
-		if (key === 'scripts') {
-			for (const name of changedKeys(before.scripts, after.scripts)) {
-				result.push(
-					project === 'santashop-e2e'
-						? E2E
-						: validationScript(name)
-							? `${project}/__config__.spec.ts`
-							: projectInput(project),
-				);
-			}
-		} else if (dependencyFields.includes(key)) {
-			for (const dependency of changedKeys(before[key], after[key]))
-				result.push(packageDependencyInput(project, dependency, key));
-		} else result.push(projectInput(project));
-	}
-	return result;
+function dependencyInputs(project, name, field, readers) {
+	if (project === '.') return rootDependencyImpact(name, readers, field);
+	const testTool = field === 'devDependencies' &&
+		/eslint|vitest|^globals$|^prettier$|^fast-check$|^playwright$|^@playwright\/test$|^@testing-library\//.test(name);
+	return [testTool ? validationInput(project) : projectInput(project)];
 }
 
 function parse(text, yaml = false) {
@@ -121,64 +51,66 @@ function parse(text, yaml = false) {
 }
 
 function scriptImpact(name) {
-	if (name === 'storybook:prepare')
-		return [STORYBOOK, 'test-helpers/__tooling__'];
-	if (['ci:ui:shared', 'ci:ui:test'].includes(name))
-		return ['test-helpers/__tooling__'];
+	if (name === 'storybook:prepare') return [STORYBOOK, 'test-helpers/__tooling__'];
+	if (['ci:ui:shared', 'ci:ui:test', 'test:browser:setup'].includes(name)) return ['test-helpers/__tooling__'];
 	const parts = name.split(/[:-]/);
 	if (parts.includes('storybook')) return [STORYBOOK];
 	if (parts.includes('e2e')) {
-		if (parts.includes('admin'))
-			return ['santashop-e2e/tests/admin/__tooling__'];
-		if (parts.includes('app') || parts.includes('public'))
-			return ['santashop-e2e/tests/public/__tooling__'];
+		if (parts.includes('admin')) return ['santashop-e2e/tests/admin/__tooling__'];
+		if (parts.includes('app') || parts.includes('public')) return ['santashop-e2e/tests/public/__tooling__'];
 		return [E2E];
 	}
-	for (const project of ['app', 'admin', 'core', 'models', 'functions']) {
-		if (parts.includes(project)) {
-			return [
-				`santashop-${project}/${(parts.includes('test') || parts.includes('lint')) && !parts.includes('build') && !parts.includes('deploy') && !parts.includes('config') ? '__config__.spec.ts' : '__build-input__'}`,
-			];
-		}
-	}
-	if (name.startsWith('emulators:')) return [E2E];
-	if (name === 'test:browser:setup') return ['test-helpers/__tooling__'];
-	return [SHARED];
+	const project = projects.find((key) => parts.includes(key.slice('santashop-'.length)));
+	if (!project) return [name.startsWith('emulators:') ? E2E : SHARED];
+	const validation = parts.some((key) => key === 'test' || key === 'lint') &&
+		!parts.some((key) => ['build', 'deploy', 'config'].includes(key));
+	return [validation ? validationInput(project) : projectInput(project)];
 }
 
-function rootScriptImpact(name, before, after) {
-	const result = scriptImpact(name);
-	// Tests remain validation inputs, even when a build command runs them.
-	if (result.every((path) => path.endsWith('__config__.spec.ts')))
-		return result;
-	const scriptMaps = [before.scripts ?? {}, after.scripts ?? {}];
-	const visited = new Set([name]);
-	const pending = [name];
-	while (pending.length) {
-		const dependency = pending.pop();
-		for (const scripts of scriptMaps) {
-			for (const [caller, command] of Object.entries(scripts)) {
-				if (visited.has(caller)) continue;
-				const calls = [
-					...command.matchAll(
-						/(?:^|[\s;&|("'])\b(?:pnpm|npm)\s+(?:run\s+)?([\w:.-]+)/g,
-					),
-				].map((match) => match[1]);
-				if (!calls.includes(dependency)) continue;
-				visited.add(caller);
-				pending.push(caller);
-				// An aggregate test script does not make unrelated sibling suites
-				// relevant. Add runtime callers, which can consume a shared helper.
-				result.push(
-					...scriptImpact(caller).filter(
-						(path) =>
-							path === SHARED || path.endsWith('__build-input__'),
-					),
-				);
+function scriptInputs(project, before = {}, after = {}) {
+	const changed = changedKeys(before, after);
+	if (project !== '.') {
+		return changed.map((name) => /^(?:pre|post)?(?:test|lint)(?::|$)/.test(name)
+			? validationInput(project) : projectInput(project));
+	}
+
+	// Index both directions of a rename and walk each caller once. Validation-only changes
+	// do not become runtime inputs just because a build command runs tests.
+	const result = [];
+	const pending = new Set();
+	for (const name of changed) {
+		const inputs = scriptImpact(name);
+		result.push(...inputs);
+		if (inputs.some((path) => !path.endsWith('__config__.spec.ts'))) pending.add(name);
+	}
+	if (!pending.size) return result;
+	const callers = new Map();
+	for (const scripts of [before, after]) {
+		for (const [caller, command] of Object.entries(scripts)) {
+			for (const [, callee] of command.matchAll(/(?:^|[\s;&|("'])\b(?:pnpm|npm)\s+(?:run\s+)?([\w:.-]+)/g)) {
+				if (!callers.has(callee)) callers.set(callee, new Set());
+				callers.get(callee).add(caller);
 			}
 		}
 	}
+	for (const name of pending) {
+		for (const caller of callers.get(name) ?? []) {
+			if (pending.has(caller)) continue;
+			pending.add(caller);
+			// Aggregate tests do not make unrelated sibling suites relevant.
+			result.push(...scriptImpact(caller).filter((path) => path === SHARED || path.endsWith('__build-input__')));
+		}
+	}
 	return result;
+}
+
+function* manifests(readers, targets) {
+	for (const read of readers.filter(Boolean)) {
+		for (const project of targets) {
+			const text = read(project === '.' ? 'package.json' : `${project}/package.json`);
+			if (text) yield [project, parse(text)];
+		}
+	}
 }
 
 function rootDependencyImpact(name, readers, field) {
@@ -205,101 +137,44 @@ function rootDependencyImpact(name, readers, field) {
 	)
 		return [UI];
 	const consumers = new Set();
-	for (const read of readers.filter(Boolean)) {
-		for (const project of projects.filter(
-			(candidate) => candidate !== 'santashop-functions',
-		)) {
-			const text = read(`${project}/package.json`);
-			if (!text) continue;
-			const manifest = parse(text);
-			if (
-				dependencyFields.some(
-					(field) => manifest[field]?.[name] !== undefined,
-				)
-			)
-				consumers.add(projectInput(project));
-		}
+	const targets = projects.filter((project) => project !== 'santashop-functions');
+	for (const [project, manifest] of manifests(readers, targets)) {
+		if (dependencyFields.some((key) => manifest[key]?.[name] !== undefined)) consumers.add(projectInput(project));
 	}
-	return consumers.size
-		? [...consumers]
-		: /^@angular\//.test(name)
-			? [UI]
-			: [SHARED];
+	if (consumers.size) return [...consumers];
+	return [name.startsWith('@angular/') ? UI : SHARED];
 }
 
-function packageImpact(before, after, readers) {
+function packageImpact(project, before, after, readers) {
+	const root = project === '.';
 	const result = [];
 	for (const key of changedKeys(before, after)) {
-		if (
-			[
-				'version',
-				'description',
-				'author',
-				'license',
-				'keywords',
-				'homepage',
-				'repository',
-				'bugs',
-			].includes(key)
-		)
-			continue;
+		if (metadata.includes(key) || key === (root ? 'version' : 'contributors')) continue;
 		if (key === 'scripts') {
-			for (const name of changedKeys(before.scripts, after.scripts))
-				result.push(...rootScriptImpact(name, before, after));
+			result.push(...scriptInputs(project, before.scripts, after.scripts));
 		} else if (dependencyFields.includes(key)) {
 			for (const name of changedKeys(before[key], after[key]))
-				result.push(...rootDependencyImpact(name, readers, key));
-		} else if (
-			key === 'pnpm' &&
-			equal(
-				omit(before.pnpm ?? {}, ['overrides']),
-				omit(after.pnpm ?? {}, ['overrides']),
-			)
-		) {
-			const [oldLock, newLock] = readers.map((read) =>
-				read?.('pnpm-lock.yaml'),
-			);
-			result.push(
-				...(oldLock && newLock
-					? lockImpact(
-							parse(oldLock, true),
-							parse(newLock, true),
-							readers,
-						)
-					: [SHARED]),
-			);
-		} else result.push(SHARED);
+				result.push(...dependencyInputs(project, name, key, readers));
+		} else if (root && key === 'pnpm' && sameExcept(before.pnpm ?? {}, after.pnpm ?? {}, ['overrides'])) {
+			const [oldLock, newLock] = readers.map((read) => read?.('pnpm-lock.yaml'));
+			result.push(...(oldLock && newLock ? lockImpact(parse(oldLock, true), parse(newLock, true), readers) : [SHARED]));
+		} else result.push(projectInput(project));
 	}
 	return result;
 }
 
 function angularImpact(before, after) {
-	const result = [];
-	for (const key of changedKeys(before, after)) {
-		if (key !== 'projects') {
-			result.push(UI);
-			continue;
-		}
-		for (const name of changedKeys(before.projects, after.projects)) {
-			const a = before.projects?.[name] ?? {};
-			const b = after.projects?.[name] ?? {};
-			if (
-				!equal(
-					omit(a, ['architect', 'targets']),
-					omit(b, ['architect', 'targets']),
-				)
-			)
-				result.push(projectInput(name));
-			for (const section of ['architect', 'targets']) {
-				for (const target of changedKeys(a[section], b[section])) {
-					result.push(
-						/storybook/.test(target)
-							? STORYBOOK
-							: /^(test|lint)$/.test(target)
-								? `${name}/__config__.spec.ts`
-								: projectInput(name),
-					);
-				}
+	const sections = ['architect', 'targets'];
+	const result = sameExcept(before, after, ['projects']) ? [] : [UI];
+	for (const name of changedKeys(before.projects, after.projects)) {
+		const a = before.projects?.[name] ?? {};
+		const b = after.projects?.[name] ?? {};
+		if (!sameExcept(a, b, sections)) result.push(projectInput(name));
+		for (const section of sections) {
+			for (const target of changedKeys(a[section], b[section])) {
+				if (target.includes('storybook')) result.push(STORYBOOK);
+				else if (['test', 'lint'].includes(target)) result.push(`${name}/__config__.spec.ts`);
+				else result.push(projectInput(name));
 			}
 		}
 	}
@@ -346,55 +221,36 @@ function firebaseImpact(before, after) {
 }
 
 function catalogImpact(name, dependency, readers) {
+	const expected = name === 'default' ? ['catalog:', 'catalog:default'] : [`catalog:${name}`];
 	const consumers = new Set();
 	let foundManifest = false;
-	for (const read of readers.filter(Boolean)) {
-		for (const project of ['.', ...projects]) {
-			const text = read(
-				project === '.' ? 'package.json' : `${project}/package.json`,
-			);
-			if (!text) continue;
-			foundManifest = true;
-			const manifest = parse(text);
-			const expected =
-				name === 'default'
-					? ['catalog:', 'catalog:default']
-					: [`catalog:${name}`];
-			for (const field of dependencyFields.filter((candidate) =>
-				expected.includes(manifest[candidate]?.[dependency]),
-			)) {
-				for (const input of project === '.'
-					? rootDependencyImpact(dependency, readers, field)
-					: [packageDependencyInput(project, dependency, field)])
-					consumers.add(input);
-			}
+	for (const [project, manifest] of manifests(readers, ['.', ...projects])) {
+		foundManifest = true;
+		for (const field of dependencyFields) {
+			if (!expected.includes(manifest[field]?.[dependency])) continue;
+			for (const input of dependencyInputs(project, dependency, field, readers)) consumers.add(input);
 		}
 	}
-	if (consumers.size || foundManifest) return [...consumers];
-	return name === 'functions'
-		? [projectInput('santashop-functions')]
-		: [SHARED];
+	if (foundManifest) return [...consumers];
+	return [name === 'functions' ? projectInput('santashop-functions') : SHARED];
 }
 
-function workspaceImpact(before, after, readers) {
+function catalogChanges(a = {}, b = {}, readers) {
 	const result = [];
-	if (
-		!equal(
-			omit(before, ['catalog', 'catalogs']),
-			omit(after, ['catalog', 'catalogs']),
-		)
-	)
-		result.push(SHARED);
-	const catalogs = (value) => ({
-		...value.catalogs,
-		default: value.catalog ?? value.catalogs?.default ?? {},
-	});
-	const a = catalogs(before);
-	const b = catalogs(after);
 	for (const name of changedKeys(a, b)) {
 		for (const dependency of changedKeys(a[name], b[name]))
 			result.push(...catalogImpact(name, dependency, readers));
 	}
+	return result;
+}
+
+function workspaceImpact(before, after, readers) {
+	const catalogs = (value) => ({
+		...value.catalogs,
+		default: value.catalog ?? value.catalogs?.default ?? {},
+	});
+	const result = catalogChanges(catalogs(before), catalogs(after), readers);
+	if (!sameExcept(before, after, ['catalog', 'catalogs'])) result.push(SHARED);
 	return result;
 }
 
@@ -437,115 +293,48 @@ function dependencyClosure(lock, importer, dependency, entry) {
 		}
 	}
 	visit(dependency, entry, importer);
-	return {
-		entry,
-		graph: Object.fromEntries(
-			[...seen].sort(([a], [b]) => a.localeCompare(b)),
-		),
-	};
+	return { entry, graph: seen };
 }
 
 function lockImpact(before, after, readers) {
-	if (
-		String(before.lockfileVersion) !== '9.0' ||
-		String(after.lockfileVersion) !== '9.0'
-	)
-		return [SHARED];
+	if (String(before.lockfileVersion) !== '9.0' || String(after.lockfileVersion) !== '9.0') return [SHARED];
 	// Overrides are accounted for through the resulting resolved dependency graph.
-	const ignored = [
-		'importers',
-		'packages',
-		'snapshots',
-		'catalogs',
-		'overrides',
-	];
-	const result = equal(omit(before, ignored), omit(after, ignored))
-		? []
-		: [SHARED];
-	for (const name of new Set([
-		...Object.keys(before.importers ?? {}),
-		...Object.keys(after.importers ?? {}),
-	])) {
+	const ignored = ['importers', 'packages', 'snapshots', 'catalogs', 'overrides'];
+	const result = sameExcept(before, after, ignored) ? [] : [SHARED];
+	for (const name of keys(before.importers ?? {}, after.importers ?? {})) {
 		const a = before.importers?.[name] ?? {};
 		const b = after.importers?.[name] ?? {};
-		if (!equal(omit(a, dependencyFields), omit(b, dependencyFields)))
-			result.push(name === '.' ? SHARED : projectInput(name));
+		if (!sameExcept(a, b, dependencyFields)) result.push(projectInput(name));
 		for (const field of dependencyFields) {
-			for (const dependency of new Set([
-				...Object.keys(a[field] ?? {}),
-				...Object.keys(b[field] ?? {}),
-			])) {
-				if (
-					!equal(
-						dependencyClosure(
-							before,
-							name,
-							dependency,
-							a[field]?.[dependency],
-						),
-						dependencyClosure(
-							after,
-							name,
-							dependency,
-							b[field]?.[dependency],
-						),
-					)
-				) {
-					result.push(
-						...(name === '.'
-							? rootDependencyImpact(dependency, readers, field)
-							: [
-									packageDependencyInput(
-										name,
-										dependency,
-										field,
-									),
-								]),
-					);
-				}
+			for (const dependency of keys(a[field] ?? {}, b[field] ?? {})) {
+				const previous = dependencyClosure(before, name, dependency, a[field]?.[dependency]);
+				const current = dependencyClosure(after, name, dependency, b[field]?.[dependency]);
+				if (!equal(previous, current)) result.push(...dependencyInputs(name, dependency, field, readers));
 			}
 		}
 	}
-	for (const name of changedKeys(before.catalogs, after.catalogs)) {
-		for (const dependency of changedKeys(
-			before.catalogs?.[name],
-			after.catalogs?.[name],
-		))
-			result.push(...catalogImpact(name, dependency, readers));
-	}
-	return result;
+	return [...result, ...catalogChanges(before.catalogs, after.catalogs, readers)];
 }
 
+const handlers = new Map([
+	['angular.json', angularImpact],
+	['firebase.json', firebaseImpact],
+	['pnpm-workspace.yaml', workspaceImpact],
+	['pnpm-lock.yaml', lockImpact],
+	['package.json', packageImpact.bind(null, '.')],
+	...projects.map((name) => [`${name}/package.json`, packageImpact.bind(null, name)]),
+]);
+
+export const isImpactConfig = (path) => handlers.has(path);
+
 /** Convert a config diff into ordinary paths that the CI selector understands. */
-export function configImpact(
-	path,
-	beforeText,
-	afterText,
-	readBefore,
-	readAfter,
-) {
-	const handlers = {
-		'package.json': packageImpact,
-		'angular.json': angularImpact,
-		'firebase.json': firebaseImpact,
-		'pnpm-workspace.yaml': workspaceImpact,
-		'pnpm-lock.yaml': lockImpact,
-	};
-	const project = path.match(
-		/^(santashop-(?:app|admin|functions|core|models|e2e))\/package\.json$/,
-	)?.[1];
-	const handler = project
-		? (before, after) => leafPackageImpact(project, before, after)
-		: handlers[path];
+export function configImpact(path, beforeText, afterText, readBefore, readAfter) {
+	const handler = handlers.get(path);
 	if (!handler) return null;
 	try {
 		const yaml = path.endsWith('.yaml');
-		const result = handler(
-			parse(beforeText, yaml),
-			parse(afterText, yaml),
-			[readBefore, readAfter],
-		);
-		return [...new Set(result)].sort((a, b) => a < b ? -1 : Number(a > b));
+		const result = handler(parse(beforeText, yaml), parse(afterText, yaml), [readBefore, readAfter]);
+		return [...new Set(result)].sort();
 	} catch {
 		// Missing history, unsupported lock references, and malformed config must
 		// select checks instead of silently skipping a potentially affected unit.

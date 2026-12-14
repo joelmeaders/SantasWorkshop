@@ -2,7 +2,7 @@ import { runGit } from './git.mjs';
 import { appendFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { configImpact } from './ci-config-impact.mjs';
+import { configImpact, isImpactConfig } from './ci-config-impact.mjs';
 import { selectChanges } from './ui-targets.mjs';
 
 export function changesBetween(base, head, event, git = runGit) {
@@ -41,23 +41,9 @@ export function changesBetween(base, head, event, git = runGit) {
 	};
 	const before = read(start);
 	const after = read(head);
-	const structured = new Set([
-		'package.json',
-		'angular.json',
-		'firebase.json',
-		'pnpm-lock.yaml',
-		'pnpm-workspace.yaml',
-	]);
-	const inputs = paths.flatMap((path) =>
-		structured.has(path) ||
-		/^santashop-(app|admin|core|models|functions|e2e)\/package\.json$/.test(
-			path,
-		)
-			? (configImpact(path, before(path), after(path), before, after) ?? [
-					path,
-				])
-			: [path],
-	);
+	const inputs = paths.flatMap((path) => isImpactConfig(path)
+		? configImpact(path, before(path), after(path), before, after)
+		: [path]);
 	return { paths, ...selectChanges(inputs) };
 }
 export function changeOutputs(selection) {

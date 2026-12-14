@@ -1,59 +1,45 @@
-import { WaitingListEmailPreviewComponent } from './waiting-list-email-preview.component';
-import {
-	ChangeDetectionStrategy,
-	Component,
-	inject,
-	OnDestroy,
-	OnInit,
-	signal,
-	viewChild,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, OnInit, signal, viewChild } from '@angular/core';
 import { IonButton, IonContent, IonSpinner } from '@ionic/angular/standalone';
-import type {
-	StartWaitingListCampaignRequest,
-	WaitingListCampaign,
-	WaitingListCampaignPreview,
-} from '@santashop/models';
-import { AdminTextPipe } from '../../../../shared/preferences/admin-text.pipe';
+import type { StartWaitingListCampaignRequest, WaitingListCampaign, WaitingListCampaignPreview } from '@santashop/models';
 import { HeaderComponent } from '../../../../shared/components/header/header.component';
+import { StatusPoller } from '../../../../shared/helpers/status-poller';
+import { AdminTextPipe } from '../../../../shared/preferences/admin-text.pipe';
 import { WaitingListCampaignService } from './waiting-list-campaign.service';
+import { WaitingListEmailPreviewComponent } from './waiting-list-email-preview.component';
+
+const active = ({ status }: WaitingListCampaign): boolean => status === 'queued' || status === 'running';
 
 @Component({
 	selector: 'admin-waiting-list',
 	changeDetection: ChangeDetectionStrategy.OnPush,
-	imports: [
-		WaitingListEmailPreviewComponent,
-		IonButton,
-		IonContent,
-		IonSpinner,
-		AdminTextPipe,
-		HeaderComponent,
-	],
+	imports: [WaitingListEmailPreviewComponent, IonButton, IonContent, IonSpinner, AdminTextPipe, HeaderComponent],
 	templateUrl: './waiting-list.page.html',
 	styleUrls: ['./waiting-list.page.scss'],
 })
-export class WaitingListPage implements OnInit, OnDestroy {
+export class WaitingListPage implements OnInit {
 	private readonly service = inject(WaitingListCampaignService);
 	private readonly content = viewChild(IonContent);
-	private timer?: ReturnType<typeof setTimeout>;
-	private destroyed = false;
 	private startRequest?: StartWaitingListCampaignRequest;
-	public readonly preview = signal<WaitingListCampaignPreview | undefined>(
-		undefined,
-	);
+	public readonly preview = signal<WaitingListCampaignPreview | undefined>(undefined);
 	public readonly campaigns = signal<WaitingListCampaign[]>([]);
 	public readonly selected = signal<WaitingListCampaign | undefined>(undefined);
 	public readonly loading = signal(false);
 	public readonly busy = signal(false);
 	public readonly error = signal('');
 	public readonly confirmed = signal(false);
+	private readonly poller = new StatusPoller<WaitingListCampaign>(
+		5000, (id) => this.service.read(id),
+		(campaign) => {
+			this.selected.set(campaign);
+			return active(campaign);
+		},
+		() => this.error.set('Campaign status could not be loaded. Reload to check progress.'),
+	);
+
 	public ngOnInit(): void {
 		void this.reload();
 	}
-	public ngOnDestroy(): void {
-		this.destroyed = true;
-		clearTimeout(this.timer);
-	}
+
 	public async reload(): Promise<void> {
 		if (this.loading() || this.busy()) return;
 		this.loading.set(true);
@@ -61,108 +47,67 @@ export class WaitingListPage implements OnInit, OnDestroy {
 		this.confirmed.set(false);
 		this.startRequest = undefined;
 		try {
-			const [preview, campaigns] = await Promise.all([
-				this.service.preview(),
-				this.service.list(),
-			]);
+			const [preview, campaigns] = await Promise.all([this.service.preview(), this.service.list()]);
 			this.preview.set(preview);
 			this.campaigns.set(campaigns);
-			const active = campaigns.find(
-				(campaign) => campaign.status !== 'completed',
-			);
-			if (active) {
-				this.selected.set(active);
-				this.scheduleRefresh();
-			}
+			const current = campaigns.find((campaign) => campaign.status !== 'completed');
+			if (current) this.select(current, false);
 		} catch {
 			this.error.set('Waiting list could not be loaded. Try again.');
 		} finally {
 			this.loading.set(false);
 		}
 	}
+
 	public async send(): Promise<void> {
 		const preview = this.preview();
 		if (!preview?.canSend || !this.confirmed() || this.busy()) return;
 		const en = preview.emails.find((email) => email.language === 'en');
 		const es = preview.emails.find((email) => email.language === 'es');
 		if (!en || !es) return;
-		this.startRequest ??= {
+		const request = this.startRequest ?? {
 			mutationId: crypto.randomUUID(),
 			revisions: {
 				en: { templateKey: en.templateKey, revisionId: en.revisionId },
 				es: { templateKey: es.templateKey, revisionId: es.revisionId },
 			},
 		};
-		this.busy.set(true);
-		this.error.set('');
-		try {
-			this.selected.set(await this.service.start(this.startRequest));
-			void this.content()?.scrollToTop(200);
+		this.startRequest = request;
+		await this.run(async () => {
+			const campaign = await this.service.start(request);
 			this.confirmed.set(false);
-			this.scheduleRefresh();
-		} catch {
-			this.error.set(
-				'The campaign could not start. Check its status before sending again.',
-			);
-		} finally {
-			this.busy.set(false);
-		}
+			return campaign;
+		}, 'The campaign could not start. Check its status before sending again.');
 	}
+
 	public async resume(): Promise<void> {
 		const campaign = this.selected();
 		if (!campaign || this.busy()) return;
+		await this.run(() => this.service.resume(campaign.id),
+			'The campaign could not resume. Check email settings and try again.');
+	}
+
+	private async run(submit: () => Promise<WaitingListCampaign>, message: string): Promise<void> {
 		this.busy.set(true);
 		this.error.set('');
 		try {
-			this.selected.set(await this.service.resume(campaign.id));
-			void this.content()?.scrollToTop(200);
-			this.scheduleRefresh();
+			this.select(await submit());
 		} catch {
-			this.error.set(
-				'The campaign could not resume. Check email settings and try again.',
-			);
+			this.error.set(message);
 		} finally {
 			this.busy.set(false);
 		}
 	}
-	public select(campaign: WaitingListCampaign): void {
+
+	public select(campaign: WaitingListCampaign, scroll = true): void {
 		this.selected.set(campaign);
-		void this.content()?.scrollToTop(200);
-		this.scheduleRefresh();
+		if (scroll) void this.content()?.scrollToTop(200);
+		if (active(campaign)) void this.poller.start(campaign.id, false);
+		else this.poller.stop();
 	}
-	public canResume(campaign: WaitingListCampaign): boolean {
-		return (
-			campaign.status === 'paused' ||
-			campaign.status === 'failed' ||
-			(campaign.status !== 'completed' &&
-				Date.now() - Date.parse(campaign.updatedAt) > 10 * 60_000)
-		);
-	}
-	private scheduleRefresh(): void {
-		clearTimeout(this.timer);
-		const campaign = this.selected();
-		if (
-			this.destroyed ||
-			!campaign ||
-			!['queued', 'running'].includes(campaign.status)
-		)
-			return;
-		this.timer = setTimeout(() => {
-			void this.refreshStatus(campaign.id);
-		}, 5000);
-	}
-	private async refreshStatus(id: string): Promise<void> {
-		try {
-			const campaign = await this.service.read(id);
-			if (!this.destroyed && this.selected()?.id === id)
-				this.selected.set(campaign);
-		} catch {
-			if (!this.destroyed)
-				this.error.set(
-					'Campaign status could not be loaded. Reload to check progress.',
-				);
-			return;
-		}
-		this.scheduleRefresh();
+
+	public canResume({ status, updatedAt }: WaitingListCampaign): boolean {
+		return status === 'paused' || status === 'failed' ||
+			(status !== 'completed' && Date.now() - Date.parse(updatedAt) > 10 * 60_000);
 	}
 }

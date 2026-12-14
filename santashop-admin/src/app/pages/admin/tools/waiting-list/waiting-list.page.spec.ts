@@ -167,6 +167,21 @@ describe('Waiting list campaigns', () => {
 		expect(page.selected()?.status).toBe('completed');
 	});
 
+	it('does not report a late polling failure against a different campaign', async () => {
+		const late = deferred<{ data: WaitingListCampaign }>();
+		read.mockReturnValueOnce(late.promise);
+		page.select(queued);
+		await vi.advanceTimersByTimeAsync(5000);
+		expect(read).toHaveBeenCalledExactlyOnceWith({ campaignId: 'a' });
+		const selected = { ...queued, id: 'b', status: 'completed' as const };
+		page.select(selected);
+		late.reject(new Error('offline'));
+		await vi.advanceTimersByTimeAsync(10000);
+		expect(page.selected()).toEqual(selected);
+		expect(page.error()).toBe('');
+		expect(read).toHaveBeenCalledOnce();
+	});
+
 	it('ignores late status for a different selection and stops retrying a failed read', async () => {
 		const late = deferred<{ data: WaitingListCampaign }>();
 		read.mockReturnValueOnce(late.promise).mockRejectedValue(

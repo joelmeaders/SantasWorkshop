@@ -97,6 +97,28 @@ describe('HomePage', () => {
 		expect(loadingController.create).not.toHaveBeenCalled();
 	});
 
+	it('starts one sign-in and navigation for overlapping valid submissions', async () => {
+		const login = vi.spyOn(TestBed.inject(AuthService), 'login').mockResolvedValue({} as never);
+		const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+		vi.mocked(TestBed.inject(LoadingController).create, { partial: true }).mockResolvedValue({
+			present: vi.fn().mockResolvedValue(undefined), dismiss: vi.fn().mockResolvedValue(true),
+		});
+		component.signInForm.setValue({ emailAddress: 'parent@example.com', password: crypto.randomUUID().slice(0, 12) });
+		await Promise.all([component.onSignIn(), component.onSignIn()]);
+		expect(login).toHaveBeenCalledOnce();
+		expect(navigate).toHaveBeenCalledOnce();
+	});
+
+	it('does not confirm a password reset for a different address typed while the request was pending', async () => {
+		const reset = vi.spyOn(TestBed.inject(AuthService), 'resetPassword').mockResolvedValue(undefined);
+		component.resetEmail.setValue('first@example.com');
+		const request = component.resetPassword();
+		component.resetEmail.setValue('second@example.com');
+		await request;
+		expect(reset).toHaveBeenCalledExactlyOnceWith('first@example.com');
+		expect(component.resetEmailSent()).toBe(false);
+	});
+
 	it('signs in and returns to a permitted requested URL', async (): Promise<void> => {
 		const authService = TestBed.inject(AuthService);
 		const router = TestBed.inject(Router);

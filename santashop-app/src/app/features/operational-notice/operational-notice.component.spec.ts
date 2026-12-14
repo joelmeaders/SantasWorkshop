@@ -1,8 +1,10 @@
 import { TestBed } from '@angular/core/testing';
 import { AppStateService, AuthService } from '@santashop/core/customer';
-import { TranslateService } from '@ngx-translate/core';
 import { BehaviorSubject, of } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { deferred } from '../../../../../test-helpers/vitest';
+import { ShopperAccessService } from '../../core/services/shopper-access.service';
+import { CustomerLanguageService } from '../../core/services/customer-language.service';
 import { OperationalNoticeComponent } from './operational-notice.component';
 
 describe('OperationalNoticeComponent', () => {
@@ -10,10 +12,16 @@ describe('OperationalNoticeComponent', () => {
 		messageEn: 'Registration is paused.',
 		messageEs: 'El registro está en pausa.',
 	});
-	let currentLanguage = 'en';
+	const language$ = new BehaviorSubject('en');
+	const currentUser$ = new BehaviorSubject<{ uid: string } | null>(null);
+	const verify = vi.fn();
+	const login = vi.fn();
+	const logout = vi.fn();
 
 	beforeEach(() => {
-		currentLanguage = 'en';
+		language$.next('en');
+		currentUser$.next(null);
+		vi.clearAllMocks();
 		messageDoc$.next({
 			messageEn: 'Registration is paused.',
 			messageEs: 'El registro está en pausa.',
@@ -23,17 +31,29 @@ describe('OperationalNoticeComponent', () => {
 				OperationalNoticeComponent,
 				{
 					provide: AuthService,
-					useValue: { currentUser$: new BehaviorSubject(null) },
+					useValue: { currentUser$, login, logout },
 				},
+				{ provide: ShopperAccessService, useValue: { verify } },
+				{ provide: CustomerLanguageService, useValue: { language$ } },
 				{ provide: AppStateService, useValue: { messageDoc$, waitingListSettings$: of({ joiningEnabled: false, emailSendingEnabled: false }) } },
-				{
-					provide: TranslateService,
-					useValue: {
-						getCurrentLang: vi.fn(() => currentLanguage),
-					},
-				},
 			],
 		});
+	});
+
+	it.each(['first', 'replacement'])('limits a failed access check to the initiating account when %s is active', async (uid) => {
+		const component = TestBed.inject(OperationalNoticeComponent);
+		const access = deferred<boolean>();
+		verify.mockReturnValueOnce(access.promise);
+		login.mockResolvedValueOnce({ user: { uid: 'first' } });
+		component.signInForm.setValue({ emailAddress: 'parent@example.com', password: crypto.randomUUID().slice(0, 12) });
+		currentUser$.next({ uid: 'first' });
+		const pending = component.signIn();
+		await vi.waitFor(() => expect(verify).toHaveBeenCalledWith('first'));
+		currentUser$.next({ uid });
+		access.reject(new Error('Verification unavailable'));
+		await pending;
+		if (uid === 'first') expect(logout).toHaveBeenCalledExactlyOnceWith(false);
+		else expect(logout).not.toHaveBeenCalled();
 	});
 
 	it('selects the image for each operating mode', () => {
@@ -51,7 +71,8 @@ describe('OperationalNoticeComponent', () => {
 		const component = TestBed.inject(OperationalNoticeComponent);
 
 		expect(component.message()).toBe('Registration is paused.');
-		currentLanguage = 'es';
+		language$.next('es');
+		expect(component.message()).toBe('El registro está en pausa.');
 		messageDoc$.next({
 			messageEn: 'Registration is paused.',
 			messageEs: 'El registro está en pausa.',

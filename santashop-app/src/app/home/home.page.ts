@@ -10,7 +10,6 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import {
 	AnalyticsWrapper, AppStateService, AuthService, ErrorHandlerService, newAuthForm, trackAnalyticsOperation,
 } from '@santashop/core/customer';
-import type { Auth } from '@santashop/models';
 import { addIcons } from 'ionicons';
 import { arrowBackSharp } from 'ionicons/icons';
 import { map } from 'rxjs';
@@ -48,6 +47,7 @@ export class HomePage {
 		{ initialValue: undefined },
 	);
 	public readonly signInForm = newAuthForm();
+	protected readonly signingIn = signal(false);
 	public readonly resetEmail = new FormControl('', {
 		nonNullable: true,
 		validators: [Validators.required, Validators.email],
@@ -66,29 +66,32 @@ export class HomePage {
 	}
 
 	public async onSignIn(): Promise<void> {
-		if (this.signInForm.invalid) return;
-
-		await this.dialogs.whileLoading('Signing in...', async () => {
-			try {
-				const credentials = this.signInForm.getRawValue() as Auth;
-				await trackAnalyticsOperation(this.analytics, 'sign_in', () => this.authService.login(credentials));
+		const { emailAddress, password } = this.signInForm.getRawValue();
+		if (this.signInForm.invalid || this.signingIn() || !emailAddress || !password) return;
+		this.signingIn.set(true);
+		try {
+			await this.dialogs.whileLoading(this.translate.instant('SIGNIN.SIGNING_IN'), async () => {
+				await trackAnalyticsOperation(this.analytics, 'sign_in', () => this.authService.login({ emailAddress, password }));
 				const url = this.route.snapshot.queryParamMap.get('returnUrl');
 				await this.router.navigateByUrl(url?.startsWith('/pre-registration/') ? url : '/pre-registration/overview');
-			} catch {
-				await this.errorHandler.handleError({
-					code: 'auth/sign-in-failed', message: 'Authentication failed',
-					details: this.translate.instant('SIGNIN.INVALID_CREDENTIALS'),
-				}, this.translate.instant('SIGNIN.UNABLE_TO_SIGN_IN'));
-			}
-		});
+			});
+		} catch {
+			await this.errorHandler.handleError({
+				code: 'auth/sign-in-failed', message: 'Authentication failed',
+				details: this.translate.instant('SIGNIN.INVALID_CREDENTIALS'),
+			}, this.translate.instant('SIGNIN.UNABLE_TO_SIGN_IN'));
+		} finally {
+			this.signingIn.set(false);
+		}
 	}
 
 	public async resetPassword(): Promise<void> {
 		if (this.resetEmail.invalid || this.isResettingPassword()) return;
+		const address = this.resetEmail.value;
 		this.isResettingPassword.set(true);
 		try {
-			await trackAnalyticsOperation(this.analytics, 'password_reset_request', () => this.authService.resetPassword(this.resetEmail.value));
-			this.resetEmailSent.set(true);
+			await trackAnalyticsOperation(this.analytics, 'password_reset_request', () => this.authService.resetPassword(address));
+			if (this.resetEmail.value === address) this.resetEmailSent.set(true);
 		} catch {
 			await this.errorHandler.handleError(
 				{

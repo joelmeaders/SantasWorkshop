@@ -11,16 +11,16 @@ import { PasswordToggleDirective } from './password-toggle.directive';
 	imports: [ReactiveFormsModule, IonInput, IonItem, NiceFormErrorPipe, PasswordToggleDirective, TranslateModule],
 	viewProviders: [{ provide: ControlContainer, useExisting: FormGroupDirective }],
 	changeDetection: ChangeDetectionStrategy.OnPush,
-	host: { '[class]': 'context()' },
+	host: { '[attr.data-context]': 'context()' },
 	styles: [
 		':host { display: contents; }',
-		':host(.profile) ion-input { --background: var(--santa-snow); }',
-		':host(.signup) ion-input, :host(.signup) ion-item { --background: #fff; }',
+		':host([data-context="profile"]) ion-input { --background: var(--santa-snow); }',
+		':host([data-context="signup"]) ion-input, :host([data-context="signup"]) ion-item { --background: #fff; }',
 	],
 })
 export class CredentialFieldsComponent {
 	public readonly controls = input.required<SignInForm>();
-	public readonly context = input.required<'signup' | 'profile' | 'ticket'>();
+	public readonly context = input.required<'signup' | 'profile' | 'ticket' | 'notice'>();
 
 	protected onEmailInput(): void {
 		if (this.context() === 'profile') this.controls().password.reset();

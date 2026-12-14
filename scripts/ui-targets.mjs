@@ -1,233 +1,113 @@
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { basename } from 'node:path';
 
 const targets = ['app', 'admin'];
+const clients = (names = targets) => ({ ui: names, e2e: names, storybook: names });
+const backend = { functions: true, e2e: targets };
+const functionsBuild = { ...backend, deploy: ['functions'] };
+const sharedBuild = { ...clients(), functions: true, deploy: [...targets, 'functions'] };
+const tooling = { tooling: true };
+
 export const isDocumentationPath = (path) =>
 	/(?:^|\/)(?:AGENTS|README|CHANGELOG)\.md$/.test(path) ||
 	(path.startsWith('docs/') && path.endsWith('.md'));
 
-// Validation and publication are independent. Test inputs never publish code.
-export function selectChanges(paths) {
-	const selected = {
-		ui: new Set(),
-		e2e: new Set(),
-		storybook: new Set(),
-		shared: false,
-		functions: false,
-		tooling: false,
-		deploy: new Set(),
-	};
-	const ui = (names = targets, publish = false) => {
-		for (const name of names) {
-			selected.ui.add(name);
-			selected.e2e.add(name);
-			selected.storybook.add(name);
-			if (publish) selected.deploy.add(name);
-		}
-	};
-	const backend = (publish = false) => {
-		selected.functions = true;
-		targets.forEach((name) => selected.e2e.add(name));
-		if (publish) selected.deploy.add('functions');
-	};
-	for (const path of paths) {
-		if (isDocumentationPath(path)) continue;
-		const app = path.match(/^santashop-(app|admin)\//)?.[1];
-		if (app) {
-			if (path.startsWith('santashop-admin/src/assets/email-templates/'))
-				selected.tooling = true;
-			if (/\.stories\.[^/]+$/.test(path)) selected.storybook.add(app);
-			else if (
-				/\.spec\.[^/]+$/.test(path) ||
-				/(?:vitest|tsconfig\.spec)/.test(path)
-			)
-				selected.ui.add(app);
-			else ui([app], true);
-			continue;
-		}
-		if (
-			path.startsWith('santashop-core/') ||
-			path.startsWith('santashop-models/')
-		) {
-			selected.shared = true;
-			const runtime = !/\.spec\.|tsconfig\.spec|vitest/.test(path);
-			ui(targets, runtime);
-			if (path.startsWith('santashop-models/')) backend(runtime);
-			continue;
-		}
-		if (path.startsWith('santashop-functions/')) {
-			if (/\/test\/|\.spec\.|vitest|eslint|\/scripts\//.test(path))
-				selected.functions = true;
-			else backend(true);
-			continue;
-		}
-		if (path.startsWith('santashop-e2e/')) {
-			const name = path.startsWith('santashop-e2e/tests/public/')
-				? 'app'
-				: path.startsWith('santashop-e2e/tests/admin/')
-					? 'admin'
-					: undefined;
-			(name ? [name] : targets).forEach((target) =>
-				selected.e2e.add(target),
-			);
-			continue;
-		}
-		if (
-			path.startsWith('.storybook/') ||
-			path.startsWith('storybook-visual/') ||
-			/^(tsconfig\.storybook|vitest\.storybook)/.test(path) ||
-			path.startsWith('scripts/storybook-')
-		) {
-			const name = /\/registration-/.test(path)
-				? 'app'
-				: /\/admin-/.test(path)
-					? 'admin'
-					: undefined;
-			(name ? [name] : targets).forEach((target) =>
-				selected.storybook.add(target),
-			);
-			if (path.startsWith('scripts/storybook-')) selected.tooling = true;
-			continue;
-		}
-		if (
-			path.startsWith('test-helpers/') ||
-			/^(eslint\.config|vitest\.)/.test(path)
-		) {
-			ui(path === 'vitest.admin.config.mjs' ? ['admin'] : targets);
-			selected.shared = path !== 'vitest.admin.config.mjs';
-			if (path === 'eslint.config.js') selected.functions = true;
-			continue;
-		}
-		if (
-			[
-				'firestore.rules',
-				'firestore.indexes.json',
-				'storage.rules',
-			].includes(path)
-		) {
-			backend();
-			selected.deploy.add('rules');
-			continue;
-		}
-		if (path === 'firebase.e2e.json') {
-			targets.forEach((target) => selected.e2e.add(target));
-			continue;
-		}
+// Workflows check their consumers without publishing the application.
+const workflows = new Map([
+	['storybook-pr-validation.yml', { storybook: targets }],
+	['e2e-target.yml', { e2e: targets }],
+	['functions-pr-validation.yml', backend],
+	['functions-test-and-prod-release.yml', backend],
+	['app-test-and-prod-release.yml', clients(['app'])],
+	['admin-test-and-prod-release.yml', clients(['admin'])],
+	['ui-target.yml', clients()],
+	['app-pr-validation.yml', { ...clients(), functions: true, shared: true }],
+]);
 
-		if (path.startsWith('.github/workflows/')) {
-			selected.tooling = true;
-			if (path.endsWith('/storybook-pr-validation.yml'))
-				targets.forEach((target) => selected.storybook.add(target));
-			else if (path.endsWith('/e2e-target.yml'))
-				targets.forEach((target) => selected.e2e.add(target));
-			else if (
-				path.endsWith('/functions-pr-validation.yml') ||
-				path.endsWith('/functions-test-and-prod-release.yml')
-			)
-				backend();
-			else if (path.endsWith('/app-test-and-prod-release.yml'))
-				ui(['app']);
-			else if (path.endsWith('/admin-test-and-prod-release.yml'))
-				ui(['admin']);
-			else if (path.endsWith('/ui-target.yml')) ui();
-			else if (path.endsWith('/app-pr-validation.yml')) {
-				ui();
-				backend();
-				selected.shared = true;
-			}
-			continue;
-		}
-		if (
-			/^scripts\/(?:ci-|ui-targets|release-|github-secrets)/.test(path) ||
-			/^scripts\/[^/]+\.test\.mjs$/.test(path) ||
-			path === 'scripts/generate-2026-email-templates.mjs'
-		) {
-			selected.tooling = true;
-			continue;
-		}
-
-		if (path.startsWith('scripts/verify-admin-')) {
-			if (path === 'scripts/verify-admin-hosted-callables.mjs')
-				selected.tooling = true;
-			ui(['admin']);
-			continue;
-		}
-		if (/^scripts\/verify-(hosting|service-worker)/.test(path)) {
-			ui();
-			continue;
-		}
-		if (
-			/^scripts\/(?:verify-functions|owner-export-readiness|verify-public-parameters|email-sending)/.test(
-				path,
-			)
-		) {
-			selected.functions = true;
-			continue;
-		}
-		if (
-			path.startsWith('scripts/load/') &&
-			!path.startsWith('scripts/load/functions/') &&
-			path !== 'scripts/load/configuration.cjs'
-		) {
-			selected.tooling = true;
-			continue;
-		}
-		if (/^scripts\/remote-config-(deploy|gateway|readiness)/.test(path)) {
-			backend(true);
-			// The deploy entrypoint owns both Functions and rules/indexes.
-			if (path === 'scripts/remote-config-deploy.cjs')
-				selected.deploy.add('rules');
-			continue;
-		}
-		if (
-			path.startsWith('remote-config/') ||
-			/^scripts\/(?:remote-config|public-parameters)/.test(path)
-		) {
-			ui(targets, true);
-			backend(true);
-			continue;
-		}
-		if (path === 'config.firebase.cjs') {
-			ui(targets, true);
-			continue;
-		}
-		if (
-			path === 'config.functions.cjs' ||
-			/^scripts\/(?:assert-functions-deploy|prepare-functions-deploy|load\/functions\/|load\/configuration)/.test(
-				path,
-			)
-		) {
-			backend(true);
-			continue;
-		}
-		// Unknown shared inputs select all consumers until their ownership is declared.
-		ui(targets, true);
-		backend(true);
-		selected.shared = true;
+function packageChecks(path, name) {
+	if (name === 'app' || name === 'admin') {
+		const templates = path.startsWith('santashop-admin/src/assets/email-templates/');
+		if (/\.stories\.[^/]+$/.test(path)) return { storybook: [name], tooling: templates };
+		if (/\.spec\.[^/]+$|vitest|tsconfig\.spec/.test(path)) return { ui: [name], tooling: templates };
+		return { ...clients([name]), deploy: [name], tooling: templates };
 	}
+	if (name === 'core' || name === 'models') {
+		const runtime = !/\.spec\.|tsconfig\.spec|vitest/.test(path);
+		const build = name === 'models' ? sharedBuild : { ...clients(), deploy: targets };
+		return { ...build, shared: true, deploy: runtime ? build.deploy : [] };
+	}
+	if (name === 'functions') {
+		return /\/test\/|\.spec\.|vitest|eslint|\/scripts\//.test(path) ? { functions: true } : functionsBuild;
+	}
+	if (path.startsWith('santashop-e2e/tests/public/')) return { e2e: ['app'] };
+	if (path.startsWith('santashop-e2e/tests/admin/')) return { e2e: ['admin'] };
+	return { e2e: targets };
+}
+
+function scriptChecks(path) {
+	if (/^scripts\/(?:ci-|ui-targets|release-|github-secrets)/.test(path) || /^scripts\/[^/]+\.test\.mjs$/.test(path) ||
+		path === 'scripts/generate-2026-email-templates.mjs' || path === 'scripts/git.mjs') return tooling;
+	if (path.startsWith('scripts/verify-admin-'))
+		return { ...clients(['admin']), tooling: path === 'scripts/verify-admin-hosted-callables.mjs' };
+	if (/^scripts\/verify-(hosting|service-worker)/.test(path))
+		return { ...clients(), tooling: path === 'scripts/verify-hosting-cache.mjs' };
+	if (/^scripts\/(?:verify-functions|owner-export-readiness|verify-public-parameters|email-sending)/.test(path))
+		return { functions: true };
+
+	if (path === 'scripts/load/network.json') return { ...functionsBuild, tooling: true };
+	if (path === 'scripts/load/configuration.cjs' || path.startsWith('scripts/load/functions/')) return functionsBuild;
+	if (path.startsWith('scripts/load/')) return tooling;
+	if (/^scripts\/(?:assert-functions-deploy|prepare-functions-deploy)/.test(path)) return functionsBuild;
+	// The deploy entrypoint owns both Functions and rules/indexes.
+	if (path === 'scripts/remote-config-deploy.cjs') return { ...backend, deploy: ['functions', 'rules'] };
+	if (/^scripts\/remote-config-(deploy|gateway|readiness)/.test(path)) return functionsBuild;
+	if (/^scripts\/(?:remote-config|public-parameters)/.test(path)) return sharedBuild;
+	return undefined;
+}
+
+function checksFor(path) {
+	if (isDocumentationPath(path)) return {};
+	const project = /^santashop-(app|admin|core|models|functions|e2e)\//.exec(path)?.[1];
+	if (project) return packageChecks(path, project);
+	if (/^(?:\.storybook\/|storybook-visual\/|tsconfig\.storybook|vitest\.storybook|scripts\/storybook-)/.test(path)) {
+		const storybook = path.includes('/registration-') ? ['app'] : path.includes('/admin-') ? ['admin'] : targets;
+		return { storybook, tooling: path.startsWith('scripts/storybook-') };
+	}
+	if (path === 'vitest.admin.config.mjs') return clients(['admin']);
+	if (/^(?:test-helpers\/|eslint\.config|vitest\.)/.test(path))
+		return { ...clients(), shared: true, functions: path === 'eslint.config.js' };
+	if (['firestore.rules', 'firestore.indexes.json', 'storage.rules'].includes(path))
+		return { ...backend, deploy: ['rules'] };
+	if (path === 'firebase.e2e.json') return { e2e: targets };
+	if (path.startsWith('.github/workflows/')) return { ...tooling, ...workflows.get(basename(path)) };
+	if (path.startsWith('remote-config/')) return sharedBuild;
+	if (path === 'config.firebase.cjs') return { ...clients(), deploy: targets };
+	if (path === 'config.functions.cjs') return functionsBuild;
+	const script = path.startsWith('scripts/') && scriptChecks(path);
+	// Unknown shared inputs must select all consumers.
+	return script || { ...sharedBuild, shared: true };
+}
+
+export function selectChanges(paths) {
+	// Each file contributes independently. Later files cannot undo an earlier selection.
+	const checks = Array.from(paths, checksFor);
+	const selected = (key, names = targets) => names.filter((name) => checks.some((check) => check[key]?.includes(name)));
 	return {
-		...selected,
-		ui: targets.filter((name) => selected.ui.has(name)),
-		e2e: targets.filter((name) => selected.e2e.has(name)),
-		storybook: targets.filter((name) => selected.storybook.has(name)),
-		deploy: ['app', 'admin', 'functions', 'rules'].filter((name) =>
-			selected.deploy.has(name),
-		),
+		ui: selected('ui'),
+		e2e: selected('e2e'),
+		storybook: selected('storybook'),
+		shared: checks.some((check) => check.shared),
+		functions: checks.some((check) => check.functions),
+		tooling: checks.some((check) => check.tooling),
+		deploy: selected('deploy', [...targets, 'functions', 'rules']),
 	};
 }
+
 export const uiTargets = (paths) => selectChanges(paths).ui;
 export const functionsRequired = (paths) => selectChanges(paths).functions;
-if (
-	process.argv[1] &&
-	resolve(process.argv[1]) === fileURLToPath(import.meta.url)
-) {
+
+if (import.meta.main) {
 	const paths = readFileSync(0, 'utf8').split(/\r?\n/).filter(Boolean);
-	console.log(
-		JSON.stringify(
-			process.argv[2] === '--functions'
-				? functionsRequired(paths)
-				: { target: uiTargets(paths) },
-		),
-	);
+	const result = process.argv[2] === '--functions' ? functionsRequired(paths) : { target: uiTargets(paths) };
+	console.log(JSON.stringify(result));
 }

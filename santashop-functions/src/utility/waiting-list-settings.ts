@@ -1,6 +1,6 @@
 import type { RemoteConfigTemplate } from 'firebase-admin/remote-config';
 import {
-	defaultWaitingListSettings,
+	defaultWaitingListSettings, jsonDefault, jsonParameter,
 	parseWaitingListSettings,
 	WAITING_LIST_REMOTE_CONFIG_KEY,
 	type WaitingListSettings,
@@ -17,25 +17,8 @@ export const waitingListSettingsFromTemplate = (
 	template: RemoteConfigTemplate,
 ): WaitingListSettings => {
 	try {
-		const candidates = [
-			template.parameters?.[WAITING_LIST_REMOTE_CONFIG_KEY],
-			...Object.values(template.parameterGroups ?? {}).map(
-				(group) => group.parameters[WAITING_LIST_REMOTE_CONFIG_KEY],
-			),
-		].filter((value) => value !== undefined);
-		if (!candidates.length) return defaultWaitingListSettings();
-		const parameter = candidates[0];
-		if (
-			candidates.length !== 1 ||
-			parameter.valueType !== 'JSON' ||
-			Object.keys(parameter.conditionalValues ?? {}).length ||
-			!parameter.defaultValue ||
-			!('value' in parameter.defaultValue)
-		)
-			return defaultWaitingListSettings();
-		return parseWaitingListSettings(
-			JSON.parse(parameter.defaultValue.value) as unknown,
-		);
+		const parameter = jsonParameter(template, WAITING_LIST_REMOTE_CONFIG_KEY);
+		return parseWaitingListSettings(JSON.parse(jsonDefault(parameter)) as unknown);
 	} catch {
 		return defaultWaitingListSettings();
 	}

@@ -3,39 +3,15 @@ const {
 	getToken,
 	requireProject,
 } = require('./remote-config.cjs');
-const EMAIL_SENDING_PARAMETER = 'santashop_email_sending_enabled';
-
-const parameterLocations = (template) =>
-	[
-		template.parameters ?? {},
-		...Object.values(template.parameterGroups ?? {}).map(
-			(group) => group.parameters ?? {},
-		),
-	].filter((parameters) =>
-		Object.hasOwn(parameters, EMAIL_SENDING_PARAMETER),
-	);
-
-const readEmailSending = (template) => {
-	const locations = parameterLocations(template);
-	const parameter = locations[0]?.[EMAIL_SENDING_PARAMETER];
-	if (
-		locations.length !== 1 ||
-		parameter.valueType !== 'BOOLEAN' ||
-		Object.keys(parameter.conditionalValues ?? {}).length ||
-		!['true', 'false'].includes(parameter.defaultValue?.value)
-	) {
-		throw new Error(
-			'Email sending requires one unconditional BOOLEAN Remote Config value.',
-		);
-	}
-	return parameter.defaultValue.value === 'true';
-};
+const {
+	EMAIL_SENDING_PARAMETER, parameterLocations, readEmailSending,
+} = require('../santashop-models/src/lib/remote-config.ts');
 
 const prepareEmailSending = (template, enabled) => {
 	if (typeof enabled !== 'boolean')
 		throw new Error('Enabled must be a boolean.');
 	const result = structuredClone(template);
-	const locations = parameterLocations(result);
+	const locations = parameterLocations(result, EMAIL_SENDING_PARAMETER);
 	if (locations.length) readEmailSending(result);
 	result.parameters ??= {};
 	const target = locations[0] ?? result.parameters;

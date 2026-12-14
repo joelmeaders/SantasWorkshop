@@ -2,7 +2,7 @@ import { DOCUMENT } from '@angular/common';
 import { inject, Injectable, InjectionToken, OnDestroy, Provider } from '@angular/core';
 import {
 	createDefaultPublicParameters, defaultWaitingListSettings, parsePublicParameters, parsePublicParametersJson,
-	parseWaitingListSettings, PUBLIC_PARAMETERS_REMOTE_CONFIG_KEY, PUBLIC_PARAMETERS_RETRY_DELAYS_MS,
+	parseWaitingListSettings, PUBLIC_PARAMETERS_REMOTE_CONFIG_KEY, publicParametersRetryDelay,
 	WAITING_LIST_REMOTE_CONFIG_KEY, type PublicParameters, type PublicParametersStatus, type WaitingListSettings,
 } from '@santashop/models';
 import type { RemoteConfig } from 'firebase/remote-config';
@@ -289,9 +289,8 @@ export class RemoteConfigPublicParametersSource implements PublicParametersSourc
 	private scheduleRetry(): void {
 		clearTimeout(this.retryTimer);
 		if (!this.visible || this.cancelStartupWait) return;
-		const delays = PUBLIC_PARAMETERS_RETRY_DELAYS_MS;
 		const delay = this.failures
-			? delays[Math.min(this.failures, delays.length) - 1]
+			? publicParametersRetryDelay(this.failures)
 			: Math.max(0, REMOTE_INTERVAL - (Date.now() - this.lastAttempt));
 		this.retryTimer = setTimeout(() => {
 			if (this.visible) void this.runRefresh(this.streamError !== undefined);

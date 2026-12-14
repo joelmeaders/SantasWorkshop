@@ -8,14 +8,17 @@ import {
 	parsePublicParameters,
 	parsePublicParametersJson,
 	PUBLIC_PARAMETERS_REMOTE_CONFIG_KEY,
-	PUBLIC_PARAMETERS_RETRY_DELAYS_MS,
+	publicParametersRetryDelay,
+	jsonDefault, jsonParameter,
 	type PublicParameters,
 } from '../models';
+import { withSettingsDeadline as withPublicParametersDeadline } from './remote-config';
 import { createFunctionLogger } from './observability';
 import { GoogleAuth } from 'google-auth-library';
 import { HttpsError } from 'firebase-functions/v2/https';
 import type { PublicParametersGatewayResponse } from './public-parameters-gateway';
 
+export { withPublicParametersDeadline };
 export const PUBLIC_PARAMETERS_GATEWAY_URL_ENV =
 	'SANTASHOP_REMOTE_CONFIG_GATEWAY_URL';
 
@@ -30,55 +33,11 @@ export const isLocalPublicParameters = (): boolean => {
 	}
 	return false;
 };
-export const managedParameter = (
-	template: RemoteConfigTemplate,
-): RemoteConfigParameter => {
-	const candidates = [
-		template.parameters[PUBLIC_PARAMETERS_REMOTE_CONFIG_KEY],
-		...Object.values(template.parameterGroups ?? {}).map(
-			(group) => group.parameters[PUBLIC_PARAMETERS_REMOTE_CONFIG_KEY],
-		),
-	].filter((value): value is RemoteConfigParameter => value !== undefined);
-	if (candidates.length !== 1)
-		throw new Error(
-			'The public settings parameter must exist exactly once.',
-		);
-	const parameter = candidates[0];
-	if (parameter.valueType !== 'JSON')
-		throw new Error('Public settings must use the JSON value type.');
-	if (Object.keys(parameter.conditionalValues ?? {}).length)
-		throw new Error('Public settings must be unconditional.');
-	return parameter;
-};
-export const settingsFromTemplate = (
-	template: RemoteConfigTemplate,
-): PublicParameters => {
-	const value = managedParameter(template).defaultValue;
-	if (!value || !('value' in value))
-		throw new Error('Public settings must have an explicit JSON default.');
-	return parsePublicParametersJson(value.value);
-};
+export const managedParameter = (template: RemoteConfigTemplate): RemoteConfigParameter =>
+	jsonParameter(template, PUBLIC_PARAMETERS_REMOTE_CONFIG_KEY);
 
-export const withPublicParametersDeadline = async <T>(
-	operation: Promise<T>,
-): Promise<T> => {
-	let timer: ReturnType<typeof setTimeout> | undefined;
-	try {
-		return await Promise.race([
-			operation,
-			new Promise<never>((_resolve, reject) => {
-				timer = setTimeout(
-					() =>
-						reject(new Error('Public settings request timed out.')),
-					10_000,
-				);
-				timer.unref();
-			}),
-		]);
-	} finally {
-		if (timer) clearTimeout(timer);
-	}
-};
+export const settingsFromTemplate = (template: RemoteConfigTemplate): PublicParameters =>
+	parsePublicParametersJson(jsonDefault(managedParameter(template)));
 
 /** Check the gateway URL shape; CI verifies project ownership before setting it. */
 export const publicParametersGatewayUrl = (): string => {
@@ -110,7 +69,7 @@ export const publicParametersGatewayUrl = (): string => {
 
 export const fetchPublicParametersEnvelope = async (
 	fetcher: typeof fetch = fetch,
-	): Promise<PublicParametersGatewayResponse> => {
+): Promise<PublicParametersGatewayResponse> => {
 	const gatewayUrl = publicParametersGatewayUrl();
 	const signal = AbortSignal.timeout(10_000);
 	const auth = new GoogleAuth();
@@ -164,14 +123,7 @@ export class PublicParametersCache {
 					this.nextAttempt = this.now() + 10_000;
 				})
 				.catch(() => {
-					this.nextAttempt =
-						this.now() +
-						PUBLIC_PARAMETERS_RETRY_DELAYS_MS[
-							Math.min(
-								this.failures++,
-								PUBLIC_PARAMETERS_RETRY_DELAYS_MS.length - 1,
-							)
-						];
+					this.nextAttempt = this.now() + publicParametersRetryDelay(++this.failures);
 					log.warn(
 						'Public settings refresh failed; retaining validated settings.',
 					);
@@ -183,51 +135,32 @@ export class PublicParametersCache {
 		return parsePublicParameters(this.current);
 	}
 }
-const cache = new PublicParametersCache(async () =>
-	fetchPublicParametersFromGateway(),
-);
-export const getPublicParameters = async (): Promise<PublicParameters> => {
-	if (isLocalPublicParameters()) {
-		const snapshot = await admin
-			.firestore()
-			.doc('_testConfig/publicParameters')
-			.get();
-		return snapshot.exists
-			? parsePublicParameters(snapshot.data())
-			: createDefaultPublicParameters();
-	}
-	return cache.read();
-};
+const cache = new PublicParametersCache(fetchPublicParametersFromGateway);
 
-/** Mutations wait for validated settings; unavailable or stale settings never authorize writes. */
+async function localSettings(required: boolean): Promise<PublicParameters> {
+	const snapshot = await admin.firestore().doc('_testConfig/publicParameters').get();
+	if (snapshot.exists) return parsePublicParameters(snapshot.data());
+	if (required) throw new Error('Public settings fixture is missing.');
+	return createDefaultPublicParameters();
+}
+
+export const getPublicParameters = async (): Promise<PublicParameters> =>
+	isLocalPublicParameters() ? localSettings(false) : cache.read();
+
+async function authoritativeSettings(): Promise<PublicParameters> {
+	if (isLocalPublicParameters()) return localSettings(true);
+	const response = await fetchPublicParametersEnvelope();
+	if (response.source !== 'fresh') throw new Error('Public settings are stale.');
+	return response.settings;
+}
+
+/** Mutations wait for validated settings. A stale snapshot never authorizes a write. */
 export async function getPublicParametersForMutation(): Promise<PublicParameters> {
 	try {
-		return await withPublicParametersDeadline(
-			Promise.resolve().then(async () => {
-				if (isLocalPublicParameters()) {
-					const snapshot = await admin
-						.firestore()
-						.doc('_testConfig/publicParameters')
-						.get();
-					if (!snapshot.exists)
-						throw new Error('Public settings fixture is missing.');
-					return parsePublicParameters(snapshot.data());
-				}
-
-				const response = await fetchPublicParametersEnvelope();
-				if (response.source !== 'fresh')
-					throw new Error('Public settings are stale.');
-				return response.settings;
-			}),
-		);
+		return await withPublicParametersDeadline(Promise.resolve().then(authoritativeSettings));
 	} catch {
-		log.warn(
-			'Authoritative public settings are unavailable; rejecting the mutation.',
-		);
-		throw new HttpsError(
-			'unavailable',
-			'Public settings are temporarily unavailable. Please try again.',
-		);
+		log.warn('Authoritative public settings are unavailable; rejecting the mutation.');
+		throw new HttpsError('unavailable', 'Public settings are temporarily unavailable. Please try again.');
 	}
 }
 

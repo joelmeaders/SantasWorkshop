@@ -5,7 +5,8 @@ const { createRequire } = require('node:module');
 const {
 	PUBLIC_PARAMETERS_REMOTE_CONFIG_KEY,
 	parsePublicParameters,
-} = require('./public-parameters-schema.cjs');
+	parameterLocations,
+} = require('../santashop-models/src/lib/remote-config.ts');
 const { verifyPublicParameters } = require('./verify-public-parameters.cjs');
 
 const PROJECTS = new Set(['santas-workshop-test', 'santas-workshop-193b5']);
@@ -77,19 +78,7 @@ const prepareCandidate = (projectId, document, snapshot) => {
 	};
 	const settings = parsePublicParameters(decoded);
 	const existing = structuredClone(snapshot.template);
-	const groups = Object.values(existing.parameterGroups ?? {});
-	if (
-		Object.hasOwn(
-			existing.parameters ?? {},
-			PUBLIC_PARAMETERS_REMOTE_CONFIG_KEY,
-		) ||
-		groups.some((group) =>
-			Object.hasOwn(
-				group.parameters ?? {},
-				PUBLIC_PARAMETERS_REMOTE_CONFIG_KEY,
-			),
-		)
-	)
+	if (parameterLocations(existing, PUBLIC_PARAMETERS_REMOTE_CONFIG_KEY).length)
 		throw new Error(
 			'Remote Config already contains managed public settings; refusing to replace them from legacy Firestore.',
 		);

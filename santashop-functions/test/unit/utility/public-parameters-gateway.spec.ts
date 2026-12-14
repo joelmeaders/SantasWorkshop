@@ -20,7 +20,7 @@ describe('Public parameters gateway cache', () => {
 					...createDefaultPublicParameters(),
 					maintenanceModeEnabled: true,
 				};
-				const fetchSettings = vi.fn().mockResolvedValue(settings);
+				const fetchSettings = vi.fn().mockResolvedValue({ settings });
 				const caches = Array.from(
 					{ length: instances },
 					() =>
@@ -58,6 +58,31 @@ describe('Public parameters gateway cache', () => {
 			],
 		});
 	});
+	it('cannot restore an older waiting list permission when a timed-out request finishes late', async () => {
+		vi.useFakeTimers();
+		try {
+			const settings = createDefaultPublicParameters();
+			const enabled = { joiningEnabled: true, emailSendingEnabled: true };
+			const disabled = { joiningEnabled: false, emailSendingEnabled: false };
+			const older = Promise.withResolvers<{ settings: typeof settings; waitingList: typeof enabled }>();
+			const fetchSettings = vi.fn()
+				.mockReturnValueOnce(older.promise)
+				.mockResolvedValueOnce({ settings, waitingList: disabled });
+			const cache = new PublicParametersGatewayCache(fetchSettings);
+			const failed = expect(cache.read()).rejects.toThrow('timed out');
+			await vi.advanceTimersByTimeAsync(10_000);
+			await failed;
+			await vi.advanceTimersByTimeAsync(10_000);
+			expect((await cache.read()).waitingList).toEqual(disabled);
+			older.resolve({ settings, waitingList: enabled });
+			await vi.advanceTimersByTimeAsync(1);
+			expect(await cache.read()).toMatchObject({ source: 'fresh', waitingList: disabled });
+			expect(fetchSettings).toHaveBeenCalledTimes(2);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it('serves stale settings only after a successful read and respects each retry boundary until recovery', async () => {
 		const check = fc.asyncProperty(
 			fc.boolean(),
@@ -72,7 +97,7 @@ describe('Public parameters gateway cache', () => {
 					() => now,
 				);
 				if (warm) {
-					fetchSettings.mockResolvedValueOnce(settings);
+					fetchSettings.mockResolvedValueOnce({ settings });
 					expect((await cache.read()).source).toBe('fresh');
 					now += 10000;
 				}
@@ -93,7 +118,7 @@ describe('Public parameters gateway cache', () => {
 					now++;
 				}
 				const updated = { ...settings, maintenanceModeEnabled: true };
-				fetchSettings.mockResolvedValueOnce(updated);
+				fetchSettings.mockResolvedValueOnce({ settings: updated });
 				expect(await cache.read()).toMatchObject({
 					source: 'fresh',
 					settings: updated,

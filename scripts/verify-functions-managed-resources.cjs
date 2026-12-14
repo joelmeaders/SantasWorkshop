@@ -53,10 +53,10 @@ const verifyManagedResources = ({
 	const managedJobs = schedulerJobs.filter((job) =>
 		resourceId(job.name).startsWith('firebase-schedule-'),
 	);
-	const actualJobs = managedJobs.map((job) => resourceId(job.name)).sort();
+	const actualJobs = managedJobs.map((job) => resourceId(job.name)).sort((a, b) => a < b ? -1 : Number(a > b));
 	assertEqual(
 		JSON.stringify(actualJobs),
-		JSON.stringify([...expectedJobs].sort()),
+		JSON.stringify([...expectedJobs].sort((a, b) => a < b ? -1 : Number(a > b))),
 		'Firebase-managed Cloud Scheduler jobs do not match the expected set',
 	);
 
@@ -116,7 +116,7 @@ const verifyManagedResources = ({
 		);
 		assertEqual(
 			JSON.stringify(
-				managedQueues.map((queue) => resourceId(queue.name)).sort(),
+				managedQueues.map((queue) => resourceId(queue.name)).sort((a, b) => a < b ? -1 : Number(a > b)),
 			),
 			JSON.stringify([expectedQueue]),
 			'Firebase-managed Cloud Tasks queues do not match the expected set',

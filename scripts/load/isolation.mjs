@@ -11,7 +11,7 @@ import {
 import { FIREWALL_RULES, networkUrl } from './provision-network.mjs';
 
 const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
-const sorted = (values = []) => [...values].sort();
+const sorted = (values = []) => [...values].sort((a, b) => a < b ? -1 : Number(a > b));
 const awsKeys = (env = {}) =>
 	Object.entries(env)
 		.filter(
@@ -436,10 +436,10 @@ export async function requireIsolation(client, probeToken) {
 			.matchAll(/^export const (\w+)\s*=/gm),
 	]
 		.map((match) => match[1])
-		.sort();
+		.sort((a, b) => a < b ? -1 : Number(a > b));
 	const actual = snapshot.functions
 		.map((fn) => fn.name.split('/').at(-1))
-		.sort();
+		.sort((a, b) => a < b ? -1 : Number(a > b));
 	if (!same(expected, actual))
 		problems.push(
 			'Deployed Function inventory does not match this checkout.',

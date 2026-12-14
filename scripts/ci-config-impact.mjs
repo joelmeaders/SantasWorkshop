@@ -28,7 +28,7 @@ function canonical(value) {
 	if (value && typeof value === 'object') {
 		return Object.fromEntries(
 			Object.keys(value)
-				.sort()
+				.sort((a, b) => a < b ? -1 : Number(a > b))
 				.map((key) => [key, canonical(value[key])]),
 		);
 	}
@@ -545,7 +545,7 @@ export function configImpact(
 			parse(afterText, yaml),
 			[readBefore, readAfter],
 		);
-		return [...new Set(result)].sort();
+		return [...new Set(result)].sort((a, b) => a < b ? -1 : Number(a > b));
 	} catch {
 		// Missing history, unsupported lock references, and malformed config must
 		// select checks instead of silently skipping a potentially affected unit.

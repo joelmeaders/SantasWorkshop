@@ -31,14 +31,6 @@ export class LanguageToggleComponent {
 		const toggleValue = event.detail.checked ? 'en' : 'es';
 		if (toggleValue === current) return;
 
-		if (current === 'en') {
-			this.setLanguage('es');
-		} else {
-			this.setLanguage('en');
-		}
-	}
-
-	private async setLanguage(value: 'en' | 'es'): Promise<void> {
-		await this.language.setLanguage(value);
+		void this.language.setLanguage(current === 'en' ? 'es' : 'en');
 	}
 }

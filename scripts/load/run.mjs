@@ -139,7 +139,7 @@ async function verifyResources(verification) {
 		{
 			startTime: new Date(started).toISOString(),
 			endTime,
-			requiredFunctions: [...required].sort(),
+			requiredFunctions: [...required].sort((a, b) => a < b ? -1 : Number(a > b)),
 		},
 	);
 	writeFileSync(

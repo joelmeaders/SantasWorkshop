@@ -350,7 +350,8 @@ export class ReviewPage {
 		if (typeof globalThis.crypto?.randomUUID === 'function') {
 			return globalThis.crypto.randomUUID();
 		}
-		return `mutation_${Date.now()}_${Math.random().toString(36).slice(2, 12)}`;
+		const random = globalThis.crypto.getRandomValues(new Uint32Array(1))[0];
+		return `mutation_${Date.now()}_${random.toString(36)}`;
 	}
 
 	private async missingRegistrationError(error: unknown): Promise<undefined> {

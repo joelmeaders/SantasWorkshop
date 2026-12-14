@@ -329,9 +329,9 @@ export const appointmentInstant = (value: unknown): number => {
 		typeof value.toDate === 'function'
 	) {
 		const date: unknown = value.toDate();
-		return date instanceof Date ? date.valueOf() : NaN;
+		return date instanceof Date ? date.valueOf() : Number.NaN;
 	}
-	return NaN;
+	return Number.NaN;
 };
 
 export const requireReviewedAppointment = (

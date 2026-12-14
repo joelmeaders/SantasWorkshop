@@ -291,7 +291,7 @@ const main = async () => {
 						throw new Error(
 							'The page has no active Angular service-worker controller',
 						);
-					const nonce = Math.round(Math.random() * 10_000_000);
+					const nonce = crypto.getRandomValues(new Uint32Array(1))[0];
 					return await new Promise((resolve, reject) => {
 						const onMessage = (event) => {
 							if (

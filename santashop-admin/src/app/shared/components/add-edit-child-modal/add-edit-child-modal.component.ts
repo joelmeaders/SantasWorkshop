@@ -94,7 +94,7 @@ export class AddEditChildModalComponent implements OnInit {
 		const child = this.child;
 		if (child?.dateOfBirth) {
 			const dob = dateToCalendarString(child.dateOfBirth);
-			this.birthdaySelected({ detail: { value: dob } });
+			void this.birthdaySelected({ detail: { value: dob } });
 		}
 	}
 

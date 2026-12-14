@@ -1,6 +1,5 @@
 import type { EmailTemplateFieldDefinition } from '@santashop/models';
 
-const HANDLEBARS_TOKEN_PATTERN = /{{[\s\S]*?}}/g;
 const FIELD_PATH_PATTERN = /^[a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_]+)*$/;
 const HANDLEBARS_VALUE_PATTERN =
 	/{{\s*([a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_]+)*)\s*}}/g;
@@ -180,8 +179,14 @@ const renderInterpolations = (
 
 export const extractHandlebarsFieldNames = (html: string): string[] => {
 	const matches = new Set<string>();
-	for (const token of html.matchAll(HANDLEBARS_TOKEN_PATTERN)) {
-		const fieldName = token[0].match(PLAIN_HANDLEBARS_TOKEN_PATTERN)?.[1];
+	let cursor = 0;
+	while (cursor < html.length) {
+		const open = html.indexOf('{{', cursor);
+		if (open === -1) break;
+		const close = html.indexOf('}}', open + 2);
+		if (close === -1) break;
+		cursor = close + 2;
+		const fieldName = html.slice(open, cursor).match(PLAIN_HANDLEBARS_TOKEN_PATTERN)?.[1];
 		if (fieldName && FIELD_NAME_PATTERN.test(fieldName)) {
 			matches.add(fieldName);
 		}

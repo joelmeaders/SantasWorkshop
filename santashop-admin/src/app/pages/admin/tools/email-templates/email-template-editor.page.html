@@ -32,6 +32,7 @@
 						#templateFile
 						id="templateImport"
 						type="file"
+						[attr.aria-label]="'Import JSON or HTML' | adminText"
 						accept=".json,.html,.htm"
 						hidden
 						(change)="importFile($event)"

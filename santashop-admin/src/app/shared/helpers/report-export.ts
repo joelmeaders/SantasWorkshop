@@ -40,7 +40,8 @@ export function reportFilename(name: string): string {
 	const safeName = name
 		.toLowerCase()
 		.replace(/[^a-z0-9-]+/g, '-')
-		.replace(/^-+|-+$/g, '')
+		.replace(/^-+/, '')
+		.replace(/(?<=[a-z0-9])-+$/, '')
 		.slice(0, 100);
 	return `${safeName || 'report'}.csv`;
 }

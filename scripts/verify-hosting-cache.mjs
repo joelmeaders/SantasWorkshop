@@ -233,9 +233,13 @@ for (const outputRoot of outputRoots) {
 		const assetPath = resolve(root, asset.split(/[?#]/, 1)[0]);
 		await stat(assetPath);
 		if (!allowUnhashedOutput) {
-			assert.match(
-				basename(assetPath),
-				/^[^/]+-[A-Za-z0-9_-]{8,}\.(?:css|js)$/,
+			const bundleName = basename(assetPath);
+			// Earlier hyphens cannot rescue an invalid suffix after the last candidate.
+			const extension = /\.(?:css|js)$/.exec(bundleName);
+			const stem = extension ? bundleName.slice(0, extension.index) : '';
+			const separator = stem.lastIndexOf('-', stem.length - 9);
+			assert.ok(
+				separator > 0 && /^[A-Za-z0-9_-]{8,}$/.test(stem.slice(separator + 1)),
 				`${indexPath}: production bundle is not content-hashed: ${asset}`,
 			);
 		}

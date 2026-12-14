@@ -1,7 +1,7 @@
 import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import { getErrorCode, getErrorMessage } from './errors';
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@][^\s@.]*\.[^\s@]+$/;
 const AUTH_ALREADY_EXISTS_CODES = new Set(['auth/email-already-exists']);
 const AUTH_INVALID_ARGUMENT_CODES = new Set([
 	'auth/invalid-display-name',

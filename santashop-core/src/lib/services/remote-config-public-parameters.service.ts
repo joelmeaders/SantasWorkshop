@@ -253,13 +253,13 @@ export class RemoteConfigPublicParametersSource implements PublicParametersSourc
 
 	public refresh(): Promise<void> {
 		if (this.destroyed) return Promise.resolve();
-		if (this.pending) return this.pending;
+		if (this.pending !== undefined) return this.pending;
 		if (Date.now() - this.lastAttempt < (this.runtime.local ? 1_000 : 60_000)) return Promise.resolve();
 		return this.runRefresh();
 	}
 
 	private refreshScheduled(): void {
-		if (this.destroyed || this.pending) return;
+		if (this.destroyed || this.pending !== undefined) return;
 		void this.runRefresh(true);
 	}
 
@@ -318,7 +318,7 @@ export class RemoteConfigPublicParametersSource implements PublicParametersSourc
 						)
 					] ?? 300_000)
 				: Math.max(0, 60_000 - (Date.now() - this.lastAttempt));
-		this.retryTimer = setTimeout(() => { if (!this.pending) void this.runRefresh(this.streamError !== undefined); }, delay);
+		this.retryTimer = setTimeout(() => { if (this.pending === undefined) void this.runRefresh(this.streamError !== undefined); }, delay);
 	}
 
 	private clearRetry(): void {

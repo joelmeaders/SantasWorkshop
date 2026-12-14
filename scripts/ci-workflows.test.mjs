@@ -186,7 +186,7 @@ for (const target of ['app', 'admin'])
 	});
 
 test('isolated browser job can build real app and Functions configuration without caller environment', () => {
-	execFileSync(
+	assert.doesNotThrow(() => execFileSync(
 		process.execPath,
 		[
 			'-e',
@@ -204,7 +204,7 @@ test('isolated browser job can build real app and Functions configuration withou
 	`,
 		],
 		{ env: browser.env, stdio: 'pipe' },
-	);
+	));
 });
 
 // Exercise the real workflow predicates with selected, omitted, and failed jobs.

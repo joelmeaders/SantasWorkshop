@@ -5,7 +5,8 @@
 		"SUBMIT": "Enviar"
 	},
 	"HOME": {
-		"WELCOME_MESSAGE": "¡Registro en<br/>Denver Santa Claus Shop!",
+		"WELCOME_MESSAGE": "¡Registro en",
+		"WELCOME_MESSAGE_CONTINUED": "Denver Santa Claus Shop!",
 		"CREATE_ACCOUNT": "Crear una cuenta",
 		"SIGN_IN_INST": "¿Ya creaste una cuenta para este año?",
 		"CHOOSE_PATH": "¿Cómo desea continuar?"

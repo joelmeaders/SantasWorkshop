@@ -128,7 +128,7 @@ export function normalizeReviewSearch(
 	}
 	if (search.includes('@')) {
 		return search.length <= reviewSearchMaxLength &&
-			/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(search)
+			/^[^\s@]+@[^\s@][^\s@.]*\.[^\s@]+$/u.test(search)
 			? search.toLowerCase()
 			: null;
 	}

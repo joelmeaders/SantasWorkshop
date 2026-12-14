@@ -43,11 +43,13 @@ export interface ResolvedPublishedEmailTemplate {
 const TEMPLATE_KEY_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const AWS_TEMPLATE_NAME_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 const EMAIL_TEMPLATE_STORAGE_ROOT = 'emailTemplates';
-const HANDLEBARS_TOKEN_PATTERN = /{{[\s\S]*?}}/g;
+
 const FIELD_PATH_PATTERN = /^[a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_]+)*$/;
 const HANDLEBARS_FIELD_PATTERN = new RegExp(
 	String.raw`^{{\s*(${FIELD_PATH_PATTERN.source.slice(1, -1)})\s*}}$`,
 );
+const HANDLEBARS_TOKEN_PATTERN =
+	/{{\s*([a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_]+)*)\s*}}/g;
 const UNSUPPORTED_HANDLEBARS_SYNTAX_MESSAGE =
 	'Only plain Handlebars placeholders like {{field}} are supported.';
 const UNSAFE_FIELD_SEGMENTS = new Set([
@@ -274,7 +276,7 @@ export const extractHandlebarsFieldNames = (
 
 	for (const content of contents) {
 		for (const token of content.matchAll(HANDLEBARS_TOKEN_PATTERN)) {
-			const fieldName = token[0].match(HANDLEBARS_FIELD_PATTERN)?.[1];
+			const fieldName = token[1];
 			if (fieldName) matches.add(fieldName);
 		}
 	}
@@ -372,10 +374,7 @@ export const renderTemplateWithFieldValues = (
 	const templateData =
 		buildDirectTemplateDataFromFieldDefinitions(fieldMappings);
 
-	return template.replace(HANDLEBARS_TOKEN_PATTERN, (token) => {
-		const fieldName = token.match(HANDLEBARS_FIELD_PATTERN)?.[1];
-		if (!fieldName) return token;
-
+	return template.replace(HANDLEBARS_TOKEN_PATTERN, (_token: string, fieldName: string) => {
 		const resolvedValue = getValueAtPath(templateData, fieldName);
 		return typeof resolvedValue === 'string' ? resolvedValue : '';
 	});

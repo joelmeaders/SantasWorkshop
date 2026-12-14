@@ -12,7 +12,7 @@ const sourceFunctionIds = (
 	return [...productionSource.matchAll(/^export const ([A-Za-z0-9_]+)\s*=/gm)]
 		.map((match) => match[1])
 		.filter((id) => loadTest || id !== 'emailIsolationProbe')
-		.sort();
+		.sort((a, b) => a < b ? -1 : Number(a > b));
 };
 
 const deployedFunctionIds = (firebaseOutput) => {
@@ -30,7 +30,7 @@ const deployedFunctionIds = (firebaseOutput) => {
 	return functions
 		.map((entry) => entry.id)
 		.filter(Boolean)
-		.sort();
+		.sort((a, b) => a < b ? -1 : Number(a > b));
 };
 
 const compareFunctionIds = (expected, actual) => ({

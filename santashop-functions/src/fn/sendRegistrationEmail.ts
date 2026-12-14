@@ -1242,7 +1242,7 @@ export default async function sendRegistrationEmail(
 	const eventTime =
 		typeof triggerMetadata.eventTime === 'string'
 			? Date.parse(triggerMetadata.eventTime)
-			: NaN;
+			: Number.NaN;
 	const age = Date.now() - eventTime;
 	if (
 		typeof triggerMetadata.eventId !== 'string' ||

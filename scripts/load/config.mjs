@@ -1,15 +1,12 @@
+import settings from './network.json' with { type: 'json' };
+
 export const PROJECT = 'santas-workshop-test';
 export const REGION = 'us-central1';
 export const NETWORK = 'load-email-isolation';
 export const CONNECTOR_ID = 'load-email';
-export const CONNECTOR = `projects/${PROJECT}/locations/${REGION}/connectors/${CONNECTOR_ID}`;
-export const GOOGLE_API_RANGE = '199.36.153.8/30';
-export const GOOGLE_API_IPS = [
-	'199.36.153.8',
-	'199.36.153.9',
-	'199.36.153.10',
-	'199.36.153.11',
-];
+export const CONNECTORS = `projects/${PROJECT}/locations/${REGION}/connectors`;
+export const CONNECTOR = `${CONNECTORS}/${CONNECTOR_ID}`;
+export const { range: GOOGLE_API_RANGE, addresses: GOOGLE_API_IPS } = settings.privateGoogleAccess;
 export const TARGETS = Object.freeze({
 	smoke: 5,
 	calibration: { count: 24, durationMs: 120_000 },

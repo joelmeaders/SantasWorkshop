@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { assessIsolation, collectRunServices } from './isolation.mjs';
-import { FIREWALL_RULES, networkUrl } from './provision-network.mjs';
+import { FIREWALL_RULES, networkUrl, provision } from './provision-network.mjs';
 import {
 	PROJECT,
 	NETWORK,
@@ -200,4 +200,20 @@ test('requires independent firewall, credential removal, private DNS, and revisi
 		mutate(snapshot);
 		assert.ok(assessIsolation(snapshot).length > 0);
 	}
+});
+
+test('a failed service activation stops provisioning before resources are created', async () => {
+	const requests = [];
+	const client = {
+		project: PROJECT,
+		async request(url, options) {
+			requests.push(url);
+			if (!options) return { state: 'DISABLED' };
+			return { done: true, error: { message: 'activation denied' } };
+		},
+	};
+	await assert.rejects(provision(client), /activation denied/);
+	assert.equal(requests.length, 2);
+	assert.match(requests[0], /\/services\/compute\.googleapis\.com$/);
+	assert.equal(requests[1], `${requests[0]}:enable`);
 });

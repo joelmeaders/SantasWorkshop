@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { connectorUrl, firewallsUrl, subnetUrl, zones } from './network.mjs';
 import { assessIsolation, collectRunServices } from './isolation.mjs';
 import { FIREWALL_RULES, networkUrl, provision } from './provision-network.mjs';
 import {
@@ -216,4 +217,53 @@ test('a failed service activation stops provisioning before resources are create
 	assert.equal(requests.length, 2);
 	assert.match(requests[0], /\/services\/compute\.googleapis\.com$/);
 	assert.equal(requests[1], `${requests[0]}:enable`);
+});
+
+test('provisioning pins private DNS and is idempotent when the isolated network already exists', async () => {
+	const resources = new Map();
+	const writes = [];
+	const client = {
+		project: PROJECT,
+		async request(url, { method = 'GET', body } = {}) {
+			if (method === 'GET') {
+				if (url.includes('serviceusage.googleapis.com')) return { state: 'ENABLED' };
+				return resources.get(url) ?? (url.endsWith('/rrsets') ? {} : undefined);
+			}
+			assert.equal(method, 'POST');
+			writes.push(url);
+			if (url.endsWith('/changes')) {
+				resources.set(url.replace(/changes$/, 'rrsets'), { rrsets: body.additions });
+			} else if (url.includes('?connectorId=')) {
+				resources.set(url.replace('?connectorId=', '/'), body);
+			} else {
+				const id = url.endsWith('/global/networks') ? networkUrl : `${url}/${body.name}`;
+				resources.set(id, body);
+			}
+			return { done: true };
+		},
+	};
+	await provision(client);
+	assert.equal(resources.get(networkUrl).autoCreateSubnetworks, false);
+	assert.equal(resources.get(subnetUrl).network, networkUrl);
+	assert.equal(resources.get(subnetUrl).privateIpGoogleAccess, true);
+	assert.deepEqual(resources.get(connectorUrl).subnet, { name: NETWORK, projectId: PROJECT });
+	for (const rule of FIREWALL_RULES) assert.deepEqual(resources.get(`${firewallsUrl}/${rule.name}`), rule);
+	assert.deepEqual(zones.map(({ domain }) => domain).sort(), ['cloudfunctions.net.', 'googleapis.com.', 'run.app.']);
+	for (const { url, domain } of zones) {
+		const zone = resources.get(url);
+		assert.equal(zone.visibility, 'private');
+		assert.deepEqual(zone.privateVisibilityConfig.networks, [{ networkUrl }]);
+		const { rrsets } = resources.get(`${url}/rrsets`);
+		assert.deepEqual(rrsets.map((entry) => entry.name).sort(), [domain, `*.${domain}`].sort());
+		for (const entry of rrsets) {
+			assert.equal(entry.type, 'A');
+			assert.deepEqual(entry.rrdatas, GOOGLE_API_IPS);
+		}
+	}
+	writes.length = 0;
+	await provision(client);
+	assert.deepEqual(writes, []);
+	resources.get(subnetUrl).privateIpGoogleAccess = false;
+	await assert.rejects(provision(client), /subnet differs/);
+	assert.deepEqual(writes, []);
 });

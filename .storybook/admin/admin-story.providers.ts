@@ -698,6 +698,8 @@ const createProviders = (
 			provide: FunctionsWrapper,
 			useFactory: () => ({
 				callableWrapper: fn(() => fn(async () => ({ data: 2 }))),
+				undoRegistration: fn(async () => ({ data: true })),
+				changeRegistrationDateTime: fn(async () => ({ data: true })),
 			}),
 		},
 		{

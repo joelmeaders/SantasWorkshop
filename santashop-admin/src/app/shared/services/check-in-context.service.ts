@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
-import { Timestamp } from 'firebase/firestore';
-import { BehaviorSubject, distinctUntilChanged, map, shareReplay } from 'rxjs';
+import { scanDate } from '../helpers/scan-date';
+import { BehaviorSubject, distinctUntilChanged, map } from 'rxjs';
 import {
 	Registration,
 	type ResolveRegistrationScanResult,
@@ -8,6 +8,13 @@ import {
 } from '@santashop/models';
 import { AuthService } from '@santashop/core/admin';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+
+export function isBlockedScan(
+	result?: ResolveRegistrationScanResult,
+): result is Extract<ResolveRegistrationScanResult, { attempt: unknown }> {
+	return result?.disposition === 'duplicate-accidental' ||
+		result?.disposition === 'duplicate-risk' || result?.disposition === 'cancelled';
+}
 
 @Injectable({
 	providedIn: 'root',
@@ -31,51 +38,7 @@ export class CheckInContextService {
 	>(undefined);
 	public readonly checkin$ = this.checkin.asObservable();
 
-	public readonly currentRegistration$ = this.registration
-		.asObservable()
-		.pipe(
-			map((registration) => {
-				if (!registration) return;
-				// Convert timestamp to date
-				registration.children?.forEach((child) => {
-					const birthDate = child.dateOfBirth as {
-						seconds?: number;
-						nanoseconds?: number;
-					};
-					if (!birthDate.seconds) return;
-					child.dateOfBirth = new Timestamp(
-						birthDate.seconds,
-						birthDate.nanoseconds ?? 0,
-					).toDate();
-				});
-
-				// If the person previously cancelled their registration
-				// and did not pick a new slot, use the previous slot.
-				if (
-					!registration.dateTimeSlot &&
-					registration.previousDateTimeSlot
-				) {
-					registration.dateTimeSlot =
-						registration.previousDateTimeSlot;
-				}
-
-				// Convert timestamp to date
-				if (!registration.dateTimeSlot?.dateTime) return registration;
-				const slot = registration.dateTimeSlot.dateTime as {
-					seconds?: number;
-					nanoseconds?: number;
-				};
-				if (slot.seconds !== undefined) {
-					registration.dateTimeSlot.dateTime = new Timestamp(
-						slot.seconds,
-						slot.nanoseconds ?? 0,
-					).toDate();
-				}
-
-				return registration;
-			}),
-			shareReplay(1),
-		);
+	public readonly currentRegistration$ = this.registration.asObservable();
 
 	constructor() {
 		inject(AuthService)
@@ -91,6 +54,17 @@ export class CheckInContextService {
 		registration?: Registration,
 		inputMethod: ScanInputMethod = 'camera',
 	): void {
+		if (registration) {
+			for (const child of registration.children ?? []) {
+				child.dateOfBirth = scanDate(child.dateOfBirth) ?? child.dateOfBirth;
+			}
+			// Cancelled shoppers without a replacement slot still show their previous appointment.
+			if (!registration.dateTimeSlot && registration.previousDateTimeSlot) {
+				registration.dateTimeSlot = registration.previousDateTimeSlot;
+			}
+			const slot = registration.dateTimeSlot;
+			if (slot?.dateTime) slot.dateTime = scanDate(slot.dateTime) ?? slot.dateTime;
+		}
 		this.registration.next(registration);
 		this.inputMethod.next(inputMethod);
 		this.blockedScan.next(undefined);

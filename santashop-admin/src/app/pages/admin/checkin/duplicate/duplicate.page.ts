@@ -17,18 +17,7 @@ import { map, tap } from 'rxjs';
 import { HeaderComponent } from '../../../../shared/components/header/header.component';
 import { CheckInContextService } from '../../../../shared/services/check-in-context.service';
 
-const asDate = (value: unknown): Date | undefined => {
-	if (value instanceof Date) return value;
-	if (
-		typeof value === 'object' &&
-		value !== null &&
-		'toDate' in value &&
-		typeof value.toDate === 'function'
-	) {
-		return value.toDate() as Date;
-	}
-	return undefined;
-};
+import { scanDate } from '../../../../shared/helpers/scan-date';
 
 @Component({
 	selector: 'admin-duplicate',
@@ -58,8 +47,8 @@ export class DuplicatePage {
 
 				const { registration, attempt, cancellation } = result;
 				const code = result.scannedCode ?? registration.qrcode;
-				const priorEventOn = asDate(attempt.priorEventOn);
-				const currentCancelledOn = asDate(registration.cancelledOn);
+				const priorEventOn = scanDate(attempt.priorEventOn);
+				const currentCancelledOn = scanDate(registration.cancelledOn);
 
 				// An old code can resolve the same account after a new registration.
 				// Use the current details only if they still describe this cancellation.
@@ -70,7 +59,7 @@ export class DuplicatePage {
 					cancellation?.replacementConfirmationCode ===
 						registration.qrcode &&
 					currentCancelledOn.getTime() ===
-						asDate(cancellation?.cancelledOn)?.getTime();
+						scanDate(cancellation?.cancelledOn)?.getTime();
 				const details =
 					result.disposition !== 'cancelled' ||
 					(code !== undefined && code === registration.qrcode) ||
@@ -84,7 +73,7 @@ export class DuplicatePage {
 					details,
 					attempt: {
 						...attempt,
-						scannedOn: asDate(attempt.scannedOn),
+						scannedOn: scanDate(attempt.scannedOn),
 						priorEventOn,
 					},
 				};

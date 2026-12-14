@@ -52,43 +52,17 @@ export class AdminReadRepository {
 	private readonly methods = inject(ADMIN_LITE_READ_METHODS);
 
 	public collection<T>(path: string): AdminReadCollection<T> {
+		const { doc, collection, getDoc, getDocs, query } = this.methods;
+		const record = (
+			item: { data(): unknown; id: string }, idField?: Extract<keyof T, string>,
+		): T => ({ ...(item.data() as T), ...(idField ? { [idField]: item.id } : {}) });
 		return {
-			read: (id, idField) =>
-				defer(() =>
-					this.methods.getDoc(
-						this.methods.doc(this.firestore, path, id),
-					),
-				).pipe(
-					map((snapshot) =>
-						snapshot.exists()
-							? ({
-									...snapshot.data(),
-									...(idField
-										? { [idField]: snapshot.id }
-										: {}),
-								} as T)
-							: undefined,
-					),
-				),
-			readMany: (constraints = [], idField) =>
-				defer(() =>
-					this.methods.getDocs(
-						this.methods.query(
-							this.methods.collection(this.firestore, path),
-							...constraints,
-						),
-					),
-				).pipe(
-					map((snapshot) =>
-						snapshot.docs.map(
-							(item) =>
-								({
-									...item.data(),
-									...(idField ? { [idField]: item.id } : {}),
-								}) as T,
-						),
-					),
-				),
+			read: (id, idField) => defer(() => getDoc(doc(this.firestore, path, id))).pipe(
+				map((snapshot) => snapshot.exists() ? record(snapshot, idField) : undefined),
+			),
+			readMany: (constraints = [], idField) => defer(() =>
+				getDocs(query(collection(this.firestore, path), ...constraints)),
+			).pipe(map(({ docs }) => docs.map((item) => record(item, idField)))),
 		};
 	}
 }

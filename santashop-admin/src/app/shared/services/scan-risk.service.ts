@@ -1,103 +1,48 @@
-import { AdminReadRepository } from './admin-read-repository.service';
 import { Injectable, inject } from '@angular/core';
 import {
-	COLLECTION_SCHEMA,
-	type CheckIn,
-	type RegistrationScanAttempt,
-	type RegistrationScanRiskSummary,
+	COLLECTION_SCHEMA, type CheckIn, type RegistrationScanAttempt, type RegistrationScanRiskSummary,
 } from '@santashop/models';
-import {
-	limit,
-	orderBy,
-	QueryConstraint,
-	where,
-} from 'firebase/firestore/lite';
-import { map, Observable } from 'rxjs';
+import { limit, orderBy, where } from 'firebase/firestore/lite';
+import { map, type Observable } from 'rxjs';
+import { scanDate } from '../helpers/scan-date';
+import { AdminReadRepository } from './admin-read-repository.service';
 
-const dateFromValue = (value: unknown): Date =>
-	value instanceof Date ? value : (value as { toDate: () => Date }).toDate();
+function requiredDate(value: Date): Date {
+	const date = scanDate(value);
+	if (!date) throw new TypeError('Missing scan date');
+	return date;
+}
 
 @Injectable({ providedIn: 'root' })
 export class ScanRiskService {
 	private readonly repo = inject(AdminReadRepository);
 
-	public summaries(
-		programYear: number,
-		pageSize: number,
-	): Observable<RegistrationScanRiskSummary[]> {
-		return this.repo
-			.collection<RegistrationScanRiskSummary>(
-				COLLECTION_SCHEMA.registrationScanRiskSummaries,
-			)
-			.readMany(
-				[
-					where('programYear', '==', programYear),
-					orderBy('latestRiskOn', 'desc'),
-					limit(pageSize),
-				] as QueryConstraint[],
-				'id',
-			)
-			.pipe(
-				map((summaries) =>
-					summaries.map((summary) => ({
-						...summary,
-						firstRiskOn: dateFromValue(summary.firstRiskOn),
-						latestRiskOn: dateFromValue(summary.latestRiskOn),
-						...(summary.originalCheckInOn
-							? {
-									originalCheckInOn: dateFromValue(
-										summary.originalCheckInOn,
-									),
-								}
-							: {}),
-					})),
-				),
-			);
+	public summaries(programYear: number, pageSize: number): Observable<RegistrationScanRiskSummary[]> {
+		return this.repo.collection<RegistrationScanRiskSummary>(COLLECTION_SCHEMA.registrationScanRiskSummaries)
+			.readMany([where('programYear', '==', programYear), orderBy('latestRiskOn', 'desc'), limit(pageSize)], 'id')
+			.pipe(map((rows) => rows.map((row) => ({
+				...row,
+				firstRiskOn: requiredDate(row.firstRiskOn),
+				latestRiskOn: requiredDate(row.latestRiskOn),
+				...(row.originalCheckInOn && { originalCheckInOn: requiredDate(row.originalCheckInOn) }),
+			}))));
 	}
 
-	public attempts(
-		programYear: number,
-		customerId: string,
-	): Observable<RegistrationScanAttempt[]> {
-		return this.repo
-			.collection<RegistrationScanAttempt>(
-				COLLECTION_SCHEMA.registrationScanAttempts,
-			)
-			.readMany(
-				[
-					where('customerId', '==', customerId),
-					where('programYear', '==', programYear),
-					orderBy('scannedOn', 'desc'),
-					limit(100),
-				] as QueryConstraint[],
-				'id',
-			)
-			.pipe(
-				map((attempts) =>
-					attempts.map((attempt) => ({
-						...attempt,
-						scannedOn: dateFromValue(attempt.scannedOn),
-						priorEventOn: dateFromValue(attempt.priorEventOn),
-					})),
-				),
-			);
+	public attempts(programYear: number, customerId: string): Observable<RegistrationScanAttempt[]> {
+		return this.repo.collection<RegistrationScanAttempt>(COLLECTION_SCHEMA.registrationScanAttempts)
+			.readMany([
+				where('customerId', '==', customerId), where('programYear', '==', programYear),
+				orderBy('scannedOn', 'desc'), limit(100),
+			], 'id')
+			.pipe(map((rows) => rows.map((row) => ({
+				...row, scannedOn: requiredDate(row.scannedOn), priorEventOn: requiredDate(row.priorEventOn),
+			}))));
 	}
 
 	public checkIn(customerId: string): Observable<CheckIn | undefined> {
-		return this.repo
-			.collection<CheckIn>(COLLECTION_SCHEMA.checkins)
-			.read(customerId)
-			.pipe(
-				map((checkIn) =>
-					checkIn?.checkInDateTime
-						? {
-								...checkIn,
-								checkInDateTime: dateFromValue(
-									checkIn.checkInDateTime,
-								),
-							}
-						: checkIn,
-				),
-			);
+		return this.repo.collection<CheckIn>(COLLECTION_SCHEMA.checkins).read(customerId)
+			.pipe(map((record) => record?.checkInDateTime
+				? { ...record, checkInDateTime: requiredDate(record.checkInDateTime) }
+				: record));
 	}
 }

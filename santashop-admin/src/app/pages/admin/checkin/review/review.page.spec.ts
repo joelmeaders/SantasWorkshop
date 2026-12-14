@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router } from '@angular/router';
-import { BehaviorSubject, firstValueFrom, of, throwError } from 'rxjs';
+import { BehaviorSubject, firstValueFrom, of, Subject, throwError } from 'rxjs';
 import { AlertController, ModalController } from '@ionic/angular/standalone';
 import { AppStateService, AuthService } from '@santashop/core/admin/firestore';
 import type { Registration } from '@santashop/models';
@@ -184,6 +184,46 @@ describe('ReviewPage', () => {
 		await page.editDateTime();
 		expect(page.registration()?.dateTimeSlot).toBeUndefined();
 		expect(move).toHaveBeenCalledTimes(2);
+	});
+
+	it('keeps a manual scan attached to the edited family and appointment', async () => {
+		const updated = { ...child, firstName: 'Nora' };
+		const slot = { id: 'slot-2', dateTime: new Date('2026-12-11T11:00:00Z') };
+		await page.editChild(updated);
+		selection.mockResolvedValue({ data: slot });
+		await page.editDateTime();
+		checkIn.mockResolvedValueOnce(2);
+		await page.checkIn();
+		expect(checkIn).toHaveBeenCalledWith(
+			{ ...registration, children: [updated], dateTimeSlot: slot }, true, 'manual',
+		);
+	});
+
+	it('ignores a departed lookup and accepts a new lookup after a prior failure', async () => {
+		const late = new Subject<Registration>();
+		lookup.mockReturnValueOnce(late).mockReturnValueOnce(throwError(() => new Error('Unavailable')))
+			.mockReturnValueOnce(of(registration));
+		page.ionViewDidEnter();
+		page.ionViewWillLeave();
+		late.next(registration);
+		expect(page.registration()).toBeUndefined();
+		page.ionViewDidEnter();
+		await vi.waitFor(() => expect(decision).toHaveBeenCalled());
+		page.ionViewWillLeave();
+		page.ionViewDidEnter();
+		expect(page.registration()).toEqual(registration);
+	});
+
+	it('requires explicit confirmation and current permission when the alert closes', async () => {
+		decision.mockResolvedValueOnce({ role: 'backdrop' });
+		await page.cancelReservation();
+		decision.mockImplementationOnce(async () => {
+			allowCancelRegistration$.next(false);
+			return { role: 'confirm' };
+		});
+		await page.cancelReservation();
+		expect(cancel).not.toHaveBeenCalled();
+		expect(navigate).not.toHaveBeenCalled();
 	});
 
 	it('preserves the input method and passes the coupon count to confirmation', async () => {

@@ -5,7 +5,7 @@ import { isPlatformBrowser } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import {
-	AnalyticsWrapper, trackAnalyticsOperation, AuthService, FireRepoLite, PROGRAM_YEAR, watchAppointmentSlots, validateChild,
+	AnalyticsWrapper, trackAnalyticsOperation, AuthService, createMutationId, FireRepoLite, PROGRAM_YEAR, watchAppointmentSlots, validateChild,
 } from '@santashop/core';
 import { Child, DateTimeSlot } from '@santashop/models';
 import { BehaviorSubject, catchError, filter, firstValueFrom, of, switchMap, tap, timeout } from 'rxjs';
@@ -121,7 +121,7 @@ export class OverviewPage implements AfterViewInit, OnDestroy {
 			const validated = validateChild({ ...child }, this.programYear);
 			delete validated.error;
 			await trackAnalyticsOperation(this.analytics, 'child_save', () =>
-				this.registration.saveDraftChild({ child: validated, mutationId: this.createMutationId() }),
+				this.registration.saveDraftChild({ child: validated, mutationId: createMutationId() }),
 			);
 			this.analytics.logEventWithParams('workspace_child_saved', { action: isNew ? 'added' : 'edited' });
 		});
@@ -140,7 +140,7 @@ export class OverviewPage implements AfterViewInit, OnDestroy {
 		const deleted = await this.runWorkspaceAction('OVERVIEW.CHILD_REMOVED', async () => {
 			if (childId === undefined) throw new Error(this.translateService.instant('OVERVIEW.CHILD_REMOVE_FAILED'));
 			await trackAnalyticsOperation(this.analytics, 'child_remove', () =>
-				this.registration.deleteDraftChild({ childId, mutationId: this.createMutationId() }),
+				this.registration.deleteDraftChild({ childId, mutationId: createMutationId() }),
 			);
 			this.analytics.logEvent('workspace_child_removed');
 		});
@@ -161,7 +161,7 @@ export class OverviewPage implements AfterViewInit, OnDestroy {
 		operation: 'appointment_select' | 'registration_review', slotId: string, date: Date,
 	): Promise<void> {
 		await trackAnalyticsOperation(this.analytics, operation, () => this.registration.setDraftAppointment({
-			mutationId: this.createMutationId(), slotId, reviewedDateTime: date.toISOString(),
+			mutationId: createMutationId(), slotId, reviewedDateTime: date.toISOString(),
 		}));
 	}
 
@@ -170,7 +170,7 @@ export class OverviewPage implements AfterViewInit, OnDestroy {
 			this.slotRefresh.next();
 			await trackAnalyticsOperation(this.analytics, 'registration_submit', async () => {
 				const result = await this.registration.completeRegistration({
-					mutationId: (this.pendingCompletionId ??= this.createMutationId()),
+					mutationId: (this.pendingCompletionId ??= createMutationId()),
 				});
 				if (!result.data) throw new Error(this.translateService.instant('OVERVIEW.SUBMIT_FAILED'));
 			});
@@ -271,14 +271,6 @@ export class OverviewPage implements AfterViewInit, OnDestroy {
 		if (!['children', 'appointment', 'review'].includes(hash)) return;
 		window.setTimeout(() => document.getElementById(hash)?.focus());
 	};
-
-	private createMutationId(): string {
-		if (typeof globalThis.crypto?.randomUUID === 'function') {
-			return globalThis.crypto.randomUUID();
-		}
-		const random = globalThis.crypto.getRandomValues(new Uint32Array(1))[0];
-		return `mutation_${Date.now()}_${random.toString(36)}`;
-	}
 
 	private async runWorkspaceAction(
 		successKey: string,

@@ -33,6 +33,13 @@ export function requireObject(
 	return value;
 }
 
+export function requireDocumentId(value: unknown, message = 'The record identifier is invalid.'): string {
+	if (typeof value !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/u.test(value)) {
+		throw new HttpsError('invalid-argument', message);
+	}
+	return value;
+}
+
 export const requireMutationId = (value: unknown): string => {
 	if (typeof value !== 'string' || !/^[A-Za-z0-9_-]{8,128}$/.test(value)) {
 		throw new HttpsError(

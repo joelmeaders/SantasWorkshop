@@ -8,7 +8,7 @@ import {
 	type ShopperAccessAudit,
 	type ShopperAccessStatus,
 } from '../models';
-import { requireObject, requireAuthenticatedUid } from '../utility/callable-validation';
+import { requireDocumentId, requireObject, requireAuthenticatedUid } from '../utility/callable-validation';
 import { canCheckInToken, isAdminToken } from '../utility/capabilities';
 import { getErrorCode } from '../utility/errors';
 import { recordShopperAccess } from '../utility/registration-documents';
@@ -32,16 +32,6 @@ export async function getShopperAccessStatus(
 			!registration.hasCheckedIn,
 		),
 	};
-}
-
-function requireDocumentId(value: unknown): string {
-	if (typeof value !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(value)) {
-		throw new HttpsError(
-			'invalid-argument',
-			'The record identifier is invalid.',
-		);
-	}
-	return value;
 }
 
 function requireShopperAccessAdmin(request: CallableRequest<unknown>): string {

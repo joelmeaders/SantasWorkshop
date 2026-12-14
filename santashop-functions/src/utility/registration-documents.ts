@@ -3,6 +3,7 @@ import {
 	EMAIL_TEMPLATE_KEYS, type Registration, type RegistrationCancellation, type RegistrationEmail, type RegistrationSearchIndex, type User,
 } from '../models';
 import { formatRegistrationDateTime, type DateTimeValue } from './date-time-format';
+import { clearedErrors, deliveryTimestamps } from './registration-delivery';
 import { PROGRAM_YEAR } from './runtime-config';
 
 type Contact = Pick<User, 'firstName' | 'lastName' | 'emailAddress' | 'zipCode'>;
@@ -55,37 +56,34 @@ export function cancellationDocuments(
 			cancelledOn, cancelledByUid: actorUid, cancellationLogId,
 			...(previousDateTimeSlot ? { previousDateTimeSlot } : {}),
 			includedInCounts: false, includedInRegistrationStats: false,
-			reminderEmailQueuedOn: false, reminderEmailSentOn: false, reminderEmailFailedOn: false,
+			...deliveryTimestamps('reminderEmail', false),
 		},
 	};
 }
 
-export function queuedDelivery(queuedOn: Date): {
+interface DeliveryRequest {
 	queuedOn: Date;
 	deliveryRequestedOn: Date;
 	deliveryState: 'queued';
-	failedOn: false;
-	lastErrorMessage: false;
-	lastErrorDetails: false;
-} {
-	return {
-		queuedOn, deliveryRequestedOn: queuedOn, deliveryState: 'queued',
-		failedOn: false, lastErrorMessage: false, lastErrorDetails: false,
-	};
+}
+
+function deliveryRequest(queuedOn: Date): DeliveryRequest {
+	return { queuedOn, deliveryRequestedOn: queuedOn, deliveryState: 'queued' };
+}
+
+export function queuedDelivery(queuedOn: Date): DeliveryRequest & typeof clearedErrors {
+	return { ...deliveryRequest(queuedOn), ...clearedErrors };
 }
 
 type AppointmentSource = 'registration-completion' | 'admin-preregistration' | 'date-time-change'
 	| 'manual-resend' | 'scheduled-reminder';
 
-interface AppointmentEmail extends RegistrationEmail {
+interface AppointmentEmail extends RegistrationEmail, DeliveryRequest {
 	registrationUid: string;
 	appointmentDateTime: DateTimeValue;
 	appointmentSlotId?: string;
 	templateKey: string;
 	queueSource: AppointmentSource;
-	queuedOn: Date;
-	deliveryRequestedOn: Date;
-	deliveryState: 'queued';
 }
 
 export function appointmentEmail(
@@ -107,7 +105,7 @@ export function appointmentEmail(
 		appointmentSlotId: slot.id,
 		templateKey: reminder ? EMAIL_TEMPLATE_KEYS.eventReminder : EMAIL_TEMPLATE_KEYS.registrationConfirmation,
 		queueSource,
-		...(reminder ? { queuedOn, deliveryRequestedOn: queuedOn, deliveryState: 'queued' } : queuedDelivery(queuedOn)),
+		...(reminder ? deliveryRequest(queuedOn) : queuedDelivery(queuedOn)),
 	};
 }
 

@@ -33,6 +33,13 @@ export const isCancellation = (job: EmailJob): boolean => job.queueSource === 'r
 export const deliveryPrefix = (job: EmailJob): 'reminderEmail' | 'eventReminder' =>
 	job.templateKey === EMAIL_TEMPLATE_KEYS.eventReminder ? 'eventReminder' : 'reminderEmail';
 
+// A new confirmation or reminder invalidates only that type's previous delivery status.
+export function deliveryTimestamps(
+	prefix: ReturnType<typeof deliveryPrefix>, queuedOn: Date | false, sentOn: Date | false = false,
+): Partial<Registration> {
+	return { [prefix + 'QueuedOn']: queuedOn, [prefix + 'SentOn']: sentOn, [prefix + 'FailedOn']: false };
+}
+
 function datesMatch(left?: DateTimeValue | false, right?: DateTimeValue | false): boolean {
 	if (!left || !right) return false;
 	try {

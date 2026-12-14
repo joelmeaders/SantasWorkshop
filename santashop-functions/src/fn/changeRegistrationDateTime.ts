@@ -4,6 +4,7 @@ import { COLLECTION_SCHEMA, type ChangeAppointmentRequest, type DateTimeSlot } f
 import { assertRegistrationReviewAllowed } from '../utility/registration-review-denylist-access';
 import { getBookingNow } from '../utility/booking-clock';
 import { isAdminToken } from '../utility/capabilities';
+import { deliveryTimestamps } from '../utility/registration-delivery';
 import { appointmentEmail } from '../utility/registration-documents';
 import { createFunctionLogger } from '../utility/observability';
 import { mutateRegistration, mutationRequest, registrationTarget } from './registrationMutation';
@@ -54,9 +55,7 @@ export default async function changeRegistrationDateTime(
 				previousDateTimeSlot: registration.dateTimeSlot,
 				dateTimeSlot: { id: slot.id, dateTime: slot.dateTime },
 				includedInCounts: false,
-				reminderEmailQueuedOn: queuedOn,
-				reminderEmailSentOn: false,
-				reminderEmailFailedOn: false,
+				...deliveryTimestamps('reminderEmail', queuedOn),
 			}, { merge: true });
 			transaction.create(emailRef, appointmentEmail(uid, registration, slot, queuedOn, 'date-time-change'));
 			return queuedOn;

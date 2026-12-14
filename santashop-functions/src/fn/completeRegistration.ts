@@ -3,6 +3,7 @@ import admin from '../firebase-admin';
 import { COLLECTION_SCHEMA, type DateTimeSlot, type Registration, type User } from '../models';
 import { assertRegistrationReviewAllowed } from '../utility/registration-review-denylist-access';
 import { getBookingNow } from '../utility/booking-clock';
+import { deliveryTimestamps } from '../utility/registration-delivery';
 import { appointmentEmail, registrationContact, searchIndex } from '../utility/registration-documents';
 import { createFunctionLogger } from '../utility/observability';
 import { PROGRAM_YEAR } from '../utility/runtime-config';
@@ -61,9 +62,7 @@ export default async function completeRegistration(
 				registrationSubmittedOn: now,
 				includedInCounts: false,
 				includedInRegistrationStats: false,
-				reminderEmailQueuedOn: now,
-				reminderEmailSentOn: false,
-				reminderEmailFailedOn: false,
+				...deliveryTimestamps('reminderEmail', now),
 				programYear: PROGRAM_YEAR,
 			};
 			delete completed.cancelledOn;

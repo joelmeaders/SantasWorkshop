@@ -1,202 +1,111 @@
 import { createHash } from 'node:crypto';
-import type { ResendRegistrationEmailRequest } from '@santashop/models';
-import {
-	EMAIL_EVENT_MAX_AGE_MS, deliveryPrefix, isCancellation, recoveryMismatch, clearedReview, pendingProvider,
-	type EmailJob,
-} from '../utility/registration-delivery';
 import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
-import {
-	COLLECTION_SCHEMA,
-	type Registration,
-} from '../models';
 import admin from '../firebase-admin';
-import { appointmentEmail, queuedDelivery, qrReady } from '../utility/registration-documents';
-import { createFunctionLogger } from '../utility/observability';
-import { isRegistrationComplete } from '../utility/registrations';
+import { COLLECTION_SCHEMA, type Registration, type ResendRegistrationEmailRequest } from '../models';
+import { requireAuthenticatedUid, requireDocumentId } from '../utility/callable-validation';
 import { isAdminToken } from '../utility/capabilities';
-import { requireAuthenticatedUid } from '../utility/callable-validation';
+import { createFunctionLogger } from '../utility/observability';
+import {
+	EMAIL_EVENT_MAX_AGE_MS, clearedReview, deliveryPrefix, deliveryTimestamps, isCancellation,
+	pendingProvider, recoveryMismatch, type EmailJob,
+} from '../utility/registration-delivery';
+import { appointmentEmail, queuedDelivery, qrReady } from '../utility/registration-documents';
+import { isRegistrationComplete } from '../utility/registrations';
 
 const log = createFunctionLogger('callableResendRegistrationEmail');
 
-export default async function callableResendRegistrationEmail(
-	request: CallableRequest<ResendRegistrationEmailRequest>,
-): Promise<boolean> {
-	requireAuthenticatedUid(request);
-	const data = request.data;
-	const recoveryId = data.recoverQueueId;
-	if (recoveryId !== undefined && !/^[A-Za-z0-9_-]{1,128}$/.test(recoveryId))
-		throw new HttpsError('invalid-argument', 'Email queue ID is invalid.');
-	const db = admin.firestore();
-	const queue = db.collection(COLLECTION_SCHEMA.tmpRegistrationEmails);
-	const emailDocRef = recoveryId
-		? queue.doc(
-				`recovery_${createHash('sha256').update(recoveryId).digest('hex')}`,
-			)
-		: queue.doc();
-	const originalRef = recoveryId ? queue.doc(recoveryId) : undefined;
-	if (data.customerId) adminOrOwnerGuard(data.customerId, request);
-	else if (!recoveryId || !isAdminToken(request.auth?.token))
-		throw new HttpsError(
-			'permission-denied',
-			'Only staff can resolve a customer from an email queue ID.',
-		);
-
-	await db.runTransaction(async (transaction) => {
-		const original = originalRef
-			? await transaction.get(originalRef)
-			: undefined;
-		const customerId =
-			data.customerId ??
-			original?.data()?.['registrationUid'] ??
-			original?.id;
-		if (
-			typeof customerId !== 'string' ||
-			!customerId ||
-			customerId.includes('/')
-		)
-			throw new HttpsError('not-found', 'Email job not found.');
-		const registrationDocRef = db.doc(
-			`${COLLECTION_SCHEMA.registrations}/${customerId}`,
-		);
-		const registrationSnapshot = await transaction.get(registrationDocRef);
-		if (original && originalRef) {
-			const recovered = await transaction.get(emailDocRef);
-			const job = original.data() as EmailJob | undefined;
-			const registration = registrationSnapshot.data() as
-				Registration | undefined;
-			if (!job || (job.registrationUid ?? original.id) !== customerId)
-				throw new HttpsError(
-					'not-found',
-					'Email job not found for this customer.',
-				);
-			if (recovered.exists || job.recoveryQueueId) return;
-			if (job.recoveryOfQueueId)
-				throw new HttpsError(
-					'failed-precondition',
-					'This email already used its recovery allowance. Contact support.',
-				);
-			if (
-				job.deliveryProviderMessageId ||
-				job.deliveryProviderAcceptedOn ||
-				['sent', 'accepted', 'simulated', 'suppressed', 'superseded'].includes(job.deliveryState ?? '')
-			)
-				throw new HttpsError(
-					'failed-precondition',
-					'This email cannot be resent through recovery.',
-				);
-			const expired =
-				Date.now() - original.createTime!.toMillis() >=
-				EMAIL_EVENT_MAX_AGE_MS;
-			if (job.deliveryState !== 'failed' && !expired)
-				throw new HttpsError(
-					'failed-precondition',
-					'This email is still pending.',
-				);
-			if (
-				(job.deliveryRequiresReviewOn ||
-					job.deliveryState === 'sending') &&
-				data.acknowledgeUncertainDelivery !== true
-			)
-				throw new HttpsError(
-					'failed-precondition',
-					'Delivery is uncertain. Review it and explicitly acknowledge the possible duplicate before recovery.',
-				);
-
-			const mismatch = recoveryMismatch(job, registration);
-			if (mismatch) throw new HttpsError('failed-precondition', mismatch);
-			const cancellation = isCancellation(job);
-			if (!cancellation && registration) ensureQrReady(registration);
-			const requestedOn = new Date();
-			transaction.create(emailDocRef, {
-				...job,
-				recoveryOfQueueId: recoveryId,
-				...queuedDelivery(requestedOn),
-				deliveryAttemptCount: 0,
-				...pendingProvider,
-				...clearedReview,
-			});
-			transaction.update(originalRef, {
-				recoveryQueueId: emailDocRef.id,
-				deliveryState: 'superseded',
-				deliveryCompletedOn: requestedOn,
-				deliveryRequiresReviewReason: 'Replaced by targeted recovery.',
-			});
-			if (!cancellation) {
-				const prefix = deliveryPrefix(job);
-				transaction.update(registrationDocRef, {
-					[prefix + 'QueuedOn']: requestedOn,
-					[prefix + 'FailedOn']: false,
-					[prefix + 'SentOn']: false,
-				});
-			}
-			return;
-		}
-
-		const record = registrationSnapshot.data() as Registration | undefined;
-		if (!record) {
-			throw new HttpsError('not-found', 'Registration not found');
-		}
-		registrationCompleteGuard(record);
-		ensureQrReady(record);
-		const dateTimeValue = record.dateTimeSlot?.['dateTime'];
-		if (!dateTimeValue) {
-			throw new HttpsError(
-				'failed-precondition',
-				'Missing registration date/time slot',
-			);
-		}
-		const queuedOn = new Date();
-		const slot = { id: record.dateTimeSlot?.id ?? '', dateTime: dateTimeValue };
-		transaction.create(emailDocRef, appointmentEmail(customerId, record, slot, queuedOn, 'manual-resend'));
-		transaction.set(
-			registrationDocRef,
-			{
-				reminderEmailQueuedOn: queuedOn,
-				reminderEmailFailedOn: false,
-				reminderEmailSentOn: false,
-			},
-			{ merge: true },
-		);
-	});
-
-	return true;
+function requireRecovery(
+	job: EmailJob, record: Registration | undefined, createdOn: number, acknowledged: boolean,
+): void {
+	if (job.recoveryOfQueueId) {
+		throw new HttpsError('failed-precondition', 'This email already used its recovery allowance. Contact support.');
+	}
+	if (job.deliveryProviderMessageId || job.deliveryProviderAcceptedOn ||
+		['sent', 'accepted', 'simulated', 'suppressed', 'superseded'].includes(job.deliveryState ?? '')) {
+		throw new HttpsError('failed-precondition', 'This email cannot be resent through recovery.');
+	}
+	if (job.deliveryState !== 'failed' && Date.now() - createdOn < EMAIL_EVENT_MAX_AGE_MS) {
+		throw new HttpsError('failed-precondition', 'This email is still pending.');
+	}
+	if ((job.deliveryRequiresReviewOn || job.deliveryState === 'sending') && !acknowledged) {
+		throw new HttpsError('failed-precondition',
+			'Delivery is uncertain. Review it and explicitly acknowledge the possible duplicate before recovery.');
+	}
+	const mismatch = recoveryMismatch(job, record);
+	if (mismatch) throw new HttpsError('failed-precondition', mismatch);
+	if (!isCancellation(job) && record) ensureQrReady(record);
 }
 
 function ensureQrReady(record: Registration): void {
 	if (!qrReady(record)) {
-		throw new HttpsError(
-			'failed-precondition',
-			'Registration QR code is not ready for email delivery',
-		);
+		throw new HttpsError('failed-precondition', 'Registration QR code is not ready for email delivery');
 	}
 }
 
-function registrationCompleteGuard(record: Registration): void {
-	if (!isRegistrationComplete(record)) {
-		log.warn('Attempted to resend email for incomplete registration', {
-			uid: record.uid ?? null,
-		});
-		throw new HttpsError(
-			'failed-precondition',
-			'-10',
-			'Incomplete registration. Cannot continue.',
-		);
-	}
-}
-
-function adminOrOwnerGuard(
-	registrationUid: string,
+export default async function callableResendRegistrationEmail(
 	request: CallableRequest<ResendRegistrationEmailRequest>,
-): void {
-	if (!isAdminToken(request.auth?.token) && registrationUid !== request.auth?.uid) {
-		log.warn('Unauthorized registration email resend attempt', {
-			actorUid: request.auth?.uid ?? null,
-			targetUid: registrationUid,
-		});
-		throw new HttpsError(
-			'permission-denied',
-			'-99',
-			'You can only update your own records',
-		);
+): Promise<boolean> {
+	const uid = requireAuthenticatedUid(request);
+	const data = request.data;
+	const recoveryId = data?.recoverQueueId === undefined ? undefined
+		: requireDocumentId(data.recoverQueueId, 'Email queue ID is invalid.');
+	const staff = isAdminToken(request.auth?.token);
+	if (data?.customerId) {
+		if (!staff && data.customerId !== uid) {
+			log.warn('Unauthorized registration email resend attempt', { actorUid: uid, targetUid: data.customerId });
+			throw new HttpsError('permission-denied', '-99', 'You can only update your own records');
+		}
+	} else if (!recoveryId || !staff) {
+		throw new HttpsError('permission-denied', 'Only staff can resolve a customer from an email queue ID.');
 	}
+
+	const db = admin.firestore();
+	const queue = db.collection(COLLECTION_SCHEMA.tmpRegistrationEmails);
+	const originalRef = recoveryId ? queue.doc(recoveryId) : undefined;
+	// Replaying a recovery must address the same replacement, including after a lost response.
+	const emailRef = recoveryId ? queue.doc('recovery_' + createHash('sha256').update(recoveryId).digest('hex')) : queue.doc();
+
+	await db.runTransaction(async (transaction) => {
+		const original = originalRef && await transaction.get(originalRef);
+		const job = original?.data() as EmailJob | undefined;
+		const customerId = data.customerId ?? job?.registrationUid ?? original?.id;
+		if (typeof customerId !== 'string' || !customerId || customerId.includes('/')) {
+			throw new HttpsError('not-found', 'Email job not found.');
+		}
+		const ref = db.doc(`${COLLECTION_SCHEMA.registrations}/${customerId}`);
+		const record = (await transaction.get(ref)).data() as Registration | undefined;
+		if (original && originalRef) {
+			if (!job || (job.registrationUid ?? original.id) !== customerId) {
+				throw new HttpsError('not-found', 'Email job not found for this customer.');
+			}
+			if (job.recoveryQueueId || (await transaction.get(emailRef)).exists) return;
+			requireRecovery(job, record, original.createTime!.toMillis(), data.acknowledgeUncertainDelivery === true);
+
+			const requestedOn = new Date();
+			transaction.create(emailRef, {
+				...job, recoveryOfQueueId: original.id, ...queuedDelivery(requestedOn),
+				deliveryAttemptCount: 0, ...pendingProvider, ...clearedReview,
+			});
+			transaction.update(originalRef, {
+				recoveryQueueId: emailRef.id, deliveryState: 'superseded', deliveryCompletedOn: requestedOn,
+				deliveryRequiresReviewReason: 'Replaced by targeted recovery.',
+			});
+			if (!isCancellation(job)) transaction.update(ref, deliveryTimestamps(deliveryPrefix(job), requestedOn));
+			return;
+		}
+
+		if (!record) throw new HttpsError('not-found', 'Registration not found');
+		if (!isRegistrationComplete(record)) {
+			log.warn('Attempted to resend email for incomplete registration', { uid: record.uid ?? null });
+			throw new HttpsError('failed-precondition', '-10', 'Incomplete registration. Cannot continue.');
+		}
+		ensureQrReady(record);
+		const dateTime = record.dateTimeSlot?.dateTime;
+		if (!dateTime) throw new HttpsError('failed-precondition', 'Missing registration date/time slot');
+		const slot = { id: record.dateTimeSlot?.id ?? '', dateTime };
+		const queuedOn = new Date();
+		transaction.create(emailRef, appointmentEmail(customerId, record, slot, queuedOn, 'manual-resend'));
+		transaction.set(ref, deliveryTimestamps('reminderEmail', queuedOn), { merge: true });
+	});
+	return true;
 }

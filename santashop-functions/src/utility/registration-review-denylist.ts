@@ -4,6 +4,7 @@ import type {
 	Firestore,
 	Transaction,
 } from 'firebase-admin/firestore';
+import { requireDocumentId } from './callable-validation';
 import { HttpsError } from 'firebase-functions/v2/https';
 
 export type ReviewDenylistIntent = Readonly<{
@@ -166,12 +167,7 @@ function matchesActive(
 	);
 }
 
-function identifier(value: string): string {
-	if (!/^[A-Za-z0-9_-]{1,128}$/u.test(value)) {
-		throw new HttpsError('invalid-argument', 'Invalid review record ID.');
-	}
-	return value;
-}
+const identifier = (value: string): string => requireDocumentId(value, 'Invalid review record ID.');
 
 function normalizeEmail(value: string): string {
 	const email = value.trim().toLowerCase();

@@ -1,5 +1,5 @@
 import { readDateTime } from '../utility/date-time-format';
-import { requireObject } from '../utility/callable-validation';
+import { requireDocumentId, requireObject } from '../utility/callable-validation';
 import { HttpsError } from 'firebase-functions/v2/https';
 import type { Child, DateTimeSlot, PublicParameters, Registration } from '../models';
 import { AgeGroup, ToyType, childAgeGroup, getZonedDateKey, hasSlotCapacity, parseCalendarDate } from '../models';
@@ -150,12 +150,7 @@ export const requireCanonicalChildren = (children: Child[] | undefined): Child[]
 	}));
 };
 
-export function requireSlotId(value: unknown): string {
-	if (typeof value !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(value)) {
-		throw new HttpsError('invalid-argument', 'Slot ID is invalid.');
-	}
-	return value;
-}
+export const requireSlotId = (value: unknown): string => requireDocumentId(value, 'Slot ID is invalid.');
 
 export function appointmentSelection(registration: Registration, slot: DateTimeSlot): Partial<Registration> {
 	const { waitingList } = registration;

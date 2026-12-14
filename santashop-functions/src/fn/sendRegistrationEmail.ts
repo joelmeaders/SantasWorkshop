@@ -9,7 +9,7 @@ import { getErrorCode, serializeError } from '../utility/errors';
 import { createFunctionLogger } from '../utility/observability';
 import { normalizeDateTime } from '../utility/date-time-format';
 import {
-	EMAIL_EVENT_MAX_AGE_MS, clearedErrors, clearedReview, pendingProvider, deliveryPrefix,
+	EMAIL_EVENT_MAX_AGE_MS, clearedErrors, clearedReview, pendingProvider, deliveryPrefix, deliveryTimestamps,
 	getSupersededReason, isCancellation, type EmailJob,
 } from '../utility/registration-delivery';
 import { prepareMessage, type RegistrationMessage, type ResolvedEmailPayload } from '../utility/registration-message';
@@ -110,11 +110,7 @@ async function updateRegistrationStatus(
 		if (getSupersededReason(document, record)) return;
 		const updates = 'failedOn' in status
 			? { [prefix + 'FailedOn']: status.failedOn }
-			: {
-				[prefix + 'QueuedOn']: status.queuedOn,
-				[prefix + 'SentOn']: status.sentOn,
-				[prefix + 'FailedOn']: false,
-			};
+			: deliveryTimestamps(prefix, status.queuedOn, status.sentOn);
 		transaction.set(registrationDocRef, updates, { merge: true });
 	});
 }

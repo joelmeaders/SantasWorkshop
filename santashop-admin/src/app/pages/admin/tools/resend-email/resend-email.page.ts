@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import {
 	AlertController, LoadingController, IonContent, IonCardHeader, IonList, IonItem, IonInput, IonButton,
@@ -32,6 +32,7 @@ export class ResendEmailPage {
 	private readonly alerts = inject(AlertController);
 	private readonly loading = inject(LoadingController);
 
+	private readonly sending = signal(false);
 	public readonly form = new FormGroup({
 		recoverQueueId: new FormControl(''),
 		acknowledgeUncertainDelivery: new FormControl(false, { nonNullable: true }),
@@ -44,11 +45,20 @@ export class ResendEmailPage {
 
 	public get canSend(): boolean {
 		const { recoverQueueId, emailAddress } = this.form.controls;
-		return this.form.valid && !!(recoverQueueId.value?.trim() || emailAddress.value);
+		return !this.sending() && this.form.valid && !!(recoverQueueId.value?.trim() || emailAddress.value);
 	}
 
 	public async searchAndSend(): Promise<void> {
 		if (!this.canSend) return;
+		this.sending.set(true);
+		try {
+			await this.queueEmail();
+		} finally {
+			this.sending.set(false);
+		}
+	}
+
+	private async queueEmail(): Promise<void> {
 		const values = this.form.getRawValue();
 		const recoverQueueId = values.recoverQueueId?.trim();
 		let address = values.emailAddress?.toLowerCase() ?? '';

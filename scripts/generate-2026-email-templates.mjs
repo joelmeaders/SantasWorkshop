@@ -1,24 +1,11 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
-import './generate-waiting-list-email-templates.mjs';
 import { createRequire } from 'node:module';
-const require = createRequire(
-	new URL('../santashop-functions/package.json', import.meta.url),
-);
-const previewQr = await require('qrcode').toDataURL('PREVIEW-ONLY-JOY26ABC', {
-	width: 432,
-	margin: 4,
-});
-import { fileURLToPath } from 'node:url';
+import { pathToFileURL } from 'node:url';
+
+const directory = new URL('../santashop-admin/src/assets/email-templates/2026/', import.meta.url);
+const address = '1812 35th Street, Denver, CO 80216';
 
 // Historical content: 0b53b93^:santashop-functions/src/utility/assets/reg-conf-email.json.
-// Keep the six editable artifacts reproducible without introducing another runtime.
-const output = fileURLToPath(
-	new URL(
-		'../santashop-admin/src/assets/email-templates/2026/',
-		import.meta.url,
-	),
-);
-mkdirSync(output, { recursive: true });
 const app = '{{registrationUrl}}';
 const website = 'https://www.denversantaclausshop.org/';
 // Original hosted DSCS logo from the 2025 email.
@@ -29,6 +16,19 @@ const map =
 	'https://www.google.com/maps/search/?api=1&query=1812%2035th%20Street%20Denver%20CO%2080216';
 const copies = {
 	en: {
+		dates: 'Shop dates: December 11, 12, 14, and 15, 2026.',
+		waitingList: {
+			title: 'More appointment times are open!',
+			intro: 'We added more spots at the Denver Santa Claus Shop. These spots will fill very fast. Visit the site now to choose a date and time and finish your registration.',
+			booking: 'Choose an available appointment time when registering.',
+			notice: 'This email does not save a spot for you.',
+			button: 'Choose a date and time',
+			manage: 'Manage waiting list emails',
+			faq: 'Questions? Read our FAQ',
+			faqUrl: 'https://denversantaclausshop.org/faq-english/',
+			footer: 'You received this email because you joined our waiting list. You can leave the list at any time.',
+			team: 'Your Denver Santa Claus Shop volunteers',
+		},
 		tradition: 'A Denver holiday tradition',
 		mission: 'A Toy for Every Girl & Boy',
 		greeting: 'Hello {{firstName}},',
@@ -78,11 +78,10 @@ const copies = {
 		register: 'Register again',
 		again: 'If you would still like to attend, sign in and complete a new registration. You’ll receive a new ticket after registering.',
 		venue: 'Shop Venue',
-		venueNote: '1812 35th Street, Denver, CO 80216',
 		directions:
 			'At the corner of Brighton Blvd and 35th Street. Parking is free on the south side of the building.',
 		opening:
-			'Shop dates: December 11, 12, 14, and 15, 2026. Please arrive at your scheduled appointment time.',
+			'Please arrive at your scheduled appointment time.',
 		map: 'View Shop Venue on map',
 		faq: 'What to expect',
 		help: 'A question before your visit?',
@@ -96,6 +95,19 @@ const copies = {
 		site: 'Our website',
 	},
 	es: {
+		dates: 'Fechas de la tienda: 11, 12, 14 y 15 de diciembre de 2026.',
+		waitingList: {
+			title: '¡Hay más horarios disponibles!',
+			intro: 'Agregamos más lugares en Denver Santa Claus Shop. Se llenarán muy rápido. Entra al sitio ahora para elegir una fecha y hora y terminar tu registro.',
+			booking: 'Elige una hora de cita disponible al inscribirte.',
+			notice: 'Este correo no reserva un lugar para ti.',
+			button: 'Elegir fecha y hora',
+			manage: 'Administrar correos de la lista de espera',
+			faq: '¿Tienes preguntas? Lee las preguntas frecuentes',
+			faqUrl: 'https://denversantaclausshop.org/faq-espanol/',
+			footer: 'Recibiste este correo porque te uniste a nuestra lista de espera. Puedes salir de la lista en cualquier momento.',
+			team: 'Tus voluntarios de Denver Santa Claus Shop',
+		},
 		tradition: 'Una tradición navideña de Denver',
 		mission: 'Un juguete para cada niña y niño',
 		greeting: 'Hola {{firstName}}:',
@@ -145,11 +157,10 @@ const copies = {
 		register: 'Inscribirme de nuevo',
 		again: 'Si todavía deseas asistir, inicia sesión y completa una nueva inscripción. Recibirás un nuevo boleto después de inscribirte.',
 		venue: 'Lugar de la tienda',
-		venueNote: '1812 35th Street, Denver, CO 80216',
 		directions:
 			'En la esquina de Brighton Blvd y 35th Street. El estacionamiento es gratuito en el lado sur del edificio.',
 		opening:
-			'Fechas de la tienda: 11, 12, 14 y 15 de diciembre de 2026. Llega a la hora de tu cita programada.',
+			'Llega a la hora de tu cita programada.',
 		map: 'Ver el lugar de la tienda en el mapa',
 		faq: 'Qué puedes esperar',
 		help: '¿Tienes alguna pregunta?',
@@ -171,46 +182,59 @@ const heading = (text) =>
 const paragraph = (text) =>
 	`<p style="margin:0 0 18px;font-size:16px;line-height:1.7">${text}</p>`;
 
-for (const language of ['en', 'es']) {
-	const c = copies[language];
+function writeStarter(output, details, samples, indent = 2) {
+	const template = {
+		...details,
+		seasonalReviewRequired: true,
+		seasonalDetailsReviewed: false,
+		fieldMappings: Object.entries(samples).map(([name, sampleValue]) => ({ name, mapping: name, sampleValue })),
+	};
+	const data = JSON.stringify({ format: 'santashop-email-template', version: 1, template }, null, indent);
+	writeFileSync(new URL(template.key + '.json', output), data + '\n');
+}
+
+export async function generateStarters({ output = directory, waitingListOnly = false } = {}) {
+	mkdirSync(output, { recursive: true });
+	for (const [language, copy] of Object.entries(copies)) {
+		writeWaitingList(output, language, copy);
+	}
+	if (waitingListOnly) return;
+
+	const require = createRequire(new URL('../santashop-functions/package.json', import.meta.url));
+	const previewQr = await require('qrcode').toDataURL('PREVIEW-ONLY-JOY26ABC', { width: 432, margin: 4 });
+	for (const [language, copy] of Object.entries(copies)) {
+		for (const kind of ['confirmation', 'reminder', 'cancellation']) {
+			writeRegistration(output, language, copy, kind, previewQr);
+		}
+	}
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await generateStarters();
+
+function writeRegistration(output, language, c, kind, previewQr) {
 	const faq = `${website}${language === 'es' ? 'faq-espanol' : 'faq-english'}/`;
-	for (const kind of ['confirmation', 'reminder', 'cancellation']) {
-		const copy = c[kind];
-		const cancelled = kind === 'cancellation';
-		const deliveryProfile =
-			kind === 'reminder' ? 'event-reminder' : `registration-${kind}`;
-		const key = `${deliveryProfile}-2026-${language}`;
-		const fieldNames = cancelled
-			? ['firstName', 'eventName', 'dateTime', 'registrationUrl']
-			: [
-					'firstName',
-					'eventName',
-					'dateTime',
-					'qrCodeUrl',
-					'code',
-					'registrationUrl',
-				];
-		const samples = {
-			registrationUrl: 'https://register.denversantaclausshop.org/',
-			firstName: language === 'es' ? 'María' : 'Jordan',
-			eventName: '2026 Denver Santa Claus Shop',
-			dateTime:
-				language === 'es'
-					? 'sábado, 12 de diciembre, 11:00 a. m.'
-					: 'Saturday, December 12 at 11:00 AM',
-			qrCodeUrl: previewQr,
-			code: 'JOY26ABC',
-		};
-		const ticket = cancelled
-			? ''
-			: `<tr><td align="center" style="padding:28px 24px;background:#ffffff;border-bottom:2px dashed #ddccb3">${heading(c.ticket)}${paragraph(c.ticketHelp)}<img src="{{qrCodeUrl}}" width="432" height="432" alt="${c.qrAlt}" style="display:block;width:100%;height:auto;max-width:432px;margin:20px auto;background:#fff;color:#243c34;font-size:14px"><p style="font-size:11px;letter-spacing:2px;margin:12px 0 8px;color:#53645d">${c.code}</p><p style="margin:0;color:#8e233c;font:700 28px/1.4 'Courier New',monospace;letter-spacing:3px">{{code}}</p></td></tr>`;
-		const body = cancelled
-			? `${paragraph(c.again)}${paragraph(c.account)}${button(c.register, app)}`
-			: `${heading(c.bring)}<ol style="padding-left:24px;margin:0 0 24px;font-size:16px;line-height:1.9">${c.items.map((item) => `<li>${item}</li>`).join('')}</ol>${paragraph(c.alternate)}${paragraph(c.punctual)}${paragraph(c.account)}${button(c.manage, app)}`;
-		const venue = cancelled
-			? ''
-			: `<tr><td class="pad" style="padding:28px 36px;background:#f6f0e6">${heading(c.venue)}${paragraph(c.venueNote)}${paragraph(c.directions)}${paragraph(c.opening)}<a href="${map}" style="color:#155344;font-weight:bold;line-height:1.6">${c.map}</a><br><a href="https://www.rtd-denver.com/" style="color:#155344;font-weight:bold;line-height:1.6">${c.transit}</a></td></tr>`;
-		const html = `<!doctype html>
+	const copy = c[kind];
+	const cancelled = kind === 'cancellation';
+	const deliveryProfile =
+		kind === 'reminder' ? 'event-reminder' : `registration-${kind}`;
+	const key = `${deliveryProfile}-2026-${language}`;
+	const samples = {
+		firstName: language === 'es' ? 'María' : 'Jordan',
+		eventName: '2026 Denver Santa Claus Shop',
+		dateTime: language === 'es' ? 'sábado, 12 de diciembre, 11:00 a. m.' : 'Saturday, December 12 at 11:00 AM',
+		...(cancelled ? {} : { qrCodeUrl: previewQr, code: 'JOY26ABC' }),
+		registrationUrl: 'https://register.denversantaclausshop.org/',
+	};
+	const ticket = cancelled
+		? ''
+		: `<tr><td align="center" style="padding:28px 24px;background:#ffffff;border-bottom:2px dashed #ddccb3">${heading(c.ticket)}${paragraph(c.ticketHelp)}<img src="{{qrCodeUrl}}" width="432" height="432" alt="${c.qrAlt}" style="display:block;width:100%;height:auto;max-width:432px;margin:20px auto;background:#fff;color:#243c34;font-size:14px"><p style="font-size:11px;letter-spacing:2px;margin:12px 0 8px;color:#53645d">${c.code}</p><p style="margin:0;color:#8e233c;font:700 28px/1.4 'Courier New',monospace;letter-spacing:3px">{{code}}</p></td></tr>`;
+	const body = cancelled
+		? `${paragraph(c.again)}${paragraph(c.account)}${button(c.register, app)}`
+		: `${heading(c.bring)}<ol style="padding-left:24px;margin:0 0 24px;font-size:16px;line-height:1.9">${c.items.map((item) => `<li>${item}</li>`).join('')}</ol>${paragraph(c.alternate)}${paragraph(c.punctual)}${paragraph(c.account)}${button(c.manage, app)}`;
+	const venue = cancelled
+		? ''
+		: `<tr><td class="pad" style="padding:28px 36px;background:#f6f0e6">${heading(c.venue)}${paragraph(address)}${paragraph(c.directions)}${paragraph(c.dates + ' ' + c.opening)}<a href="${map}" style="color:#155344;font-weight:bold;line-height:1.6">${c.map}</a><br><a href="https://www.rtd-denver.com/" style="color:#155344;font-weight:bold;line-height:1.6">${c.transit}</a></td></tr>`;
+	const html = `<!doctype html>
 <html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${copy.subject}</title>
 <style>@media only screen and (max-width:620px){.shell{width:100%!important}.pad{padding-left:22px!important;padding-right:22px!important}.hero-title{font-size:32px!important} }</style></head>
 <body style="margin:0;padding:0;background:#eee8de;color:#243c34;font-family:Arial,Helvetica,sans-serif;-webkit-text-size-adjust:100%">
@@ -225,56 +249,73 @@ ${ticket}<tr><td class="pad" style="padding:32px 36px">${body}</td></tr>${venue}
 <tr><td class="pad" style="padding:30px 36px">${heading(c.help)}${paragraph(c.helpText)}<p style="font-size:15px;line-height:2;margin:0"><a href="${faq}" style="color:#8e233c;font-weight:bold">${c.faqButton}</a><br><a href="${facebook}" style="color:#155344">${c.contact}</a></p><p style="margin:28px 0 0;line-height:1.7;font-size:15px">${c.closing}<br><strong>${c.team}</strong></p></td></tr>
 <tr><td align="center" style="padding:24px;border-top:1px solid #ddccb3;color:#53645d;font-size:12px;line-height:1.8"><p style="margin:0 0 12px;font:italic 16px/1.6 Georgia,'Times New Roman',serif;color:#8e233c">${c.footer}</p><a href="${website}" style="color:#155344">${c.site}</a><br>Denver Santa Claus Shop · 2026</td></tr>
 </table><!--[if mso]></td></tr></table><![endif]--></td></tr></table></body></html>`;
-		const textPart = [
-			c.greeting,
-			copy.intro,
-			`${cancelled ? c.previous : c.appointment}\n{{dateTime}}\n${c.timezone}`,
-			cancelled
-				? c.again
-				: `${c.ticket}\n${c.code}: {{code}}\n{{qrCodeUrl}}\n\n${c.bring}\n${c.items.map((item) => '- ' + item).join('\n')}\n\n${c.alternate}\n\n${c.punctual}`,
-			c.account,
-			`${cancelled ? c.register : c.manage}: ${app}`,
-			...(cancelled
-				? []
-				: [
-						c.venueNote,
-						c.directions,
-						c.opening,
-						c.map + ': ' + map,
-						c.transit + ': https://www.rtd-denver.com/',
-					]),
-			c.faqButton + ': ' + faq,
-			c.contact + ': ' + facebook,
-			c.closing + '\n' + c.team,
-			c.mission,
-		].join('\n\n');
-		const template = {
-			key,
-			deliveryProfile,
-			language,
-			displayName: `2026 ${kind} · ${language === 'es' ? 'Español' : 'English'}`,
-			awsTemplateName: `dscs-${key}`,
-			description:
-				'2026 starter with confirmed shop dates, address, and directions.',
-			notes: 'Venue and dates confirmed for 2026. Appointment preview is fictional.',
-			subjectPart: copy.subject,
-			html,
-			textPart,
-			seasonalReviewRequired: true,
-			seasonalDetailsReviewed: false,
-			fieldMappings: fieldNames.map((name) => ({
-				name,
-				mapping: name,
-				sampleValue: samples[name],
-			})),
-		};
-		writeFileSync(
-			`${output}${key}.json`,
-			JSON.stringify(
-				{ format: 'santashop-email-template', version: 1, template },
-				null,
-				2,
-			) + '\n',
-		);
-	}
+	const textPart = [
+		c.greeting,
+		copy.intro,
+		`${cancelled ? c.previous : c.appointment}\n{{dateTime}}\n${c.timezone}`,
+		cancelled
+			? c.again
+			: `${c.ticket}\n${c.code}: {{code}}\n{{qrCodeUrl}}\n\n${c.bring}\n${c.items.map((item) => '- ' + item).join('\n')}\n\n${c.alternate}\n\n${c.punctual}`,
+		c.account,
+		`${cancelled ? c.register : c.manage}: ${app}`,
+		...(cancelled
+			? []
+			: [
+					address,
+					c.directions,
+					c.dates + ' ' + c.opening,
+					c.map + ': ' + map,
+					c.transit + ': https://www.rtd-denver.com/',
+				]),
+		c.faqButton + ': ' + faq,
+		c.contact + ': ' + facebook,
+		c.closing + '\n' + c.team,
+		c.mission,
+	].join('\n\n');
+	writeStarter(output, {
+		key,
+		deliveryProfile,
+		language,
+		displayName: `2026 ${kind} · ${language === 'es' ? 'Español' : 'English'}`,
+		awsTemplateName: `dscs-${key}`,
+		description:
+			'2026 starter with confirmed shop dates, address, and directions.',
+		notes: 'Venue and dates confirmed for 2026. Appointment preview is fictional.',
+		subjectPart: copy.subject,
+		html,
+		textPart,
+	}, samples);
+}
+
+function writeWaitingList(output, language, c) {
+	const copy = c.waitingList;
+	const key = 'waiting-list-capacity-2026-' + language;
+	const dates = c.dates + ' ' + copy.booking;
+	const venue = address + '. ' + c.directions;
+	const html = `<!DOCTYPE html><html lang="${language}"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${copy.title}</title></head>
+<body style="margin:0;padding:0;background:#f5f0e8;color:#263d35;font-family:Arial,Helvetica,sans-serif;word-wrap:break-word">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f5f0e8"><tr><td align="center" style="padding:24px 12px">
+<table role="presentation" width="600" cellspacing="0" cellpadding="0" style="width:100%;max-width:600px;background:#fff;border-radius:20px;overflow:hidden">
+<tr><td align="center" style="padding:28px;background:#173e32"><img src="${logo}" width="190" alt="Denver Santa Claus Shop" style="display:block;max-width:100%;height:auto;color:white"><p style="margin:20px 0 0;color:#fff;font-size:16px;font-weight:bold">Denver Santa Claus Shop</p></td></tr>
+<tr><td style="padding:32px 28px"><h1 style="margin:0 0 24px;color:#a82b32;font-size:30px;line-height:1.2">${copy.title}</h1><p style="font-size:18px;line-height:1.6">${c.greeting}</p><p style="font-size:18px;line-height:1.6">${copy.intro}</p><p style="font-size:16px;line-height:1.6">${dates}</p><p style="font-size:16px;line-height:1.6">${venue}</p><p style="font-size:16px;line-height:1.6"><a href="https://www.rtd-denver.com/" style="color:#173e32">${c.transit}</a></p><p style="font-size:16px;line-height:1.6">${c.account}</p>
+<table role="presentation" cellspacing="0" cellpadding="0" style="margin:28px 0"><tr><td style="background:#a82b32;border-radius:8px;text-align:center"><a href="{{registrationUrl}}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:17px 24px;color:#fff;text-decoration:none;font-size:18px;font-weight:bold">${copy.button}</a></td></tr></table>
+<p style="padding:18px;background:#f7f0de;border-left:4px solid #c09a39;font-size:17px;line-height:1.5">${copy.notice}</p><p style="font-size:16px;line-height:1.6">${copy.team}</p></td></tr>
+<tr><td style="padding:24px 28px;background:#edf2ed;font-size:14px;line-height:1.6"><p><a href="${copy.faqUrl}" target="_blank" rel="noopener noreferrer" style="color:#173e32;text-decoration:underline">${copy.faq}</a></p><p>${copy.footer}</p><a href="{{waitingListUrl}}" target="_blank" rel="noopener noreferrer" style="color:#173e32;text-decoration:underline">${copy.manage}</a></td></tr></table></td></tr></table></body></html>`;
+	const samples = {
+		firstName: language === 'es' ? 'María' : 'Alex',
+		registrationUrl:
+			'https://register.denversantaclausshop.org/pre-registration/overview',
+		waitingListUrl:
+			'https://register.denversantaclausshop.org/?mode=sign-in&waitingList=manage',
+	};
+	writeStarter(output, {
+		key,
+		deliveryProfile: 'waiting-list-capacity',
+		displayName: `Waiting list capacity · ${language === 'es' ? 'Español' : 'English'}`,
+		language,
+		awsTemplateName: key,
+		subjectPart: copy.title,
+		html,
+		textPart: `${c.greeting}\n\n${copy.intro}\n\n${dates}\n\n${venue}\n\n${c.transit}: https://www.rtd-denver.com/\n\n${c.account}\n\n${copy.button}: {{registrationUrl}}\n\n${copy.notice}\n\n${copy.team}\n\n${copy.faq}: ${copy.faqUrl}\n\n${copy.footer}\n${copy.manage}: {{waitingListUrl}}`,
+	}, samples, '\t');
 }

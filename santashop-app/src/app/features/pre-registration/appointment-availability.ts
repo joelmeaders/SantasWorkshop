@@ -31,3 +31,11 @@ export function availableAppointments(source: Signal<DateTimeSlot[] | null | und
 	});
 	return { slots, days };
 }
+
+export function sameAppointment(current: DateTimeSlot | undefined, slot: DateTimeSlot): boolean {
+	return !!current && current.id === slot.id && current.dateTime.getTime() === slot.dateTime.getTime();
+}
+
+export function requiresAppointmentReview(error: unknown): boolean {
+	return (error as { details?: { reason?: string } })?.details?.reason === 'appointment-review-required';
+}

@@ -10,7 +10,7 @@ import type { DateTimeSlot } from '@santashop/models';
 import { Observable, catchError, map, of, startWith, switchMap } from 'rxjs';
 import { TimeSlotPipe, timestampToDate } from '@santashop/core';
 import { LocalizedDatePipe } from '../../../../shared/pipes/localized-date.pipe';
-import { availableAppointments, isUpcoming, remainingCapacity } from '../../appointment-availability';
+import { availableAppointments, isUpcoming, remainingCapacity, sameAppointment } from '../../appointment-availability';
 
 function toSlot(slot: DateTimeSlot): DateTimeSlot {
 	return { ...slot, dateTime: timestampToDate(slot.dateTime) };
@@ -81,7 +81,6 @@ export class ChangeDatetimeModalComponent {
 	}
 
 	public isCurrentSlot(slot: DateTimeSlot): boolean {
-		const current = this.currentSlotValue();
-		return !!current && current.id === slot.id && current.dateTime.getTime() === slot.dateTime.getTime();
+		return sameAppointment(this.currentSlotValue(), slot);
 	}
 }

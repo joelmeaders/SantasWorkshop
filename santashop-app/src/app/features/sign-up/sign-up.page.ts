@@ -7,7 +7,6 @@ import {
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import {
-	AlertController,
 	ModalController,
 	IonContent,
 	IonGrid,
@@ -39,6 +38,7 @@ import {
 } from '@santashop/core/customer';
 import { PrivacyPolicyModalComponent } from '../../shared/components/privacy-policy-modal/privacy-policy-modal.component';
 import { TermsOfServiceModalComponent } from '../../shared/components/terms-of-service-modal/terms-of-service-modal.component';
+import { CustomerDialogs } from '../../shared/customer-dialogs';
 import { SignUpPageService } from './sign-up.page.service';
 import { RouterLink } from '@angular/router';
 import { ReactiveFormsModule } from '@angular/forms';
@@ -86,7 +86,7 @@ import { arrowBackSharp } from 'ionicons/icons';
 export class SignUpPage {
 	private readonly changeDetectorRef = inject(ChangeDetectorRef);
 	private readonly viewService = inject(SignUpPageService);
-	private readonly alertController = inject(AlertController);
+	private readonly dialogs = inject(CustomerDialogs);
 	private readonly translateService = inject(TranslateService);
 	private readonly modalController = inject(ModalController);
 	private readonly analytics = inject(AnalyticsWrapper);
@@ -147,34 +147,15 @@ export class SignUpPage {
 
 		if (!emailAddress) return false;
 
-		const alert = await this.alertController.create({
-			header: this.translateService.instant('SIGNUP.CONFIRM_EMAIL'),
-			subHeader: emailAddress,
-			message: this.translateService.instant('SIGNUP.CONFIRM_EMAIL_MSG'),
-			buttons: [
-				{
-					text: this.translateService.instant('COMMON.GO_BACK'),
-					role: 'cancel',
-				},
-				{
-					text: this.translateService.instant('COMMON.YES'),
-					role: 'confirm',
-					cssClass: 'confirm-delete-button',
-				},
-			],
+		const confirmed = await this.dialogs.confirm({
+			header: 'SIGNUP.CONFIRM_EMAIL', message: 'SIGNUP.CONFIRM_EMAIL_MSG', subHeader: emailAddress,
+			cancel: 'COMMON.GO_BACK', confirm: 'COMMON.YES', emphasize: 'confirm',
 		});
-
-		await alert.present();
-		const shouldContinue = await alert.onDidDismiss();
-
 		this.analytics.logEventWithParams('email_confirmation_dialog', {
-			outcome:
-				shouldContinue.role === 'confirm' ? 'confirmed' : 'dismissed',
+			outcome: confirmed ? 'confirmed' : 'dismissed',
 		});
-		if (shouldContinue.role === 'confirm')
-			this.analytics.logEvent('confirmed_email');
-
-		return shouldContinue.role === 'confirm';
+		if (confirmed) this.analytics.logEvent('confirmed_email');
+		return confirmed;
 	}
 
 	public async showPrivacyPolicyModal(): Promise<void> {

@@ -334,7 +334,7 @@ export function configImpact(path, beforeText, afterText, readBefore, readAfter)
 	try {
 		const yaml = path.endsWith('.yaml');
 		const result = handler(parse(beforeText, yaml), parse(afterText, yaml), [readBefore, readAfter]);
-		return [...new Set(result)].sort();
+		return [...new Set(result)].sort((a, b) => a < b ? -1 : Number(a > b));
 	} catch {
 		// Missing history, unsupported lock references, and malformed config must
 		// select checks instead of silently skipping a potentially affected unit.

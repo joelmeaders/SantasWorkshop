@@ -75,6 +75,21 @@ export function childFixture(programYear, id) {
 	};
 }
 
+// Callable inputs use calendar dates, not timestamps from a Firestore read.
+export function checkInFixture(year, registration, edit = false) {
+	const children = [0, 1, 2].map(id => childFixture(year, id));
+	if (edit) children[0].firstName = 'Edited';
+	return { ...registration, children };
+}
+
+export function onsiteFixture(year, runId, slotId, account) {
+	const { id, firstName, lastName, emailAddress, zipCode } = account;
+	return checkInFixture(year, {
+		uid: `${runId}-${id}`, firstName, lastName, emailAddress, zipCode,
+		qrcode: 'onsite', dateTimeSlot: { id: slotId }, mutationId: crypto.randomUUID(),
+	});
+}
+
 export function isCustomerCallable(config, url, method) {
 	const target = new URL(url);
 	return (

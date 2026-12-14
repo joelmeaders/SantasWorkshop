@@ -1,6 +1,6 @@
 import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import {
-	type ResolveRegistrationScanRequest,
+	isRegistrationCode, type ResolveRegistrationScanRequest,
 	type ResolveRegistrationScanResult,
 } from '../models';
 import { canCheckInToken } from '../utility/capabilities';
@@ -13,7 +13,7 @@ const normalizeRequest = (data: unknown): ResolveRegistrationScanRequest => {
 	const values = data as Record<string, unknown>;
 	const code = typeof values['code'] === 'string' ? values['code'].trim() : '';
 	const inputMethod = values['inputMethod'];
-	if (!/^[A-Za-z0-9]{8}$/.test(code)) {
+	if (!isRegistrationCode(code)) {
 		throw new HttpsError('invalid-argument', 'Enter a valid 8-character code.');
 	}
 	if (inputMethod !== 'camera' && inputMethod !== 'manual') {
@@ -34,10 +34,6 @@ export default async function resolveRegistrationScan(
 			'Check-in access is required to scan registrations.',
 		);
 	}
-	const data = normalizeRequest(request.data);
-	return resolveRegistrationCode(
-		data.code,
-		data.inputMethod,
-		request.auth.uid,
-	);
+	const { code, inputMethod } = normalizeRequest(request.data);
+	return resolveRegistrationCode(code, inputMethod, request.auth.uid);
 }

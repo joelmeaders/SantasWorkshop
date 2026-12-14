@@ -225,6 +225,50 @@ describe('registration scan resolution', () => {
 		});
 	});
 
+	it.each([true, false])('blocks a current cancelled ticket (audit log available = %s)', async (logged) => {
+		const { resolveRegistrationCode: scan } = await loadResolver();
+		const cancelledOn = new Date('2025-12-10T18:00:00Z');
+		const now = new Date('2025-12-10T18:02:00Z');
+		adminMock.setCollectionDocs('registrations', [{
+			id: 'customer-1',
+			data: { qrcode: 'ABCD1234', cancelledOn, cancellationLogId: 'log-1' },
+		}]);
+		const cancellation = { uid: 'customer-1', cancelledOn, source: 'registration-review' };
+		if (logged) adminMock.setDocSnapshot('cancellations/log-1', cancellation);
+		const result = await scan('ABCD1234', 'manual', 'staff', now);
+		expect(result).toMatchObject({
+			disposition: 'cancelled',
+			registration: { uid: 'customer-1' },
+			attempt: {
+				customerId: 'customer-1', scannerUid: 'staff', inputMethod: 'manual',
+				elapsedSeconds: 120, priorEventOn: cancelledOn, codeSuffix: '1234',
+			},
+		});
+		if (logged) expect(result).toHaveProperty('cancellation', cancellation);
+		else expect(result).not.toHaveProperty('cancellation');
+		expect(result).not.toHaveProperty('priorCheckIn');
+		expect(adminMock.transactionSet).toHaveBeenCalledWith(
+			adminMock.getDocRef('registrationScanRiskSummaries/2025_customer-1'),
+			expect.objectContaining({ cancelledCodeAttemptCount: 1, lateDuplicateAttemptCount: 0, totalRiskAttemptCount: 1 }),
+		);
+		if (result.disposition !== 'cancelled') throw new Error('Expected a cancelled ticket');
+		const saved = adminMock.getDocRef('registrationScanAttempts/' + result.attempt.id).create;
+		expect(saved).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+			codeFingerprint: expect.stringMatching(/^[a-f0-9]{64}$/), codeSuffix: '1234', outcome: 'cancelled',
+		}));
+		expect(JSON.stringify(saved.mock.calls)).not.toContain('ABCD1234');
+	});
+
+	it('does not count a superseded ticket from an earlier program year against this season', async () => {
+		const { resolveRegistrationCode: scan } = await loadResolver();
+		adminMock.setCollectionDocs('registrations', []);
+		adminMock.setCollectionDocs('cancellations', [{
+			id: 'old', data: { uid: 'customer-1', programYear: 2024, supersededConfirmationCode: 'ABCD1234' },
+		}]);
+		await expect(scan('ABCD1234', 'camera', 'staff')).resolves.toEqual({ disposition: 'not-found' });
+		expect(adminMock.getCollectionRef('registrationScanAttempts').doc).not.toHaveBeenCalled();
+	});
+
 	it('rejects ambiguous registration and cancellation code matches', async () => {
 		const { resolveRegistrationCode } = await loadResolver();
 		adminMock.setCollectionDocs('registrations', [

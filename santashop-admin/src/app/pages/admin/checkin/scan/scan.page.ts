@@ -18,7 +18,7 @@ import { HeaderComponent } from '../../../../shared/components/header/header.com
 import { addIcons } from 'ionicons';
 import { camera } from 'ionicons/icons';
 import {
-	type ResolveRegistrationScanRequest,
+	isRegistrationCode, type ResolveRegistrationScanRequest,
 	type ResolveRegistrationScanResult,
 } from '@santashop/models';
 import { RegistrationScanService } from '../../../../shared/services/registration-scan.service';
@@ -179,7 +179,7 @@ export class ScanPage {
 		let message = 'Manually type the code located below the QR image';
 		const alertOkHandler = (value: Record<string, string>): boolean => {
 			const code = (value[0] ?? '').trim();
-			if (!/^[A-Za-z0-9]{8}$/.test(code)) {
+			if (!isRegistrationCode(code)) {
 				message =
 					'Enter 8 letters or numbers, as shown below the QR image.';
 				alert.message = this.language.text(message);

@@ -2,6 +2,8 @@ import type { CheckIn } from './check-in';
 import type { RegistrationCancellation } from './cancellation';
 import type { Registration } from './registration';
 
+export const isRegistrationCode = (code: string): boolean => /^[A-Za-z0-9]{8}$/.test(code);
+
 export type ScanDisposition =
 	| 'eligible'
 	| 'duplicate-accidental'

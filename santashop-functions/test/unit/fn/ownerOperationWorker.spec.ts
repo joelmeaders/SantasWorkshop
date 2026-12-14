@@ -59,6 +59,7 @@ describe('owner operation worker', () => {
 		db.setDocSnapshot('ownerOperationLocks/' + operation, task.data);
 		db.module.firestore.mockReturnValue({
 			collection: db.collection,
+			getAll: db.getAll,
 			runTransaction: db.runTransaction,
 			bulkWriter: () => ({ set, close }),
 		});
@@ -175,6 +176,60 @@ describe('owner operation worker', () => {
 			],
 		});
 	});
+	it('does not report a repair as successful if an individual write fails after queuing', async () => {
+		const record = arrange('repair-checkin-flags');
+		db.setCollectionDocs('checkins', [{ id: 'first', data: {} }, { id: 'second', data: {} }]);
+		db.setDocSnapshot('registrations/first', { hasCheckedIn: false });
+		db.setDocSnapshot('registrations/second', { hasCheckedIn: false });
+		const failure = new Error('Repair was rejected');
+		set.mockRejectedValueOnce(failure).mockResolvedValueOnce(undefined);
+		await expect(worker(task)).rejects.toThrow(failure.message);
+		expect(close).toHaveBeenCalledOnce();
+		expect(record).toMatchObject({ status: 'failed', errorMessage: failure.message });
+		expect(record).not.toHaveProperty('result');
+	});
+
+	it('repairs a shopper only once across pages of visits and excludes on-site and missing registrations', async () => {
+		const record = arrange('repair-checkin-flags');
+		const rows = Array.from({ length: 260 }, (_, n) => {
+			const id = 'shopper-' + n;
+			db.setDocSnapshot('registrations/' + id, { hasCheckedIn: false }, n !== 250);
+			return { id, data: {} };
+		});
+		db.setCollectionDocs('checkins', [
+			...rows, { id: 'onsite', data: {} }, { id: 'again', data: { customerId: 'shopper-0' } },
+		]);
+		await worker(task);
+		expect(record).toMatchObject({ status: 'succeeded', result: { repaired: 259 } });
+		expect(set.mock.calls.map(([ref]) => ref.path)).toEqual(
+			rows.filter(({ id }) => id !== 'shopper-250').map(({ id }) => 'registrations/' + id),
+		);
+	});
+
+	it('keeps the lock until the last write settles when a stats update is rejected', async () => {
+		const operation = 'rebuild-checkin-stats';
+		const record = arrange(operation);
+		const lock = db.getDocRef('ownerOperationLocks/' + operation);
+		const visit = db.getDocRef('checkins/first');
+		db.getCollectionRef('checkins').get.mockResolvedValue({
+			docs: [{ ref: visit, data: () => ({ checkInDateTime: { toDate: () => new Date('2025-12-11T01:00Z') } }) }],
+		});
+		const pending = Promise.withResolvers<void>();
+		const started = Promise.withResolvers<void>();
+		set.mockRejectedValueOnce(new Error('Stats update refused')).mockImplementationOnce(() => {
+			started.resolve();
+			return pending.promise;
+		});
+		const run = worker(task);
+		await started.promise;
+		expect(record).toHaveProperty('status', 'running');
+		expect(lock.delete).not.toHaveBeenCalled();
+		pending.resolve();
+		await expect(run).rejects.toThrow('Stats update refused');
+		expect(record).toMatchObject({ status: 'failed', errorMessage: 'Stats update refused' });
+		expect(lock.delete).toHaveBeenCalledOnce();
+	});
+
 	it('rebuilds Denver check-in totals from only the selected year', async () => {
 		const visit = fc.record({
 			children: fc.nat(12),

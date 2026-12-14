@@ -6,6 +6,7 @@ import {
 } from './ownerOperationStore';
 import {
 	COLLECTION_SCHEMA,
+	type CheckIn, type CheckInStats,
 	type OwnerOperationCounts,
 	type OwnerOperationResult,
 	type OwnerScheduleSlotInput,
@@ -27,6 +28,7 @@ const BACKUP_WAIT_LIMIT_MS = 60 * 60 * 1000;
 const AUTH_DELETE_INTERVAL_MS = 1100;
 const AUTH_DELETE_MAX_ATTEMPTS = 5;
 const QR_PAGE_SIZE = 250;
+const REPAIR_PAGE_SIZE = 250;
 const QR_DELETE_CONCURRENCY = 10;
 
 class BackupWaitExpiredError extends Error {}
@@ -46,16 +48,10 @@ type WorkerResult = OwnerOperationResult & {
 	deferred?: boolean;
 };
 
-interface CheckInRecord {
-	customerId?: string;
-	registrationCode?: string;
+type CheckInRecord = Pick<CheckIn, 'customerId' | 'registrationCode'> & {
 	checkInDateTime?: admin.firestore.Timestamp | Date;
-	inStats?: boolean;
-	stats?: {
-		children?: number;
-		modifiedAtCheckIn?: boolean;
-	};
-}
+	stats?: Partial<CheckInStats>;
+};
 
 const updateOperation = async (
 	operationId: string,
@@ -88,13 +84,6 @@ const assertBackupWaitWithinLimit = (operation: WorkerOperation): void => {
 			'Backup wait exceeded one hour. The reset stopped before deletion; the Firestore export may still finish.',
 		);
 	}
-};
-
-const toDate = (
-	value: admin.firestore.Timestamp | Date | undefined,
-): Date | undefined => {
-	if (!value) return undefined;
-	return value instanceof Date ? value : value.toDate();
 };
 
 const executeReminderQueue = async (
@@ -172,122 +161,87 @@ const executeExport = async (
 	};
 };
 
-const executeRepairCheckInFlags = async (): Promise<OwnerOperationResult> => {
-	const snapshot = await admin
-		.firestore()
-		.collection(COLLECTION_SCHEMA.checkins)
-		.get();
-	const writer = admin.firestore().bulkWriter();
-	let repaired = 0;
-	for (const doc of snapshot.docs) {
-		const checkin = doc.data() as CheckInRecord;
-		const uid = checkin.customerId ?? doc.id;
-		if (!uid || uid === 'onsite') continue;
-		const registrationRef = admin
-			.firestore()
-			.collection(COLLECTION_SCHEMA.registrations)
-			.doc(uid);
-		const registration = await registrationRef.get();
-		if (
-			registration.exists &&
-			registration.data()?.['hasCheckedIn'] !== true
-		) {
-			writer.set(
-				registrationRef,
-				{ hasCheckedIn: true },
-				{ merge: true },
-			);
-			repaired++;
-		}
-	}
-	await writer.close();
-	return {
-		message: `Repaired ${repaired} registration check-in flags.`,
-		repaired,
-	};
-};
+// Closing a BulkWriter waits for pending requests, but each write reports its own failure.
+// Drain the whole group before the worker reports success or releases the operation lock.
+async function finishGroup(requests: Promise<unknown>[]): Promise<void> {
+	const failure = (await Promise.allSettled(requests)).find((result) => result.status === 'rejected');
+	if (failure) throw failure.reason;
+}
 
-const executeRebuildCheckInStats = async (
-	programYear: number,
-): Promise<OwnerOperationResult> => {
-	const snapshot = await admin
-		.firestore()
-		.collection(COLLECTION_SCHEMA.checkins)
-		.get();
+const checkIns = async (): Promise<admin.firestore.QueryDocumentSnapshot[]> =>
+	(await admin.firestore().collection(COLLECTION_SCHEMA.checkins).get()).docs;
+
+async function executeRepairCheckInFlags(): Promise<OwnerOperationResult> {
+	const db = admin.firestore();
+	const registrations = db.collection(COLLECTION_SCHEMA.registrations);
+	const customers = new Set<string>();
+	for (const doc of await checkIns()) {
+		const uid = (doc.data() as CheckInRecord).customerId ?? doc.id;
+		if (uid && uid !== 'onsite') customers.add(uid);
+	}
+
+	const refs = Array.from(customers, (uid) => registrations.doc(uid));
+	const missing: admin.firestore.DocumentReference[] = [];
+	for (let start = 0; start < refs.length; start += REPAIR_PAGE_SIZE) {
+		const page = refs.slice(start, start + REPAIR_PAGE_SIZE);
+		const snapshots = await db.getAll(...page, { fieldMask: ['hasCheckedIn'] });
+		snapshots.forEach((snapshot, index) => {
+			if (snapshot.exists && snapshot.data()?.['hasCheckedIn'] !== true) missing.push(page[index]);
+		});
+	}
+
+	const writer = db.bulkWriter();
+	const writes = missing.map((ref) => writer.set(ref, { hasCheckedIn: true }, { merge: true }));
+	await finishGroup([...writes, writer.close()]);
+	const repaired = missing.length;
+	return { message: `Repaired ${repaired} registration check-in flags.`, repaired };
+}
+
+async function executeRebuildCheckInStats(programYear: number): Promise<OwnerOperationResult> {
+	const db = admin.firestore();
 	const buckets = new Map<string, ReturnType<typeof countVisit>>();
 	const selected: admin.firestore.DocumentReference[] = [];
-	for (const doc of snapshot.docs) {
+	for (const doc of await checkIns()) {
 		const checkin = doc.data() as CheckInRecord;
-		const date = toDate(checkin.checkInDateTime);
+		const date = checkin.checkInDateTime;
 		if (!date) continue;
-		const local = checkInHour(date);
+		const local = checkInHour(date instanceof Date ? date : date.toDate());
 		if (local.year !== programYear) continue;
 		selected.push(doc.ref);
 		const key = `${local.dateKey}-${local.hour}`;
 		buckets.set(key, countVisit(local, checkin, buckets.get(key)));
 	}
-	const writer = admin.firestore().bulkWriter();
-	for (const ref of selected) {
-		writer.set(ref, { inStats: true }, { merge: true });
-	}
-	writer.set(
-		admin
-			.firestore()
-			.collection(COLLECTION_SCHEMA.stats)
-			.doc(`checkin-${programYear}`),
-		{
-			lastUpdated: new Date(),
-			dateTimeCount: Array.from(buckets.values()).sort(
-				(left, right) =>
-					left.dateKey.localeCompare(right.dateKey) ||
-					left.hour - right.hour,
-			),
-		},
-		{ merge: false },
-	);
-	await writer.close();
-	return {
-		message: `Rebuilt check-in statistics from ${selected.length} records.`,
-		records: selected.length,
-	};
-};
 
-const executeScheduleInitialization = async (
-	slots: OwnerScheduleSlotInput[],
-): Promise<OwnerOperationResult> => {
-	const refs = slots.map((slot) => {
-		const stableId = `${slot.programYear}-${slot.dateTime.replaceAll(
-			/[^0-9]/g,
-			'',
-		)}`;
-		return admin
-			.firestore()
-			.collection(COLLECTION_SCHEMA.dateTimeSlots)
-			.doc(stableId);
+	const ref = db.collection(COLLECTION_SCHEMA.stats).doc(`checkin-${programYear}`);
+	const dateTimeCount = Array.from(buckets.values()).sort(
+		(left, right) => left.dateKey.localeCompare(right.dateKey) || left.hour - right.hour,
+	);
+	const writer = db.bulkWriter();
+	const writes = selected.map((visit) => writer.set(visit, { inStats: true }, { merge: true }));
+	writes.push(writer.set(ref, { lastUpdated: new Date(), dateTimeCount }, { merge: false }));
+	await finishGroup([...writes, writer.close()]);
+	const records = selected.length;
+	return { message: `Rebuilt check-in statistics from ${records} records.`, records };
+}
+
+async function executeScheduleInitialization(slots: OwnerScheduleSlotInput[]): Promise<OwnerOperationResult> {
+	const db = admin.firestore();
+	const schedules = db.collection(COLLECTION_SCHEMA.dateTimeSlots);
+	const refs = slots.map((slot) => schedules.doc(`${slot.programYear}-${slot.dateTime.replaceAll(/[^0-9]/g, '')}`));
+	const snapshots = await db.getAll(...refs);
+	const writer = db.bulkWriter();
+	const writes = snapshots.flatMap((snapshot, index) => {
+		if (snapshot.exists) return [];
+		const { programYear, dateTime, maxSlots, enabled } = slots[index];
+		return [writer.create(refs[index], {
+			programYear, dateTime: new Date(dateTime), maxSlots, enabled, slotsReserved: 0, lastUpdated: new Date(),
+		})];
 	});
-	const snapshots = await admin.firestore().getAll(...refs);
-	const writer = admin.firestore().bulkWriter();
-	let created = 0;
-	snapshots.forEach((snapshot, index) => {
-		if (snapshot.exists) return;
-		const slot = slots[index];
-		writer.create(refs[index], {
-			programYear: slot.programYear,
-			dateTime: new Date(slot.dateTime),
-			maxSlots: slot.maxSlots,
-			enabled: slot.enabled,
-			slotsReserved: 0,
-			lastUpdated: new Date(),
-		});
-		created++;
-	});
-	await writer.close();
-	return {
-		message: `Created ${created} schedules and skipped ${slots.length - created} existing schedules.`,
-		created,
-		skipped: slots.length - created,
-	};
-};
+	await finishGroup([...writes, writer.close()]);
+	const created = writes.length;
+	const skipped = slots.length - created;
+	return { message: `Created ${created} schedules and skipped ${skipped} existing schedules.`, created, skipped };
+}
 
 const deleteAuthBatch = async (users: string[]): Promise<DeleteUsersResult> => {
 	for (let attempt = 0; ; attempt++) {
@@ -338,23 +292,9 @@ const deleteRegistrationQrs = async (): Promise<void> => {
 			maxResults: QR_PAGE_SIZE,
 			...(pageToken ? { pageToken } : {}),
 		});
-		for (
-			let offset = 0;
-			offset < files.length;
-			offset += QR_DELETE_CONCURRENCY
-		) {
-			// Await the whole group before surfacing an error or releasing the lock.
-			const results = await Promise.allSettled(
-				files
-					.slice(offset, offset + QR_DELETE_CONCURRENCY)
-					.map((file) =>
-						bucket.file(file.name).delete({ ignoreNotFound: true }),
-					),
-			);
-			const failure = results.find(
-				(result) => result.status === 'rejected',
-			);
-			if (failure?.status === 'rejected') throw failure.reason;
+		for (let offset = 0; offset < files.length; offset += QR_DELETE_CONCURRENCY) {
+			const group = files.slice(offset, offset + QR_DELETE_CONCURRENCY);
+			await finishGroup(group.map((file) => bucket.file(file.name).delete({ ignoreNotFound: true })));
 		}
 		pageToken = nextQuery?.pageToken;
 	} while (pageToken);

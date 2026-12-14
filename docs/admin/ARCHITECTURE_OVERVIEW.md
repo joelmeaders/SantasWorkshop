@@ -75,7 +75,8 @@ statistics, templates, exports, and owner records. See
 
 ## Validation
 
-Admin unit tests cover guards, repositories, services, and views. Emulator
+Admin unit tests cover TypeScript contracts in guards, repositories, services,
+and page state. [Storybook](../storybook.md) checks rendered views and interactions. Emulator
 browser tests cover access, operational workflows, refresh recovery, and
 concurrent requests. The bundle check constrains initial JavaScript size and
 keeps full Firestore behind authenticated routes. Test results describe the

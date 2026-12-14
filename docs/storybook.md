@@ -40,6 +40,23 @@ The browser tests render stories and execute their play functions. Accessibility
 
 Use Storybook for UI-only checks such as rendered text, keyboard interaction, and focus. Keep unit tests on TypeScript logic without reading or interacting with UI elements. Prefer property tests when a rule applies across a range of inputs. Use emulator E2E tests for complete journeys and integration with Firebase.
 
+### Write a repeatable interaction
+
+Start with the existing story for the relevant state. In its `play` function,
+use `within(canvasElement)` and accessible names. Scope an Ionic overlay to its
+named dialog in the owning document when it renders outside the canvas. Wait for
+the visible result of each action before starting the next one.
+
+- [Staff roles](../santashop-admin/src/app/pages/admin/users/user-editor.component.stories.ts) waits for a pending choice, changes language, and verifies that canceling preserves the saved role.
+- [Staff sign-in](../santashop-admin/src/app/pages/sign-in/sign-in.page.stories.ts) distinguishes Enter during text composition from a deliberate submission.
+- [Registration overview](../santashop-app/src/app/features/pre-registration/overview/overview.page.stories.ts) checks what happens when connectivity returns during review.
+
+Restore modified providers, spies, language, and overlays after the interaction.
+Keep each story's final visible state consistent with its name. Assert important
+intermediate states before cleanup. For an unexpected screenshot difference,
+compare the original story in the same browser, viewport, and baseline platform
+before changing a reference image. Keep the configured comparison tolerance.
+
 ## Preparing for a signals migration
 
 The catalog is a regression baseline, not proof that a signals conversion preserves every behavior. The catalog does not measure branch coverage or prove that all reactive transitions are covered.

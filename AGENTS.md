@@ -53,6 +53,9 @@ This repository is a `pnpm` monorepo for Santa's Workshop applications and Fireb
 
 ## Testing and validation
 
+- Use the [Angular/Ionic frontend skill](.agents/skills/angular-ionic-frontend/SKILL.md) and [testing guide](docs/test-coverage.md) to choose coverage. Prefer fast-check properties for TypeScript contracts. Unit tests must never access UI elements. Put isolated rendering, focus, keyboard, and interaction checks in Storybook play functions.
+- Preserve Playwright E2E journeys across routing, identity, permissions, and persistence. When consolidating tests, retain each distinct regression and compare all four coverage metrics for each affected package.
+
 - Read [`docs/browser-flow-testing.md`](docs/browser-flow-testing.md) before browser testing against emulators, deployed test, or production. It defines account setup, role checks, journey coverage, and evidence requirements.
 - Test data may be deleted in verified emulators or the deployed test project. Never run test cleanup against production.
 - Never alter or delete preexisting production data without an explicit instruction identifying the intended change. During November and December (America/Denver), never alter or delete preexisting production data, even for an otherwise authorized test.
@@ -63,7 +66,7 @@ This repository is a `pnpm` monorepo for Santa's Workshop applications and Fireb
     - `pnpm --filter @santashop/app test`
     - `pnpm --filter @santashop/admin lint`
     - `pnpm --filter @santashop/admin test`
-    - `ng test santashop-core`
+    - `pnpm --filter @santashop/core test`
 - Reuse helpers from [`test-helpers/`](test-helpers/) before introducing new mocks or test utilities.
 - End-to-end orchestration lives in the root [`package.json`](package.json) and package docs at [`santashop-e2e/README.md`](santashop-e2e/README.md). Note that both app and admin `start:test` scripts use port `4100`, so only run one test server at a time.
 

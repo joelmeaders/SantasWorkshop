@@ -148,7 +148,13 @@ pnpm run admin:build
 pnpm run emulators:start
 ```
 
+### Choose a test
+
+Start with the [testing guide](docs/test-coverage.md) for layer selection, examples, and coverage checks. Use property tests for TypeScript rules, [Storybook](docs/storybook.md) for isolated UI behavior, and [Playwright with Firebase emulators](docs/testing/e2e.md) for complete journeys. The [frontend skill](.agents/skills/angular-ionic-frontend/SKILL.md) indexes the stack-specific workflows.
+
 ### Run E2E Tests
+
+Follow the [browser testing procedure](docs/browser-flow-testing.md) and [emulator setup](docs/testing/e2e.md#runtime-and-configuration) first. The command starts its own disposable emulators and clears fixtures. Stop any overlapping local emulator session you own before running it.
 
 ```bash
 pnpm run e2e:test

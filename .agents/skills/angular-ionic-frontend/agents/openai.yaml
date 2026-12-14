@@ -1,0 +1,4 @@
+interface:
+  display_name: "Angular and Ionic Frontend"
+  short_description: "Build and test Angular, Ionic, and Firebase frontends"
+  default_prompt: "Use $angular-ionic-frontend to implement or review this frontend change and verify its TypeScript, UI, and integration contracts."

@@ -1,199 +1,58 @@
 import { Injectable, inject } from '@angular/core';
-import { from, map, Observable } from 'rxjs';
-import { FirestoreWrapper } from './_firestore-wrapper';
-import {
-	CollectionReference,
-	DocumentData,
-	DocumentReference,
-	FirestoreDataConverter,
-	QueryConstraint,
-	QueryDocumentSnapshot,
-	SnapshotOptions,
+import { from, map, type Observable } from 'rxjs';
+import type {
+	CollectionReference, DocumentData, DocumentReference, FirestoreDataConverter,
+	QueryConstraint, QueryDocumentSnapshot, SnapshotOptions,
 } from 'firebase/firestore';
+import { FirestoreWrapper } from './_firestore-wrapper';
 
-@Injectable({
-	providedIn: 'root',
-})
+function converter<T>(): FirestoreDataConverter<T> {
+	return {
+		toFirestore: (value: T): DocumentData => value as DocumentData,
+		fromFirestore: (snapshot: QueryDocumentSnapshot, options: SnapshotOptions): T => ({ ...snapshot.data(options) }) as T,
+	};
+}
+
+@Injectable({ providedIn: 'root' })
 export class FireRepoLite {
-	private readonly firestoreWrapper = inject(FirestoreWrapper);
+	private readonly db = inject(FirestoreWrapper);
 
-	/**
-	 * Generates a random id
-	 */
 	public randomId(): string {
-		const colRef = this.firestoreWrapper.collection('_');
-		const docRef = this.firestoreWrapper.doc(colRef);
-		return docRef.id;
+		return this.db.doc(this.db.collection('_')).id;
 	}
 
-	private genericConverter<T>(): FirestoreDataConverter<T> {
-		return {
-			toFirestore: (post: T): DocumentData => {
-				return post as DocumentData;
-			},
-			fromFirestore: (
-				snapshot: QueryDocumentSnapshot,
-				options: SnapshotOptions,
-			): T => {
-				return { ...snapshot.data(options) } as T;
-			},
+	public collection<T = DocumentData>(collectionPath: string): IFireRepoCollection<T> {
+		const collection = (): CollectionReference<T> => this.db.collection<T>(collectionPath);
+		const ref = (id: string): DocumentReference<T> => this.db.doc(collection(), id);
+		const write = (id: string, value: T, merge?: boolean): Observable<DocumentReference<T>> => {
+			const document = ref(id);
+			const options = merge === undefined ? undefined : { merge };
+			return from(this.db.setDoc(document, value, options)).pipe(map(() => document));
 		};
-	}
 
-	/** @inheritdoc */
-	public collection<T = DocumentData>(
-		collectionPath: string,
-	): IFireRepoCollection<T> {
 		return {
 			collectionPathName: collectionPath,
-
-			/** @inheritdoc */
-			read: (
-				documentId: string,
-				idField?: Extract<keyof T, string>,
-			): Observable<T | undefined> => {
-				const colRef = this.firestoreWrapper.collection(collectionPath);
-				const docRef = this.firestoreWrapper.doc<T>(
-					colRef as any,
-					documentId,
-				);
-				return this.firestoreWrapper.docData(docRef, { idField });
-			},
-
-			/** @inheritdoc */
-			readMany: (
-				queryConstraints?: QueryConstraint[],
-				idField?: Extract<keyof T, string>,
-			): Observable<T[]> => {
-				const colRef =
-					this.firestoreWrapper.collection<T>(collectionPath);
-				const qry = queryConstraints
-					? this.firestoreWrapper.query(colRef, queryConstraints)
-					: this.firestoreWrapper.query(colRef);
-
-				return this.firestoreWrapper.collectionQuery(qry, idField);
-			},
-
-			/** @inheritdoc */
-			add: (document: T): Observable<DocumentReference<T>> => {
-				const colRef = this.firestoreWrapper.collection(collectionPath);
-				const action = this.firestoreWrapper
-					.addDoc<T>(colRef as CollectionReference<T>, document)
-					.then((response) =>
-						response.withConverter(this.genericConverter<T>()),
-					);
-				return from(action);
-			},
-
-			/** @inheritdoc */
-			addById: (
-				documentId: string,
-				document: T,
-			): Observable<DocumentReference<T>> => {
-				const colRef = this.firestoreWrapper.collection(collectionPath);
-				const docRef = this.firestoreWrapper.doc<T>(
-					colRef as CollectionReference<T>,
-					documentId,
-				);
-				const action = this.firestoreWrapper.setDoc<T>(
-					docRef,
-					document,
-				);
-				return from(action).pipe(map(() => docRef));
-			},
-
-			/** @inheritdoc */
-			update: (
-				documentId: string,
-				document: T,
-				merge = false,
-			): Observable<DocumentReference<T>> => {
-				const colRef = this.firestoreWrapper.collection(collectionPath);
-				const docRef = this.firestoreWrapper.doc<T>(
-					colRef as CollectionReference<T>,
-					documentId,
-				);
-				const action = this.firestoreWrapper.setDoc<T>(
-					docRef,
-					document,
-					{
-						merge,
-					},
-				);
-				return from(action).pipe(map(() => docRef));
-			},
-
-			/** @inheritdoc */
-			delete: (documentId: string): Observable<void> => {
-				const colRef = this.firestoreWrapper.collection(collectionPath);
-				const docRef = this.firestoreWrapper.doc(colRef, documentId);
-				const action = this.firestoreWrapper.deleteDoc(docRef);
-				return from(action);
-			},
+			read: (id, idField) => this.db.docData(ref(id), { idField }),
+			readMany: (constraints, idField) =>
+				this.db.collectionQuery(this.db.query(collection(), constraints), idField),
+			add: (value) => from(this.db.addDoc(collection(), value).then((item) => item.withConverter(converter<T>()))),
+			addById: (id, value) => write(id, value),
+			update: (id, value, merge = false) => write(id, value, merge),
+			delete: (id) => from(this.db.deleteDoc(ref(id))),
 		};
 	}
 }
 
-/**
- * A collection of all repository actions
- */
 export interface IFireRepoCollection<T = DocumentData> {
-	/**
-	 * Collection path this collection was initialized with
-	 */
 	collectionPathName: string;
 
-	/**
-	 * Returns a document from the collection path by
-	 * document id.
-	 *
-	 * If you specify an idField the document
-	 * id populates that field. The id field
-	 * does not need to exist on the document in the data
-	 * store.
-	 */
-	read(
-		documentId: string,
-		idField?: Extract<keyof T, string>,
-	): Observable<T | undefined>;
+	/** Read a live document or query. The optional idField is populated from each snapshot's ID. */
+	read(documentId: string, idField?: Extract<keyof T, string>): Observable<T | undefined>;
+	readMany(queryConstraints?: QueryConstraint[], idField?: Extract<keyof T, string>): Observable<T[]>;
 
-	/**
-	 * Read many documents from the collection path with
-	 * optional query constraints.
-	 *
-	 * If you specify an idField the document
-	 * id populates that field. The id field
-	 * does not need to exist on the document in the data
-	 * store.
-	 */
-	readMany(
-		queryConstraints?: QueryConstraint[],
-		idField?: Extract<keyof T, string>,
-	): Observable<T[]>;
-
-	/**
-	 * Add a new document to the specified collection path
-	 */
 	add(document: T): Observable<DocumentReference<T>>;
-
-	/**
-	 * Add a new document to the specified collection path
-	 * with the specified id.
-	 */
 	addById(documentId: string, document: T): Observable<DocumentReference<T>>;
-
-	/**
-	 * Writes with setDoc, which creates the document if it does not exist.
-	 * With merge false, replaces existing data. With merge true, merges the supplied fields.
-	 */
-	update(
-		documentId: string,
-		document: T,
-		merge: boolean,
-	): Observable<DocumentReference<T>>;
-
-	/**
-	 * Deletes the specified document
-	 */
+	/** setDoc creates missing records. Existing data is replaced unless merge is true. */
+	update(documentId: string, document: T, merge: boolean): Observable<DocumentReference<T>>;
 	delete(documentId: string): Observable<void>;
 }

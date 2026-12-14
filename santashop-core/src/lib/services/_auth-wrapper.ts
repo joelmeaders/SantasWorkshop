@@ -12,39 +12,11 @@ import {
 } from 'firebase/auth';
 import { from, Observable, switchMap } from 'rxjs';
 import { FIREBASE_AUTH } from '../tokens';
-
-const emitInZone = <T>(
-	zone: NgZone,
-	emit: (value: T) => void,
-	value: T,
-): void => {
-	zone.run(() => emit(value));
-};
+import { firebaseEvents } from './firebase-events';
 
 function authState(auth: Auth, zone: NgZone): Observable<User | null> {
 	return from(auth.authStateReady()).pipe(
-		switchMap(
-			() =>
-				new Observable<User | null>((subscriber) => {
-					const emitUser = subscriber.next.bind(subscriber);
-					const emitError = subscriber.error.bind(subscriber);
-
-					const nextUser = (user: User | null): void => {
-						emitInZone(zone, emitUser, user);
-					};
-
-					const nextError = (error: Error): void => {
-						emitInZone(zone, emitError, error);
-					};
-
-					const unsubscribe = onAuthStateChanged(
-						auth,
-						nextUser,
-						nextError,
-					);
-					return { unsubscribe };
-				}),
-		),
+		switchMap(() => firebaseEvents<User | null>(zone, (next, error) => onAuthStateChanged(auth, next, error))),
 	);
 }
 

@@ -55,7 +55,7 @@
 								</form>
 								<div class="panel-footer">
 									<ion-note>{{ 'Creates one slot every hour for program year {{v0 }}.' | adminText: {v0: year} }}</ion-note>
-									<ion-button id="generateSchedulesButton" (click)="generateSlots()" (keydown.enter)="generateSlots()">
+									<ion-button id="generateSchedulesButton" (click)="generateSlots()">
 										<ion-icon name="add-circle-outline" slot="start" aria-hidden="true" />
 										{{ 'Generate schedules' | adminText }}
 									</ion-button>
@@ -96,13 +96,13 @@
 								</ion-select>
 							</ion-item>
 							<div class="bulk-edit-actions">
-								<ion-button id="applyBulkEditButton" (click)="applyBulkEdit()" (keydown.enter)="applyBulkEdit()"
+								<ion-button id="applyBulkEditButton" (click)="applyBulkEdit()"
 									[disabled]="!hasSelections">
 									<ion-icon name="create-outline" slot="start" aria-hidden="true" />
 									{{ 'Apply to {{v0}} selected' | adminText: {v0: selectedCount} }}
 								</ion-button>
 								<ion-button id="clearSelectionButton" fill="outline" color="medium" [disabled]="!hasSelections"
-									(click)="clearSelection()" (keydown.enter)="clearSelection()">
+									(click)="clearSelection()">
 									<ion-icon name="remove-circle-outline" slot="start" aria-hidden="true" />
 									{{ 'Clear selection' | adminText }}
 								</ion-button>
@@ -134,7 +134,7 @@
 							<ion-badge color="primary">{{ '{{v0}} selected' | adminText: {v0: selectedCount} }}</ion-badge>
 						}
 						<ion-button id="selectAllSchedulesButton" fill="outline" size="small"
-							(click)="toggleAllLoadedSlots()" (keydown.enter)="toggleAllLoadedSlots()">
+							(click)="toggleAllLoadedSlots()">
 							<ion-icon name="calendar-outline" slot="start" aria-hidden="true" />
 							{{ (allLoadedSlotsSelected ? 'Clear all' : 'Select all') | adminText }}
 						</ion-button>
@@ -218,12 +218,12 @@
 												</div>
 												<div class="slot-card__actions">
 													<ion-button [attr.id]="'saveTimeSlot-' + slot.id" fill="solid" color="primary"
-														(click)="saveSlotDateTime(slot)" (keydown.enter)="saveSlotDateTime(slot)">
+														(click)="saveSlotDateTime(slot)">
 														<ion-icon name="save-outline" slot="start" aria-hidden="true" />
 														{{ 'Save time slot' | adminText }}
 													</ion-button>
 													<ion-button [attr.id]="'deleteSchedule-' + slot.id" fill="outline" color="danger"
-														(click)="confirmDelete(slot)" (keydown.enter)="confirmDelete(slot)">
+														(click)="confirmDelete(slot)">
 														<ion-icon name="trash-outline" slot="start" aria-hidden="true" />
 														{{ 'Delete' | adminText }}
 													</ion-button>

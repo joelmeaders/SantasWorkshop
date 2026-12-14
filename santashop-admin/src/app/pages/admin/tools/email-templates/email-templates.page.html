@@ -34,7 +34,6 @@
 						detail
 						button
 						(click)="openTemplate(template.key)"
-						(keydown.enter)="openTemplate(template.key)"
 					>
 						<ion-label>
 							<h2>
@@ -88,7 +87,6 @@
 			title="{{ 'Create template' | adminText }}"
 			aria-label="{{ 'Create template' | adminText }}"
 			(click)="createTemplate()"
-			(keydown.enter)="createTemplate()"
 		>
 			<ion-icon name="add" aria-hidden="true"></ion-icon>
 		</ion-fab-button>

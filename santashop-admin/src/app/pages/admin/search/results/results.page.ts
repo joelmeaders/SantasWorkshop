@@ -1,11 +1,5 @@
 import { AdminTextPipe } from '../../../../shared/preferences/admin-text.pipe';
-import {
-	ChangeDetectionStrategy,
-	Component,
-	computed,
-	inject,
-	signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { RegistrationSearchIndex } from '@santashop/models';
 import { SearchService } from '../search.service';
@@ -16,29 +10,21 @@ import { RouterLink } from '@angular/router';
 import { addIcons } from 'ionicons';
 import { backspaceOutline } from 'ionicons/icons';
 import {
-	IonRouterLink,
-	IonContent,
-	IonButton,
-	IonSpinner,
-	IonCardSubtitle,
-	IonCardHeader,
-	IonCardTitle,
-	IonChip,
-	IonList,
-	IonItem,
-	IonLabel,
-	IonIcon,
+	IonRouterLink, IonContent, IonButton, IonSpinner, IonCardSubtitle, IonCardHeader,
+	IonCardTitle, IonChip, IonList, IonItem, IonLabel, IonIcon,
 } from '@ionic/angular/standalone';
 
-declare type SortFnType = (
-	a: RegistrationSearchIndex,
-	b: RegistrationSearchIndex,
-) => number;
+type SortFnType = (a: RegistrationSearchIndex, b: RegistrationSearchIndex) => number;
 
-const compareSearchValues = (
-	left: string | undefined,
-	right: string | undefined,
-): number => (left ?? '').localeCompare(right ?? '');
+function orderBy(...fields: (keyof RegistrationSearchIndex)[]): SortFnType {
+	return (a, b) => {
+		for (const field of fields) {
+			const comparison = (a[field] ?? '').localeCompare(b[field] ?? '');
+			if (comparison) return comparison;
+		}
+		return 0;
+	};
+}
 
 @Component({
 	selector: 'admin-results',
@@ -46,49 +32,21 @@ const compareSearchValues = (
 	styleUrls: ['./results.page.scss'],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	imports: [
-		AdminTextPipe,
-		HeaderComponent,
-		RouterLink,
-		IonRouterLink,
-		IonContent,
-		IonButton,
-		IonSpinner,
-		IonCardSubtitle,
-		IonCardHeader,
-		IonCardTitle,
-		IonChip,
-		IonList,
-		IonItem,
-		IonLabel,
-		IonIcon,
+		AdminTextPipe, HeaderComponent, RouterLink, IonRouterLink, IonContent, IonButton, IonSpinner,
+		IonCardSubtitle, IonCardHeader, IonCardTitle, IonChip, IonList, IonItem, IonLabel, IonIcon,
 	],
 })
 export class ResultsPage {
 	private readonly searchService = inject(SearchService);
 
-	public readonly sortLast = (
-		a: RegistrationSearchIndex,
-		b: RegistrationSearchIndex,
-	): number =>
-		compareSearchValues(a.lastName, b.lastName) ||
-		compareSearchValues(a.firstName, b.firstName) ||
-		compareSearchValues(a.zip, b.zip);
-
-	public readonly sortFirst = (
-		a: RegistrationSearchIndex,
-		b: RegistrationSearchIndex,
-	): number =>
-		compareSearchValues(a.firstName, b.firstName) ||
-		compareSearchValues(a.lastName, b.lastName) ||
-		compareSearchValues(a.zip, b.zip);
-
-	public readonly sortEmail = (
-		a: RegistrationSearchIndex,
-		b: RegistrationSearchIndex,
-	): number =>
-		compareSearchValues(a.emailAddress, b.emailAddress) ||
-		compareSearchValues(a.lastName, b.lastName) ||
-		compareSearchValues(a.firstName, b.firstName);
+	public readonly sortLast = orderBy('lastName', 'firstName', 'zip');
+	public readonly sortFirst = orderBy('firstName', 'lastName', 'zip');
+	public readonly sortEmail = orderBy('emailAddress', 'lastName', 'firstName');
+	protected readonly sorts = [
+		{ label: 'Last, First, Zip', compare: this.sortLast },
+		{ label: 'First, Last', compare: this.sortFirst },
+		{ label: 'Email', compare: this.sortEmail },
+	];
 
 	public readonly sortBy = signal<SortFnType>(this.sortLast);
 	public readonly state = toSignal(this.searchService.state$, {

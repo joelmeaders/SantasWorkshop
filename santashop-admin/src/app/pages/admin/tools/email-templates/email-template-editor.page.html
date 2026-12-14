@@ -88,21 +88,21 @@
 						</ion-list>
 					</form>
 					<section class="action-row">
-						<ion-button color="primary" (click)="saveRevision()" (keydown.enter)="saveRevision()" [disabled]="!form.valid">
+						<ion-button color="primary" (click)="saveRevision()" [disabled]="!form.valid">
 							<ion-icon name="save-outline" slot="start" aria-hidden="true" />
 							{{ 'Save Revision' | adminText }}
 						</ion-button>
-						<ion-button color="success" fill="outline" (click)="publishTemplate()" (keydown.enter)="publishTemplate()"
+						<ion-button color="success" fill="outline" (click)="publishTemplate()"
 							[disabled]="!selectedRevisionId() || hasUnsavedContent()">
 							<ion-icon name="cloud-upload-outline" slot="start" aria-hidden="true" />
 							{{ 'Publish and activate' | adminText }}
 						</ion-button>
-						<ion-button fill="clear" (click)="refreshPreview()" (keydown.enter)="refreshPreview()">
+						<ion-button fill="clear" (click)="refreshPreview()">
 							<ion-icon name="refresh-outline" slot="start" aria-hidden="true" />
 							{{ 'Refresh Preview' | adminText }}
 						</ion-button>
 						@if (!isCreateMode()) {
-							<ion-button fill="outline" color="danger" (click)="deleteTemplate()" (keydown.enter)="deleteTemplate()">
+							<ion-button fill="outline" color="danger" (click)="deleteTemplate()">
 								<ion-icon name="trash-outline" slot="start" aria-hidden="true" />
 								{{ 'Delete Template' | adminText }}
 							</ion-button>
@@ -128,7 +128,7 @@
 						{{ 'Uses the current draft subject, current HTML, and the test values entered for the detected Handlebars fields.' | adminText }}
 					</ion-note>
 					<section class="action-row">
-						<ion-button color="tertiary" (click)="sendTestEmail()" (keydown.enter)="sendTestEmail()" [disabled]="!testEmailForm.valid">
+						<ion-button color="tertiary" (click)="sendTestEmail()" [disabled]="!testEmailForm.valid">
 							<ion-icon name="mail-outline" slot="start" aria-hidden="true" />
 							{{ 'Send Test Email' | adminText }}
 						</ion-button>
@@ -229,7 +229,7 @@
 									<ion-badge [color]="revisionBadgeColor(revision)">
 										{{ (revision.id === currentTemplate()?.publishedRevisionId ? 'Published' : 'Draft') | adminText }}
 									</ion-badge>
-									<ion-button fill="clear" slot="end" (click)="loadRevision(revision)" (keydown.enter)="loadRevision(revision)">
+									<ion-button fill="clear" slot="end" (click)="loadRevision(revision)">
 										{{ 'Load' | adminText }}
 									</ion-button>
 								</ion-item>

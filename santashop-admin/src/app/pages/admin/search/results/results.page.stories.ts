@@ -24,6 +24,16 @@ const meta = {
 		const canvas = within(canvasElement);
 		await userEvent.click(canvas.getByText('Refresh results'));
 		await expect(await canvas.findByText('2 Results')).toBeVisible();
+		const byLast = canvas.getByRole('button', { name: 'Last, First, Zip' });
+		const byFirst = canvas.getByRole('button', { name: 'First, Last' });
+		byFirst.focus();
+		await userEvent.keyboard('{Enter}');
+		expect(byFirst).toHaveAttribute('aria-pressed', 'true');
+		expect(byLast).toHaveAttribute('aria-pressed', 'false');
+		byLast.focus();
+		await userEvent.keyboard(' ');
+		expect(byLast).toHaveAttribute('aria-pressed', 'true');
+		expect(byFirst).toHaveAttribute('aria-pressed', 'false');
 		const emailSort = canvas.getByText('Email');
 		await userEvent.click(emailSort);
 		await expect(emailSort.closest('ion-chip')).toHaveAttribute(

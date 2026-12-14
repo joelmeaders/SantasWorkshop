@@ -59,54 +59,19 @@
 						@let sortFn = sortBy();
 						<ion-card-subtitle>
 							{{ 'Sort by' | adminText }}
-							<ion-chip
-								(click)="setSortType(sortLast)"
-								role="button"
-								tabindex="0"
-								(keydown.enter)="setSortType(sortLast)"
-								(keydown.space)="
-									setSortType(sortLast);
-									$event.preventDefault()
-								"
-								[attr.aria-pressed]="sortFn === sortLast"
-								[color]="
-									sortFn === sortLast ? 'primary' : 'medium'
-								"
-							>
-								{{ 'Last, First, Zip' | adminText }}
-							</ion-chip>
-							<ion-chip
-								(click)="setSortType(sortFirst)"
-								role="button"
-								tabindex="0"
-								(keydown.enter)="setSortType(sortFirst)"
-								(keydown.space)="
-									setSortType(sortFirst);
-									$event.preventDefault()
-								"
-								[attr.aria-pressed]="sortFn === sortFirst"
-								[color]="
-									sortFn === sortFirst ? 'primary' : 'medium'
-								"
-							>
-								{{ 'First, Last' | adminText }}
-							</ion-chip>
-							<ion-chip
-								(click)="setSortType(sortEmail)"
-								role="button"
-								tabindex="0"
-								(keydown.enter)="setSortType(sortEmail)"
-								(keydown.space)="
-									setSortType(sortEmail);
-									$event.preventDefault()
-								"
-								[attr.aria-pressed]="sortFn === sortEmail"
-								[color]="
-									sortFn === sortEmail ? 'primary' : 'medium'
-								"
-							>
-								{{ 'Email' | adminText }}
-							</ion-chip>
+							@for (option of sorts; track option.label) {
+								<ion-chip
+									role="button"
+									tabindex="0"
+									(click)="setSortType(option.compare)"
+									(keydown.enter)="setSortType(option.compare)"
+									(keydown.space)="setSortType(option.compare); $event.preventDefault()"
+									[attr.aria-pressed]="sortFn === option.compare"
+									[color]="sortFn === option.compare ? 'primary' : 'medium'"
+								>
+									{{ option.label | adminText }}
+								</ion-chip>
+							}
 						</ion-card-subtitle>
 					</ion-card-header>
 					<ion-list>

@@ -11,10 +11,8 @@ import {
 import admin from '../firebase-admin';
 import { createFunctionLogger } from '../utility/observability';
 import { FUNCTION_REGION } from '../utility/function-region';
-import {
-	FIRESTORE_BACKUP_BUCKET,
-	SHOP_TIME_ZONE,
-} from '../utility/runtime-config';
+import { FIRESTORE_BACKUP_BUCKET } from '../utility/runtime-config';
+import { checkInHour, countVisit } from '../utility/checkin-stats';
 import {
 	assertRecentMarketingExport,
 	isOwnerOperationSeasonOpen,
@@ -68,16 +66,6 @@ interface CheckInRecord {
 		children?: number;
 		modifiedAtCheckIn?: boolean;
 	};
-}
-
-interface CheckInBucket {
-	dateKey: string;
-	date: number;
-	hour: number;
-	customerCount: number;
-	pregisteredCount: number;
-	modifiedCount: number;
-	childCount: number;
 }
 
 const operationRef = (operationId: string) =>
@@ -145,35 +133,6 @@ const toDate = (
 ): Date | undefined => {
 	if (!value) return undefined;
 	return value instanceof Date ? value : value.toDate();
-};
-
-const localDateParts = (
-	date: Date,
-): {
-	year: number;
-	month: number;
-	day: number;
-	hour: number;
-	dateKey: string;
-} => {
-	const parts = new Intl.DateTimeFormat('en-US', {
-		timeZone: SHOP_TIME_ZONE,
-		year: 'numeric',
-		month: 'numeric',
-		day: 'numeric',
-		hour: 'numeric',
-		hourCycle: 'h23',
-	}).formatToParts(date);
-	const read = (type: Intl.DateTimeFormatPartTypes): number =>
-		Number(parts.find((part) => part.type === type)?.value);
-	const year = read('year');
-	const month = read('month');
-	const day = read('day');
-	const hour = read('hour');
-	const dateKey = `${year.toString().padStart(4, '0')}-${month
-		.toString()
-		.padStart(2, '0')}-${day.toString().padStart(2, '0')}`;
-	return { year, month, day, hour, dateKey };
 };
 
 const executeReminderQueue = async (
@@ -308,34 +267,17 @@ const executeRebuildCheckInStats = async (
 		.firestore()
 		.collection(COLLECTION_SCHEMA.checkins)
 		.get();
-	const buckets = new Map<string, CheckInBucket>();
+	const buckets = new Map<string, ReturnType<typeof countVisit>>();
 	const selected: admin.firestore.DocumentReference[] = [];
 	for (const doc of snapshot.docs) {
 		const checkin = doc.data() as CheckInRecord;
 		const date = toDate(checkin.checkInDateTime);
 		if (!date) continue;
-		const local = localDateParts(date);
+		const local = checkInHour(date);
 		if (local.year !== programYear) continue;
 		selected.push(doc.ref);
 		const key = `${local.dateKey}-${local.hour}`;
-		const current = buckets.get(key) ?? {
-			dateKey: local.dateKey,
-			date: local.day,
-			hour: local.hour,
-			customerCount: 0,
-			pregisteredCount: 0,
-			modifiedCount: 0,
-			childCount: 0,
-		};
-		current.customerCount++;
-		current.childCount += checkin.stats?.children ?? 0;
-		if (checkin.registrationCode !== 'onsite') {
-			current.pregisteredCount++;
-		}
-		if (checkin.stats?.modifiedAtCheckIn) {
-			current.modifiedCount++;
-		}
-		buckets.set(key, current);
+		buckets.set(key, countVisit(local, checkin, buckets.get(key)));
 	}
 	const writer = admin.firestore().bulkWriter();
 	for (const ref of selected) {

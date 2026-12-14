@@ -1,6 +1,6 @@
 import { HttpsError } from 'firebase-functions/v2/https';
 import type { Child, DateTimeSlot, PublicParameters, Registration } from '../models';
-import { AgeGroup, ToyType, childAgeGroup } from '../models';
+import { AgeGroup, ToyType, childAgeGroup, getZonedDateParts } from '../models';
 import {
 	PROGRAM_YEAR,
 	SHOP_TIME_ZONE,
@@ -111,13 +111,6 @@ export const requireChildId = (value: unknown): number => {
 };
 
 const DATE_ONLY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/u;
-const eventDateFormatter = new Intl.DateTimeFormat('en-US', {
-	timeZone: SHOP_TIME_ZONE,
-	year: 'numeric',
-	month: '2-digit',
-	day: '2-digit',
-});
-
 const toUtcCalendarDate = (
 	year: number,
 	month: number,
@@ -136,15 +129,6 @@ const toUtcCalendarDate = (
 	return date;
 };
 
-const toEventCalendarDate = (date: Date): Date | undefined => {
-	const parts = eventDateFormatter.formatToParts(date);
-	const year = Number(parts.find((part) => part.type === 'year')?.value);
-	const month = Number(parts.find((part) => part.type === 'month')?.value);
-	const day = Number(parts.find((part) => part.type === 'day')?.value);
-	if (![year, month, day].every(Number.isInteger)) return undefined;
-	return toUtcCalendarDate(year, month, day);
-};
-
 function birthCalendarDate(value: unknown): Date | undefined {
 	const dateOnly = typeof value === 'string' && DATE_ONLY_PATTERN.exec(value);
 	if (dateOnly) return toUtcCalendarDate(Number(dateOnly[1]), Number(dateOnly[2]), Number(dateOnly[3]));
@@ -153,16 +137,14 @@ function birthCalendarDate(value: unknown): Date | undefined {
 	if (!Number.isFinite(instant)) return undefined;
 	const date = new Date(instant);
 	// Midnight UTC is already a calendar date. Other instants use the shop's local day.
-	return instant % 86_400_000 === 0 ? date : toEventCalendarDate(date);
+	if (instant % 86_400_000 === 0) return date;
+	const { year, month, day } = getZonedDateParts(date, SHOP_TIME_ZONE);
+	return toUtcCalendarDate(year, month, day);
 }
 
 const requireBirthDate = (value: unknown): Date => {
 	const date = birthCalendarDate(value);
 	if (!date) throw new HttpsError('invalid-argument', 'Date of birth must be a valid date.');
-	const year = date.getUTCFullYear();
-	if (year < PROGRAM_YEAR - 11 || year > PROGRAM_YEAR) {
-		throw new HttpsError('invalid-argument', 'Child is not within the eligible age range.');
-	}
 	return date;
 };
 

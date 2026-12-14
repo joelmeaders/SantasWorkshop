@@ -1,5 +1,6 @@
 import type { DocumentSnapshot } from 'firebase-admin/firestore';
 import { calculateRegistrationStats } from './registrations';
+import { getZonedDateParts } from '../models';
 import type {
 	CheckIn,
 	CheckInStats,
@@ -37,87 +38,41 @@ export const addCheckInToAggregatedStats = (
 		throw new Error('Cannot aggregate an incomplete check-in record.');
 	}
 
-	const { dateKey, month, day, hour } = getLocalDateParts(
-		checkIn.checkInDateTime,
-	);
-	const dateTimeCount = (current?.dateTimeCount ?? []).map((entry) => ({
-		...entry,
-	}));
-	const existing = dateTimeCount.find((entry) => {
-		if (entry.hour !== hour) return false;
-		if (entry.dateKey) return entry.dateKey === dateKey;
-		return month === 12 && entry.date === day;
+	const local = checkInHour(checkIn.checkInDateTime);
+	const dateTimeCount = [...(current?.dateTimeCount ?? [])];
+	const index = dateTimeCount.findIndex((entry) => {
+		if (entry.hour !== local.hour) return false;
+		if (entry.dateKey) return entry.dateKey === local.dateKey;
+		return local.month === 12 && entry.date === local.day;
 	});
-
-	if (existing) {
-		existing.dateKey = dateKey;
-		existing.customerCount += 1;
-		existing.childCount += checkIn.stats.children;
-		if (checkIn.registrationCode !== 'onsite') {
-			existing.pregisteredCount += 1;
-		}
-		if (checkIn.stats.modifiedAtCheckIn) {
-			existing.modifiedCount += 1;
-		}
-	} else {
-		dateTimeCount.push(createDateTimeCount(checkIn, dateKey, day, hour));
-	}
-
-	return {
-		lastUpdated: now,
-		dateTimeCount,
-	};
+	const updated = countVisit(local, checkIn, dateTimeCount[index]);
+	if (index < 0) dateTimeCount.push(updated);
+	else dateTimeCount[index] = updated;
+	return { lastUpdated: now, dateTimeCount };
 };
 
-const createDateTimeCount = (
-	checkIn: CheckIn,
-	dateKey: string,
-	day: number,
-	hour: number,
-): CheckInDateTimeCount => ({
-	dateKey,
-	date: day,
-	hour,
-	customerCount: 1,
-	childCount: checkIn.stats?.children ?? 0,
-	pregisteredCount: checkIn.registrationCode !== 'onsite' ? 1 : 0,
-	modifiedCount: checkIn.stats?.modifiedAtCheckIn ? 1 : 0,
-});
-
-const getLocalDateParts = (
-	date: Date,
-): {
-	dateKey: string;
-	month: number;
-	day: number;
-	hour: number;
-} => {
-	const parts = new Intl.DateTimeFormat('en-US', {
-		timeZone: SHOP_TIME_ZONE,
-		year: 'numeric',
-		month: 'numeric',
-		day: 'numeric',
-		hour: 'numeric',
-		hourCycle: 'h23',
-	}).formatToParts(date);
-	const read = (type: Intl.DateTimeFormatPartTypes): number =>
-		Number(parts.find((part) => part.type === type)?.value);
-	const year = read('year');
-	const month = read('month');
-	const day = read('day');
-	const hour = read('hour');
-
-	if (
-		!Number.isInteger(year) ||
-		!Number.isInteger(month) ||
-		!Number.isInteger(day) ||
-		!Number.isInteger(hour)
-	) {
+export function checkInHour(date: Date): {
+	year: number; month: number; day: number; hour: number; dateKey: string;
+} {
+	const { year, month, day, hour } = getZonedDateParts(date, SHOP_TIME_ZONE);
+	if (![year, month, day, hour].every(Number.isInteger)) {
 		throw new Error('Could not determine the local check-in time.');
 	}
+	const dateKey = [String(year).padStart(4, '0'), String(month).padStart(2, '0'), String(day).padStart(2, '0')].join('-');
+	return { year, month, day, hour, dateKey };
+}
 
-	const dateKey = `${year.toString().padStart(4, '0')}-${month
-		.toString()
-		.padStart(2, '0')}-${day.toString().padStart(2, '0')}`;
-	return { dateKey, month, day, hour };
-};
+// Incremental check-in and a full rebuild must count each visit the same way.
+export function countVisit(
+	{ dateKey, day, hour }: ReturnType<typeof checkInHour>,
+	visit: { registrationCode?: string; stats?: Partial<CheckInStats> },
+	current?: CheckInDateTimeCount,
+): CheckInDateTimeCount & { dateKey: string } {
+	return {
+		...current, dateKey, date: day, hour,
+		customerCount: (current?.customerCount ?? 0) + 1,
+		childCount: (current?.childCount ?? 0) + (visit.stats?.children ?? 0),
+		pregisteredCount: (current?.pregisteredCount ?? 0) + Number(visit.registrationCode !== 'onsite'),
+		modifiedCount: (current?.modifiedCount ?? 0) + Number(Boolean(visit.stats?.modifiedAtCheckIn)),
+	};
+}

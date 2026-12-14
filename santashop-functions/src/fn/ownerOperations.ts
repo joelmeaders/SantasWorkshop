@@ -5,6 +5,7 @@ import {
 } from 'firebase-functions/v2/https';
 import {
 	COLLECTION_SCHEMA,
+	getZonedDateParts,
 	GetOwnerExportUrlResponse,
 	GetOwnerOperationRequest,
 	OWNER_OPERATION_TYPES,
@@ -82,26 +83,8 @@ const projectId = (): string => {
 	return value;
 };
 
-const localDateParts = (
-	date: Date,
-): { year: number; month: number; day: number } => {
-	const parts = new Intl.DateTimeFormat('en-US', {
-		timeZone: SHOP_TIME_ZONE,
-		year: 'numeric',
-		month: 'numeric',
-		day: 'numeric',
-	}).formatToParts(date);
-	const value = (type: Intl.DateTimeFormatPartTypes): number =>
-		Number(parts.find((part) => part.type === type)?.value);
-	return {
-		year: value('year'),
-		month: value('month'),
-		day: value('day'),
-	};
-};
-
 export const isOwnerOperationSeasonOpen = (now = new Date()): boolean => {
-	const { month, day } = localDateParts(now);
+	const { month, day } = getZonedDateParts(now, SHOP_TIME_ZONE);
 	return month < 10 || (month === 10 && day <= 15);
 };
 
@@ -143,7 +126,7 @@ const requireProgramYear = (
 		typeof value !== 'number' ||
 		!Number.isInteger(value) ||
 		value < 2000 ||
-		value > localDateParts(now).year + 1
+		value > getZonedDateParts(now, SHOP_TIME_ZONE).year + 1
 	) {
 		throw new HttpsError(
 			'invalid-argument',
@@ -152,7 +135,7 @@ const requireProgramYear = (
 	}
 	if (
 		operation === 'yearly-reset' &&
-		value !== localDateParts(now).year - 1
+		value !== getZonedDateParts(now, SHOP_TIME_ZONE).year - 1
 	) {
 		throw new HttpsError(
 			'failed-precondition',
@@ -161,7 +144,7 @@ const requireProgramYear = (
 	}
 	if (
 		operation === 'initialize-schedule' &&
-		value !== localDateParts(now).year
+		value !== getZonedDateParts(now, SHOP_TIME_ZONE).year
 	) {
 		throw new HttpsError(
 			'failed-precondition',

@@ -1,127 +1,55 @@
 import admin from '../firebase-admin';
-import {
-	getZonedDateKey,
-	User,
-	UserStats,
-	UsersByZipCodeCount,
-	ReferrerCount,
-} from '../models';
+import { COLLECTION_SCHEMA, getZonedDateKey, type User, type UserStats } from '../models';
 import { createFunctionLogger } from '../utility/observability';
-import {
-	getStatsDocumentId,
-	PROGRAM_YEAR,
-	SHOP_TIME_ZONE,
-} from '../utility/runtime-config';
-import {
-	mergeDailyProfileCounts,
-	readStatsDate,
-} from '../utility/reporting-stats';
+import { getStatsDocumentId, PROGRAM_YEAR, SHOP_TIME_ZONE } from '../utility/runtime-config';
+import { mergeDailyProfileCounts, readStatsDate } from '../utility/reporting-stats';
 
 const log = createFunctionLogger('scheduledUserStats');
 
-const normalizeZipCode = (zipCode: User['zipCode']): string => {
-	return `${zipCode ?? ''}`.trim().slice(0, 5);
-};
-
-const toUser = (data: Record<string, unknown>): User => {
-	return data as User;
-};
-
-const mapToCountEntries = <TKey extends string>(
-	counts: Map<TKey, number>,
-	keyName: 'zip' | 'referrer',
-): Array<UsersByZipCodeCount | ReferrerCount> => {
-	return Array.from(counts.entries()).map(([key, count]) => ({
-		[keyName]: key,
-		count,
-	})) as Array<UsersByZipCodeCount | ReferrerCount>;
-};
+function increment(counts: Map<string, number>, key: string): void {
+	counts.set(key, (counts.get(key) ?? 0) + 1);
+}
 
 export default async function scheduledUserStats(): Promise<void> {
-	const snapshot = await admin.firestore().collection('users').get();
+	const db = admin.firestore();
+	const { docs } = await db.collection(COLLECTION_SCHEMA.users).get();
 	const now = new Date();
-	const users = snapshot.docs.map((doc) => toUser(doc.data()));
-	const dailySignups = new Map<string, number>();
+	const daily = new Map<string, number>();
+	const zips = new Map<string, number>();
+	const referrals = new Map<string, number>();
 	let signupDatesUnavailable = 0;
 	let signupDatesOutsideProgramYear = 0;
-	for (const document of snapshot.docs) {
-		const createdAt = readStatsDate(document.createTime);
+	for (const doc of docs) {
+		const { zipCode, referredBy } = doc.data() as User;
+		increment(zips, String(zipCode ?? '').trim().slice(0, 5) || 'Unknown');
+		const referral = typeof referredBy === 'string' ? referredBy.trim() : '';
+		increment(referrals, referral || 'Unknown');
+
+		const createdAt = readStatsDate(doc.createTime);
 		if (!createdAt || createdAt > now) {
-			signupDatesUnavailable += 1;
+			signupDatesUnavailable++;
 			continue;
 		}
 		const dateKey = getZonedDateKey(createdAt, SHOP_TIME_ZONE);
-		if (!dateKey.startsWith(`${PROGRAM_YEAR}-`)) {
-			signupDatesOutsideProgramYear += 1;
-			continue;
-		}
-		dailySignups.set(dateKey, (dailySignups.get(dateKey) ?? 0) + 1);
+		if (dateKey.startsWith(`${PROGRAM_YEAR}-`)) increment(daily, dateKey);
+		else signupDatesOutsideProgramYear++;
 	}
 
 	const stats: UserStats = {
-		schemaVersion: 2,
-		calculatedAt: now,
-		programYear: PROGRAM_YEAR,
-		population: 'all-users',
-		signupCoverage: 'observed-profile-records',
-		signupDatesUnavailable,
-		signupDatesOutsideProgramYear,
-		totalUsers: users.length,
-		zipCodeCount: getZipCodeCounts(users),
-		referrerCount: getReferrerCounts(users),
+		schemaVersion: 2, calculatedAt: now, programYear: PROGRAM_YEAR,
+		population: 'all-users', signupCoverage: 'observed-profile-records',
+		signupDatesUnavailable, signupDatesOutsideProgramYear, totalUsers: docs.length,
+		zipCodeCount: Array.from(zips, ([zip, count]) => ({ zip, count })),
+		referrerCount: Array.from(referrals, ([referrer, count]) => ({ referrer, count })),
 	};
-
-	const statsRef = admin
-		.firestore()
-		.collection('stats')
-		.doc(getStatsDocumentId('user'));
-	await admin.firestore().runTransaction(async (transaction) => {
-		const previous = (await transaction.get(statsRef)).data() as
-			UserStats | undefined;
-		transaction.set(
-			statsRef,
-			{
-				...stats,
-				dailySignups: mergeDailyProfileCounts(
-					previous?.dailySignups,
-					[...dailySignups].map(([dateKey, count]) => ({
-						dateKey,
-						count,
-					})),
-				),
-			},
-			{ merge: false },
-		);
+	const observed = Array.from(daily, ([dateKey, count]) => ({ dateKey, count }));
+	const ref = db.collection(COLLECTION_SCHEMA.stats).doc(getStatsDocumentId('user'));
+	await db.runTransaction(async (transaction) => {
+		const previous = (await transaction.get(ref)).data() as UserStats | undefined;
+		const dailySignups = mergeDailyProfileCounts(previous?.dailySignups, observed);
+		transaction.set(ref, { ...stats, dailySignups }, { merge: false });
 	});
-
 	log.info('Updated user stats document', {
-		totalUsers: stats.totalUsers,
-		zipCodeBucketCount: stats.zipCodeCount.length,
-		referrerBucketCount: stats.referrerCount.length,
+		totalUsers: docs.length, zipCodeBucketCount: zips.size, referrerBucketCount: referrals.size,
 	});
-}
-
-function getZipCodeCounts(users: User[]): UsersByZipCodeCount[] {
-	const counts = new Map<string, number>();
-
-	for (const user of users) {
-		const zipCode = normalizeZipCode(user.zipCode) || 'Unknown';
-		counts.set(zipCode, (counts.get(zipCode) ?? 0) + 1);
-	}
-
-	return mapToCountEntries(counts, 'zip') as UsersByZipCodeCount[];
-}
-
-function getReferrerCounts(users: User[]): ReferrerCount[] {
-	const counts = new Map<string, number>();
-
-	for (const user of users) {
-		const referrer =
-			typeof user.referredBy === 'string' && user.referredBy.trim()
-				? user.referredBy.trim()
-				: 'Unknown';
-		counts.set(referrer, (counts.get(referrer) ?? 0) + 1);
-	}
-
-	return mapToCountEntries(counts, 'referrer') as ReferrerCount[];
 }

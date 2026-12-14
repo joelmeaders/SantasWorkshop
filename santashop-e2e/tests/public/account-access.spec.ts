@@ -260,7 +260,7 @@ test.describe('customer account and session access', () => {
 		await expect(resetButton).not.toHaveClass(/button-disabled/, {
 			timeout: 15000,
 		});
-		await resetButton.click();
+		await page.locator('#resetPasswordEmail input:not(.cloned-input)').press('Enter');
 		await expect(
 			page.getByText('Password reset request received', { exact: true }),
 		).toBeVisible({
@@ -333,7 +333,7 @@ test.describe('customer account and session access', () => {
 		await page.goto('/?mode=sign-in');
 		await page.fill('#signInEmail input', 'missing@example.com');
 		await page.fill('#signInPassword input', 'WrongPassword123!');
-		await page.click('#signInButton');
+		await page.locator('#signInPassword input:not(.cloned-input)').press('Enter');
 
 		const alert = page.locator('ion-alert');
 		await expect(alert).toBeVisible({ timeout: 10000 });

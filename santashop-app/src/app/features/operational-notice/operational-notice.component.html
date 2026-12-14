@@ -41,7 +41,7 @@
 						'COMMON.SIGN_IN' | translate
 					}}</ion-button>
 				} @else {
-					<form [formGroup]="signInForm" (ngSubmit)="signIn()">
+					<form coreSubmitOnEnter [formGroup]="signInForm" (ngSubmit)="signIn()">
 						<app-credential-fields context="notice" [controls]="signInForm.controls" />
 						@if (feedback(); as status) {
 							<p [attr.role]="status === 'FORGOTPASS.EMAIL_SENT' ? 'status' : 'alert'">{{ status | translate }}</p>

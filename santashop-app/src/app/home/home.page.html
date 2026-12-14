@@ -15,7 +15,7 @@
 				<img
 					src="assets/DSCS-Santa-Body_Red.png"
 					class="logo hero-logo"
-					alt="logo with santa claus"
+					[alt]="'COMMON.LOGO_ALT' | translate"
 					width="491"
 					height="482"
 					fetchpriority="high"
@@ -63,7 +63,7 @@
 						} @else if (accountEnabled === false) {
 						<div class="alert"><p>{{ "SIGNUP.CREATE_ACCOUNT_DISABLED" | translate }}</p></div>
 						} @else {
-						<ion-spinner name="crescent" aria-label="Loading account options" />
+						<ion-spinner name="crescent" [attr.aria-label]="'HOME.LOADING_OPTIONS' | translate" />
 						}
 						<p>{{ "HOME.SIGN_IN_INST" | translate }}</p>
 						<ion-button id="existingAccountButton" expand="block" color="white" [routerLink]="['/']" [queryParams]="{ mode: 'sign-in' }">
@@ -75,7 +75,7 @@
 				<ion-card class="entry-card">
 					<ion-card-header><ion-card-title>{{ "COMMON.SIGN_IN" | translate }}</ion-card-title></ion-card-header>
 					<ion-card-content>
-						<form [formGroup]="signInForm" (ngSubmit)="onSignIn()" novalidate>
+						<form coreSubmitOnEnter [formGroup]="signInForm" (ngSubmit)="onSignIn()" novalidate>
 							<div class="entry-fields">
 								<ion-input id="signInEmail" fill="outline" [label]="'COMMON.EMAIL_ADDRESS' | translate" labelPlacement="floating" type="email" autocomplete="email" formControlName="emailAddress" />
 								<ion-input #signInPasswordInput id="signInPassword" fill="outline" [label]="'COMMON.PASSWORD' | translate" labelPlacement="floating" type="password" autocomplete="current-password" formControlName="password" autocapitalize="off" [spellcheck]="false">
@@ -99,37 +99,39 @@
 					<ion-card-header><ion-card-title>{{ "FORGOTPASS.RESET_YOUR_PASSWORD" | translate }}</ion-card-title></ion-card-header>
 					<ion-card-content>
 						<div role="status" aria-atomic="true">
-							@if (resetEmailSent()) {
+							@if (reset.accepted()) {
 							<div class="reset-confirmation">
 								<h2>{{ "FORGOTPASS.EMAIL_SENT" | translate }}</h2>
 								<p>{{ "FORGOTPASS.EMAIL_SENT_2" | translate }}</p>
 								<p>{{ "FORGOTPASS.CHECK_SPAM" | translate }}</p>
 							</div>
-							} @else if (isResettingPassword()) {
+							} @else if (reset.pending()) {
 							<span class="reset-status-announcement">{{ "FORGOTPASS.SENDING" | translate }}</span>
 							}
 						</div>
-						@if (!resetEmailSent()) {
+						@if (!reset.accepted()) {
 						<p>{{ "FORGOTPASS.INSTRUCTIONS" | translate }}</p>
-						<div class="entry-fields">
-							<ion-input id="resetPasswordEmail" fill="outline" [label]="'COMMON.EMAIL_ADDRESS' | translate" labelPlacement="floating" type="email" autocomplete="email" [formControl]="resetEmail" />
-						</div>
-						<ion-button
-							id="resetPasswordButton"
-							expand="block"
-							color="xmasred"
-							[disabled]="resetEmail.invalid || isResettingPassword()"
-							(click)="resetPassword()"
-						>
-							@if (isResettingPassword()) {
-							<ion-spinner slot="start" name="crescent" aria-hidden="true" />
-							{{ "FORGOTPASS.SENDING" | translate }}
-							} @else {
-							{{ "FORGOTPASS.RESET_PASSWORD" | translate }}
-							}
-						</ion-button>
+						<form coreSubmitOnEnter novalidate (submit)="$event.preventDefault(); reset.submit()" [attr.aria-busy]="reset.pending()">
+							<div class="entry-fields">
+								<ion-input id="resetPasswordEmail" fill="outline" [label]="'COMMON.EMAIL_ADDRESS' | translate" labelPlacement="floating" type="email" autocomplete="email" [formControl]="reset.email" />
+							</div>
+							<ion-button
+								id="resetPasswordButton"
+								expand="block"
+								color="xmasred"
+								[disabled]="reset.email.invalid || reset.pending()"
+								type="submit"
+							>
+								@if (reset.pending()) {
+								<ion-spinner slot="start" name="crescent" aria-hidden="true" />
+								{{ "FORGOTPASS.SENDING" | translate }}
+								} @else {
+								{{ "FORGOTPASS.RESET_PASSWORD" | translate }}
+								}
+							</ion-button>
+						</form>
 						} @else {
-						<ion-button expand="block" fill="clear" (click)="resetPasswordForm()">{{ "FORGOTPASS.RESET_PASSWORD_AGAIN" | translate }}</ion-button>
+						<ion-button expand="block" fill="clear" (click)="reset.clear()">{{ "FORGOTPASS.RESET_PASSWORD_AGAIN" | translate }}</ion-button>
 						}
 						<ion-button id="returnToSignInButton" fill="clear" expand="block" [routerLink]="['/']" [queryParams]="{ mode: 'sign-in' }">{{ "COMMON.SIGN_IN" | translate }}</ion-button>
 					</ion-card-content>

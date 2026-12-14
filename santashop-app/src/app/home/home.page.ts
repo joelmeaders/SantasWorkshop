@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ReactiveFormsModule, FormControl, Validators } from '@angular/forms';
+import { ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
 	IonContent, IonGrid, IonRow, IonCol, IonButton, IonIcon, IonNote, IonSpinner, IonCard,
@@ -8,7 +8,8 @@ import {
 } from '@ionic/angular/standalone';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import {
-	AnalyticsWrapper, AppStateService, AuthService, ErrorHandlerService, newAuthForm, trackAnalyticsOperation,
+	AnalyticsWrapper, AppStateService, AuthService, ErrorHandlerService, newAuthForm,
+	PasswordResetForm, SubmitOnEnterDirective, trackAnalyticsOperation,
 } from '@santashop/core/customer';
 import { addIcons } from 'ionicons';
 import { arrowBackSharp } from 'ionicons/icons';
@@ -25,7 +26,7 @@ import { SocialLinksComponent } from '../shared/social-links.component';
 	styleUrls: ['home.page.scss'],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	imports: [
-		SocialLinksComponent, PasswordToggleDirective, LanguageToggleComponent, RouterLink, ReactiveFormsModule,
+		SubmitOnEnterDirective, SocialLinksComponent, PasswordToggleDirective, LanguageToggleComponent, RouterLink, ReactiveFormsModule,
 		TranslateModule, IonContent, IonGrid, IonRow, IonCol, IonButton, IonIcon, IonNote, IonSpinner, IonCard,
 		IonCardContent, IonCardHeader, IonCardTitle, IonInput,
 	],
@@ -48,12 +49,13 @@ export class HomePage {
 	);
 	public readonly signInForm = newAuthForm();
 	protected readonly signingIn = signal(false);
-	public readonly resetEmail = new FormControl('', {
-		nonNullable: true,
-		validators: [Validators.required, Validators.email],
-	});
-	public readonly resetEmailSent = signal(false);
-	public readonly isResettingPassword = signal(false);
+	public readonly reset = new PasswordResetForm(
+		(address) => trackAnalyticsOperation(this.analytics, 'password_reset_request', () => this.authService.resetPassword(address)),
+		() => this.errorHandler.handleError({
+			code: 'auth/password-reset-failed', message: 'Password reset failed',
+			details: this.translate.instant('FORGOTPASS.TRY_AGAIN'),
+		}, this.translate.instant('FORGOTPASS.UNABLE_TO_RESET')),
+	);
 	public readonly mode = toSignal(this.route.queryParamMap.pipe(
 		map((params) => {
 			const mode = params.get('mode');
@@ -70,11 +72,12 @@ export class HomePage {
 		if (this.signInForm.invalid || this.signingIn() || !emailAddress || !password) return;
 		this.signingIn.set(true);
 		try {
-			await this.dialogs.whileLoading(this.translate.instant('SIGNIN.SIGNING_IN'), async () => {
-				await trackAnalyticsOperation(this.analytics, 'sign_in', () => this.authService.login({ emailAddress, password }));
-				const url = this.route.snapshot.queryParamMap.get('returnUrl');
-				await this.router.navigateByUrl(url?.startsWith('/pre-registration/') ? url : '/pre-registration/overview');
-			});
+			const url = this.route.snapshot.queryParamMap.get('returnUrl');
+			await this.dialogs.whileLoading(this.translate.instant('SIGNIN.SIGNING_IN'), () =>
+				trackAnalyticsOperation(this.analytics, 'sign_in', () => this.authService.login({ emailAddress, password })),
+			);
+			// Dismiss before mounting the next page's inline dialogs so Ionic restores the accessibility tree.
+			await this.router.navigateByUrl(url?.startsWith('/pre-registration/') ? url : '/pre-registration/overview');
 		} catch {
 			await this.errorHandler.handleError({
 				code: 'auth/sign-in-failed', message: 'Authentication failed',
@@ -83,31 +86,5 @@ export class HomePage {
 		} finally {
 			this.signingIn.set(false);
 		}
-	}
-
-	public async resetPassword(): Promise<void> {
-		if (this.resetEmail.invalid || this.isResettingPassword()) return;
-		const address = this.resetEmail.value;
-		this.isResettingPassword.set(true);
-		try {
-			await trackAnalyticsOperation(this.analytics, 'password_reset_request', () => this.authService.resetPassword(address));
-			if (this.resetEmail.value === address) this.resetEmailSent.set(true);
-		} catch {
-			await this.errorHandler.handleError(
-				{
-					code: 'auth/password-reset-failed',
-					message: 'Password reset failed',
-					details: this.translate.instant('FORGOTPASS.TRY_AGAIN'),
-				},
-				this.translate.instant('FORGOTPASS.UNABLE_TO_RESET'),
-			);
-		} finally {
-			this.isResettingPassword.set(false);
-		}
-	}
-
-	public resetPasswordForm(): void {
-		this.resetEmail.reset();
-		this.resetEmailSent.set(false);
 	}
 }

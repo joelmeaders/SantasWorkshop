@@ -143,11 +143,12 @@ export class ConfirmationPage {
 			if (!change || !canSave()) return;
 			const message = change.operation === 'appointment_change'
 				? 'CONFIRMATION.UPDATING_REGISTRATION' : 'CONFIRMATION.CANCELLING_REGISTRATION';
-			await this.dialogs.whileLoading(this.translateService.instant(message), async () => {
-				if (!canSave()) return;
+			const saved = await this.dialogs.whileLoading(this.translateService.instant(message), async () => {
+				if (!canSave()) return false;
 				await trackAnalyticsOperation(this.analytics, change.operation, () => this.send(change));
-				if (sameAccount()) await this.showSuccess(change);
+				return true;
 			});
+			if (saved && sameAccount()) await this.showSuccess(change);
 		} catch (error) {
 			if (!sameAccount()) return;
 			const problem = requiresAppointmentReview(error)

@@ -38,6 +38,8 @@ export const EmptyRoster: Story = {
 			).toBeNull(),
 		);
 		await waitFor(() => {
+			const modal = canvasElement.ownerDocument.querySelector('ion-modal:not(.overlay-hidden)');
+			expect(modal?.shadowRoot?.querySelector('[role="dialog"]')).toHaveAccessibleName('Child details');
 			const firstName = canvasElement.ownerDocument.querySelector('#childFirstName input:not(.cloned-input)');
 			expect(firstName).toHaveFocus();
 			expect(firstName).toHaveAccessibleName('First Name');

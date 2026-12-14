@@ -1,157 +1,73 @@
-import { canCheckInToken } from '@santashop/models';
-import { presentAdminAlert } from '../../shared/preferences/admin-overlays';
-import { AdminTextPipe } from '../../shared/preferences/admin-text.pipe';
-import {
-	ChangeDetectionStrategy,
-	Component,
-	inject,
-	signal,
-} from '@angular/core';
-import {
-	UntypedFormControl,
-	UntypedFormGroup,
-	Validators,
-	ReactiveFormsModule,
-} from '@angular/forms';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { AuthService } from '@santashop/core/admin';
+import {
+	AlertController, IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonCol,
+	IonContent, IonGrid, IonInput, IonItem, IonNote, IonRow, IonToolbar,
+} from '@ionic/angular/standalone';
+import { AuthService, existingEmailControl, SubmitOnEnterDirective } from '@santashop/core/admin';
+import { canCheckInToken } from '@santashop/models';
 import { config } from '../../../config';
 import { HeaderComponent } from '../../shared/components/header/header.component';
+import { presentAdminAlert } from '../../shared/preferences/admin-overlays';
+import { AdminTextPipe } from '../../shared/preferences/admin-text.pipe';
 
-import {
-	IonContent,
-	IonCard,
-	IonCardHeader,
-	IonCardTitle,
-	IonCardContent,
-	IonItem,
-	IonInput,
-	IonNote,
-	IonToolbar,
-	IonButton,
-	IonGrid,
-	IonRow,
-	IonCol,
-	AlertController,
-} from '@ionic/angular/standalone';
+const genericFailure = 'Unable to sign in. Please check your email and password and try again.';
+
+function signInFailure(error: unknown): { header: string; message: string } {
+	const failure = error as { code?: unknown; message?: unknown } | null;
+	const reason = typeof failure?.code === 'string' ? failure.code :
+		typeof failure?.message === 'string' ? failure.message : '';
+	if (reason.includes('auth/too-many-requests')) return {
+		header: 'Account locked out', message: 'Too many sign-in attempts. Wait a few minutes and try again.',
+	};
+	if (reason.includes('auth/user-not-found')) return { header: 'Wrong Email Address', message: genericFailure };
+	if (reason.includes('auth/wrong-password')) return { header: 'Wrong Password', message: genericFailure };
+	return {
+		header: 'Unknown Error',
+		message: reason.includes('auth/network-request-failed') ? 'Check your internet connection and try again.' : genericFailure,
+	};
+}
 
 @Component({
 	selector: 'admin-sign-in',
 	templateUrl: './sign-in.page.html',
-	styleUrls: ['./sign-in.page.scss'],
+	styleUrl: './sign-in.page.scss',
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	imports: [
-		RouterLink,
-		AdminTextPipe,
-		HeaderComponent,
-		ReactiveFormsModule,
-		IonContent,
-		IonCard,
-		IonCardHeader,
-		IonCardTitle,
-		IonCardContent,
-		IonItem,
-		IonInput,
-		IonNote,
-		IonToolbar,
-		IonButton,
-		IonGrid,
-		IonRow,
-		IonCol,
+		RouterLink, AdminTextPipe, HeaderComponent, ReactiveFormsModule, SubmitOnEnterDirective,
+		IonContent, IonCard, IonCardHeader, IonCardTitle, IonCardContent, IonItem, IonInput,
+		IonNote, IonToolbar, IonButton, IonGrid, IonRow, IonCol,
 	],
 })
 export class SignInPage {
-	private readonly authService = inject(AuthService);
-
+	private readonly auth = inject(AuthService);
 	private readonly router = inject(Router);
-
-	private readonly alertController = inject(AlertController);
-
+	private readonly alerts = inject(AlertController);
 	public readonly environmentName = `${config.name}_${config.label}`;
 	public readonly environmentVersion = config.version;
-
-	protected readonly form = new UntypedFormGroup({
-		emailAddress: new UntypedFormControl(undefined, [
-			Validators.email,
-			Validators.required,
-		]),
-		password: new UntypedFormControl(undefined, [Validators.required]),
+	protected readonly form = new FormGroup({
+		emailAddress: existingEmailControl(),
+		password: new FormControl('', { nonNullable: true, validators: Validators.required }),
 	});
-
 	protected readonly isSubmitting = signal(false);
-
-	public submitFromPassword(event: Event): void {
-		const key = event as KeyboardEvent;
-		// Ionic's shadow-DOM submit button does not provide native implicit submission.
-		key.preventDefault();
-		if (key.isComposing || key.keyCode === 229) return;
-		(event.target as HTMLElement).closest('form')?.requestSubmit();
-	}
 
 	public async login(): Promise<void> {
 		if (this.form.invalid || this.isSubmitting()) return;
-
 		this.isSubmitting.set(true);
-
 		try {
-			await this.authService.login({ ...this.form.value });
-
-			const token = await this.authService.getCurrentUserToken();
-			if (!canCheckInToken(token?.claims)) {
-				await this.presentAccessDeniedAlert();
-				return;
-			}
-
-			const navigated = await this.router.navigate(['/admin']);
-			if (!navigated) await this.presentAccessDeniedAlert();
-		} catch (error) {
-			console.log(error);
-
-			const errorString = this.getErrorMessage(error);
-
-			let header = 'Unknown Error';
-
-			if (errorString.includes('auth/wrong-password'))
-				header = 'Wrong Password';
-
-			if (errorString.includes('auth/user-not-found'))
-				header = 'Wrong Email Address';
-
-			if (errorString.includes('auth/too-many-requests'))
-				header = 'Account locked out';
-
-			await presentAdminAlert(this.alertController, () => ({
-				header,
-				message: errorString.includes('auth/too-many-requests')
-					? 'Too many sign-in attempts. Wait a few minutes and try again.'
-					: errorString.includes('auth/network-request-failed')
-						? 'Check your internet connection and try again.'
-						: 'Unable to sign in. Please check your email and password and try again.',
+			await this.auth.login(this.form.getRawValue());
+			const token = await this.auth.getCurrentUserToken();
+			if (canCheckInToken(token?.claims) && await this.router.navigate(['/admin'])) return;
+			await presentAdminAlert(this.alerts, () => ({
+				header: 'Access Denied',
+				message: 'Your account is signed in, but it does not have staff access. Contact an administrator if you need access.',
 				buttons: ['Ok'],
 			}));
+		} catch (error) {
+			await presentAdminAlert(this.alerts, () => ({ ...signInFailure(error), buttons: ['Ok'] }));
 		} finally {
 			this.isSubmitting.set(false);
 		}
-	}
-
-	private async presentAccessDeniedAlert(): Promise<void> {
-		await presentAdminAlert(this.alertController, () => ({
-			header: 'Access Denied',
-			message:
-				'Your account is signed in, but it does not have staff access. Contact an administrator if you need access.',
-			buttons: ['Ok'],
-		}));
-	}
-
-	private getErrorMessage(error: unknown): string {
-		const errorRecord =
-			typeof error === 'object' && error !== null
-				? (error as Record<string, unknown>)
-				: undefined;
-		const message = errorRecord?.['message'];
-
-		return typeof message === 'string' && message.length > 0
-			? message
-			: 'Unable to sign in. Please check your email and password and try again.';
 	}
 }

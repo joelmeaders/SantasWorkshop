@@ -130,6 +130,15 @@ describe('SignInPage', () => {
 		expect(navigate).toHaveBeenCalledWith(['/admin']);
 	});
 
+	it('uses a structured network failure without displaying provider details', async () => {
+		login.mockRejectedValue({ code: 'auth/network-request-failed', message: 'Private diagnostics' });
+		component.credentials.setValue(credentials);
+		await component.login();
+		expect(createAlert).toHaveBeenCalledWith(expect.objectContaining({
+			message: 'Check your internet connection and try again.',
+		}));
+	});
+
 	it.each([
 		['auth/wrong-password', 'Wrong Password'],
 		['auth/user-not-found', 'Wrong Email Address'],

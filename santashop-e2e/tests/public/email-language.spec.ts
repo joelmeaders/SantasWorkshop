@@ -23,6 +23,7 @@ test('LANG-001 saves signup language and restores later changes in a fresh brows
 	);
 	await expect(page.locator('html')).toHaveAttribute('lang', 'es');
 	await createAccountViaUi(page, account);
+	await expect(page.getByRole('button', { name: 'Abrir el menú de cuenta y ayuda' })).toBeVisible();
 	await signOutViaUi(page);
 
 	const fresh = await browser.newContext({
@@ -32,7 +33,13 @@ test('LANG-001 saves signup language and restores later changes in a fresh brows
 	try {
 		const otherPage = await fresh.newPage();
 		await signInViaUi(otherPage, account);
-		await otherPage.locator('#menuButton').click();
+		await expect(otherPage.getByRole('banner').getByRole('img', { name: 'Logotipo con Santa Claus' })).toBeVisible();
+		await otherPage.getByRole('button', { name: 'Agregar un niño' }).click();
+		const editor = otherPage.getByRole('dialog', { name: 'Información del niño' });
+		await expect(editor).toBeVisible();
+		await otherPage.getByRole('button', { name: 'Cancelar', exact: true }).click();
+		await expect(editor).toBeHidden();
+		await otherPage.getByRole('button', { name: 'Abrir el menú de cuenta y ayuda' }).click();
 		const toggle = otherPage.locator('ion-popover #languageToggle');
 		await expect(toggle).toHaveJSProperty('checked', false);
 		await expect(otherPage.locator('html')).toHaveAttribute('lang', 'es');
@@ -51,6 +58,7 @@ test('LANG-001 saves signup language and restores later changes in a fresh brows
 	}
 	// The first browser still has Spanish locally. The server preference must win.
 	await signInViaUi(page, account);
+	await expect(page.getByRole('button', { name: 'Open account and help menu' })).toBeVisible();
 	await page.locator('#menuButton').click();
 	await expect(page.locator('html')).toHaveAttribute('lang', 'en');
 	await expect(page.locator('ion-popover #languageToggle')).toHaveJSProperty(

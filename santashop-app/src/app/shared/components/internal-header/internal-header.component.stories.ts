@@ -42,6 +42,7 @@ export const SignedInCustomer: Story = {
 		if (!translate) throw new Error('Missing customer language provider');
 		const button = menu.shadowRoot?.querySelector('button');
 		translate.use('es');
+		await waitFor(() => expect(canvas.getByRole('img', { name: 'Logotipo con Santa Claus' })).toBeVisible());
 		await waitFor(() => expect(button).toHaveAccessibleName('Abrir el menú de cuenta y ayuda'));
 		translate.use('en');
 		await waitFor(() => expect(button).toHaveAccessibleName('Open account and help menu'));

@@ -4,7 +4,7 @@
 			<img
 				src="assets/DSCS-Santa-Body_Red.png"
 				class="sm-logo"
-				alt="logo with santa claus"
+				[alt]="'COMMON.LOGO_ALT' | translate"
 			/>
 			@if (user(); as user) {
 				<h2 class="user-greeting">

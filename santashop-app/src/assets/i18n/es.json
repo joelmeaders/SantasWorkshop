@@ -5,6 +5,7 @@
 		"SUBMIT": "Enviar"
 	},
 	"HOME": {
+		"LOADING_OPTIONS": "Cargando opciones de la cuenta",
 		"WELCOME_MESSAGE": "¡Registro en",
 		"WELCOME_MESSAGE_CONTINUED": "Denver Santa Claus Shop!",
 		"CREATE_ACCOUNT": "Crear una cuenta",
@@ -12,6 +13,7 @@
 		"CHOOSE_PATH": "¿Cómo desea continuar?"
 	},
 	"COMMON": {
+		"LOGO_ALT": "Logotipo con Santa Claus",
 		"EMAIL_ADDRESS": "Correo electrónico",
 		"NEW_EMAIL_ADDRESS": "Nuevo correo electrónico",
 		"PASSWORD": "Contraseña",

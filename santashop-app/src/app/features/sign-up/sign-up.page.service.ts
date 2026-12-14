@@ -27,7 +27,7 @@ export class SignUpPageService implements OnDestroy {
 	private signupInFlight = false;
 	public readonly form = newOnboardUserForm();
 	private readonly redirect = this.auth.currentUser$.subscribe((user) => {
-		if (user) void this.router.navigate(['/pre-registration/overview']);
+		if (user && !this.signupInFlight) void this.router.navigate(['/pre-registration/overview']);
 	});
 
 	public ngOnDestroy(): void {
@@ -44,32 +44,34 @@ export class SignUpPageService implements OnDestroy {
 			const message = await firstValueFrom(this.translate.get('SIGNUP.CREATING_ACCOUNT'));
 			const recovery = await this.dialogs.whileLoading(message, (loader) => this.register(info, loader));
 			if (recovery) await this.offerRecovery(info.emailAddress, recovery);
-		} finally {
-			this.signupInFlight = false;
-		}
-	}
-
-	private async register(info: OnboardUser, loader: HTMLIonLoadingElement): Promise<Recovery | undefined> {
-		let signingIn = false;
-		try {
-			await trackAnalyticsOperation(this.analytics, 'create_account', () => this.createAccount(info));
-			this.analytics.logEvent('account_created');
-			signingIn = true;
-			loader.message = await firstValueFrom(this.translate.get('SIGNUP.SIGNING_IN'));
-			const { emailAddress, password } = info;
-			await trackAnalyticsOperation(this.analytics, 'signup_sign_in', () => this.auth.login({ emailAddress, password }));
-			signingIn = false;
-			await this.router.navigate(['pre-registration/overview']);
+			else await this.router.navigate(['pre-registration/overview']);
 		} catch (cause) {
 			const error = cause as IError;
-			if (signingIn) return 'sign_in_failed';
-			if (error?.code === 'functions/already-exists') return 'account_exists';
 			if (error?.code === 'functions/unauthenticated') {
 				await this.errors.handleError(
 					{ ...error, details: this.translate.instant('SIGNUP.VERIFICATION_FAILED_MESSAGE') },
 					this.translate.instant('SIGNUP.VERIFICATION_FAILED'),
 				);
 			} else await this.errors.handleError(error);
+		} finally {
+			this.signupInFlight = false;
+		}
+	}
+
+	private async register(info: OnboardUser, loader: HTMLIonLoadingElement): Promise<Recovery | undefined> {
+		try {
+			await trackAnalyticsOperation(this.analytics, 'create_account', () => this.createAccount(info));
+		} catch (error) {
+			if ((error as IError)?.code === 'functions/already-exists') return 'account_exists';
+			throw error;
+		}
+		this.analytics.logEvent('account_created');
+		loader.message = await firstValueFrom(this.translate.get('SIGNUP.SIGNING_IN'));
+		const { emailAddress, password } = info;
+		try {
+			await trackAnalyticsOperation(this.analytics, 'signup_sign_in', () => this.auth.login({ emailAddress, password }));
+		} catch {
+			return 'sign_in_failed';
 		}
 		return undefined;
 	}

@@ -297,14 +297,15 @@ export const callableSendTestEmailTemplate = callable(
 	'callableSendTestEmailTemplate', () => import('./fn/callableSendTestEmailTemplate'),
 );
 
-export const callableCreateStaffUser = callable(
-	'callableCreateStaffUser', () => import('./fn/callableCreateStaffUser'),
+const loadStaff = () => import('./fn/staffAccounts');
+export const callableCreateStaffUser = namedCallable(
+	'callableCreateStaffUser', loadStaff, (api) => api.callableCreateStaffUser,
 );
-export const callableUpdateStaffUser = callable(
-	'callableUpdateStaffUser', () => import('./fn/callableUpdateStaffUser'),
+export const callableUpdateStaffUser = namedCallable(
+	'callableUpdateStaffUser', loadStaff, (api) => api.callableUpdateStaffUser,
 );
-export const callableDeleteStaffUser = callable(
-	'callableDeleteStaffUser', () => import('./fn/callableDeleteStaffUser'),
+export const callableDeleteStaffUser = namedCallable(
+	'callableDeleteStaffUser', loadStaff, (api) => api.callableDeleteStaffUser,
 );
 
 const loadOwnerOperations = () => import('./fn/ownerOperations');

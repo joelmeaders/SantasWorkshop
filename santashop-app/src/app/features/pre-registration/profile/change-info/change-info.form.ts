@@ -1,41 +1,5 @@
-import { FormControl, FormGroup, Validators } from '@angular/forms';
+import { FormGroup } from '@angular/forms';
+import { contactControls, type ContactControls } from '@santashop/core/customer';
 
-export interface ChangeUserInfoForm {
-	firstName: FormControl<string | undefined>;
-	lastName: FormControl<string | undefined>;
-	zipCode: FormControl<string | undefined>;
-}
-
-const validators = {
-	firstName: Validators.compose([
-		Validators.required,
-		Validators.minLength(2),
-		Validators.maxLength(25),
-	]),
-	lastName: Validators.compose([
-		Validators.required,
-		Validators.minLength(2),
-		Validators.maxLength(25),
-	]),
-	zipCode: Validators.compose([
-		Validators.required,
-		Validators.maxLength(5),
-		Validators.pattern(/^\d{5}/),
-	]),
-};
-
-export const newChangeInfoForm = (): FormGroup<ChangeUserInfoForm> =>
-	new FormGroup<ChangeUserInfoForm>({
-		firstName: new FormControl(undefined, {
-			nonNullable: true,
-			validators: validators.firstName,
-		}),
-		lastName: new FormControl(undefined, {
-			nonNullable: true,
-			validators: validators.lastName,
-		}),
-		zipCode: new FormControl(undefined, {
-			nonNullable: true,
-			validators: validators.zipCode,
-		}),
-	});
+export type ChangeUserInfoForm = ContactControls;
+export const newChangeInfoForm = (): FormGroup<ChangeUserInfoForm> => new FormGroup(contactControls());

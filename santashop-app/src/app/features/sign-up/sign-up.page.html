@@ -53,56 +53,7 @@
 										</ion-label>
 									</ion-item-divider>
 
-									<ion-item>
-									<ion-input
-										id="firstName"
-										fill="outline"
-											[label]="'SIGNUP.FIRST_NAME' | translate"
-											[errorText]="
-													form.controls.firstName | niceFormError |
-													translate: (form.controls.firstName.errors?.['minlength'] ?? form.controls.firstName.errors?.['maxlength'])"
-											labelPlacement="floating"
-											type="text"
-											autocomplete="given-name"
-											formControlName="firstName"
-											[debounce]="500"
-											[autofocus]="true"
-										/>
-									</ion-item>
-									<ion-item>
-									<ion-input
-										id="lastName"
-										fill="outline"
-											[label]="'SIGNUP.LAST_NAME' | translate"
-											[errorText]="
-													form.controls.lastName |
-													niceFormError |
-													translate: (form.controls.lastName.errors?.['minlength'] ?? form.controls.lastName.errors?.['maxlength'])"
-											labelPlacement="floating"
-											type="text"
-											autocomplete="family-name"
-											formControlName="lastName"
-											[debounce]="500"
-										/>
-									</ion-item>
-									<ion-item>
-									<ion-input
-										id="zipCode"
-										fill="outline"
-											[label]="'SIGNUP.ZIP_CODE' | translate"
-											[errorText]="
-													form.controls.zipCode |
-													niceFormError |
-													translate: (form.controls.zipCode.errors?.['minlength'] ?? form.controls.zipCode.errors?.['maxlength'])"
-											labelPlacement="floating"
-											type="text" inputmode="numeric"
-											autocomplete="postal-code"
-											formControlName="zipCode"
-											[debounce]="500"
-											maxlength="5"
-											minlength="5"
-										/>
-									</ion-item>
+									<app-contact-fields [controls]="form.controls" [signup]="true" />
 
 									<div class="referral-selector-item" role="listitem">
 										<button
@@ -192,8 +143,9 @@
 											formControlName="password"
 											[debounce]="500"
 											autocapitalize="off" [spellcheck]="false">
-											<button slot="end" type="button" class="password-toggle" (pointerdown)="$event.preventDefault()" (click)="signupPassword.type = signupPassword.type === 'password' ? 'text' : 'password'" [attr.aria-label]="(signupPassword.type === 'password' ? 'COMMON.SHOW_PASSWORD' : 'COMMON.HIDE_PASSWORD') | translate">
-												{{ (signupPassword.type === 'password' ? 'COMMON.SHOW' : 'COMMON.HIDE') | translate }}
+											<button [appPasswordToggle]="signupPassword" #signupPasswordToggle="appPasswordToggle"
+												[attr.aria-label]="(signupPasswordToggle.action + '_PASSWORD') | translate">
+												{{ signupPasswordToggle.action | translate }}
 											</button>
 										</ion-input>
 									</ion-item>

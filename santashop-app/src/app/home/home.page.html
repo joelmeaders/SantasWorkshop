@@ -79,8 +79,9 @@
 							<div class="entry-fields">
 								<ion-input id="signInEmail" fill="outline" [label]="'COMMON.EMAIL_ADDRESS' | translate" labelPlacement="floating" type="email" autocomplete="email" formControlName="emailAddress" />
 								<ion-input #signInPasswordInput id="signInPassword" fill="outline" [label]="'COMMON.PASSWORD' | translate" labelPlacement="floating" type="password" autocomplete="current-password" formControlName="password" autocapitalize="off" [spellcheck]="false">
-									<button slot="end" type="button" class="password-toggle" (pointerdown)="$event.preventDefault()" (click)="signInPasswordInput.type = signInPasswordInput.type === 'password' ? 'text' : 'password'" [attr.aria-label]="(signInPasswordInput.type === 'password' ? 'COMMON.SHOW_PASSWORD' : 'COMMON.HIDE_PASSWORD') | translate">
-										{{ (signInPasswordInput.type === 'password' ? 'COMMON.SHOW' : 'COMMON.HIDE') | translate }}
+									<button [appPasswordToggle]="signInPasswordInput" #signInPasswordInputToggle="appPasswordToggle"
+										[attr.aria-label]="(signInPasswordInputToggle.action + '_PASSWORD') | translate">
+										{{ signInPasswordInputToggle.action | translate }}
 									</button>
 								</ion-input>
 							</div>
@@ -139,33 +140,7 @@
 
 		<ion-row class="social-links es-pd-top-xxl">
 			<ion-col class="ion-text-center">
-				<ion-button
-					href="https://www.facebook.com/denversantaclausshop/"
-					target="_blank"
-					rel="noopener noreferrer"
-					shape="round" fill="solid" size="large" color="primary"
-					aria-label="Facebook"
-				>
-						<ion-icon
-							name="logo-facebook"
-							slot="icon-only"
-							aria-hidden="true"
-						 />
-				</ion-button>
-
-				<ion-button
-					href="https://www.instagram.com/denversantaclausshop/"
-					target="_blank"
-					rel="noopener noreferrer"
-					shape="round" fill="solid" size="large" color="primary"
-					aria-label="Instagram"
-				>
-						<ion-icon
-							name="logo-instagram"
-							slot="icon-only"
-							aria-hidden="true"
-						 />
-				</ion-button>
+				<app-social-links />
 			</ion-col>
 		</ion-row>
 		<ion-row>

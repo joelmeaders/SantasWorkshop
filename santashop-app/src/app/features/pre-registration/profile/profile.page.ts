@@ -21,12 +21,16 @@ import {
 	IonLabel,
 } from '@ionic/angular/standalone';
 
+import { ContactFieldsComponent } from '../../../shared/contact-fields.component';
+import { PasswordToggleDirective } from '../../../shared/password-toggle.directive';
+
 @Component({
 	selector: 'app-profile',
 	templateUrl: './profile.page.html',
 	styleUrls: ['./profile.page.scss'],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	imports: [
+		ContactFieldsComponent, PasswordToggleDirective,
 		RouterLink,
 		ReactiveFormsModule,
 		NiceFormErrorPipe,

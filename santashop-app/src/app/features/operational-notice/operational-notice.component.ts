@@ -1,3 +1,4 @@
+import { SocialLinksComponent } from '../../shared/social-links.component';
 import {
 	ChangeDetectionStrategy,
 	Component,
@@ -16,12 +17,10 @@ import { defaultWaitingListSettings } from '@santashop/models';
 import { of } from 'rxjs';
 import { WaitingListComponent } from '../waiting-list/waiting-list.component';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
-import { IonButton, IonContent, IonIcon,
+import { IonButton, IonContent,
 	IonInput,
 	IonItem,
 } from '@ionic/angular/standalone';
-import { addIcons } from 'ionicons';
-import { logoFacebook, logoInstagram } from 'ionicons/icons';
 import { map } from 'rxjs/operators';
 import { ShopperAccessService } from '../../core/services/shopper-access.service';
 
@@ -36,7 +35,8 @@ export type OperationalNoticeMode =
 	styleUrls: ['./operational-notice.component.scss'],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	imports: [
-		TranslateModule, IonButton, IonContent, IonIcon,
+		SocialLinksComponent,
+		TranslateModule, IonButton, IonContent,
 		IonInput,
 		IonItem,
 		ReactiveFormsModule,
@@ -127,7 +127,4 @@ export class OperationalNoticeComponent {
 		}),
 	), { initialValue: null });
 
-	constructor() {
-		addIcons({ logoFacebook, logoInstagram });
-	}
 }

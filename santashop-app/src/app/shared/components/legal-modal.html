@@ -1,0 +1,68 @@
+<ion-header>
+	<ion-toolbar color="primary">
+		<ion-title>{{ (privacy ? 'SIGNUP.LEGAL4' : 'SIGNUP.LEGAL2') | translate }}</ion-title>
+		<ion-buttons slot="end">
+			<ion-button [id]="privacy ? 'closePrivacyPolicyButton' : 'closeTermsOfServiceButton'"
+				(click)="onDismiss()" [attr.aria-label]="'COMMON.CLOSE' | translate">
+				<ion-icon slot="icon-only" name="close-circle" aria-hidden="true" />
+			</ion-button>
+		</ion-buttons>
+	</ion-toolbar>
+</ion-header>
+<ion-content class="ion-padding-horizontal">
+	@if (privacy) {
+		<section tabindex="0" aria-labelledby="privacy-policy-title">
+			<h3 id="privacy-policy-title">{{ 'PRIVACY.TITLE' | translate }}</h3>
+			@for (part of [1, 2, 3, 4, 5, 6, 7]; track part) {
+				<p>{{ 'PRIVACY.' + part | translate }}</p>
+			}
+			<p></p>
+			<h3>{{ 'PRIVACY.8' | translate }}</h3>
+			<p>{{ 'PRIVACY.9' | translate }}</p>
+			<p><strong>{{ 'PRIVACY.10' | translate }}</strong></p>
+			<p>{{ 'PRIVACY.11' | translate }}</p>
+			<p>{{ 'PRIVACY.12' | translate }}</p>
+			<p><strong>{{ 'PRIVACY.13' | translate }}</strong></p>
+			<p>{{ 'PRIVACY.14' | translate }}</p>
+			<p><strong>{{ 'PRIVACY.15' | translate }}</strong></p>
+			<p>{{ 'PRIVACY.16' | translate }}</p>
+			<p><strong>{{ 'PRIVACY.17' | translate }}</strong></p>
+			<ul>
+				@for (pair of [[18, 19], [20, 21], [22, '22_1']]; track pair[0]) {
+					<li>
+						<p>{{ 'PRIVACY.' + pair[0] | translate }}</p>
+						<p>{{ 'PRIVACY.' + pair[1] | translate }}</p>
+					</li>
+				}
+			</ul>
+			<p><strong>{{ 'PRIVACY.23' | translate }}</strong></p>
+			<p>{{ 'PRIVACY.24' | translate }}</p>
+			<ul>
+				<li>
+					<p>{{ 'PRIVACY.25' | translate }}</p>
+					<p>{{ 'PRIVACY.26' | translate }}</p>
+				</li>
+				<li><p>{{ 'PRIVACY.27' | translate }}</p></li>
+			</ul>
+			<p><strong>{{ 'PRIVACY.28' | translate }}</strong></p>
+			<p>{{ 'PRIVACY.29' | translate }}</p>
+			<ul><li>{{ 'PRIVACY.30' | translate }}</li></ul>
+			<p>{{ 'PRIVACY.31' | translate }}</p>
+		</section>
+	} @else {
+		<section tabindex="0" [attr.aria-label]="'SIGNUP.LEGAL2' | translate">
+			@for (part of [1, 2, 3, 4, 5, 6, 7, 8]; track part) {
+				<h3>{{ 'TOS.' + part | translate }}</h3>
+				@if (part === 3) {
+					<ol type="a">
+						<li>{{ 'TOS.3A' | translate }}</li>
+						<li>{{ 'TOS.3B' | translate }}</li>
+					</ol>
+				} @else {
+					<p>{{ 'TOS.' + part + 'A' | translate }}</p>
+					@if (part === 2) { <p>{{ 'TOS.2B' | translate }}</p> }
+				}
+			}
+		</section>
+	}
+</ion-content>

@@ -112,32 +112,7 @@
 			</section>
 		}
 		<nav [attr.aria-label]="'OPERATIONAL_NOTICE.SOCIAL_LINKS' | translate">
-			<ion-button
-				shape="round" fill="solid" size="large" color="primary"
-				rel="noopener noreferrer"
-				href="https://www.facebook.com/denversantaclausshop/"
-				target="_blank"
-				[attr.aria-label]="'OPERATIONAL_NOTICE.FACEBOOK' | translate"
-			>
-				<ion-icon
-					name="logo-facebook"
-					slot="icon-only"
-					aria-hidden="true"
-				/>
-			</ion-button>
-			<ion-button
-				shape="round" fill="solid" size="large" color="primary"
-				rel="noopener noreferrer"
-				href="https://www.instagram.com/denversantaclausshop/"
-				target="_blank"
-				[attr.aria-label]="'OPERATIONAL_NOTICE.INSTAGRAM' | translate"
-			>
-				<ion-icon
-					name="logo-instagram"
-					slot="icon-only"
-					aria-hidden="true"
-				/>
-			</ion-button>
+			<app-social-links [descriptive]="true" />
 		</nav>
 	</div>
 </ion-content>

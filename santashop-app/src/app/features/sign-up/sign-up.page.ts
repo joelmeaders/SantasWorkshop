@@ -48,6 +48,9 @@ import { LanguageToggleComponent } from '../../shared/components/language-toggle
 import { addIcons } from 'ionicons';
 import { arrowBackSharp } from 'ionicons/icons';
 
+import { ContactFieldsComponent } from '../../shared/contact-fields.component';
+import { PasswordToggleDirective } from '../../shared/password-toggle.directive';
+
 @Component({
 	selector: 'app-sign-up',
 	templateUrl: './sign-up.page.html',
@@ -55,6 +58,7 @@ import { arrowBackSharp } from 'ionicons/icons';
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	providers: [SignUpPageService],
 	imports: [
+		ContactFieldsComponent, PasswordToggleDirective,
 		RouterLink,
 		ReactiveFormsModule,
 		TranslateModule,

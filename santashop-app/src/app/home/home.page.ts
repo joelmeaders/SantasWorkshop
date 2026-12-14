@@ -1,3 +1,4 @@
+import { SocialLinksComponent } from '../shared/social-links.component';
 import {
 	ChangeDetectionStrategy,
 	Component,
@@ -27,7 +28,7 @@ import {
 	LoadingController,
 } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
-import { arrowBackSharp, logoFacebook, logoInstagram } from 'ionicons/icons';
+import { arrowBackSharp } from 'ionicons/icons';
 import {
 	AppStateService,
 	AnalyticsWrapper,
@@ -40,12 +41,16 @@ import { ReactiveFormsModule, FormControl, Validators } from '@angular/forms';
 import { Auth } from '@santashop/models';
 import { map } from 'rxjs/operators';
 
+import { PasswordToggleDirective } from '../shared/password-toggle.directive';
+
 @Component({
 	selector: 'app-home',
 	templateUrl: 'home.page.html',
 	styleUrls: ['home.page.scss'],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	imports: [
+		SocialLinksComponent,
+		PasswordToggleDirective,
 		IonContent,
 		IonGrid,
 		IonRow,
@@ -96,7 +101,7 @@ export class HomePage {
 	), { initialValue: 'choose' as const });
 
 	constructor() {
-		addIcons({ arrowBackSharp, logoFacebook, logoInstagram });
+		addIcons({ arrowBackSharp });
 	}
 
 	public async onSignIn(): Promise<void> {

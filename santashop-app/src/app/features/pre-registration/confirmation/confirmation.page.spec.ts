@@ -255,6 +255,54 @@ describe('ConfirmationPage', () => {
 		},
 	);
 
+	it.each(['permission', 'check-in', 'appointment'] as const)(
+		'discards a stale ticket confirmation after the %s changes',
+		async (reason) => {
+			const initial = slot$.value;
+			const invalidate = (): void => {
+				if (reason === 'check-in') checkedIn$.next(true);
+				if (reason === 'permission') {
+					allowChange.next(false);
+					allowCancel.next(false);
+				}
+				if (reason === 'appointment') slot$.next({ ...initial, id: 'another-booking' });
+			};
+			dialog.onDidDismiss.mockImplementation(() => {
+				invalidate();
+				return { role: 'confirm', data: nextSlot };
+			});
+			await component.undoRegistration();
+			expect(cancel).not.toHaveBeenCalled();
+
+			checkedIn$.next(false);
+			allowChange.next(true);
+			slot$.next(initial);
+			await component.changeRegistration();
+			expect(modals.create).toHaveBeenCalledOnce();
+			expect(change).not.toHaveBeenCalled();
+			slot$.next(initial);
+		},
+	);
+
+	it('checks the current ticket again when a loading overlay opens', async () => {
+		loader.present.mockImplementation(() => checkedIn$.next(true));
+		await component.undoRegistration();
+		expect(cancel).not.toHaveBeenCalled();
+		checkedIn$.next(false);
+		await component.changeRegistration();
+		expect(change).not.toHaveBeenCalled();
+	});
+
+	it('does not show a previous account’s failed change after sign-out', async () => {
+		change.mockImplementation(() => {
+			identity = 'account-B';
+			throw new Error('Request failed');
+		});
+		await component.changeRegistration();
+		expect(change).toHaveBeenCalledOnce();
+		expect(errors).not.toHaveBeenCalled();
+	});
+
 	it('keeps an uncertain appointment ID until the selection or session changes', async () => {
 		change.mockRejectedValue(new Error('Lost response'));
 		const request = async (data: typeof nextSlot): Promise<string> => {

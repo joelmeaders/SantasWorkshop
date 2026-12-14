@@ -87,6 +87,7 @@ export const ConfirmedRegistrationSpanish: Story = {
 		language: 'es',
 	}),
 	play: async ({ canvasElement }) => {
+		expect(within(canvasElement).getByRole('img', { name: 'Código QR de registro' })).toBeVisible();
 		const information =
 			canvasElement.querySelector<HTMLElement>('#event-information');
 		const content = canvasElement.querySelector('ion-content');

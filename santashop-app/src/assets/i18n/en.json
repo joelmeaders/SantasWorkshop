@@ -161,6 +161,7 @@
 		"SAVE_EMAIL": "Save email"
 	},
 	"CONFIRMATION": {
+		"QR_ALT": "Registration QR Code",
 		"PARKING_DIRECTIONS": "Parking is on the west side of the building off of Brighton Blvd.",
 		"EVENT_INFORMATION": "Click here for event Information",
 		"QR_CODE": "QR Code",

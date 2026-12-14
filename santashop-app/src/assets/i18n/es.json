@@ -161,6 +161,7 @@
 		"SAVE_EMAIL": "Guardar correo electrónico"
 	},
 	"CONFIRMATION": {
+		"QR_ALT": "Código QR de registro",
 		"PARKING_DIRECTIONS": "El estacionamiento está en el lado oeste del edificio, con acceso desde Brighton Blvd.",
 		"EVENT_INFORMATION": "Haga clic aquí para obtener información sobre el evento",
 		"QR_CODE": "Código QR",

@@ -1,5 +1,5 @@
 import {
-	ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, inject, viewChild, signal,
+	ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, inject, viewChild, signal, type Signal,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
@@ -16,7 +16,10 @@ import { LocalizedDatePipe } from '../../../shared/pipes/localized-date.pipe';
 import { RegistrationChildrenComponent } from '../registration-children.component';
 import { ChangeDatetimeModalComponent } from './change-datetime-modal/change-datetime-modal.component';
 import { DateTimeSlotsService } from './date-time-slots.service';
-import { firstValueFrom } from 'rxjs';
+
+type TicketChange =
+	| { operation: 'registration_cancel' }
+	| { operation: 'appointment_change'; slot: DateTimeSlot };
 
 @Component({
 	selector: 'app-confirmation',
@@ -58,6 +61,11 @@ export class ConfirmationPage {
 	public readonly allowChangeRegistration = computed(() => this.allowChange() && this.hasCheckedIn() === false);
 	public readonly allowCancelRegistration = computed(() => this.allowCancel() && this.hasCheckedIn() === false);
 
+	protected readonly maps = [
+		{ name: 'EVENT_INFO.GOOGLE_MAPS', directions: 'https://www.google.com/maps/dir/?api=1&destination=' },
+		{ name: 'EVENT_INFO.APPLE_MAPS', directions: 'https://maps.apple.com/?daddr=' },
+	];
+
 	public get encodedEventAddress(): string {
 		return encodeURIComponent(
 			[
@@ -83,108 +91,99 @@ export class ConfirmationPage {
 	}
 
 	public async undoRegistration(): Promise<void> {
-		await this.withCurrentAccount(async (uid) => {
+		await this.updateTicket(this.allowCancelRegistration, async () => {
 			const confirmed = await this.dialogs.confirm({
 				header: 'CONFIRMATION.ARE_YOU_SURE', message: 'CONFIRMATION.CONFIRM_CANCELLATION_MSG',
 				cancel: 'COMMON.GO_BACK', confirm: 'COMMON.CONFIRM', emphasize: 'cancel',
 			});
-			if (!confirmed || !this.isCurrentIdentity(uid)) return;
-
-			const recovering = !!this.cancellationId;
-			const mutationId = (this.cancellationId ??= crypto.randomUUID());
-			await this.save(uid, 'registration_cancel',
-				() => this.viewService.undoRegistration(mutationId, recovering),
-				async () => {
-					this.cancellationId = undefined;
-					this.analytics.logEvent('cancel_registration');
-					await this.router.navigate(['/pre-registration/overview']);
-				},
-			);
+			return confirmed ? { operation: 'registration_cancel' } : undefined;
 		});
 	}
 
 	public async changeRegistration(): Promise<void> {
-		await this.withCurrentAccount(async (uid) => {
-			if (await firstValueFrom(this.viewService.hasCheckedIn$)) {
-				await this.dialogs.notify('COMMON.ERROR', 'CONFIRMATION.CANNOT_CHANGE_AFTER_CHECKIN');
-				return;
-			}
-			const currentSlot = await firstValueFrom(this.viewService.dateTimeSlot$);
-			if (!currentSlot) {
-				await this.errorHandler.handleError({ message: 'Unable to load registration information' } as IError);
-				return;
-			}
-
+		if (this.hasCheckedIn()) {
+			await this.dialogs.notify('COMMON.ERROR', 'CONFIRMATION.CANNOT_CHANGE_AFTER_CHECKIN');
+			return;
+		}
+		await this.updateTicket(this.allowChangeRegistration, async (currentSlot) => {
 			const modal = await this.modalController.create({
 				component: ChangeDatetimeModalComponent,
 				componentProps: { currentSlot, availableSlots: this.dateTimeService.availableSlots$ },
 			});
 			await modal.present();
 			const { data, role } = await modal.onDidDismiss<DateTimeSlot>();
-			if (role !== 'confirm' || !data || !this.isCurrentIdentity(uid)) return;
-
-			// A retry of the same selection must reuse the original idempotency key.
-			if (!this.appointmentIntent || !sameAppointment(this.appointmentIntent.slot, data)) {
-				this.appointmentIntent = {
-					mutationId: crypto.randomUUID(),
-					slot: { ...data, dateTime: new Date(data.dateTime) },
-				};
-			}
-			const { slot, mutationId } = this.appointmentIntent;
-			await this.save(uid, 'appointment_change',
-				() => this.viewService.changeRegistrationDateTime(slot, mutationId),
-				async () => {
-					this.appointmentIntent = undefined;
-					this.analytics.logEvent('change_registration_datetime');
-					await this.dialogs.notify('COMMON.SUCCESS', 'CONFIRMATION.REGISTRATION_UPDATED_MSG');
-				},
-			);
+			return role === 'confirm' && data ? { operation: 'appointment_change', slot: data } : undefined;
 		});
 	}
 
-	private async withCurrentAccount(action: (uid: string | undefined) => Promise<void>): Promise<void> {
-		if (this.mutationPending()) return;
+	private async updateTicket(
+		allowed: Signal<boolean>, review: (current: DateTimeSlot) => Promise<TicketChange | undefined>,
+	): Promise<void> {
+		if (this.mutationPending() || !allowed()) return;
+		const current = this.dateTimeSlot();
+		if (!current?.dateTime) {
+			await this.errorHandler.handleError({ message: 'Unable to load registration information' } as IError);
+			return;
+		}
+
+		const uid = this.viewService.currentIdentityKey;
+		const sameAccount = (): boolean => !this.destroyRef.destroyed && uid === this.viewService.currentIdentityKey;
+		const canSave = (): boolean => {
+			const latest = this.dateTimeSlot();
+			return sameAccount() && allowed() && !!latest?.dateTime && sameAppointment(latest, current);
+		};
+		if (uid !== this.intentUid) {
+			this.intentUid = uid;
+			this.cancellationId = undefined;
+			this.appointmentIntent = undefined;
+		}
 		this.mutationPending.set(true);
 		try {
-			const uid = this.viewService.currentIdentityKey;
-			if (uid !== this.intentUid) {
-				this.intentUid = uid;
-				this.cancellationId = undefined;
-				this.appointmentIntent = undefined;
-			}
-			await action(uid);
+			const change = await review(current);
+			if (!change || !canSave()) return;
+			const message = change.operation === 'appointment_change'
+				? 'CONFIRMATION.UPDATING_REGISTRATION' : 'CONFIRMATION.CANCELLING_REGISTRATION';
+			await this.dialogs.whileLoading(this.translateService.instant(message), async () => {
+				if (!canSave()) return;
+				await trackAnalyticsOperation(this.analytics, change.operation, () => this.send(change));
+				if (sameAccount()) await this.showSuccess(change);
+			});
+		} catch (error) {
+			if (!sameAccount()) return;
+			const problem = requiresAppointmentReview(error)
+				? { message: this.translateService.instant('OVERVIEW.APPOINTMENT_REVIEW_REQUIRED') } : error;
+			await this.errorHandler.handleError(problem as IError);
 		} finally {
 			this.mutationPending.set(false);
 		}
 	}
 
-	private async save(
-		uid: string | undefined,
-		operation: 'registration_cancel' | 'appointment_change',
-		mutate: () => Promise<unknown>,
-		onSuccess: () => Promise<void>,
-	): Promise<void> {
-		const changing = operation === 'appointment_change';
-		const message = this.translateService.instant(changing
-			? 'CONFIRMATION.UPDATING_REGISTRATION' : 'CONFIRMATION.CANCELLING_REGISTRATION');
-		await this.dialogs.whileLoading(message, async () => {
-			try {
-				if (!this.isCurrentIdentity(uid)) return;
-				await trackAnalyticsOperation(this.analytics, operation, mutate);
-				if (this.isCurrentIdentity(uid)) await onSuccess();
-			} catch (error) {
-				const problem = changing && requiresAppointmentReview(error)
-					? { message: this.translateService.instant('OVERVIEW.APPOINTMENT_REVIEW_REQUIRED') }
-					: error;
-				await this.errorHandler.handleError(problem as IError);
-			}
-		});
+	// Allocate IDs only when sending. A retry of the same selection reuses its original receipt.
+	private send(change: TicketChange): Promise<unknown> {
+		if (change.operation === 'registration_cancel') {
+			const recovering = !!this.cancellationId;
+			this.cancellationId ??= crypto.randomUUID();
+			return this.viewService.undoRegistration(this.cancellationId, recovering);
+		}
+		const { slot } = change;
+		if (!this.appointmentIntent || !sameAppointment(this.appointmentIntent.slot, slot)) {
+			this.appointmentIntent = {
+				mutationId: crypto.randomUUID(),
+				slot: { ...slot, dateTime: new Date(slot.dateTime) },
+			};
+		}
+		return this.viewService.changeRegistrationDateTime(this.appointmentIntent.slot, this.appointmentIntent.mutationId);
 	}
 
-	private isCurrentIdentity(identity: string | undefined): boolean {
-		return (
-			!this.destroyRef.destroyed &&
-			identity === this.viewService.currentIdentityKey
-		);
+	private async showSuccess(change: TicketChange): Promise<void> {
+		if (change.operation === 'registration_cancel') {
+			this.cancellationId = undefined;
+			this.analytics.logEvent('cancel_registration');
+			await this.router.navigate(['/pre-registration/overview']);
+		} else {
+			this.appointmentIntent = undefined;
+			this.analytics.logEvent('change_registration_datetime');
+			await this.dialogs.notify('COMMON.SUCCESS', 'CONFIRMATION.REGISTRATION_UPDATED_MSG');
+		}
 	}
 }

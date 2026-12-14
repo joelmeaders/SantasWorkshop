@@ -61,20 +61,12 @@
 	width: min(72vw, 26rem);
 }
 
-.qr-card {
-	width: min(90vw, 37.5rem);
-}
-
 .ticket-actions {
 	display: flex;
 	flex-wrap: wrap;
 	gap: 0.65rem;
 	justify-content: center;
 	padding: 0 1rem 1.5rem;
-}
-
-.ticket-actions br {
-	display: none;
 }
 
 .ticket-detail {

@@ -9,14 +9,12 @@ import { createFunctionLogger } from '../utility/observability';
 import { getStatsDocumentId, PROGRAM_YEAR } from '../utility/runtime-config';
 import { canCheckInToken } from '../utility/capabilities';
 import {
+	requireMutationId,
 	requireZipCodeValue,
 	withCallableValidation,
 } from '../utility/callable-validation';
 import { aggregateCheckIn, buildCheckIn } from '../utility/checkin-stats';
-import {
-	requireCanonicalChildren,
-	requireMutationId,
-} from './registrationMutationSupport';
+import { requireCanonicalChildren } from './registrationMutationSupport';
 
 const log = createFunctionLogger('onSiteRegistration');
 const errorCodes: FunctionsErrorCode[] = [

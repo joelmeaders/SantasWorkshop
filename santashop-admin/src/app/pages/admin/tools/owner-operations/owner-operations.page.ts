@@ -3,7 +3,9 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { AuthService, PROGRAM_YEAR } from '@santashop/core/admin/firestore';
-import type { OwnerOperation, OwnerOperationType, PreviewOwnerOperationResponse } from '@santashop/models';
+import {
+	ownerOperationNeedsYear, type OwnerOperation, type OwnerOperationType, type PreviewOwnerOperationResponse,
+} from '@santashop/models';
 import {
 	IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonContent,
 	IonInput, IonItem, IonNote, IonSelect, IonSelectOption, IonSpinner,
@@ -18,7 +20,6 @@ interface OperationOption {
 	value: OwnerOperationType;
 	label: string;
 	description: string;
-	needsYear: boolean;
 }
 
 @Component({
@@ -40,29 +41,30 @@ export class OwnerOperationsPage {
 	private selection = 0;
 	public readonly operationId = signal<string | undefined>(undefined);
 
+	public readonly needsYear = ownerOperationNeedsYear;
 	public readonly options: readonly OperationOption[] = [
 		{
-			value: 'queue-reminder-emails', label: 'Queue reminder emails', needsYear: true,
+			value: 'queue-reminder-emails', label: 'Queue reminder emails',
 			description: 'Preview eligible registrations and queue event reminders.',
 		},
 		{
-			value: 'export-marketing-emails', label: 'Export marketing emails', needsYear: false,
+			value: 'export-marketing-emails', label: 'Export marketing emails',
 			description: 'Create a private CSV of newsletter subscribers.',
 		},
 		{
-			value: 'export-registered-emails', label: 'Export registered emails', needsYear: true,
+			value: 'export-registered-emails', label: 'Export registered emails',
 			description: 'Create a private CSV of submitted registrations for a year.',
 		},
 		{
-			value: 'repair-checkin-flags', label: 'Repair check-in flags', needsYear: false,
+			value: 'repair-checkin-flags', label: 'Repair check-in flags',
 			description: 'Mark registrations that already have a matching check-in.',
 		},
 		{
-			value: 'rebuild-checkin-stats', label: 'Rebuild check-in statistics', needsYear: true,
+			value: 'rebuild-checkin-stats', label: 'Rebuild check-in statistics',
 			description: 'Recompute one year of check-in statistics without double counting.',
 		},
 		{
-			value: 'yearly-reset', label: 'Run yearly reset', needsYear: true,
+			value: 'yearly-reset', label: 'Run yearly reset',
 			description: 'Require a marketing export, back up Firestore, then remove customer accounts, seasonal data, and old schedules.',
 		},
 	];
@@ -149,12 +151,12 @@ export class OwnerOperationsPage {
 	public async createPreview(): Promise<void> {
 		this.resetOperation();
 		const selection = this.selection;
-		const { value, needsYear } = this.selectedOption();
+		const { value } = this.selectedOption();
 		this.busy.set(true);
 		this.statusMessageSource.set('Calculating the operation preview…');
 		try {
 			const preview = await this.service.preview({
-				operation: value, ...(needsYear ? { programYear: this.form.controls.programYear.value } : {}),
+				operation: value, ...(this.needsYear(value) ? { programYear: this.form.controls.programYear.value } : {}),
 			});
 			if (selection !== this.selection) return;
 			this.preview.set(preview);

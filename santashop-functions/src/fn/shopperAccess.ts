@@ -9,11 +9,10 @@ import {
 	type ShopperAccessReason,
 	type ShopperAccessStatus,
 } from '../models';
-import { requireAuthenticatedUid } from '../utility/callable-validation';
+import { requireObject, requireAuthenticatedUid } from '../utility/callable-validation';
 import { canCheckInToken, isAdminToken } from '../utility/capabilities';
 import { getErrorCode } from '../utility/errors';
 import { recordShopperAccess } from '../utility/registration-documents';
-import { requireObject } from './registrationMutationSupport';
 
 const accessRef = (uid: string): admin.firestore.DocumentReference =>
 	admin.firestore().collection(COLLECTION_SCHEMA.shopperAccess).doc(uid);

@@ -5,13 +5,13 @@ import {
 	COLLECTION_SCHEMA, emailRecoveryMessage, type EmailChangeRecoveryDetails, type EmailChangeRequest,
 } from '../models';
 import {
+	requireMutationId,
 	requireAuthenticatedUid, requireCallableData, requireEmailAddress, throwMappedAuthHttpsError, withCallableValidation,
 } from '../utility/callable-validation';
 import { requireRecentAuthentication } from '../utility/capabilities';
 import { getErrorCode } from '../utility/errors';
 import { createFunctionLogger } from '../utility/observability';
 import { assertRegistrationReviewAllowed } from '../utility/registration-review-denylist-access';
-import { requireMutationId } from './registrationMutationSupport';
 
 const log = createFunctionLogger('updateEmailAddress');
 // A crashed 60-second callable must end before another invocation can resume its Auth write.

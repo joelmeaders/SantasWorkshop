@@ -2,12 +2,9 @@ import type { DocumentData, DocumentReference, Transaction } from 'firebase-admi
 import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import admin from '../firebase-admin';
 import { COLLECTION_SCHEMA, type Registration } from '../models';
-import { requireAuthenticatedUid } from '../utility/callable-validation';
+import { requireMutationId, requireObject, requireAuthenticatedUid } from '../utility/callable-validation';
 import { createMutationPublicParametersReader } from '../utility/public-parameters';
-import {
-	getStoredMutationResult, MUTATION_RECEIPTS_SUBCOLLECTION, requireMutationId, requireObject,
-	type MutationReceipt,
-} from './registrationMutationSupport';
+import { getStoredMutationResult, MUTATION_RECEIPTS_SUBCOLLECTION, type MutationReceipt } from './registrationMutationSupport';
 
 type Mutation = {
 	uid: string;

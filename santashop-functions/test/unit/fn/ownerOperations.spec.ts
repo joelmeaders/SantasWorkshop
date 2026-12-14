@@ -155,6 +155,18 @@ describe('owner operation callables', () => {
 		).toHaveBeenCalledTimes(1);
 	});
 
+	it('only permits a missing year for a marketing export or flag repair', async () => {
+		db.setCollectionCount('users', 7);
+		db.setCollectionCount('checkins', 2);
+		for (const type of ['export-marketing-emails', 'repair-checkin-flags']) {
+			await expect(preview(type)).resolves.toMatchObject({ operation: type });
+		}
+		for (const type of ['initialize-schedule', 'yearly-reset', 'rebuild-checkin-stats',
+			'queue-reminder-emails', 'export-registered-emails']) {
+			await expect(preview(type)).rejects.toMatchObject({ code: 'invalid-argument' });
+		}
+	});
+
 	it('accepts nonempty schedule previews throughout the year, even outside reset season', async () => {
 		const slot = {
 			programYear: 2026,
@@ -255,6 +267,7 @@ describe('owner operation callables', () => {
 			createdAt: completedAt,
 			updatedAt: completedAt,
 			completedAt,
+			slots: [], purgeStartedAt: january,
 			exportPath: 'owner-exports/marketing/op-1.csv',
 		});
 		const exportFile = db.getFileRef(
@@ -266,15 +279,15 @@ describe('owner operation callables', () => {
 			.fn()
 			.mockResolvedValue(['https://example.test/export']);
 
-		await expect(
-			getOwnerOperation({
-				data: { operationId: ' op-1 ' },
-				auth: owner,
-			} as never),
-		).resolves.toMatchObject({
+		const request = { data: { operationId: ' op-1 ' }, auth: owner } as never;
+		const summary = await getOwnerOperation(request);
+		expect(summary).toMatchObject({
 			operation: 'export-marketing-emails',
 			completedAt: completedAt.toISOString(),
 		});
+		expect(summary).not.toHaveProperty('exportPath');
+		expect(summary).not.toHaveProperty('slots');
+		expect(summary).not.toHaveProperty('purgeStartedAt');
 		await expect(
 			getOwnerExportUrl(
 				{ data: { operationId: 'op-1' }, auth: owner } as never,
@@ -388,6 +401,15 @@ describe('owner operation callables', () => {
 		await expect(start(january, phrase, false)).rejects.toMatchObject({
 			code: 'failed-precondition',
 		});
+		const auth = { ...owner, token: { owner: true, auth_time: january.getTime() / 1000 } };
+		for (const data of [
+			{ previewId: 123, confirmationPhrase: phrase },
+			{ previewId: 'start', confirmationPhrase: [phrase] },
+			{ previewId: 'start', confirmationPhrase: phrase, operation: 'yearly-reset' },
+		]) {
+			await expect(operations.startOwnerOperation({ data, auth } as never, january))
+				.rejects.toMatchObject({ code: 'invalid-argument' });
+		}
 		await expect(start(january, 'WRONG')).rejects.toMatchObject({
 			code: 'invalid-argument',
 		});

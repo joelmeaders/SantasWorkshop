@@ -1,3 +1,4 @@
+import { requireObject, requireMutationId } from '../../../src/utility/callable-validation';
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { ToyType } from '@santashop/models';
@@ -5,15 +6,13 @@ import {
 	canonicalizeChild,
 	getStoredMutationResult,
 	requireEnabledCurrentSlot,
-	requireMutationId,
-	requireObject,
 	requireOpenPreRegistration,
 } from '../../../src/fn/registrationMutationSupport';
 import { PROGRAM_YEAR } from '../../../src/utility/runtime-config';
 
 describe('registration mutation support', () => {
 	it('rejects malformed request envelopes and mutation IDs', () => {
-		expect(() => requireObject([])).toThrow(
+		expect(() => requireObject([], [])).toThrow(
 			/Request data must be an object/,
 		);
 		expect(() => requireMutationId('short')).toThrow(

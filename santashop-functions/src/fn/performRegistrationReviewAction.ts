@@ -18,12 +18,8 @@ import {
 	performRegistrationReviewDenylistAction,
 	type ReviewDenylistActionResult,
 } from './registrationReviewDenylistAction';
-import {
-	canonicalizeChild,
-	requireMutationId,
-	requireObject,
-	requireOnlyKeys,
-} from './registrationMutationSupport';
+import { requireMutationId, requireObject } from '../utility/callable-validation';
+import { canonicalizeChild } from './registrationMutationSupport';
 import { normalizeDateTime } from '../utility/date-time-format';
 import { PROGRAM_YEAR } from '../utility/runtime-config';
 import { generateId } from '../utility/id-generation';
@@ -65,8 +61,7 @@ const bounded = (
 };
 
 const parseInput = (input: unknown): ReviewActionInput => {
-	const data = requireObject(input);
-	requireOnlyKeys(data, [
+	const data = requireObject(input, [
 		'caseId', 'registrationId', 'expectedRevision', 'mutationId', 'action', 'reason', 'notification', 'childIndex', 'child',
 	]);
 	const caseId = bounded(data['caseId'], 64, 'Case ID');
@@ -80,8 +75,8 @@ const parseInput = (input: unknown): ReviewActionInput => {
 	const action = data['action'] as ReviewEmailAction;
 	if (!reviewEmailActions.includes(action))
 		return invalid('Choose a valid action.');
-	const note = data['notification'] === undefined ? null : requireObject(data['notification']);
-	if (note) requireOnlyKeys(note, ['recipient', 'customMessage']);
+	const note = data['notification'] === undefined ? null :
+		requireObject(data['notification'], ['recipient', 'customMessage']);
 	const notification = note ? {
 		recipient: bounded(note['recipient'], 254, 'Notification recipient').toLowerCase(),
 		customMessage: bounded(note['customMessage'] ?? '', 2_000, 'Custom message', false),
@@ -93,8 +88,7 @@ const parseInput = (input: unknown): ReviewActionInput => {
 		return invalid('Choose an existing child.');
 	}
 	const rawChild = data['child'];
-	const child = action === 'editChild' ? requireObject(rawChild) : null;
-	if (child) requireOnlyKeys(child, ['firstName', 'lastName', 'birthDate']);
+	const child = action === 'editChild' ? requireObject(rawChild, ['firstName', 'lastName', 'birthDate']) : null;
 	if (!child && rawChild !== undefined)
 		return invalid('Unexpected child details.');
 	return {

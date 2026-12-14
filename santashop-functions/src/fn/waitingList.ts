@@ -6,12 +6,11 @@ import {
 	type WaitingListSource, type WaitingListState,
 } from '../models';
 import { getBookingNow } from '../utility/booking-clock';
-import { requireAuthenticatedUid } from '../utility/callable-validation';
+import { requireObject, requireAuthenticatedUid } from '../utility/callable-validation';
 import { assertRegistrationReviewAllowed } from '../utility/registration-review-denylist-access';
 import { PROGRAM_YEAR } from '../utility/runtime-config';
 import { getWaitingListAccess, type WaitingListAccess } from '../utility/waiting-list-settings';
 import { mutateRegistration, mutationRequest } from './registrationMutation';
-import { requireObject } from './registrationMutationSupport';
 
 export const waitingListEligibility = (
 	registration: Registration | undefined, settings: WaitingListSettings, hasCapacity: boolean,

@@ -42,7 +42,7 @@
 
 					<p>{{ selectedOption().description | adminText }}</p>
 
-					@if (selectedOption().needsYear) {
+					@if (needsYear(selectedOption().value)) {
 						<ion-item>
 							<ion-input
 								label="{{ 'Program year' | adminText }}"

@@ -13,7 +13,8 @@ import { getPublicParameters, getPublicParametersForMutation } from '../utility/
 import { PROGRAM_YEAR } from '../utility/runtime-config';
 import { loadWaitingListEmails, waitingListSendingAllowed, waitingListSendRate } from '../utility/waiting-list-email';
 import { getWaitingListSettings } from '../utility/waiting-list-settings';
-import { requireObject, requireMutationId, requireOpenPreRegistration } from './registrationMutationSupport';
+import { requireObject, requireMutationId } from '../utility/callable-validation';
+import { requireOpenPreRegistration } from './registrationMutationSupport';
 import { hasWaitingListCapacity } from './waitingList';
 
 export interface StoredWaitingListCampaign {

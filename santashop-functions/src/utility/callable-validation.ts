@@ -20,6 +20,30 @@ export class CallableValidationError extends Error {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
 	typeof value === 'object' && value !== null && !Array.isArray(value);
 
+/** Reject extra fields before the request can reach a transaction. */
+export function requireObject(
+	value: unknown,
+	keys: readonly string[],
+	malformed?: string,
+	unsupported = malformed,
+): Record<string, unknown> {
+	if (!isRecord(value)) throw new HttpsError('invalid-argument', malformed ?? 'Request data must be an object.');
+	if (Object.keys(value).some((key) => !keys.includes(key)))
+		throw new HttpsError('invalid-argument', unsupported ?? 'Request contains unsupported fields.');
+	return value;
+}
+
+export const requireMutationId = (value: unknown): string => {
+	if (typeof value !== 'string' || !/^[A-Za-z0-9_-]{8,128}$/.test(value)) {
+		throw new HttpsError(
+			'invalid-argument',
+			'Mutation ID must contain 8-128 letters, numbers, underscores, or dashes.',
+		);
+	}
+
+	return value;
+};
+
 export const requireAuthenticatedUid = (
 	request: CallableRequest<unknown>,
 ): string => {

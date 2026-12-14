@@ -2,6 +2,7 @@ import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import admin from '../firebase-admin';
 import { type OnboardUser, SIGNUP_PASSWORD_MIN_LENGTH as min, SIGNUP_PASSWORD_MAX_LENGTH as max } from '../models';
 import {
+	requireMutationId,
 	CallableValidationError, requireAuthenticatedUid, requireBoolean, requireCallableData, requireContactNames,
 	requireEmailAddress, requireTrimmedString, requireZipCodeValue, throwMappedAuthHttpsError, withCallableValidation,
 } from '../utility/callable-validation';
@@ -11,7 +12,6 @@ import { createFunctionLogger } from '../utility/observability';
 import { getPublicParametersForMutation } from '../utility/public-parameters';
 import { assertRegistrationReviewAllowed } from '../utility/registration-review-denylist-access';
 import { prepareAccountProvisioning, finalizeAccountProvisioning } from './accountProvisioning';
-import { requireMutationId } from './registrationMutationSupport';
 
 const log = createFunctionLogger('newAccount');
 

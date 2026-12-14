@@ -1,3 +1,4 @@
+import { requireObject } from '../utility/callable-validation';
 import { HttpsError } from 'firebase-functions/v2/https';
 import type { Child, DateTimeSlot, PublicParameters, Registration } from '../models';
 import { AgeGroup, ToyType, childAgeGroup, getZonedDateParts } from '../models';
@@ -14,36 +15,6 @@ export interface MutationReceipt {
 	result: true;
 	completedOn: Date;
 }
-
-export const requireObject = (value: unknown, keys?: readonly string[]): Record<string, unknown> => {
-	if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-		throw new HttpsError('invalid-argument', 'Request data must be an object.');
-	}
-	const data = value as Record<string, unknown>;
-	if (keys) requireOnlyKeys(data, keys);
-	return data;
-};
-
-export const requireOnlyKeys = (
-	data: Record<string, unknown>,
-	allowedKeys: readonly string[],
-): void => {
-	const unexpected = Object.keys(data).filter((key) => !allowedKeys.includes(key));
-	if (unexpected.length) {
-		throw new HttpsError('invalid-argument', 'Request contains unsupported fields.');
-	}
-};
-
-export const requireMutationId = (value: unknown): string => {
-	if (typeof value !== 'string' || !/^[A-Za-z0-9_-]{8,128}$/.test(value)) {
-		throw new HttpsError(
-			'invalid-argument',
-			'Mutation ID must contain 8-128 letters, numbers, underscores, or dashes.',
-		);
-	}
-
-	return value;
-};
 
 export const requireOpenPreRegistration = (
 	parameters: PublicParameters | undefined,

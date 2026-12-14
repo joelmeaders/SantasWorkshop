@@ -6,7 +6,7 @@ import type { VersionedSettings } from '../models';
 import { requireOwner } from '../utility/capabilities';
 import { getErrorCode } from '../utility/errors';
 import { isLocalPublicParameters, withPublicParametersDeadline } from '../utility/public-parameters';
-import { requireObject } from './registrationMutationSupport';
+import { requireObject } from '../utility/callable-validation';
 
 interface SettingsTarget<T extends object> {
 	document: string;

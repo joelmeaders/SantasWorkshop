@@ -1,3 +1,4 @@
+import { readDateTime } from '../utility/date-time-format';
 import type {
 	ReviewCaseChild, ReviewCaseRegistration, ReviewCaseResponse, ReviewCaseWithNotes, ReviewMutationAction,
 	ReviewNoteRequest, ReviewQueuePage, ReviewStatusRequest,
@@ -45,13 +46,7 @@ function safeString(value: unknown): string {
 	return typeof value === 'string' ? value : '';
 }
 
-function toIso(value: unknown): string {
-	if (value && typeof value === 'object' && 'toDate' in value && typeof value.toDate === 'function') {
-		value = value.toDate();
-	}
-	const date = typeof value === 'string' ? new Date(value) : value;
-	return date instanceof Date && Number.isFinite(date.getTime()) ? date.toISOString() : '';
-}
+const toIso = (value: unknown): string => readDateTime(value)?.toISOString() ?? '';
 
 function record(value: unknown): Record<string, unknown> {
 	return value !== null && typeof value === 'object' && !Array.isArray(value)

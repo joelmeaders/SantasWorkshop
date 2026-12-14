@@ -1,7 +1,8 @@
+import { readDateTime } from '../utility/date-time-format';
 import { requireObject } from '../utility/callable-validation';
 import { HttpsError } from 'firebase-functions/v2/https';
 import type { Child, DateTimeSlot, PublicParameters, Registration } from '../models';
-import { AgeGroup, ToyType, childAgeGroup, getZonedDateParts } from '../models';
+import { AgeGroup, ToyType, childAgeGroup, getZonedDateParts, hasSlotCapacity } from '../models';
 import {
 	PROGRAM_YEAR,
 	SHOP_TIME_ZONE,
@@ -111,11 +112,10 @@ function birthCalendarDate(value: unknown): Date | undefined {
 	const dateOnly = typeof value === 'string' && DATE_ONLY_PATTERN.exec(value);
 	if (dateOnly) return toUtcCalendarDate(Number(dateOnly[1]), Number(dateOnly[2]), Number(dateOnly[3]));
 
-	const instant = appointmentInstant(value);
-	if (!Number.isFinite(instant)) return undefined;
-	const date = new Date(instant);
+	const date = readDateTime(value);
+	if (!date) return undefined;
 	// Midnight UTC is already a calendar date. Other instants use the shop's local day.
-	if (instant % 86_400_000 === 0) return date;
+	if (date.valueOf() % 86_400_000 === 0) return date;
 	const { year, month, day } = getZonedDateParts(date, SHOP_TIME_ZONE);
 	return toUtcCalendarDate(year, month, day);
 }
@@ -193,74 +193,25 @@ export function appointmentSelection(registration: Registration, slot: DateTimeS
 	};
 }
 
-export const requireEnabledCurrentSlot = (
-	slot: DateTimeSlot | undefined,
-	slotId: string,
-	now: Date,
-	customer = true,
-): DateTimeSlot => {
-	if (!slot) {
-		throw new HttpsError(
-			'not-found',
-			'The selected appointment no longer exists.',
-			{ reason: 'appointment-review-required' },
-		);
-	}
-	if (
-		slot.programYear !== PROGRAM_YEAR ||
-		!slot.enabled ||
-		!Number.isFinite(slot.maxSlots) ||
-		(slot.slotsReserved ?? 0) >= slot.maxSlots
-	) {
-		throw new HttpsError(
-			'failed-precondition',
-			'The selected appointment is no longer available.',
-			{ reason: 'appointment-review-required' },
-		);
-	}
-	const dateTime = appointmentInstant(slot.dateTime);
-	if (!Number.isFinite(dateTime) || (customer && dateTime <= now.valueOf())) {
-		throw new HttpsError(
-			'failed-precondition',
-			'The selected appointment is no longer available.',
-			{ reason: 'appointment-review-required' },
-		);
-	}
+const reviewRequired = { reason: 'appointment-review-required' };
 
-	return {
-		id: slot.id ?? slotId,
-		dateTime: slot.dateTime,
-		programYear: slot.programYear,
-		maxSlots: slot.maxSlots,
-		enabled: slot.enabled,
-	};
-};
-
-export const appointmentInstant = (value: unknown): number => {
-	if (value instanceof Date) return value.valueOf();
-	if (typeof value === 'string') return new Date(value).valueOf();
-	if (
-		typeof value === 'object' &&
-		value !== null &&
-		'toDate' in value &&
-		typeof value.toDate === 'function'
-	) {
-		const date: unknown = value.toDate();
-		return date instanceof Date ? date.valueOf() : Number.NaN;
+export function requireEnabledCurrentSlot(
+	slot: DateTimeSlot | undefined, slotId: string, now: Date, customer = true, reviewedDateTime?: unknown,
+): DateTimeSlot {
+	if (!slot) throw new HttpsError('not-found', 'The selected appointment no longer exists.', reviewRequired);
+	const date = readDateTime(slot.dateTime);
+	if (slot.programYear !== PROGRAM_YEAR || !slot.enabled || !hasSlotCapacity(slot) ||
+		!date || (customer && date <= now)) {
+		throw new HttpsError('failed-precondition', 'The selected appointment is no longer available.', reviewRequired);
 	}
-	return Number.NaN;
-};
+	if (reviewedDateTime !== undefined) requireReviewedAppointment(reviewedDateTime, date);
+	const { dateTime, programYear, maxSlots, enabled } = slot;
+	return { id: slot.id ?? slotId, dateTime, programYear, maxSlots, enabled };
+}
 
-export const requireReviewedAppointment = (
-	reviewed: unknown,
-	current: unknown,
-): void => {
-	const expected = appointmentInstant(reviewed);
-	if (!Number.isFinite(expected) || expected !== appointmentInstant(current)) {
-		throw new HttpsError(
-			'failed-precondition',
-			'Please review the current appointment details.',
-			{ reason: 'appointment-review-required' },
-		);
-	}
-};
+// A missing review time on a saved draft must block final submission.
+export function requireReviewedAppointment(reviewed: unknown, current: unknown): void {
+	const expected = readDateTime(reviewed);
+	if (!expected || expected.getTime() !== readDateTime(current)?.getTime())
+		throw new HttpsError('failed-precondition', 'Please review the current appointment details.', reviewRequired);
+}

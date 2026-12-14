@@ -1,3 +1,4 @@
+import { storedDate } from './date-time-format';
 import { createHash } from 'node:crypto';
 import { HttpsError } from 'firebase-functions/v2/https';
 import type { DocumentSnapshot } from 'firebase-admin/firestore';
@@ -19,13 +20,6 @@ export const classifyDuplicateScan = (priorEventOn: Date, now: Date): 'duplicate
 
 export const fingerprintRegistrationCode = (code: string): string =>
 	createHash('sha256').update(code).digest('hex');
-
-const dateFromValue = (value: unknown): Date | undefined => {
-	if (value instanceof Date) return value;
-	if (value && typeof value === 'object' && 'toDate' in value && typeof value.toDate === 'function')
-		return value.toDate() as Date;
-	return undefined;
-};
 
 const { registrations, cancellations, checkins, registrationScanAttempts, registrationScanRiskSummaries } =
 	COLLECTION_SCHEMA;
@@ -75,7 +69,7 @@ async function recordAttempt(
 			lateDuplicateAttemptCount: (previous?.lateDuplicateAttemptCount ?? 0) + Number(outcome === 'duplicate-risk'),
 			cancelledCodeAttemptCount: (previous?.cancelledCodeAttemptCount ?? 0) + Number(outcome === 'cancelled'),
 			totalRiskAttemptCount: (previous?.totalRiskAttemptCount ?? 0) + 1,
-			firstRiskOn: dateFromValue(previous?.firstRiskOn) ?? scannedOn,
+			firstRiskOn: storedDate(previous?.firstRiskOn) ?? scannedOn,
 			latestRiskOn: scannedOn,
 			latestOutcome: outcome,
 			...(originalCheckInOn ? { originalCheckInOn } : {}),
@@ -101,7 +95,7 @@ async function blocked(
 		codeFingerprint: fingerprintRegistrationCode(code),
 		codeSuffix: code.slice(-4),
 	};
-	const checkedInOn = outcome === 'cancelled' ? dateFromValue(priorCheckIn?.checkInDateTime) : priorEventOn;
+	const checkedInOn = outcome === 'cancelled' ? storedDate(priorCheckIn?.checkInDateTime) : priorEventOn;
 	const id = await recordAttempt(registration, attempt, checkedInOn);
 	return {
 		disposition: outcome, registration, attempt: { id, ...attempt },
@@ -118,7 +112,7 @@ async function resolveSupersededCode(scan: Scan): Promise<ResolveRegistrationSca
 	const registration = await read<Registration>(registrations, cancellation.uid);
 	if (!registration) throw new HttpsError('internal', 'Cancelled registration record is unavailable.');
 	registration.uid = cancellation.uid;
-	const cancelledOn = dateFromValue(cancellation.cancelledOn);
+	const cancelledOn = storedDate(cancellation.cancelledOn);
 	if (!cancelledOn) throw new HttpsError('internal', 'Cancellation time is unavailable.');
 	const priorCheckIn = await read<CheckIn>(checkins, cancellation.uid);
 	return blocked(scan, registration, 'cancelled', cancelledOn, priorCheckIn, cancellation);
@@ -135,7 +129,7 @@ export async function resolveRegistrationCode(
 	registration.uid ??= match.id;
 	const customerId = registration.uid;
 	if (!registration.registrationSubmittedOn) {
-		const cancelledOn = dateFromValue(registration.cancelledOn);
+		const cancelledOn = storedDate(registration.cancelledOn);
 		if (!cancelledOn) return { disposition: 'incomplete', customerId };
 		const logId = registration.cancellationLogId;
 		const cancellation = logId ? await read<RegistrationCancellation>(cancellations, logId) : undefined;
@@ -145,7 +139,7 @@ export async function resolveRegistrationCode(
 	await assertShopperCanCheckIn(admin.firestore(), customerId);
 	const priorCheckIn = await read<CheckIn>(checkins, customerId);
 	if (!priorCheckIn) return { disposition: 'eligible', registration };
-	const checkInOn = dateFromValue(priorCheckIn.checkInDateTime);
+	const checkInOn = storedDate(priorCheckIn.checkInDateTime);
 	if (!checkInOn) throw new HttpsError('internal', 'Prior check-in time is unavailable.');
 	return blocked(scan, registration, classifyDuplicateScan(checkInOn, now), checkInOn, priorCheckIn);
 }

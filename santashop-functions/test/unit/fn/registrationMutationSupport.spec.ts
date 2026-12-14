@@ -6,6 +6,7 @@ import {
 	canonicalizeChild,
 	getStoredMutationResult,
 	requireEnabledCurrentSlot,
+	requireReviewedAppointment,
 	requireOpenPreRegistration,
 } from '../../../src/fn/registrationMutationSupport';
 import { PROGRAM_YEAR } from '../../../src/utility/runtime-config';
@@ -107,6 +108,35 @@ describe('registration mutation support', () => {
 				toyType: ToyType.girl,
 			}),
 		).toThrow(/valid date/);
+	});
+
+	it('checks the reviewed instant for both roles and applies the booking cutoff to customers only', () => {
+		const now = new Date('2025-12-11T17:00:00Z');
+		fc.assert(fc.property(fc.integer({ min: -2, max: 2 }), fc.boolean(), fc.boolean(), (offset, customer, matches) => {
+			const dateTime = new Date(now.getTime() + offset);
+			const slot = { programYear: PROGRAM_YEAR, dateTime, enabled: true, maxSlots: 1 };
+			const reviewed = new Date(dateTime.getTime() + (matches ? 0 : 1)).toISOString();
+			const choose = (): unknown => requireEnabledCurrentSlot(slot, 'slot', now, customer, reviewed);
+			if (matches && (!customer || offset > 0)) {
+				expect(choose()).toMatchObject({ id: 'slot', dateTime });
+			} else {
+				expect(choose).toThrow(expect.objectContaining({
+					code: 'failed-precondition', details: { reason: 'appointment-review-required' },
+				}));
+			}
+		}), {
+			seed: 20261214, numRuns: 25,
+			examples: [[0, true, true], [0, false, true], [1, true, false], [-1, false, false]],
+		});
+	});
+
+	it('requires a matching saved draft even when an old client did not send a reviewed time', () => {
+		const time = new Date('2025-12-11T17:00:00Z');
+		const timestamp = { toDate: () => time };
+		expect(() => requireReviewedAppointment(timestamp, '2025-12-11T10:00:00-07:00')).not.toThrow();
+		for (const value of [null, undefined, time.valueOf(), '', 'invalid', { toDate: () => 'invalid' }]) {
+			expect(() => requireReviewedAppointment(value, timestamp)).toThrow(/review the current appointment/);
+		}
 	});
 
 	it('requires a current enabled appointment slot', () => {

@@ -1,3 +1,4 @@
+import { readDateTime } from './date-time-format';
 import {
 	getZonedDateKey,
 	type DailyProfileCount,
@@ -8,19 +9,11 @@ import {
 
 /** Read dates from older JSON exports and current Firestore snapshots without inventing dates. */
 export const readStatsDate = (value: unknown): Date | undefined => {
-	let date: unknown = value;
-	if (typeof value === 'string' && value.trim()) date = new Date(value);
-	if (value && typeof value === 'object' && 'toDate' in value) {
-		try {
-			date =
-				typeof value.toDate === 'function' ? value.toDate() : undefined;
-		} catch {
-			return undefined;
-		}
+	try {
+		return readDateTime(value);
+	} catch {
+		return undefined;
 	}
-	return date instanceof Date && Number.isFinite(date.getTime())
-		? date
-		: undefined;
 };
 
 export interface ReportingRegistration {

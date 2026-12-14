@@ -1,3 +1,4 @@
+import { storedDate } from '../utility/date-time-format';
 import { escapeEmailHtml } from '../utility/email-links';
 import { emailCommand, emailSendOptions, getEmailSendClient } from '../utility/email-transport';
 import { createHash } from 'node:crypto';
@@ -35,20 +36,6 @@ interface PasswordResetRateLimitRecord {
 	lastRequestedAt?: unknown;
 }
 
-const toDate = (value: unknown): Date | undefined => {
-	if (value instanceof Date) return value;
-	if (
-		typeof value === 'object' &&
-		value !== null &&
-		'toDate' in value &&
-		typeof value.toDate === 'function'
-	) {
-		const converted = value.toDate();
-		return converted instanceof Date ? converted : undefined;
-	}
-	return undefined;
-};
-
 export const buildPasswordResetEmail = (
 	resetLink: string,
 	language: CustomerLanguage,
@@ -80,7 +67,7 @@ const reserveRequest = async (
 		const snapshot = await transaction.get(document);
 		const existing = snapshot.data() as
 			PasswordResetRateLimitRecord | undefined;
-		const lastRequestedAt = toDate(existing?.lastRequestedAt);
+		const lastRequestedAt = storedDate(existing?.lastRequestedAt);
 		if (
 			lastRequestedAt &&
 			now.getTime() - lastRequestedAt.getTime() < RATE_LIMIT_INTERVAL_MS

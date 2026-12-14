@@ -1,22 +1,16 @@
 import type { CallableRequest } from 'firebase-functions/v2/https';
 import admin from '../firebase-admin';
-import { COLLECTION_SCHEMA, type DateTimeSlot } from '../models';
+import { COLLECTION_SCHEMA, type AppointmentRequest, type DateTimeSlot } from '../models';
 import { assertRegistrationReviewAllowed } from '../utility/registration-review-denylist-access';
 import { getBookingNow } from '../utility/booking-clock';
 import { mutateRegistration, mutationRequest } from './registrationMutation';
 import {
 	appointmentSelection, requireCanonicalChildren, requireDraftRegistration, requireEnabledCurrentSlot,
-	requireOpenPreRegistration, requireReviewedAppointment, requireSlotId,
+	requireOpenPreRegistration, requireSlotId,
 } from './registrationMutationSupport';
 
-interface SetDraftAppointmentData {
-	mutationId: string;
-	slotId: string;
-	reviewedDateTime?: string;
-}
-
 export default async function setDraftAppointment(
-	request: CallableRequest<SetDraftAppointmentData>,
+	request: CallableRequest<AppointmentRequest>,
 ): Promise<true> {
 	const { uid, data, mutationId } = mutationRequest(request, 'slotId', 'reviewedDateTime');
 	const slotId = requireSlotId(data['slotId']);
@@ -30,10 +24,9 @@ export default async function setDraftAppointment(
 		requireOpenPreRegistration(parameters);
 		const draft = requireDraftRegistration(registration);
 		requireCanonicalChildren(draft.children);
-		const slot = requireEnabledCurrentSlot(related as DateTimeSlot | undefined, slotId, now);
-		if (data['reviewedDateTime'] !== undefined) {
-			requireReviewedAppointment(data['reviewedDateTime'], slot.dateTime);
-		}
+		const slot = requireEnabledCurrentSlot(
+			related as DateTimeSlot | undefined, slotId, now, true, data['reviewedDateTime'],
+		);
 		transaction.set(ref, appointmentSelection(draft, slot), { merge: true });
 		return new Date();
 	});

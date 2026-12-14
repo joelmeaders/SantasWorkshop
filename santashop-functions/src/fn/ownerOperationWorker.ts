@@ -1,3 +1,4 @@
+import { storedDate } from '../utility/date-time-format';
 import { AsyncParser } from '@json2csv/node';
 import type { DeleteUsersResult } from 'firebase-admin/auth';
 import {
@@ -57,8 +58,8 @@ const requireOperationDate = (
 	value: admin.firestore.Timestamp | Date | undefined,
 	field: string,
 ): Date => {
-	const date = value instanceof Date ? value : value?.toDate?.();
-	if (!(date instanceof Date) || !Number.isFinite(date.getTime())) {
+	const date = storedDate(value);
+	if (!date || !Number.isFinite(date.getTime())) {
 		throw new Error(`Owner operation has an invalid ${field}.`);
 	}
 	return date;

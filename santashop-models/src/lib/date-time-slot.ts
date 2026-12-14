@@ -1,3 +1,13 @@
+export interface AppointmentRequest {
+	mutationId: string;
+	slotId: string;
+	reviewedDateTime?: string;
+}
+
+export interface ChangeAppointmentRequest extends AppointmentRequest {
+	registrationUid?: string;
+}
+
 export interface DateTimeSlot {
 	id?: string;
 

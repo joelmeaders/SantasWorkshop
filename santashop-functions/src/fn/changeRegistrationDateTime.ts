@@ -1,25 +1,18 @@
 import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import admin from '../firebase-admin';
-import { COLLECTION_SCHEMA, type DateTimeSlot } from '../models';
+import { COLLECTION_SCHEMA, type ChangeAppointmentRequest, type DateTimeSlot } from '../models';
 import { assertRegistrationReviewAllowed } from '../utility/registration-review-denylist-access';
 import { getBookingNow } from '../utility/booking-clock';
 import { isAdminToken } from '../utility/capabilities';
 import { appointmentEmail } from '../utility/registration-documents';
 import { createFunctionLogger } from '../utility/observability';
 import { mutateRegistration, mutationRequest, registrationTarget } from './registrationMutation';
-import { requireEnabledCurrentSlot, requireReviewedAppointment, requireSlotId } from './registrationMutationSupport';
+import { requireEnabledCurrentSlot, requireSlotId } from './registrationMutationSupport';
 
 const log = createFunctionLogger('changeRegistrationDateTime');
 
-interface ChangeRegistrationData {
-	mutationId: string;
-	slotId: string;
-	reviewedDateTime?: string;
-	registrationUid?: string;
-}
-
 export default async function changeRegistrationDateTime(
-	request: CallableRequest<ChangeRegistrationData>,
+	request: CallableRequest<ChangeAppointmentRequest>,
 ): Promise<true> {
 	const { uid: actorUid, data, mutationId } = mutationRequest(request, 'slotId', 'registrationUid', 'reviewedDateTime');
 	const isAdmin = isAdminToken(request.auth?.token);
@@ -52,11 +45,9 @@ export default async function changeRegistrationDateTime(
 
 			// Choosing the same slot again needs only a receipt, with no new email.
 			if (registration.dateTimeSlot?.id === slotId) return new Date();
-			const slot = requireEnabledCurrentSlot(related as DateTimeSlot | undefined, slotId, now, !isAdmin);
-			if (data['reviewedDateTime'] !== undefined) {
-				requireReviewedAppointment(data['reviewedDateTime'], slot.dateTime);
-			}
-
+			const slot = requireEnabledCurrentSlot(
+				related as DateTimeSlot | undefined, slotId, now, !isAdmin, data['reviewedDateTime'],
+			);
 			// Capacity remains eventually consistent. Never update a slot counter here.
 			const queuedOn = new Date();
 			transaction.set(ref, {

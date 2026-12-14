@@ -155,8 +155,6 @@ export const buildEmailTemplateDataFromMappings = (
 	return result;
 };
 
-export const buildDirectTemplateDataFromFieldDefinitions = templateSamples;
-
 export function renderTemplateWithFieldValues(
 	template: string,
 	fieldMappings: EmailTemplateFieldDefinition[],

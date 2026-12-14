@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { deferred } from '../../../../../../../test-helpers/vitest';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router } from '@angular/router';
 import { BehaviorSubject, firstValueFrom, of, Subject, throwError } from 'rxjs';
@@ -31,6 +32,7 @@ describe('ReviewPage', () => {
 			dateTime: new Date('2026-12-10T10:00:00Z'),
 		},
 	};
+	const checkinEnabled$ = new BehaviorSubject(true);
 	const isAdmin$ = new BehaviorSubject(true),
 		allowCancelRegistration$ = new BehaviorSubject(true);
 	const navigate = vi.fn(),
@@ -49,6 +51,7 @@ describe('ReviewPage', () => {
 	let page: ReviewPage, context: CheckInContextService;
 	beforeEach(() => {
 		vi.clearAllMocks();
+		checkinEnabled$.next(true);
 		isAdmin$.next(true);
 		allowCancelRegistration$.next(true);
 		decision.mockResolvedValue({ role: 'cancel' });
@@ -67,7 +70,7 @@ describe('ReviewPage', () => {
 				{
 					provide: AppStateService,
 					useValue: {
-						checkinEnabled$: of(true),
+						checkinEnabled$,
 						allowCancelRegistration$,
 					},
 				},
@@ -92,6 +95,54 @@ describe('ReviewPage', () => {
 		context = TestBed.inject(CheckInContextService);
 		context.setRegistration(registration, 'manual');
 		page = TestBed.inject(ReviewPage);
+	});
+
+	it('cannot confirm while disabled or create two check-ins while a request is pending', async () => {
+		checkinEnabled$.next(false);
+		await page.checkIn();
+		expect(checkIn).not.toHaveBeenCalled();
+		checkinEnabled$.next(true);
+		const response = deferred<number>();
+		checkIn.mockReturnValueOnce(response.promise);
+		const saving = page.checkIn();
+		const duplicate = page.checkIn();
+		page.removeChild(child.id);
+		response.resolve(1);
+		await Promise.all([saving, duplicate]);
+		expect(checkIn).toHaveBeenCalledOnce();
+		expect(navigate).toHaveBeenCalledOnce();
+		expect(page.registration()?.children).toEqual([child]);
+	});
+
+	it.each(['success', 'error', 'blocked'])('leaves a new scan untouched after a late check-in %s', async (result) => {
+		const response = deferred<number>();
+		checkIn.mockReturnValueOnce(response.promise);
+		const pending = page.checkIn();
+		page.ionViewWillLeave();
+		const next = { ...registration, uid: 'new', qrcode: 'NEWCODE1' };
+		context.setRegistration(next, 'manual');
+		if (result === 'success') response.resolve(3);
+		else response.reject(result === 'error' ? new Error('Offline') : {
+			details: { disposition: 'duplicate-risk', registration, attempt: { inputMethod: 'manual' } },
+		});
+		await pending;
+		expect(page.registration()).toEqual(next);
+		expect(await firstValueFrom(context.checkin$)).toBeUndefined();
+		expect(await firstValueFrom(context.blockedScan$)).toBeUndefined();
+		expect(navigate).not.toHaveBeenCalled();
+		expect(alert).not.toHaveBeenCalled();
+	});
+
+	it('keeps a completed cancellation from navigating away from a new family', async () => {
+		const response = deferred();
+		decision.mockResolvedValueOnce({ role: 'confirm' });
+		cancel.mockReturnValueOnce(response.promise);
+		const pending = page.cancelReservation();
+		await vi.waitFor(() => expect(cancel).toHaveBeenCalledOnce());
+		context.setRegistration({ ...registration, uid: 'new' });
+		response.resolve();
+		await pending;
+		expect(navigate).not.toHaveBeenCalled();
 	});
 
 	it('revokes reservation changes immediately and only cancels a confirmed, identified registration', async () => {

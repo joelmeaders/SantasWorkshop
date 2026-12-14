@@ -43,6 +43,28 @@ describe('RegistrationPage', () => {
 		component = TestBed.inject(RegistrationPage);
 	});
 
+	it('ignores an earlier referral dialog and check-in result after leaving the form', async () => {
+		const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+		const selection = deferred<{ data: string }>();
+		modal.onDidDismiss.mockReturnValueOnce(selection.promise);
+		const choice = component.chooseReferral();
+		component.ionViewWillLeave();
+		selection.resolve({ data: 'First school' });
+		await choice;
+		expect(component.form.value.referral).toBeFalsy();
+
+		const result = deferred<number>();
+		onSiteRegistration.mockReturnValueOnce(result.promise);
+		const saving = component.checkIn();
+		component.ionViewWillLeave();
+		component.form.patchValue({ firstName: 'Next' });
+		result.resolve(4);
+		await saving;
+		expect(component.form.value.firstName).toBe('Next');
+		expect(setCheckIn).not.toHaveBeenCalled();
+		expect(navigate).not.toHaveBeenCalled();
+	});
+
 	it('maintains children and records a referral selected through the modal', async () => {
 		await component.addChild({ id: 1, firstName: 'Ava' } as never);
 		await component.editChild({ id: 1, firstName: 'Ada' } as never);

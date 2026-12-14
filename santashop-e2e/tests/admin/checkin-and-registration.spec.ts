@@ -666,7 +666,7 @@ test.describe('check-in and staff registration operations', () => {
 		).toBeVisible();
 	});
 
-	for (const action of ['edit', 'add'] as const) {
+	for (const action of ['edit', 'add', 'keyboard'] as const) {
 		test(`CHECKIN-CHILD-${action} persists a child-only change at check-in`, async ({
 			page,
 			request,
@@ -677,7 +677,19 @@ test.describe('check-in and staff registration operations', () => {
 			await signInAdminViaUi(page, defaultAdminAccount());
 			await scanManualCode(page, registration.code);
 			await expect(page).toHaveURL(/\/admin\/checkin\/review$/);
-			if (action === 'edit') {
+			if (action === 'keyboard') {
+				const row = page.getByRole('button', { name: /Test Child/ });
+				await expect(row).toBeVisible();
+				await row.press('Enter');
+				const edit = page.getByRole('button', { name: 'Edit', exact: true });
+				await expect(edit).toBeVisible();
+				await page.keyboard.press('Tab');
+				await expect(edit).toBeFocused();
+				await page.keyboard.press('Tab');
+				await expect(page.getByRole('button', { name: 'Delete', exact: true })).toBeFocused();
+				await page.keyboard.press('Shift+Tab');
+				await page.keyboard.press('Enter');
+			} else if (action === 'edit') {
 				await page
 					.getByRole('heading', { name: 'Test Child', exact: true })
 					.click();

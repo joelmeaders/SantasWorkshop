@@ -1,9 +1,5 @@
 @use '../../../shared/registration-form' as form;
 
-@include form.headings;
-@include form.fields;
-@include form.actions;
-
 ion-item > span > ion-note {
 	margin-inline-start: 0px;
 }

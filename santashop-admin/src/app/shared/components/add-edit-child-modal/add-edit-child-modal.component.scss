@@ -1,20 +1,5 @@
 @use '../../registration-form' as form;
 
-@include form.headings;
 @include form.fields;
-
-.review-instructions {
-	margin-bottom: 16px;
-}
-
-.success-divider {
-	margin-top: 32px;
-}
-
-.confirm-button {
-	margin-top: 12px;
-	margin-bottom: 128px;
-	--border-radius: 18px;
-}
-
+@include form.confirmation($spacing: 32px, $bottom: 128px);
 @include form.required;

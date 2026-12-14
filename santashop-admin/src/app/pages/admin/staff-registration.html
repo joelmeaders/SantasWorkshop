@@ -29,7 +29,7 @@
 						<p>{{ 'At least one child is required.' | adminText }}</p>
 					}
 					<admin-manage-children
-						[markRequiredFields]="onsite" [children]="children()"
+						[disabled]="form.disabled" [markRequiredFields]="onsite" [children]="children()"
 						(adddedChild)="addChild($event)" (editedChild)="editChild($event)"
 						(removedChild)="removeChild($event)"
 					/>
@@ -91,13 +91,13 @@
 					<ion-label [attr.id]="description">
 						{{ (onsite ? 'Referred By (required)' : 'Referred By') | adminText }}
 					</ion-label>
-					<ion-button slot="end" fill="clear" [attr.aria-describedby]="description" (click)="chooseReferral()">
+					<ion-button slot="end" fill="clear" [attr.aria-describedby]="description" [disabled]="form.disabled" (click)="chooseReferral()">
 						{{ 'Pick Agency' | adminText }}
 						<ion-icon slot="end" name="search-outline" aria-hidden="true" />
 					</ion-button>
 				</ion-item-divider>
 				@let agency = referral.value ? chosenReferrer() : ('None Selected' | adminText);
-				<ion-item (click)="chooseReferral()" button detail [attr.aria-describedby]="description">
+				<ion-item [disabled]="form.disabled" (click)="chooseReferral()" button detail [attr.aria-describedby]="description">
 					@if (onsite) {
 						<ion-label>{{ agency }}</ion-label>
 					} @else {

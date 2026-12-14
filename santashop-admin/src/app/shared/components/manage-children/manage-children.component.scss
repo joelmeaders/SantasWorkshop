@@ -6,20 +6,13 @@ ion-item-divider {
 	color: var(--ion-color-dark);
 }
 
-@include form.actions;
+ion-item-option {
+	width: 74px;
 
-.review-instructions {
-	margin-bottom: 16px;
-}
-
-.success-divider {
-	margin-top: 32px;
-}
-
-.confirm-button {
-	margin-top: 12px;
-	margin-bottom: 32px;
-	--border-radius: 18px;
+	ion-icon {
+		font-size: 24px;
+		margin-bottom: 6px;
+	}
 }
 
 ion-badge {

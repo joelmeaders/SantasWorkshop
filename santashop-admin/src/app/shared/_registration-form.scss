@@ -8,10 +8,6 @@
 		font-size: 1.2em;
 		font-weight: 600;
 	}
-
-	ion-list {
-		background: none;
-	}
 }
 
 @mixin fields {
@@ -24,39 +20,29 @@
 	}
 }
 
-@mixin actions {
-	ion-item-option {
-		width: 74px;
-
-		ion-icon {
-			font-size: 24px;
-			margin-bottom: 6px;
-		}
-	}
-}
-
-@mixin registration {
-	.margin-top {
-		margin-top: 16px;
-	}
-
+@mixin confirmation($radius: 18px, $spacing: 16px, $bottom: 32px) {
 	.review-instructions {
 		margin-bottom: 16px;
 	}
 
 	.success-divider {
-		margin-top: 16px;
+		margin-top: $spacing;
 	}
 
 	.confirm-button {
 		margin-top: 12px;
-		margin-bottom: 32px;
-		--border-radius: 10px;
+		margin-bottom: $bottom;
+		--border-radius: #{$radius};
 	}
+}
 
-	ion-badge {
-		position: relative;
-		top: 5px;
+@mixin registration {
+	@include headings;
+	@include fields;
+	@include confirmation(10px);
+
+	.margin-top {
+		margin-top: 16px;
 	}
 
 	.error-note {
@@ -71,13 +57,7 @@
 			grid-template-columns: repeat(2, minmax(0, 1fr));
 			gap: 0 12px;
 		}
-		.registration-fields > ion-item-divider,
-		.registration-fields > ion-note {
-			grid-column: 1 / -1;
-		}
-	}
 
-	@media (min-width: 768px) {
 		.registration-fields > :not(ion-item),
 		.registration-fields > ion-item:not(:has(> ion-input)) {
 			grid-column: 1 / -1;

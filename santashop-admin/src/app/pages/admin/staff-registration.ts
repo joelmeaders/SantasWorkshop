@@ -3,7 +3,7 @@ import { inject, signal, type Signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule, UntypedFormGroup, Validators } from '@angular/forms';
 import {
-	AlertController, ModalController, IonButton, IonCheckbox, IonContent, IonIcon,
+	IonButton, IonCheckbox, IonContent, IonIcon,
 	IonInput, IonItem, IonItemDivider, IonLabel, IonListHeader, IonNote,
 	IonSelect, IonSelectOption, IonText,
 } from '@ionic/angular/standalone';
@@ -11,6 +11,7 @@ import type { Child, DateTimeSlot } from '@santashop/models';
 import { addIcons } from 'ionicons';
 import { checkmarkCircle, searchOutline } from 'ionicons/icons';
 import { FireRepoLite, PROGRAM_YEAR, watchAppointmentSlots } from '@santashop/core/admin/firestore';
+import { FamilyEditor } from './family-editor';
 import { HeaderComponent } from '../../shared/components/header/header.component';
 import { ManageChildrenComponent } from '../../shared/components/manage-children/manage-children.component';
 import { ReferralModalComponent } from '../../shared/components/referral-modal/referral-modal.component';
@@ -24,10 +25,7 @@ export const registrationImports = [
 	IonLabel, IonListHeader, IonNote, IonSelect, IonSelectOption, IonText,
 ];
 
-export abstract class StaffRegistration {
-	private readonly modalController = inject(ModalController);
-	protected readonly alertController = inject(AlertController);
-	public readonly saving = signal(false);
+export abstract class StaffRegistration extends FamilyEditor {
 	public readonly children = signal<Child[]>([]);
 	public readonly chosenReferrer = signal('None Selected');
 	public readonly form: UntypedFormGroup;
@@ -44,6 +42,7 @@ export abstract class StaffRegistration {
 	];
 
 	protected constructor(protected readonly onsite: boolean) {
+		super();
 		addIcons({ searchOutline, checkmarkCircle });
 		this.availableSlots = onsite ? signal(undefined) : toSignal(
 			watchAppointmentSlots(inject(FireRepoLite), inject(PROGRAM_YEAR), 'open'),
@@ -74,30 +73,24 @@ export abstract class StaffRegistration {
 	}
 
 	public reset(): void {
+		this.clearFamily();
 		this.children.set([]);
 		this.chosenReferrer.set('None Selected');
 		this.form.reset();
+		this.form.enable();
 	}
 
-	// An uncertain onsite submission must be retried with the original family.
-	public async removeChild(childId: number): Promise<void> {
-		if (this.form.enabled) this.children.update((list) => list.filter((c) => c.id !== childId));
-	}
-
-	public async editChild(child: Child): Promise<void> {
-		if (this.form.enabled) this.children.update((list) => [...list.filter((c) => c.id !== child.id), child]);
-	}
-
-	public async addChild(child: Child): Promise<void> {
-		if (this.form.enabled) this.children.update((list) => [...list, child]);
+	protected updateChildren(change: (children: Child[]) => Child[]): void {
+		if (this.form.enabled) this.children.update(change);
 	}
 
 	public async chooseReferral(): Promise<void> {
 		if (this.form.disabled) return;
+		const current = this.currentFamily();
 		const modal = await this.modalController.create({ component: ReferralModalComponent });
 		await modal.present();
 		const { data } = await modal.onDidDismiss<string>();
-		if (data && this.form.enabled) {
+		if (current() && data && this.form.enabled) {
 			this.referral.setValue(data);
 			this.chosenReferrer.set(data);
 		}

@@ -13,7 +13,8 @@ import {
 	ModalController,
 } from '@ionic/angular/standalone';
 import { FireRepoLite } from '@santashop/core/admin/firestore';
-import { of } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
+import { deferred } from '../../../../../../test-helpers/vitest';
 import { SearchService } from '../search/search.service';
 
 describe('PreRegistrationPage', () => {
@@ -78,13 +79,56 @@ describe('PreRegistrationPage', () => {
 				{ provide: AlertController, useValue: { create: createAlert } },
 				{
 					provide: LoadingController,
-					useValue: { create: createLoading },
+					useValue: { create: createLoading, getTop: async () => loading, dismiss: loading.dismiss },
 				},
 				provideProgramYearMock(2026),
 			],
 		});
 
 		component = TestBed.inject(PreRegistrationPage);
+	});
+
+	it('checks and registers one family once even when staff confirm twice during lookup', async () => {
+		const result = new Subject<never[]>();
+		searchUsersByEmailAddress.mockReturnValue(result);
+		component.form.patchValue({ emailAddress: 'family@example.test' });
+		const first = component.register();
+		const repeat = component.register();
+		result.next([]);
+		await Promise.all([first, repeat]);
+		expect(searchUsersByEmailAddress).toHaveBeenCalledOnce();
+		expect(callable).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ emailAddress: 'family@example.test' }));
+	});
+
+	it.each(['lookup', 'write'])('retains a new family after leaving during an earlier %s', async (stage) => {
+		const lookup = new Subject<never[]>();
+		const write = deferred();
+		if (stage === 'lookup') searchUsersByEmailAddress.mockReturnValueOnce(lookup);
+		else callable.mockReturnValueOnce(write.promise);
+		component.form.patchValue({ emailAddress: 'first@example.test' });
+		const pending = component.register();
+		if (stage === 'write') await vi.waitFor(() => expect(callable).toHaveBeenCalledOnce());
+		component.ionViewWillLeave();
+		component.form.patchValue({ emailAddress: 'second@example.test' });
+		await component.addChild(child);
+		lookup.next([]);
+		write.resolve();
+		await pending;
+		expect(callable).toHaveBeenCalledTimes(stage === 'lookup' ? 0 : 1);
+		expect(component.form.value.emailAddress).toBe('second@example.test');
+		expect(component.children()).toEqual([child]);
+		expect(createAlert).not.toHaveBeenCalled();
+	});
+
+	it('keeps the draft open for correction and retry on a failed account lookup', async () => {
+		searchUsersByEmailAddress.mockReturnValueOnce(throwError(() => new Error('Lookup failed')));
+		component.form.patchValue({ emailAddress: 'family@example.test' });
+		await component.register();
+		expect(createAlert).toHaveBeenCalledWith(expect.objectContaining({ message: 'Lookup failed' }));
+		expect(component.form.enabled).toBe(true);
+		expect(callable).not.toHaveBeenCalled();
+		await component.register();
+		expect(callable).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ emailAddress: 'family@example.test' }));
 	});
 
 	it('sorts available slots, excludes full slots and keeps stable identifiers', () => {

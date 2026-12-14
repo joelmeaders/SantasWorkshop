@@ -28,6 +28,20 @@ describe('ManageChildrenComponent', () => {
 		component = fixture.instance;
 	});
 
+	it('drops a child returned by an editor opened for an earlier family', async () => {
+		const added = vi.fn();
+		component.adddedChild.subscribe(added);
+		const child = { id: 3, firstName: 'First' } as Child;
+		vi.mocked(TestBed.inject(ModalController).create, { partial: true }).mockResolvedValue({
+			present: vi.fn(),
+			onDidDismiss: vi.fn().mockResolvedValue({ role: 'add', data: child }),
+		});
+		const pending = component.addEditChild();
+		fixture.setInput('children', [{ id: 1, firstName: 'Next' } as Child]);
+		await pending;
+		expect(added).not.toHaveBeenCalled();
+	});
+
 	it('routes accepted changes to the matching child operation and ignores cancellations', async () => {
 		const added = vi.fn(),
 			edited = vi.fn();

@@ -1,7 +1,4 @@
 @use '../../../shared/registration-form' as form;
 
-@include form.headings;
-@include form.fields;
-@include form.actions;
 @include form.registration;
 @include form.required;

@@ -2,26 +2,7 @@
 
 @include form.headings;
 @include form.fields;
-@include form.actions;
-
-.review-instructions {
-	margin-bottom: 16px;
-}
-
-.success-divider {
-	margin-top: 16px;
-}
-
-.confirm-button {
-	margin-top: 12px;
-	margin-bottom: 32px;
-	--border-radius: 18px;
-}
-
-ion-badge {
-	position: relative;
-	top: 5px;
-}
+@include form.confirmation;
 
 .no-info {
 	text-align: center;

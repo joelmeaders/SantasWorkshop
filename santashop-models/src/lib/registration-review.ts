@@ -3,8 +3,8 @@ import type { REGISTRATION_REVIEW_REASON_CODES } from './registration-review-rea
 
 export type ReviewSearchMode = 'exact' | 'email-prefix';
 export type ReviewQueueScope = 'open' | 'resolved' | 'all';
-export type ReviewQueueStatus =
-	'new' | 'pending-shopper-response' | 'hold' | 'resolved';
+export const reviewStatuses = ['new', 'pending-shopper-response', 'hold', 'resolved'] as const;
+export type ReviewQueueStatus = (typeof reviewStatuses)[number];
 export const reviewTiers = ['strict', 'balanced', 'broader', 'partial-roster'] as const;
 export type ReviewMatchTier = (typeof reviewTiers)[number];
 
@@ -34,6 +34,36 @@ export type ReviewCaseEvent =
 			readonly action: ReviewMutationAction; readonly registrationId: string }
 	| { readonly type: 'status-changed'; readonly at: string; readonly actorUid: string;
 			readonly from: ReviewQueueStatus; readonly to: ReviewQueueStatus };
+
+export interface ReviewCase extends ReviewQueueSummary {
+	readonly history: readonly ReviewCaseEvent[];
+}
+
+export interface ReviewNoteRequest {
+	readonly id: string;
+	readonly text: string;
+	readonly noteId: string;
+}
+
+export interface ReviewStatusRequest {
+	readonly id: string;
+	readonly status: ReviewQueueStatus;
+}
+
+export interface ReviewNote {
+	readonly id: string;
+	readonly text: string;
+	readonly actorUid: string;
+	readonly at: string;
+}
+
+export interface ReviewCaseWithNotes extends ReviewCase {
+	readonly notes: readonly ReviewNote[];
+}
+
+export interface ReviewCaseResponse<T extends ReviewCaseRegistration = ReviewCaseRegistration> extends ReviewCaseWithNotes {
+	readonly registrationDetails: readonly [T | null, T | null];
+}
 
 export type ReviewMutationAction = keyof typeof REGISTRATION_REVIEW_REASON_CODES;
 
@@ -105,6 +135,16 @@ export interface ReviewListRequest {
 
 export const reviewSearchMaxLength = emailMaxLength;
 export const reviewNoteMaxLength = 1_000;
+
+export function normalizeReviewNote(value: unknown): string | null {
+	if (typeof value !== 'string') return null;
+	const text = value.replace(/\r\n?/gu, '\n').trim();
+	return text.length <= reviewNoteMaxLength &&
+		/[\p{L}\p{N}\p{S}]/u.test(text) &&
+		!/(?![\n\t])\p{Cc}/u.test(text)
+		? text
+		: null;
+}
 
 export function normalizeReviewSearch(value: string, mode: ReviewSearchMode = 'exact'): string | null {
 	const search = value.trim();

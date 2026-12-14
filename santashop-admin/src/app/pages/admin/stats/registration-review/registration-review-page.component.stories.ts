@@ -283,10 +283,13 @@ export const NoteJourney: Story = {
 		await expect(
 			notes.getByRole('button', { name: 'Add note' }),
 		).toBeDisabled();
-		await userEvent.type(
-			notes.getByRole('textbox', { name: 'Add an internal note' }),
-			'Waiting for a second review.',
-		);
+		const note = notes.getByRole('textbox', { name: 'Add an internal note' });
+		await userEvent.type(note, '...');
+		await expect(note).toHaveAccessibleDescription('Include a letter, number or symbol in the note and remove any control characters.');
+		await expect(notes.getByRole('button', { name: 'Add note' })).toBeDisabled();
+		await userEvent.clear(note);
+		await userEvent.type(note, 'Waiting for a second review.');
+		await expect(note).not.toHaveAttribute('aria-invalid');
 		await userEvent.click(notes.getByRole('button', { name: 'Add note' }));
 		await expect(
 			await canvas.findByText('Waiting for a second review.'),

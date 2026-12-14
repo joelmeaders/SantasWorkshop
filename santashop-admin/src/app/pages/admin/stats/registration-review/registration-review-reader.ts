@@ -1,13 +1,13 @@
 import { InjectionToken } from '@angular/core';
 import type { Observable } from 'rxjs';
-import {
-	reviewNoteMaxLength, type ReviewCaseChild, type ReviewCaseEvent, type ReviewCaseRegistration,
-	type ReviewListRequest, type ReviewMutationRequest, type ReviewMutationResult, type ReviewQueuePage,
-	type ReviewQueueStatus, type ReviewQueueSummary,
+import type {
+	ReviewCase, ReviewCaseChild, ReviewCaseResponse, ReviewListRequest, ReviewMutationRequest,
+	ReviewMutationResult, ReviewNote, ReviewNoteRequest, ReviewQueuePage, ReviewStatusRequest,
 } from '@santashop/models';
 
 export {
-	normalizeReviewSearch, reviewSearchMaxLength, reviewNoteMaxLength,
+	normalizeReviewSearch, reviewSearchMaxLength, reviewNoteMaxLength, normalizeReviewNote, reviewStatuses,
+	type ReviewNoteRequest,
 	type ReviewCaseChild, type ReviewCaseEvent, type ReviewCaseRegistration, type ReviewChildFields,
 	type ReviewListRequest, type ReviewMatchTier, type ReviewMutationAction, type ReviewMutationRequest,
 	type ReviewMutationResult, type ReviewQueuePage, type ReviewQueueScope, type ReviewQueueStatus,
@@ -18,47 +18,19 @@ export function isRemoved(child: ReviewCaseChild): boolean {
 	return child.removed === true || child.enabled === false;
 }
 
-export interface ReviewCaseNote {
-	readonly id: string;
-	readonly author: string;
-	readonly at: string;
-	readonly text: string;
-}
+export type ReviewCaseNote = Omit<ReviewNote, 'actorUid'> & { readonly author: string };
 
-export function normalizeReviewNote(value: string): string | null {
-	const text = value.trim();
-	return text && text.length <= reviewNoteMaxLength ? text : null;
-}
-
-export interface ReviewCaseDetail extends ReviewQueueSummary {
+export interface ReviewCaseDetail extends ReviewCase {
 	readonly notes?: readonly ReviewCaseNote[];
-	readonly history: readonly ReviewCaseEvent[];
-	readonly records?: readonly [
-		ReviewCaseRegistration | null,
-		ReviewCaseRegistration | null,
-	];
+	readonly records?: ReviewCaseResponse['registrationDetails'];
 }
 
 export interface RegistrationReviewReader {
 	list(request: ReviewListRequest): Observable<ReviewQueuePage>;
-
 	detail(request: { readonly id: string }): Observable<ReviewCaseDetail>;
-
-	/** No default writer. A configured adapter must authenticate the reviewer. */
-	appendNote?(request: {
-		readonly id: string;
-		readonly text: string;
-		readonly noteId: string;
-	}): Observable<ReviewCaseNote>;
-
-	setStatus?(request: {
-		readonly id: string;
-		readonly status: ReviewQueueStatus;
-	}): Observable<ReviewCaseDetail>;
-
-	performAction?(
-		request: ReviewMutationRequest,
-	): Observable<ReviewMutationResult>;
+	appendNote?(request: ReviewNoteRequest): Observable<ReviewCaseNote>;
+	setStatus?(request: ReviewStatusRequest): Observable<ReviewCaseDetail>;
+	performAction?(request: ReviewMutationRequest): Observable<ReviewMutationResult>;
 }
 
 // No default provider. Register the callable adapter only when review is enabled.

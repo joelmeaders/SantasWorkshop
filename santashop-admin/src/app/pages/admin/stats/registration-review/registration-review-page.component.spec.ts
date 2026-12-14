@@ -267,9 +267,11 @@ describe('RegistrationReviewPageComponent', () => {
 				),
 			)
 			.mockReturnValueOnce(response);
-		component.note.set('   ');
-		expect(component.noteValid()).toBe(false);
-		component.appendNote();
+		for (const text of ['   ', '...', 'test\u0000note', 'a'.repeat(1_001)]) {
+			component.note.set(text);
+			expect(component.noteValid()).toBe(false);
+			component.appendNote();
+		}
 		expect(appendNote).not.toHaveBeenCalled();
 		component.note.set('  Synthetic retry note  ');
 		expect(component.noteValid()).toBe(true);

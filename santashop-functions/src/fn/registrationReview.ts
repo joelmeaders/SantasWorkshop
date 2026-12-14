@@ -1,4 +1,7 @@
-import type { ReviewCaseChild, ReviewCaseRegistration, ReviewMutationAction } from '../models';
+import type {
+	ReviewCaseChild, ReviewCaseRegistration, ReviewCaseResponse, ReviewCaseWithNotes, ReviewMutationAction,
+	ReviewNoteRequest, ReviewQueuePage, ReviewStatusRequest,
+} from '../models';
 import type { App } from 'firebase-admin/app';
 import {
 	getFirestore,
@@ -18,11 +21,8 @@ import {
 	getReviewCase,
 	listReviewCases,
 	setReviewStatus,
-	type ReviewCaseDetail,
-	type ReviewCaseSummary,
 	type ReviewQueueRequest,
 } from '../utility/registration-review-store';
-import type { ReviewStatus } from '../utility/registration-review';
 import { PROGRAM_YEAR } from '../utility/runtime-config';
 
 type RegistrationReviewChild = Required<ReviewCaseChild>;
@@ -34,12 +34,7 @@ export type RegistrationReviewRegistration = Required<Omit<ReviewCaseRegistratio
 	children: readonly RegistrationReviewChild[];
 };
 
-export type RegistrationReviewCaseResult = ReviewCaseDetail & {
-	registrationDetails: readonly [
-		RegistrationReviewRegistration | null,
-		RegistrationReviewRegistration | null,
-	];
-};
+export type RegistrationReviewCaseResult = ReviewCaseResponse<RegistrationReviewRegistration>;
 
 function scope(request: CallableRequest<unknown>, app: App): DocumentReference {
 	requireRegistrationReviewRequestAccess(request);
@@ -208,7 +203,7 @@ function registrationDetails(
 
 async function hydrateCase(
 	root: DocumentReference,
-	review: ReviewCaseDetail,
+	review: ReviewCaseWithNotes,
 ): Promise<RegistrationReviewCaseResult> {
 	const db = root.firestore;
 	const [left, right] = review.registrations.map((id) => reviewShopper(db, id));
@@ -229,7 +224,7 @@ async function hydrateCase(
 export async function listRegistrationReviewCases(
 	request: CallableRequest<ReviewQueueRequest>,
 	app: App = admin.app(),
-): Promise<{ cases: ReviewCaseSummary[]; nextCursor: string | null }> {
+): Promise<ReviewQueuePage> {
 	return listReviewCases(scope(request, app), PROGRAM_YEAR, request);
 }
 
@@ -242,7 +237,7 @@ export async function getRegistrationReviewCase(
 }
 
 export async function setRegistrationReviewStatus(
-	request: CallableRequest<{ id: string; status: ReviewStatus }>,
+	request: CallableRequest<ReviewStatusRequest>,
 	app: App = admin.app(),
 ): Promise<RegistrationReviewCaseResult> {
 	const root = scope(request, app);
@@ -251,7 +246,7 @@ export async function setRegistrationReviewStatus(
 }
 
 export async function addRegistrationReviewNote(
-	request: CallableRequest<{ id: string; noteId: string; text: string }>,
+	request: CallableRequest<ReviewNoteRequest>,
 	app: App = admin.app(),
 ): Promise<RegistrationReviewCaseResult> {
 	const root = scope(request, app);

@@ -195,7 +195,11 @@
 									<form (submit)="$event.preventDefault(); appendNote()">
 										<label for="case-note">{{ 'Add an internal note' | adminText }}</label>
 										<textarea id="case-note" [value]="note()" [maxLength]="noteMaxLength"
+											[attr.aria-invalid]="noteInvalid() || null" [attr.aria-describedby]="noteInvalid() ? 'case-note-help' : null"
 											(input)="note.set($any($event.target).value)" rows="3"></textarea>
+										@if (noteInvalid()) {
+											<p id="case-note-help" role="status">{{ 'Include a letter, number or symbol in the note and remove any control characters.' | adminText }}</p>
+										}
 										@if (noteError()) {
 											<p role="alert">{{ 'The note could not be saved. Try again.' | adminText }}</p>
 										}

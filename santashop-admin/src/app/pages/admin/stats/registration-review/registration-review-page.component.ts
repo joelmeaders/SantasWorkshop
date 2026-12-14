@@ -9,7 +9,7 @@ import { reviewActionLabels } from './registration-review-tools.component';
 import { AdminTextPipe } from '../../../../shared/preferences/admin-text.pipe';
 import {
 	REGISTRATION_REVIEW_READER, canReadRegistrationReview, normalizeReviewNote,
-	normalizeReviewSearch, reviewNoteMaxLength, reviewSearchMaxLength,
+	normalizeReviewSearch, reviewNoteMaxLength, reviewStatuses, type ReviewNoteRequest, reviewSearchMaxLength,
 	type ReviewCaseDetail, type ReviewClaims,
 	type ReviewQueuePage, type ReviewQueueScope, type ReviewQueueStatus, type ReviewSearchMode,
 } from './registration-review-reader';
@@ -66,7 +66,7 @@ export class RegistrationReviewPageComponent {
 	protected readonly formatTime = formatTime;
 	public readonly labels = labels;
 	public readonly actionLabels = reviewActionLabels;
-	public readonly statusOptions = Object.keys(labels) as ReviewQueueStatus[];
+	public readonly statusOptions = reviewStatuses;
 	public readonly statusHelp: Record<ReviewQueueStatus, string> = {
 		new: 'Put this case back in the queue for an initial review.',
 		'pending-shopper-response':
@@ -102,14 +102,16 @@ export class RegistrationReviewPageComponent {
 	public readonly notesWritable = computed(() => this.available() && !!this.reader?.appendNote);
 	public readonly noteMaxLength = reviewNoteMaxLength;
 	public readonly note = signal('');
-	private noteIntent: { id: string; text: string; noteId: string } | null = null;
+	private noteIntent: ReviewNoteRequest | null = null;
 	public readonly statusWritable = computed(() => this.available() && !!this.reader?.setStatus);
 	public readonly statusSaving = signal(false);
 	public readonly statusError = signal(false);
 	public readonly feedback = signal('');
 	public readonly noteSaving = signal(false);
 	public readonly noteError = signal(false);
-	public readonly noteValid = computed(() => normalizeReviewNote(this.note()) !== null);
+	private readonly noteText = computed(() => normalizeReviewNote(this.note()));
+	public readonly noteValid = computed(() => this.noteText() !== null);
+	protected readonly noteInvalid = computed(() => !!this.note().trim() && !this.noteValid());
 
 	public readonly listing = watchReview<ReviewQueuePage>(() => {
 		this.listAttempt();
@@ -228,7 +230,7 @@ export class RegistrationReviewPageComponent {
 	public appendNote(): void {
 		const reader = this.reader;
 		const id = this.selectedId();
-		const text = normalizeReviewNote(this.note());
+		const text = this.noteText();
 		if (!id || !text || !reader?.appendNote || !this.notesWritable() || this.noteSaving()) return;
 
 		const previous = this.noteIntent;

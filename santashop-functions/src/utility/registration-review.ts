@@ -1,10 +1,11 @@
 import { createHash, createHmac } from 'node:crypto';
 import {
-	reviewNoteMaxLength, reviewTiers, type ReviewCaseEvent, type ReviewMatchTier as ReviewTier,
+	reviewNoteMaxLength, reviewTiers, type ReviewCase, type ReviewMatchTier as ReviewTier,
 	type ReviewQueueStatus as ReviewStatus, type ReviewQueueSummary,
 } from '../models';
 
-export { reviewNoteMaxLength as REGISTRATION_REVIEW_NOTE_MAX_LENGTH, reviewTiers, type ReviewStatus };
+export { normalizeReviewNote as normalizeRegistrationReviewNote } from '../models';
+export { reviewNoteMaxLength as REGISTRATION_REVIEW_NOTE_MAX_LENGTH, reviewTiers, type ReviewCase, type ReviewStatus };
 
 type ChildIdentity = {
 	firstName: string;
@@ -38,25 +39,6 @@ export type PreparedRegistration = Pick<
 };
 
 type MatchEvidence = ReviewQueueSummary['evidence'];
-export type ReviewCase = ReviewQueueSummary & { history: readonly ReviewCaseEvent[] };
-
-export type ReviewNote = {
-	id: string;
-	text: string;
-	actorUid: string;
-	at: string;
-};
-
-export function normalizeRegistrationReviewNote(value: unknown): string | null {
-	if (typeof value !== 'string') return null;
-	const text = value.replace(/\r\n?/gu, '\n').trim();
-	return text.length <= reviewNoteMaxLength &&
-		/[\p{L}\p{N}\p{S}]/u.test(text) &&
-		!/(?![\n\t])\p{Cc}/u.test(text)
-		? text
-		: null;
-}
-
 export type ReviewCheckpoint = {
 	// This cursor is a job-source cursor, not a client timestamp.
 	cursor: number;
@@ -266,15 +248,6 @@ function pairId(
 
 function orderedPair(left: string, right: string): [string, string] {
 	return left.localeCompare(right, 'en') < 0 ? [left, right] : [right, left];
-}
-
-/** Compute a case reference without comparing or exposing roster evidence. */
-export function registrationReviewCaseId(
-	season: number,
-	left: string,
-	right: string,
-): string {
-	return pairId(season, orderedPair(left, right));
 }
 
 /** One entry per first name and family, including the number of children with that name. */

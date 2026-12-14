@@ -20,30 +20,11 @@ import {
 })
 export class AppComponent {
 	private readonly language = inject(AdminLanguageService);
-	public readonly updateCopy = computed(() => ({
-		readyTitle: this.language.text(
-			DEFAULT_APP_UPDATE_PROMPT_COPY.readyTitle,
-		),
-		readyMessage: this.language.text(
-			DEFAULT_APP_UPDATE_PROMPT_COPY.readyMessage,
-		),
-		failedTitle: this.language.text(
-			DEFAULT_APP_UPDATE_PROMPT_COPY.failedTitle,
-		),
-		failedMessage: this.language.text(
-			DEFAULT_APP_UPDATE_PROMPT_COPY.failedMessage,
-		),
-		unrecoverableTitle: this.language.text(
-			DEFAULT_APP_UPDATE_PROMPT_COPY.unrecoverableTitle,
-		),
-		unrecoverableMessage: this.language.text(
-			DEFAULT_APP_UPDATE_PROMPT_COPY.unrecoverableMessage,
-		),
-		reloadLabel: this.language.text(
-			DEFAULT_APP_UPDATE_PROMPT_COPY.reloadLabel,
-		),
-		laterLabel: this.language.text(
-			DEFAULT_APP_UPDATE_PROMPT_COPY.laterLabel,
-		),
-	}));
+	public readonly updateCopy = computed(() => {
+		const copy = { ...DEFAULT_APP_UPDATE_PROMPT_COPY };
+		for (const key of Object.keys(copy) as (keyof typeof copy)[]) {
+			copy[key] = this.language.text(copy[key]);
+		}
+		return copy;
+	});
 }

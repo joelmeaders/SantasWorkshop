@@ -1,108 +1,54 @@
-import { Injectable, inject, OnDestroy } from '@angular/core';
+import { Injectable, OnDestroy, inject } from '@angular/core';
 import { ModalController } from '@ionic/angular/standalone';
-import { from, ReplaySubject, Subject } from 'rxjs';
-import {
-	distinctUntilChanged,
-	concatMap,
-	takeUntil,
-} from 'rxjs/operators';
+import { Subject, concatMap, distinctUntilChanged, merge } from 'rxjs';
 import { AppStateService } from '@santashop/core/customer';
 import {
-	OperationalNoticeComponent,
-	OperationalNoticeMode,
+	OperationalNoticeComponent, type OperationalNoticeMode,
 } from '../../features/operational-notice/operational-notice.component';
 
-/**
- * Application-level service that manages modal state based on app configuration.
- * This service monitors the AppStateService and automatically displays/dismisses
- * modals for maintenance mode, weather closures, and registration status.
- */
-@Injectable({
-	providedIn: 'root',
-})
+@Injectable({ providedIn: 'root' })
 export class ApplicationService implements OnDestroy {
-	private readonly appStateService = inject(AppStateService);
-	private readonly modalController = inject(ModalController);
+	private readonly modals = inject(ModalController);
+	private readonly changes = new Subject<OperationalNoticeMode | undefined>();
+	private active?: { mode: OperationalNoticeMode; modal: HTMLIonModalElement };
 
-	private readonly destroy$ = new Subject<void>();
-	private readonly currentModal = new ReplaySubject<
-		OperationalNoticeMode | undefined
-	>(1);
-	private displayedMode?: OperationalNoticeMode;
-
-	private readonly currentModal$ = this.currentModal
-		.asObservable()
-		.pipe(distinctUntilChanged());
-
-	/**
-	 * Subscription that monitors app closure states and manages modals.
-	 * Auto-subscribes when the service is instantiated.
-	 */
-	public readonly appClosureSubscription = this.appStateService.operationalNotice$
-		.pipe(takeUntil(this.destroy$))
-		.subscribe((mode) => this.setModal(mode));
-
-	/**
-	 * Subscription that manages modal display/dismissal based on current modal state.
-	 */
-	public readonly modalSubscription = this.currentModal$
-		.pipe(
-			takeUntil(this.destroy$),
-			concatMap((modal) => from(this.openModal(modal))),
-		)
-		.subscribe();
+	// Serialize presentation and dismissal, including changes that arrive during an animation.
+	private readonly notices = merge(inject(AppStateService).operationalNotice$, this.changes).pipe(
+		distinctUntilChanged(),
+		concatMap((mode) => this.openModal(mode).catch((error: unknown) => {
+			console.error('Operational notice could not update.', error);
+		})),
+	).subscribe();
 
 	public ngOnDestroy(): void {
-		this.destroy$.next();
-		this.destroy$.complete();
+		this.notices.unsubscribe();
 	}
 
-	/**
-	 * Sets which modal should be displayed.
-	 * @param mode The operational notice mode to display, or undefined to close all.
-	 */
 	public setModal(mode?: OperationalNoticeMode): void {
-		this.currentModal.next(mode);
+		this.changes.next(mode);
 	}
 
-	/**
-	 * Opens the specified modal, closing any existing notice modals first.
-	 * @param mode The operational notice mode to display.
-	 */
 	public async openModal(mode?: OperationalNoticeMode): Promise<void> {
-		if (this.displayedMode === mode) return;
-
-		// Close existing
+		if (this.active?.mode === mode) return;
 		await this.closeExistingModals();
-
 		if (!mode) return;
 
-		const modal = await this.modalController.create({
+		const modal = await this.modals.create({
 			component: OperationalNoticeComponent,
 			componentProps: { mode },
 			backdropDismiss: false,
 			keyboardClose: false,
 			cssClass: 'disabled-backdrop',
 		});
-
 		await modal.present();
-		this.displayedMode = mode;
+		this.active = { mode, modal };
 	}
 
-	/**
-	 * Closes any existing notice modals (maintenance, weather, registration closed).
-	 */
 	public async closeExistingModals(): Promise<void> {
-		const currentModal = await this.modalController.getTop();
-		if (!currentModal) {
-			this.displayedMode = undefined;
-			return;
-		}
-		// Keep unrelated application modals open. Compare the component reference
-		// because production builds can rename the component constructor.
-		if (currentModal.component !== OperationalNoticeComponent) return;
-
-		await currentModal?.dismiss();
-		this.displayedMode = undefined;
+		// Another dialog can cover our notice. Dismiss only the notice we own or inherited.
+		const owned = this.active?.modal;
+		const modal = owned ?? await this.modals.getTop();
+		if (modal && (owned || modal.component === OperationalNoticeComponent)) await modal.dismiss();
+		this.active = undefined;
 	}
 }

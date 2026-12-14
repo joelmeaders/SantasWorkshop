@@ -41,7 +41,7 @@ export const waitingListSettingsFromTemplate = (
 	}
 };
 
-interface WaitingListAccess {
+export interface WaitingListAccess {
 	settings: WaitingListSettings;
 	maintenanceModeEnabled: boolean;
 }

@@ -12,7 +12,7 @@ import {
 import { requireAuthenticatedUid } from '../utility/callable-validation';
 import { canCheckInToken, isAdminToken } from '../utility/capabilities';
 import { getErrorCode } from '../utility/errors';
-import { requireObject, requireOnlyKeys } from './registrationMutationSupport';
+import { requireObject } from './registrationMutationSupport';
 
 const accessRef = (uid: string): admin.firestore.DocumentReference =>
 	admin.firestore().collection(COLLECTION_SCHEMA.shopperAccess).doc(uid);
@@ -62,8 +62,7 @@ export async function getAdminShopperAccess(
 	request: CallableRequest<unknown>,
 ): Promise<AdminShopperAccessStatus> {
 	requireShopperAccessAdmin(request);
-	const data = requireObject(request.data);
-	requireOnlyKeys(data, ['uid']);
+	const data = requireObject(request.data, ['uid']);
 	const ref = accessRef(requireDocumentId(data['uid']));
 	const [state, audit] = await admin
 		.firestore()
@@ -93,8 +92,7 @@ export async function setShopperAccess(
 	request: CallableRequest<unknown>,
 ): Promise<{ disabled: boolean }> {
 	const actorUid = requireShopperAccessAdmin(request);
-	const data = requireObject(request.data);
-	requireOnlyKeys(data, ['uid', 'disabled', 'reason', 'evidenceId']);
+	const data = requireObject(request.data, ['uid', 'disabled', 'reason', 'evidenceId']);
 	const uid = requireDocumentId(data['uid']);
 	const disabled = data['disabled'];
 	if (typeof disabled !== 'boolean') {

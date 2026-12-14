@@ -6,6 +6,7 @@ import {
 	type EmailTemplateRevision, type EmailTemplateSummary,
 } from '@santashop/models';
 import admin from '../firebase-admin';
+import { normalizeEmailAppLinks } from './email-links';
 import { CallableValidationError, requireArray, requireOptionalTrimmedString } from './callable-validation';
 
 export interface EmailTemplateReferenceLike {
@@ -26,6 +27,7 @@ export interface EmailTemplateRuntimeData {
 export interface ResolvedPublishedEmailTemplate {
 	templateName: string;
 	templateSummary: EmailTemplateSummary;
+	htmlStoragePath: string;
 	language: CustomerLanguage;
 	fallbackReason?: string;
 }
@@ -162,6 +164,25 @@ export function renderTemplateWithFieldValues(
 	validateHandlebarsSyntax(template);
 	return interpolateTemplate(template, templateSamples(fieldMappings),
 		(value) => typeof value === 'string' ? value : '');
+}
+
+/** Render the HTML and field mappings from the same published revision. */
+export async function renderPublishedEmail(
+	{ templateSummary, htmlStoragePath }: ResolvedPublishedEmailTemplate,
+	data: Partial<EmailTemplateRuntimeData>, requireFields = false,
+): Promise<{ subject: string; html: string; text: string }> {
+	const html = await readEmailTemplateHtml(htmlStoragePath);
+	const fields = templateSummary.fieldMappings.map((field) => {
+		const value = getTemplateValue(data, field.mapping.trim() || field.name);
+		if (requireFields && typeof value !== 'string') throw new Error('Waiting-list template mapping is unavailable.');
+		return { ...field, sampleValue: String(value ?? '') };
+	});
+	const render = (text: string): string => renderTemplateWithFieldValues(text, fields);
+	return {
+		subject: render(templateSummary.subjectPart),
+		html: normalizeEmailAppLinks(render(html)),
+		text: normalizeEmailAppLinks(render(templateSummary.textPart ?? '')),
+	};
 }
 
 export function validateEmailTemplateFieldMappings(
@@ -362,6 +383,7 @@ export const resolvePublishedEmailTemplate = async (
 			}
 			return {
 				templateName: summary.awsTemplateName,
+				htmlStoragePath: revision.htmlStoragePath,
 				templateSummary: {
 					...summary,
 					subjectPart: revision.subjectPart,

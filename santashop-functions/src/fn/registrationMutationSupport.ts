@@ -10,6 +10,7 @@ export const MUTATION_RECEIPTS_SUBCOLLECTION = 'mutationReceipts';
 
 export interface MutationReceipt {
 	operation: string;
+	signature?: string;
 	result: true;
 	completedOn: Date;
 }
@@ -78,9 +79,14 @@ export const requireDraftRegistration = (
 
 export const getStoredMutationResult = (
 	receipt: MutationReceipt | undefined,
-	operation: string,
+	operation: string, signature?: string,
 ): true | undefined => {
 	if (!receipt) return undefined;
+	if (signature !== undefined) {
+		if (receipt.operation !== operation || receipt.signature !== signature)
+			throw new HttpsError('already-exists', 'This request ID was used for another action.');
+		return true;
+	}
 	if (receipt.operation !== operation) {
 		throw new HttpsError(
 			'already-exists',
@@ -171,14 +177,7 @@ const requireToyType = (value: unknown, ageGroup: AgeGroup): ToyType => {
 };
 
 export const canonicalizeChild = (value: unknown): Child => {
-	const data = requireObject(value);
-	requireOnlyKeys(data, [
-		'id',
-		'firstName',
-		'lastName',
-		'dateOfBirth',
-		'toyType',
-	]);
+	const data = requireObject(value, ['id', 'firstName', 'lastName', 'dateOfBirth', 'toyType']);
 	const dateOfBirth = requireBirthDate(data['dateOfBirth']);
 	const ageGroup = ageGroupFor(dateOfBirth);
 

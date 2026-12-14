@@ -6,16 +6,21 @@ import { requireAuthenticatedUid } from '../utility/callable-validation';
 import { createMutationPublicParametersReader } from '../utility/public-parameters';
 import {
 	getStoredMutationResult, MUTATION_RECEIPTS_SUBCOLLECTION, requireMutationId, requireObject,
-	requireOnlyKeys, type MutationReceipt,
+	type MutationReceipt,
 } from './registrationMutationSupport';
 
-interface Mutation {
+type Mutation = {
 	uid: string;
 	mutationId: string;
-	operation: 'saveDraftChild' | 'deleteDraftChild' | 'setDraftAppointment'
-		| 'completeRegistration' | 'changeRegistrationDateTime' | 'undoRegistration';
 	relatedRef?: DocumentReference;
-}
+} & (
+	| { operation: 'setWaitingListMembership'; signature: string }
+	| {
+		operation: 'saveDraftChild' | 'deleteDraftChild' | 'setDraftAppointment'
+			| 'completeRegistration' | 'changeRegistrationDateTime' | 'undoRegistration';
+		signature?: never;
+	}
+);
 
 interface MutationContext {
 	transaction: Transaction;
@@ -29,8 +34,7 @@ export function mutationRequest(
 	request: CallableRequest<unknown>, ...fields: string[]
 ): { uid: string; data: Record<string, unknown>; mutationId: string } {
 	const uid = requireAuthenticatedUid(request);
-	const data = requireObject(request.data);
-	requireOnlyKeys(data, ['mutationId', ...fields]);
+	const data = requireObject(request.data, ['mutationId', ...fields]);
 	return { uid, data, mutationId: requireMutationId(data['mutationId']) };
 }
 
@@ -50,7 +54,7 @@ export function registrationTarget(
 // Firestore may retry the callback. Only commit the receipt together with its writes.
 // Completed requests stay replayable even after settings or eligibility change.
 export async function mutateRegistration(
-	{ uid, mutationId, operation, relatedRef }: Mutation,
+	{ uid, mutationId, operation, signature, relatedRef }: Mutation,
 	apply: (context: MutationContext) => Promise<Date>,
 ): Promise<true> {
 	const db = admin.firestore();
@@ -64,13 +68,15 @@ export async function mutateRegistration(
 			transaction.get(receiptRef),
 		]);
 		const previous = receipt.exists ? receipt.data() as MutationReceipt : undefined;
-		if (getStoredMutationResult(previous, operation)) return;
+		if (getStoredMutationResult(previous, operation, signature)) return;
 		const completedOn = await apply({
 			transaction, ref, readParameters,
 			registration: snapshot.data() as Registration | undefined,
 			related: related?.data(),
 		});
-		transaction.create(receiptRef, { operation, result: true, completedOn } satisfies MutationReceipt);
+		transaction.create(receiptRef, {
+			operation, result: true, completedOn, ...(signature === undefined ? {} : { signature }),
+		} satisfies MutationReceipt);
 	});
 	return true;
 }

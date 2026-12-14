@@ -22,6 +22,7 @@ import {
 import waitingListEmailWorker from '../../src/fn/waitingListEmailWorker';
 import {
 	getWaitingListCampaign,
+	listWaitingListCampaigns,
 	resumeWaitingListCampaign,
 	previewWaitingListCampaign,
 	startWaitingListCampaign,
@@ -291,6 +292,24 @@ describe.sequential('waiting list transactions and campaigns', () => {
 			campaignId: 'campaign-test',
 		});
 	};
+
+	it('lists only the current year and agrees with the individual delivery totals, including uncertain sends', async () => {
+		await seedCampaign();
+		const id = 'campaign-test';
+		const campaign = getFirestore().doc('waitingListCampaigns/' + id);
+		const batch = getFirestore().batch();
+		const states = ['accepted', 'accepted', 'skipped', 'failed', 'uncertain', 'sending'];
+		batch.update(campaign, { memberCount: states.length });
+		states.forEach((state, index) => batch.set(campaign.collection('deliveries').doc(String(index)), { state }));
+		batch.set(getFirestore().doc('waitingListCampaigns/older-year'), { programYear: 2024, createdAt: new Date() });
+		await batch.commit();
+
+		await expect(listWaitingListCampaigns(createCallableRequest({}))).rejects.toMatchObject({ code: 'permission-denied' });
+		const owner = { owner: true };
+		const detail = await getWaitingListCampaign(createCallableRequest({ campaignId: id }, owner));
+		expect(detail).toMatchObject({ id, memberCount: 6, accepted: 2, skipped: 1, failed: 1, uncertain: 1 });
+		expect(await listWaitingListCampaigns(createCallableRequest({}, owner))).toEqual([detail]);
+	});
 
 	const seedTemplates = async (): Promise<void> => {
 		for (const language of ['en', 'es']) {

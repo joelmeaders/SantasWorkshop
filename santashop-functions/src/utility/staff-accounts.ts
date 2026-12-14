@@ -1,7 +1,10 @@
 import type { DocumentReference } from 'firebase-admin/firestore';
 import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import admin from '../firebase-admin';
-import { COLLECTION_SCHEMA, STAFF_ROLES, type StaffRole } from '../models';
+import {
+	COLLECTION_SCHEMA, STAFF_PASSWORD_MIN_LENGTH, STAFF_ROLES, effectiveStaffRoles,
+	reviewNeedsAdmin, validStaffDisplayName, type StaffRole,
+} from '../models';
 import { isAdminToken } from './capabilities';
 import type { FunctionLogger } from './observability';
 
@@ -30,24 +33,23 @@ export async function staffTarget(uid: string): Promise<{
 }
 
 export function normalizeStaffRoles(roles: StaffRole[]): StaffRole[] {
-	const unique = new Set(roles);
+	const unique = effectiveStaffRoles(roles);
 	for (const role of unique) {
 		if (!STAFF_ROLES.includes(role)) {
 			throw new HttpsError('invalid-argument', `Unsupported staff role: ${role}`);
 		}
 	}
-	if (unique.has('registration-review') && !unique.has('admin')) {
+	if (reviewNeedsAdmin(unique)) {
 		throw new HttpsError('invalid-argument', 'Registration review requires the administrator role.');
 	}
-	if (unique.has('admin')) unique.add('checkin');
-	return [...unique];
+	return unique;
 }
 
 export function validateStaffFields(displayName?: string, password?: string, roles?: StaffRole[]): void {
-	if (displayName !== undefined && displayName.length < 2) {
+	if (displayName !== undefined && !validStaffDisplayName(displayName)) {
 		throw new HttpsError('invalid-argument', 'Display name must be at least 2 characters long');
 	}
-	if (password !== undefined && password.length < 8) {
+	if (password !== undefined && (typeof password !== 'string' || password.length < STAFF_PASSWORD_MIN_LENGTH)) {
 		throw new HttpsError('invalid-argument', 'Password must be at least 8 characters long');
 	}
 	if (roles?.length === 0) {

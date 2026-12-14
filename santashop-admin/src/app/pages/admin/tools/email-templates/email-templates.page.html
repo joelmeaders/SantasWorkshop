@@ -85,9 +85,9 @@
 	<ion-fab slot="fixed" vertical="bottom" horizontal="end">
 		<ion-fab-button
 			title="{{ 'Create template' | adminText }}"
-			aria-label="{{ 'Create template' | adminText }}"
 			(click)="createTemplate()"
 		>
+			<span class="visually-hidden">{{ 'Create template' | adminText }}</span>
 			<ion-icon name="add" aria-hidden="true"></ion-icon>
 		</ion-fab-button>
 	</ion-fab>

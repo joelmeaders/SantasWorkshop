@@ -7,6 +7,17 @@ type ReadState<T> =
 	| { status: 'error'; data?: undefined }
 	| { status: 'ready'; data: T };
 
+export function readOn<K, T>(changes: Observable<K>, query: (key: K) => Observable<T>): Observable<ReadState<T>> {
+	const loading: ReadState<T> = { status: 'loading' };
+	return changes.pipe(
+		switchMap((key) => defer(() => query(key)).pipe(
+			map((data): ReadState<T> => ({ status: 'ready', data })),
+			startWith(loading),
+			catchError(() => of<ReadState<T>>({ status: 'error' })),
+		)),
+	);
+}
+
 export abstract class RefreshableReport {
 	protected readonly refreshRequests = new BehaviorSubject<void>(undefined);
 
@@ -15,14 +26,7 @@ export abstract class RefreshableReport {
 	}
 
 	protected loadOn<K, T>(changes: Observable<K>, query: (key: K) => Observable<T>): Signal<ReadState<T>> {
-		const loading: ReadState<T> = { status: 'loading' };
-		return toSignal(changes.pipe(
-			switchMap((key) => defer(() => query(key)).pipe(
-				map((data): ReadState<T> => ({ status: 'ready', data })),
-				startWith(loading),
-				catchError(() => of<ReadState<T>>({ status: 'error' })),
-			)),
-		), { initialValue: loading });
+		return toSignal(readOn(changes, query), { initialValue: { status: 'loading' } as const });
 	}
 
 	public refresh(): void {

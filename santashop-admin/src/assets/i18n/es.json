@@ -202,6 +202,7 @@
 	"Disabled": "Deshabilitado",
 	"Discard edits and reload": "Descartar cambios y volver a cargar",
 	"Display alert": "Mostrar alerta",
+	"Enter a display name with at least 2 characters.": "Escribe un nombre para mostrar de al menos 2 caracteres.",
 	"Display name": "Nombre para mostrar",
 	"Do not issue tickets or coupons.": "No entregue boletos ni cupones.",
 	"Download {{v0}} CSV": "Descargar {{v0}} en CSV",

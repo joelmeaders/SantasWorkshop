@@ -17,11 +17,11 @@
 		<ion-button
 			id="menuButton"
 			class="menu-button"
-			[attr.aria-label]="'COMMON.OPEN_ACCOUNT_HELP_MENU' | translate"
 			slot="end"
 			fill="clear"
 			(click)="menu($event)"
 		>
+			<span class="visually-hidden">{{ 'COMMON.OPEN_ACCOUNT_HELP_MENU' | translate }}</span>
 			<ion-icon
 				slot="icon-only"
 				name="menu-sharp"

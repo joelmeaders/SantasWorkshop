@@ -201,6 +201,7 @@
 	"Disabled": "Disabled",
 	"Discard edits and reload": "Discard edits and reload",
 	"Display alert": "Display alert",
+	"Enter a display name with at least 2 characters.": "Enter a display name with at least 2 characters.",
 	"Display name": "Display name",
 	"Do not issue tickets or coupons.": "Do not issue tickets or coupons.",
 	"Download {{v0}} CSV": "Download {{v0}} CSV",

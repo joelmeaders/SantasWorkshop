@@ -49,45 +49,16 @@
 							</p>
 						</ion-label>
 						@if (canManage(account, owner)) {
-						<ion-buttons slot="end">
-							<ion-button
-								fill="clear"
-								title="{{ 'Edit user' | adminText }}"
-								aria-label="{{ 'Edit user' | adminText }}"
-								(click)="editUser(account)"
-							>
-								<ion-icon
-									slot="icon-only"
-									name="create-outline"
-									aria-hidden="true"
-								></ion-icon>
-							</ion-button>
-							<ion-button
-								fill="clear"
-								title="{{ 'Reset password' | adminText }}"
-								aria-label="{{ 'Reset password' | adminText }}"
-								(click)="resetPassword(account)"
-							>
-								<ion-icon
-									slot="icon-only"
-									name="key-outline"
-									aria-hidden="true"
-								></ion-icon>
-							</ion-button>
-							<ion-button
-								fill="clear"
-								color="danger"
-								title="{{ 'Delete user' | adminText }}"
-								aria-label="{{ 'Delete user' | adminText }}"
-								(click)="deleteUser(account)"
-							>
-								<ion-icon
-									slot="icon-only"
-									name="trash-outline"
-									aria-hidden="true"
-								></ion-icon>
-							</ion-button>
-						</ion-buttons>
+							<ion-buttons slot="end">
+								@for (action of actions; track action.icon) {
+									@let label = action.label | adminText;
+									<ion-button fill="clear" [color]="action.color" [title]="label"
+										(click)="action.run(account)">
+										<span class="visually-hidden">{{ label }}, {{ account.displayName }}</span>
+										<ion-icon slot="icon-only" [name]="action.icon" aria-hidden="true" />
+									</ion-button>
+								}
+							</ion-buttons>
 						}
 					</ion-item>
 				}
@@ -98,9 +69,9 @@
 	<ion-fab slot="fixed" vertical="bottom" horizontal="end">
 		<ion-fab-button
 			title="{{ 'Add user' | adminText }}"
-			aria-label="{{ 'Add user' | adminText }}"
 			(click)="addUser()"
 		>
+			<span class="visually-hidden">{{ 'Add user' | adminText }}</span>
 			<ion-icon name="add" aria-hidden="true"></ion-icon>
 		</ion-fab-button>
 	</ion-fab>

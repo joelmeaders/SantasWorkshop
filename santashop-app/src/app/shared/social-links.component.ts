@@ -11,13 +11,13 @@ import { logoFacebook, logoInstagram } from 'ionicons/icons';
 	styles: ':host { display: contents; }',
 	template: `
 		<ion-button href="https://www.facebook.com/denversantaclausshop/" target="_blank" rel="noopener noreferrer"
-			shape="round" fill="solid" size="large" color="primary"
-			[attr.aria-label]="descriptive() ? ('OPERATIONAL_NOTICE.FACEBOOK' | translate) : 'Facebook'">
+			shape="round" fill="solid" size="large" color="primary">
+			<span class="visually-hidden">{{ descriptive() ? ('OPERATIONAL_NOTICE.FACEBOOK' | translate) : 'Facebook' }}</span>
 			<ion-icon name="logo-facebook" slot="icon-only" aria-hidden="true" />
 		</ion-button>
 		<ion-button href="https://www.instagram.com/denversantaclausshop/" target="_blank" rel="noopener noreferrer"
-			shape="round" fill="solid" size="large" color="primary"
-			[attr.aria-label]="descriptive() ? ('OPERATIONAL_NOTICE.INSTAGRAM' | translate) : 'Instagram'">
+			shape="round" fill="solid" size="large" color="primary">
+			<span class="visually-hidden">{{ descriptive() ? ('OPERATIONAL_NOTICE.INSTAGRAM' | translate) : 'Instagram' }}</span>
 			<ion-icon name="logo-instagram" slot="icon-only" aria-hidden="true" />
 		</ion-button>
 	`,

@@ -1,140 +1,79 @@
-import { AdminTextPipe } from '../../../shared/preferences/admin-text.pipe';
+import { ChangeDetectionStrategy, Component, Input, OnInit, inject } from '@angular/core';
+import { NonNullableFormBuilder, ReactiveFormsModule, Validators, type ValidationErrors } from '@angular/forms';
 import {
-	ChangeDetectionStrategy,
-	Component,
-	Input,
-	OnInit,
-	inject,
-} from '@angular/core';
-import {
-	type AbstractControl,
-	type ValidationErrors,
-	ReactiveFormsModule,
-	UntypedFormControl,
-	UntypedFormGroup,
-	Validators,
-} from '@angular/forms';
-import {
-	IonButton,
-	IonContent,
-	IonHeader,
-	IonInput,
-	IonItem,
-	IonList,
-	IonNote,
-	IonSelect,
-	IonSelectOption,
-	IonTitle,
-	IonToggle,
-	IonToolbar,
-	ModalController,
+	IonButton, IonContent, IonHeader, IonInput, IonItem, IonList, IonNote, IonSelect,
+	IonSelectOption, IonTitle, IonToggle, IonToolbar, ModalController,
 } from '@ionic/angular/standalone';
-import type {
-	CreateStaffUser,
-	StaffAccount,
-	StaffRole,
-	UpdateStaffUser,
+import {
+	STAFF_PASSWORD_MIN_LENGTH, effectiveStaffRoles, reviewNeedsAdmin, validStaffDisplayName,
+	type CreateStaffUser, type StaffAccount, type StaffRole, type UpdateStaffUser,
 } from '@santashop/models';
-
+import { AdminTextPipe } from '../../../shared/preferences/admin-text.pipe';
 import { REGISTRATION_REVIEW_READER } from '../stats/registration-review/registration-review-reader';
 
-function requiresAdminForReview(
-	control: AbstractControl,
-): ValidationErrors | null {
-	const roles: unknown = control.value;
-	return Array.isArray(roles) &&
-		roles.includes('registration-review') &&
-		!roles.includes('admin')
-		? { reviewRequiresAdmin: true }
-		: null;
-}
-
-interface RoleOption {
-	readonly value: StaffRole;
-	readonly label: string;
-}
+export const staffRoleLabels: Record<StaffRole, string> = {
+	admin: 'Administrator',
+	'registration-review': 'Registration review',
+	checkin: 'Check-In',
+};
 
 @Component({
 	selector: 'admin-user-editor',
 	templateUrl: './user-editor.component.html',
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	imports: [
-		AdminTextPipe,
-		ReactiveFormsModule,
-		IonHeader,
-		IonToolbar,
-		IonTitle,
-		IonButton,
-		IonContent,
-		IonList,
-		IonItem,
-		IonInput,
-		IonSelect,
-		IonSelectOption,
-		IonToggle,
-		IonNote,
+		AdminTextPipe, ReactiveFormsModule, IonHeader, IonToolbar, IonTitle, IonButton, IonContent,
+		IonList, IonItem, IonInput, IonSelect, IonSelectOption, IonToggle, IonNote,
 	],
 })
 export class UserEditorComponent implements OnInit {
-	private readonly modalController = inject(ModalController);
-	private readonly reviewConfigured =
-		inject(REGISTRATION_REVIEW_READER, { optional: true }) !== null;
+	private readonly modal = inject(ModalController);
+	private readonly reviewConfigured = inject(REGISTRATION_REVIEW_READER, { optional: true }) !== null;
+	private readonly builder = inject(NonNullableFormBuilder);
 
 	@Input() public account?: StaffAccount;
 	@Input() public isOwner = false;
 
-	public get roleOptions(): readonly RoleOption[] {
-		return [
-			...(this.isOwner
-				? [
-						{
-							value: 'admin',
-							label: 'Administrator',
-						} as RoleOption,
-						...(this.reviewConfigured ||
-						this.account?.roles.includes('registration-review')
-							? [
-									{
-										value: 'registration-review',
-										label: 'Registration review',
-									} as RoleOption,
-								]
-							: []),
-					]
-				: []),
-			{ value: 'checkin', label: 'Check-In' },
-		];
+	public readonly form = this.builder.group({
+		emailAddress: ['', [Validators.required, Validators.email]],
+		displayName: this.builder.control<string>('', (field) => validStaffDisplayName(field.value) ? null : { name: true }),
+		roles: this.builder.control<StaffRole[]>([], [
+			Validators.required,
+			(field): ValidationErrors | null => Array.isArray(field.value) && reviewNeedsAdmin(field.value)
+				? { reviewRequiresAdmin: true } : null,
+		]),
+		password: ['', Validators.minLength(STAFF_PASSWORD_MIN_LENGTH)],
+		disabled: false,
+	});
+
+	public get isEdit(): boolean {
+		return !!this.account;
 	}
 
-	public form!: UntypedFormGroup;
-	public isEdit = false;
+	public get roleOptions(): { value: StaffRole; label: string }[] {
+		const roles: StaffRole[] = [];
+		if (this.isOwner) {
+			roles.push('admin');
+			if (this.reviewConfigured || this.account?.roles.includes('registration-review')) roles.push('registration-review');
+		}
+		roles.push('checkin');
+		return roles.map((value) => ({ value, label: staffRoleLabels[value] }));
+	}
 
 	public ngOnInit(): void {
-		const account = this.account;
-		this.isEdit = !!account;
-		const initialRoles = this.normalizeRoles(account?.roles ?? []);
-
-		this.form = new UntypedFormGroup({
-			emailAddress: new UntypedFormControl(
-				{ value: account?.emailAddress ?? '', disabled: this.isEdit },
-				[Validators.required, Validators.email],
-			),
-			displayName: new UntypedFormControl(account?.displayName ?? '', [
-				Validators.required,
-				Validators.minLength(2),
-			]),
-			roles: new UntypedFormControl(initialRoles, [
-				Validators.required,
-				Validators.minLength(1),
-				requiresAdminForReview,
-			]),
-			password: new UntypedFormControl(
-				'',
-				this.isEdit
-					? []
-					: [Validators.required, Validators.minLength(8)],
-			),
-			disabled: new UntypedFormControl(account?.disabled ?? false),
+		const { password, emailAddress } = this.form.controls;
+		if (this.account) {
+			password.removeValidators(Validators.required);
+			emailAddress.disable();
+		} else {
+			password.addValidators(Validators.required);
+			emailAddress.enable();
+		}
+		this.form.reset({
+			emailAddress: this.account?.emailAddress ?? '',
+			displayName: this.account?.displayName ?? '',
+			roles: effectiveStaffRoles(this.account?.roles ?? []),
+			disabled: this.account?.disabled ?? false,
 		});
 	}
 
@@ -143,47 +82,20 @@ export class UserEditorComponent implements OnInit {
 			this.form.markAllAsTouched();
 			return;
 		}
-
-		const value = this.form.getRawValue();
-		const roles = this.normalizeRoles(value.roles);
-
-		if (this.isEdit) {
-			const account = this.account;
+		const { emailAddress, displayName, password, disabled, roles } = this.form.getRawValue();
+		const profile = { displayName: displayName.trim(), roles: effectiveStaffRoles(roles) };
+		if (this.account) {
 			const data: UpdateStaffUser = {
-				uid: account?.uid ?? '',
-				displayName: value.displayName,
-				roles,
-				disabled: value.disabled,
+				uid: this.account.uid, ...profile, disabled, ...(password && { newPassword: password }),
 			};
-
-			if (value.password) {
-				data.newPassword = value.password;
-			}
-
-			await this.modalController.dismiss(data, 'update');
-			return;
+			await this.modal.dismiss(data, 'update');
+		} else {
+			const data: CreateStaffUser = { emailAddress, password, ...profile };
+			await this.modal.dismiss(data, 'create');
 		}
-
-		const data: CreateStaffUser = {
-			emailAddress: value.emailAddress,
-			displayName: value.displayName,
-			password: value.password,
-			roles,
-		};
-
-		await this.modalController.dismiss(data, 'create');
-	}
-
-	private normalizeRoles(roles: StaffRole[] | undefined): StaffRole[] {
-		const normalized = new Set<StaffRole>(roles ?? []);
-		if (normalized.has('admin')) {
-			normalized.add('checkin');
-		}
-
-		return Array.from(normalized);
 	}
 
 	public async dismiss(): Promise<void> {
-		await this.modalController.dismiss(undefined, 'cancelled');
+		await this.modal.dismiss(undefined, 'cancelled');
 	}
 }

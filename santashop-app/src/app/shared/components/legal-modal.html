@@ -3,7 +3,8 @@
 		<ion-title>{{ (privacy ? 'SIGNUP.LEGAL4' : 'SIGNUP.LEGAL2') | translate }}</ion-title>
 		<ion-buttons slot="end">
 			<ion-button [id]="privacy ? 'closePrivacyPolicyButton' : 'closeTermsOfServiceButton'"
-				(click)="onDismiss()" [attr.aria-label]="'COMMON.CLOSE' | translate">
+				(click)="onDismiss()">
+				<span class="visually-hidden">{{ 'COMMON.CLOSE' | translate }}</span>
 				<ion-icon slot="icon-only" name="close-circle" aria-hidden="true" />
 			</ion-button>
 		</ion-buttons>

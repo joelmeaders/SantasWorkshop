@@ -59,6 +59,26 @@ describe('UserEditorComponent', () => {
 		);
 	});
 
+	it('rejects a short optional password or a blank trimmed name before closing the editor', async () => {
+		const modal = TestBed.inject(ModalController);
+		component.account = staff;
+		component.ngOnInit();
+		for (const change of [
+			{ displayName: staff.displayName, password: 'short' },
+			{ displayName: '   ', password: '' },
+			{ displayName: ' s ', password: 'long enough' },
+		]) {
+			component.form.patchValue(change);
+			await component.save();
+			expect(modal.dismiss).not.toHaveBeenCalled();
+		}
+		component.form.patchValue({ displayName: '  Valid Name  ', password: '' });
+		await component.save();
+		expect(modal.dismiss).toHaveBeenCalledExactlyOnceWith(
+			{ uid: staff.uid, displayName: 'Valid Name', roles: staff.roles, disabled: false }, 'update',
+		);
+	});
+
 	it('only includes a replacement password when supplied and can cancel an edit', async () => {
 		const modal = TestBed.inject(ModalController);
 		component.account = staff;

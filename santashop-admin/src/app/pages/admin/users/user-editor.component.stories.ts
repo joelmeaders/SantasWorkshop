@@ -49,6 +49,13 @@ export const EditAdministrator: Story = {
 		await expect(
 			canvas.getByText('Save changes').closest('ion-button'),
 		).not.toHaveAttribute('disabled');
+		const password = canvas.getByLabelText('New password (optional)');
+		const save = canvas.getByText('Save changes').closest('ion-button');
+		await expect(password).toHaveAccessibleDescription('Passwords must be at least 8 characters.');
+		await userEvent.type(password, 'short');
+		await waitFor(() => expect(save).toHaveAttribute('disabled'));
+		await userEvent.clear(password);
+		await waitFor(() => expect(save).not.toHaveAttribute('disabled'));
 		const roles = canvasElement.querySelector('ion-select');
 		if (!roles) throw new Error('Missing role selection');
 		const language =

@@ -2,11 +2,8 @@
 	<ion-toolbar>
 		<ion-buttons slot="start">
 			@if (showBack()) {
-				<ion-button
-					aria-label="{{ 'Go back' | adminText }}"
-					[routerLink]="[backRoute()]"
-					routerDirection="back"
-				>
+				<ion-button [routerLink]="[backRoute()]" routerDirection="back">
+					<span class="visually-hidden">{{ 'Go back' | adminText }}</span>
 					<ion-icon
 						name="arrow-back-sharp"
 						slot="icon-only"
@@ -18,12 +15,10 @@
 		<h1 class="page-title">{{ title() | adminText }}</h1>
 		<ion-buttons slot="end">
 			<ng-content />
-			<ion-button
-				class="preferences-trigger"
-				(click)="preferencesOpen.set(true)"
-				[attr.aria-label]="'EN / ES: Language' | adminText"
-				>EN / ES</ion-button
-			>
+			<ion-button class="preferences-trigger" (click)="preferencesOpen.set(true)">
+				<span aria-hidden="true">EN / ES</span>
+				<span class="visually-hidden">{{ 'EN / ES: Language' | adminText }}</span>
+			</ion-button>
 		</ion-buttons>
 	</ion-toolbar>
 	<ion-popover

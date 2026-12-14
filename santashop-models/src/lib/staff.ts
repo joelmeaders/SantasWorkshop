@@ -6,6 +6,22 @@ export const STAFF_ROLES: readonly StaffRole[] = [
 	'registration-review',
 ];
 
+export const STAFF_PASSWORD_MIN_LENGTH = 8;
+
+export function validStaffDisplayName(name: unknown): boolean {
+	return typeof name === 'string' && name.trim().length >= 2;
+}
+
+export function effectiveStaffRoles(roles: readonly StaffRole[]): StaffRole[] {
+	const unique = new Set(roles);
+	if (unique.has('admin')) unique.add('checkin');
+	return [...unique];
+}
+
+export function reviewNeedsAdmin(roles: readonly StaffRole[]): boolean {
+	return roles.includes('registration-review') && !roles.includes('admin');
+}
+
 export interface StaffClaims {
 	readonly [claim: string]: unknown;
 	readonly owner?: unknown;

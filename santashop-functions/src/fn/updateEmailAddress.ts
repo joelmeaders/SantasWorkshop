@@ -1,36 +1,65 @@
-import { assertRegistrationReviewAllowed } from '../utility/registration-review-denylist-access';
 import { randomUUID } from 'node:crypto';
 import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
-import { COLLECTION_SCHEMA, type EmailChangeRequest } from '../models';
 import admin from '../firebase-admin';
-import { createFunctionLogger } from '../utility/observability';
-import { requireRecentAuthentication } from '../utility/capabilities';
 import {
-	requireAuthenticatedUid,
-	requireCallableData,
-	requireEmailAddress,
-	throwMappedAuthHttpsError,
-	withCallableValidation,
+	COLLECTION_SCHEMA, emailRecoveryMessage, type EmailChangeRecoveryDetails, type EmailChangeRequest,
+} from '../models';
+import {
+	requireAuthenticatedUid, requireCallableData, requireEmailAddress, throwMappedAuthHttpsError, withCallableValidation,
 } from '../utility/callable-validation';
+import { requireRecentAuthentication } from '../utility/capabilities';
+import { getErrorCode } from '../utility/errors';
+import { createFunctionLogger } from '../utility/observability';
+import { assertRegistrationReviewAllowed } from '../utility/registration-review-denylist-access';
 import { requireMutationId } from './registrationMutationSupport';
 
 const log = createFunctionLogger('updateEmailAddress');
-// The callable has a 60-second execution limit. A crashed invocation must end
-// before another invocation can resume its Auth write.
+// A crashed 60-second callable must end before another invocation can resume its Auth write.
 const LEASE_MS = 120_000;
+const complete = { status: 'complete', leaseExpiresAt: 0 } as const;
 
-interface EmailChangeIntent {
-	mutationId: string;
-	emailAddress: string;
+interface EmailChangeIntent extends Pick<EmailChangeRequest, 'mutationId' | 'emailAddress'> {
 	previousEmailAddress: string;
 	status: 'pending' | 'complete' | 'failed';
 	attemptId: string;
 	leaseExpiresAt: number;
 }
 
-export default async function updateEmailAddress(
-	request: CallableRequest<EmailChangeRequest>,
-): Promise<true> {
+function recoveryDetails(
+	{ mutationId, emailAddress }: Pick<EmailChangeRequest, 'mutationId' | 'emailAddress'>, current?: string,
+): EmailChangeRecoveryDetails {
+	return { reason: 'email-change-incomplete', mutationId, targetEmailAddress: emailAddress, emailAddress: current ?? null };
+}
+
+function shouldProceed(
+	{ mutationId, emailAddress, expectedEmailAddress }: EmailChangeRequest, current: string | undefined,
+	active?: EmailChangeIntent, previous?: EmailChangeIntent,
+): boolean {
+	if (previous) {
+		if (active?.mutationId !== mutationId) throw replaced();
+		if (previous.emailAddress !== emailAddress)
+			throw new HttpsError('invalid-argument', 'This operation ID belongs to a different email change.');
+		if (previous.status === 'complete') {
+			if (current !== emailAddress) throw new HttpsError('aborted',
+				'A newer email change replaced this request. Refresh your account before trying again.');
+			return false;
+		}
+	} else if (active?.status === 'complete' && active.emailAddress !== expectedEmailAddress) {
+		throw replaced();
+	}
+	if (active?.status === 'pending' && (active.mutationId !== mutationId || active.leaseExpiresAt > Date.now()))
+		throw new HttpsError('aborted', 'An email change is unfinished. Retry the same address after two minutes.',
+			recoveryDetails(active, current));
+	if (!previous && current !== expectedEmailAddress)
+		throw new HttpsError('aborted', 'Your sign-in email changed. Refresh your account before trying again.');
+	return true;
+}
+
+function replaced(): HttpsError {
+	return new HttpsError('aborted', 'A newer email change replaced this request.');
+}
+
+export default async function updateEmailAddress(request: CallableRequest<EmailChangeRequest>): Promise<true> {
 	const uid = requireAuthenticatedUid(request);
 	requireRecentAuthentication(request.auth!.token);
 	const data = withCallableValidation(() => {
@@ -38,204 +67,79 @@ export default async function updateEmailAddress(
 		return {
 			mutationId: requireMutationId(record['mutationId']),
 			emailAddress: requireEmailAddress(record['emailAddress']),
-			expectedEmailAddress: requireEmailAddress(
-				record['expectedEmailAddress'],
-			),
+			expectedEmailAddress: requireEmailAddress(record['expectedEmailAddress']),
 		};
 	});
+	const { mutationId, emailAddress, expectedEmailAddress } = data;
 	const db = admin.firestore();
 	const auth = admin.auth();
 	const userRef = db.doc(COLLECTION_SCHEMA.users + '/' + uid);
-	const stateRef = userRef.collection('emailChanges').doc('state');
-	const receiptRef = userRef.collection('emailChanges').doc(data.mutationId);
+	const changes = userRef.collection('emailChanges');
+	const stateRef = changes.doc('state');
+	const receiptRef = changes.doc(mutationId);
 	const attemptId = randomUUID();
-	const currentEmail = (await auth.getUser(uid)).email?.toLowerCase();
-	const recoveryDetails = (
-		intent: Pick<EmailChangeIntent, 'mutationId' | 'emailAddress'>,
-		emailAddress: string | undefined,
-	): Record<string, unknown> => ({
-		reason: 'email-change-incomplete',
-		mutationId: intent.mutationId,
-		targetEmailAddress: intent.emailAddress,
-		emailAddress: emailAddress ?? null,
-	});
-	const intent = await db.runTransaction(async (transaction) => {
-		const [state, receipt] = await Promise.all([
-			transaction.get(stateRef),
-			transaction.get(receiptRef),
-		]);
-		const active = state.data() as EmailChangeIntent | undefined;
+	const readEmail = async (): Promise<string | undefined> => (await auth.getUser(uid)).email?.toLowerCase();
+	const current = await readEmail();
+	const intent = await db.runTransaction(async (tx) => {
+		const [state, receipt] = await Promise.all([tx.get(stateRef), tx.get(receiptRef)]);
 		const previous = receipt.data() as EmailChangeIntent | undefined;
-		if (
-			(previous && active?.mutationId !== data.mutationId) ||
-			(!previous &&
-				active?.status === 'complete' &&
-				active.emailAddress !== data.expectedEmailAddress)
-		) {
-			throw new HttpsError(
-				'aborted',
-				'A newer email change replaced this request.',
-			);
-		}
-		if (previous && previous.emailAddress !== data.emailAddress) {
-			throw new HttpsError(
-				'invalid-argument',
-				'This operation ID belongs to a different email change.',
-			);
-		}
-		if (previous?.status === 'complete') {
-			if (
-				active?.mutationId !== data.mutationId ||
-				currentEmail !== data.emailAddress
-			) {
-				throw new HttpsError(
-					'aborted',
-					'A newer email change replaced this request. Refresh your account before trying again.',
-				);
-			}
-			return undefined;
-		}
-		if (
-			active?.status === 'pending' &&
-			(active.mutationId !== data.mutationId ||
-				active.leaseExpiresAt > Date.now())
-		) {
-			throw new HttpsError(
-				'aborted',
-				'An email change is unfinished. Retry the same address after two minutes.',
-				recoveryDetails(active, currentEmail),
-			);
-		}
-		if (!previous && currentEmail !== data.expectedEmailAddress) {
-			throw new HttpsError(
-				'aborted',
-				'Your sign-in email changed. Refresh your account before trying again.',
-			);
-		}
-		await assertRegistrationReviewAllowed(
-			db,
-			{ uid, email: currentEmail, additionalEmail: data.emailAddress },
-			transaction,
-		);
-		const intent: EmailChangeIntent = {
-			mutationId: data.mutationId,
-			emailAddress: data.emailAddress,
-			previousEmailAddress:
-				previous?.previousEmailAddress ?? data.expectedEmailAddress,
-			status: 'pending',
-			attemptId,
-			leaseExpiresAt: Date.now() + LEASE_MS,
+		if (!shouldProceed(data, current, state.data() as EmailChangeIntent | undefined, previous)) return undefined;
+		await assertRegistrationReviewAllowed(db, { uid, email: current, additionalEmail: emailAddress }, tx);
+		const pending: EmailChangeIntent = {
+			mutationId, emailAddress, attemptId, status: 'pending', leaseExpiresAt: Date.now() + LEASE_MS,
+			previousEmailAddress: previous?.previousEmailAddress ?? expectedEmailAddress,
 		};
-		transaction.set(stateRef, intent);
-		transaction.set(receiptRef, intent);
-		return intent;
+		tx.set(stateRef, pending);
+		tx.set(receiptRef, pending);
+		return pending;
 	});
 	if (!intent) return true;
 
 	try {
 		const active = await stateRef.get();
-		if (
-			active.data()?.['attemptId'] !== attemptId ||
-			intent.leaseExpiresAt <= Date.now()
-		) {
-			throw new HttpsError(
-				'aborted',
-				'This email change must be retried before continuing.',
-			);
-		}
-		const actual = (await auth.getUser(uid)).email?.toLowerCase();
-		if (actual !== data.emailAddress) {
+		if (active.data()?.['attemptId'] !== attemptId || intent.leaseExpiresAt <= Date.now())
+			throw new HttpsError('aborted', 'This email change must be retried before continuing.');
+		const actual = await readEmail();
+		if (actual !== emailAddress) {
 			if (actual !== intent.previousEmailAddress)
-				throw new HttpsError(
-					'aborted',
-					'Your sign-in email changed during this request.',
-				);
-			await auth.updateUser(uid, { email: data.emailAddress });
+				throw new HttpsError('aborted', 'Your sign-in email changed during this request.');
+			await auth.updateUser(uid, { email: emailAddress });
 		}
-		const registrationRef = db.doc(
-			COLLECTION_SCHEMA.registrations + '/' + uid,
-		);
-		const indexRef = db.doc(
-			COLLECTION_SCHEMA.registrationSearchIndex + '/' + uid,
-		);
-		const [state, registration, index] = await db.getAll(
-			stateRef,
-			registrationRef,
-			indexRef,
-		);
-		if (state.data()?.['attemptId'] !== attemptId)
-			throw new HttpsError(
-				'aborted',
-				'A newer email change replaced this request.',
-			);
+
+		const registrationRef = db.doc(COLLECTION_SCHEMA.registrations + '/' + uid);
+		const indexRef = db.doc(COLLECTION_SCHEMA.registrationSearchIndex + '/' + uid);
+		const [state, registration, index] = await db.getAll(stateRef, registrationRef, indexRef);
+		if (state.data()?.['attemptId'] !== attemptId) throw replaced();
 		const batch = db.batch();
-		const emailData = { emailAddress: data.emailAddress };
-		batch.set(userRef, emailData, { merge: true });
-		if (registration.exists) batch.update(registrationRef, emailData);
-		if (index.exists) batch.update(indexRef, emailData);
-		batch.update(
-			stateRef,
-			{ status: 'complete', leaseExpiresAt: 0 },
-			{ lastUpdateTime: state.updateTime! },
-		);
-		batch.update(receiptRef, { status: 'complete', leaseExpiresAt: 0 });
+		batch.set(userRef, { emailAddress }, { merge: true });
+		if (registration.exists) batch.update(registrationRef, { emailAddress });
+		if (index.exists) batch.update(indexRef, { emailAddress });
+		batch.update(stateRef, complete, { lastUpdateTime: state.updateTime! });
+		batch.update(receiptRef, complete);
 		await batch.commit();
 		return true;
 	} catch (error) {
-		log.error(
-			'Email change requires state verification',
-			{ uid, mutationId: data.mutationId },
-			error,
-		);
-		let actualEmail: string | undefined;
+		log.error('Email change requires state verification', { uid, mutationId }, error);
+		let actual: string | undefined;
 		try {
-			const [identity, receipt] = await Promise.all([
-				auth.getUser(uid),
-				receiptRef.get(),
-			]);
-			actualEmail = identity.email?.toLowerCase();
-			if (
-				receipt.data()?.['status'] === 'complete' &&
-				actualEmail === data.emailAddress
-			)
-				return true;
-			await db.runTransaction(async (transaction) => {
-				const state = await transaction.get(stateRef);
+			const [email, receipt] = await Promise.all([readEmail(), receiptRef.get()]);
+			actual = email;
+			if (receipt.data()?.['status'] === 'complete' && email === emailAddress) return true;
+			const code = getErrorCode(error);
+			const rejected = email === expectedEmailAddress &&
+				(code === 'auth/email-already-exists' || code === 'auth/invalid-email');
+			await db.runTransaction(async (tx) => {
+				const state = await tx.get(stateRef);
 				if (state.data()?.['attemptId'] !== attemptId) return;
-				const rejected =
-					actualEmail === data.expectedEmailAddress &&
-					typeof error === 'object' &&
-					error !== null &&
-					'code' in error &&
-					[
-						'auth/email-already-exists',
-						'auth/invalid-email',
-					].includes(String(error.code));
-				transaction.update(stateRef, {
-					leaseExpiresAt: 0,
-					...(rejected ? { status: 'failed' } : {}),
-				});
+				tx.update(stateRef, { leaseExpiresAt: 0, ...(rejected ? { status: 'failed' } : {}) });
 			});
 		} catch (verificationError) {
-			log.error(
-				'Unable to verify email change outcome',
-				{ uid },
-				verificationError,
-			);
+			log.error('Unable to verify email change outcome', { uid }, verificationError);
 		}
-		if (actualEmail === data.expectedEmailAddress)
-			throwMappedAuthHttpsError(
-				error,
-				'Email change is unfinished. Retry the same address.',
-			);
-		throw new HttpsError(
-			'unavailable',
-			actualEmail
-				? 'Your sign-in email is ' +
-						actualEmail +
-						'. Save the same email again to finish updating your records.'
-				: 'Your email change could not be verified. Retry the same address after two minutes.',
-			recoveryDetails(data, actualEmail),
-		);
+		if (actual === expectedEmailAddress)
+			throwMappedAuthHttpsError(error, 'Email change is unfinished. Retry the same address.');
+		const message = actual ? emailRecoveryMessage(actual)
+			: 'Your email change could not be verified. Retry the same address after two minutes.';
+		throw new HttpsError('unavailable', message, recoveryDetails(data, actual));
 	}
 }

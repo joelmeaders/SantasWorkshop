@@ -1,3 +1,4 @@
+import { canCheckInToken } from '@santashop/models';
 import { presentAdminAlert } from '../../shared/preferences/admin-overlays';
 import { AdminTextPipe } from '../../shared/preferences/admin-text.pipe';
 import {
@@ -96,7 +97,7 @@ export class SignInPage {
 			await this.authService.login({ ...this.form.value });
 
 			const token = await this.authService.getCurrentUserToken();
-			if (!this.hasStaffAccess(token?.claims)) {
+			if (!canCheckInToken(token?.claims)) {
 				await this.presentAccessDeniedAlert();
 				return;
 			}
@@ -131,28 +132,6 @@ export class SignInPage {
 		} finally {
 			this.isSubmitting.set(false);
 		}
-	}
-
-	private hasStaffAccess(claims: unknown): boolean {
-		if (
-			typeof claims !== 'object' ||
-			claims === null ||
-			Array.isArray(claims)
-		) {
-			return false;
-		}
-
-		const claimsRecord = claims as Record<string, unknown>;
-		if (claimsRecord['owner'] === true) return true;
-
-		const roles = claimsRecord['roles'];
-		return (
-			Array.isArray(roles) &&
-			roles.some(
-				(role: unknown): boolean =>
-					role === 'admin' || role === 'checkin',
-			)
-		);
 	}
 
 	private async presentAccessDeniedAlert(): Promise<void> {

@@ -65,19 +65,4 @@ export interface RegistrationReviewReader {
 export const REGISTRATION_REVIEW_READER =
 	new InjectionToken<RegistrationReviewReader>('Registration review reader');
 
-export interface ReviewClaims {
-	readonly [claim: string]: unknown;
-	readonly owner?: unknown;
-	readonly roles?: unknown;
-}
-
-export function canReadRegistrationReview(
-	claims: ReviewClaims | null | undefined,
-): boolean {
-	return (
-		claims?.owner === true ||
-		(Array.isArray(claims?.roles) &&
-			claims.roles.includes('admin') &&
-			claims.roles.includes('registration-review'))
-	);
-}
+export { canManageRegistrationReviewToken as canReadRegistrationReview, type StaffClaims as ReviewClaims } from '@santashop/models';

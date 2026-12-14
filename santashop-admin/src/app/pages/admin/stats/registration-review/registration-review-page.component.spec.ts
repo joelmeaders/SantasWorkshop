@@ -6,6 +6,9 @@ import {
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { of, Subject, throwError } from 'rxjs';
+import {
+	compareRegistrations, formatAppointment, formatTime, includedChildCount,
+} from './registration-review-comparison.component';
 import { RegistrationReviewPageComponent } from './registration-review-page.component';
 import {
 	REGISTRATION_REVIEW_READER,
@@ -84,7 +87,8 @@ describe('RegistrationReviewPageComponent', () => {
 
 	it('makes no disabled requests and starts fresh pagination when the scoped search changes', () => {
 		component.next();
-		expect(component.comparisonRecords()).toEqual([]);
+		expect(component.detail().state).toBe('idle');
+		expect(detail).not.toHaveBeenCalled();
 		expect(list).not.toHaveBeenCalled();
 		enable();
 		component.previous();
@@ -173,7 +177,7 @@ describe('RegistrationReviewPageComponent', () => {
 					const excluded = flags.filter(
 						(f) => f.removed || f.enabled === false,
 					);
-					expect(component.includedChildCount(children)).toBe(
+					expect(includedChildCount(children)).toBe(
 						flags.length - excluded.length,
 					);
 				},
@@ -209,27 +213,30 @@ describe('RegistrationReviewPageComponent', () => {
 			component.open(entry.id);
 			component.retryDetail();
 			TestBed.tick();
+			const result = component.detail();
+			if (result.state !== 'ready') throw Error('Expected the selected case');
 			expect(
-				component
-					.comparisonRecords()
+				compareRegistrations(result.value)
 					.map(({ id, record }) => [id, record?.id]),
 			).toEqual(order.map((id) => [id, id]));
 		}
-		expect(component.formatAppointment(early)).toBe(
+		expect(formatAppointment(early)).toBe(
 			'Nov 15, 2026, 9:12 AM MT',
 		);
-		expect(component.formatAppointment('Dec 8, 10:00 AM')).toBe(
+		expect(formatAppointment('Dec 8, 10:00 AM')).toBe(
 			'Dec 8, 10:00 AM',
 		);
-		expect(component.formatAppointment('')).toBe('Not available');
-		expect(component.formatTime('bad')).toBe('Not available');
+		expect(formatAppointment('')).toBe('Not available');
+		expect(formatTime('bad')).toBe('Not available');
 	});
 
 	it('rejects invalid status changes and ignores late replies for a different case', () => {
 		enable();
 		component.open(entry.id);
 		TestBed.tick();
-		expect(component.comparisonRecords().map((r) => r.id)).toEqual(
+		const result = component.detail();
+		if (result.state !== 'ready') throw Error('Expected the selected case');
+		expect(compareRegistrations(result.value).map((r) => r.id)).toEqual(
 			entry.registrations,
 		);
 		for (const status of ['unknown', 'new']) {

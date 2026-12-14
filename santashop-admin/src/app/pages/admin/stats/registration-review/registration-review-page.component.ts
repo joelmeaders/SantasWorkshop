@@ -1,15 +1,16 @@
 import {
 	ChangeDetectionStrategy, DestroyRef, Component, ElementRef, computed, inject,
-	input, signal, viewChild, type WritableSignal,
+	input, signal, viewChild, type Signal, type WritableSignal,
 } from '@angular/core';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { catchError, defer, finalize, map, of, startWith, switchMap, take, type Observable } from 'rxjs';
-import { RegistrationReviewToolsComponent, reviewActionLabels } from './registration-review-tools.component';
+import { RegistrationReviewComparisonComponent, formatTime } from './registration-review-comparison.component';
+import { reviewActionLabels } from './registration-review-tools.component';
 import { AdminTextPipe } from '../../../../shared/preferences/admin-text.pipe';
 import {
-	REGISTRATION_REVIEW_READER, canReadRegistrationReview, isRemoved, normalizeReviewNote,
+	REGISTRATION_REVIEW_READER, canReadRegistrationReview, normalizeReviewNote,
 	normalizeReviewSearch, reviewNoteMaxLength, reviewSearchMaxLength,
-	type ReviewCaseDetail, type ReviewCaseChild, type ReviewCaseRegistration, type ReviewClaims,
+	type ReviewCaseDetail, type ReviewClaims,
 	type ReviewQueuePage, type ReviewQueueScope, type ReviewQueueStatus, type ReviewSearchMode,
 } from './registration-review-reader';
 
@@ -17,35 +18,23 @@ type ReadState<T> =
 	| { readonly state: 'unavailable' | 'idle' | 'loading' | 'error' | 'refine' }
 	| { readonly state: 'ready'; readonly value: T };
 
-function load<T>(start: () => Observable<T>): Observable<ReadState<T>> {
-	return defer(start).pipe(
-		map((value): ReadState<T> => ({ state: 'ready', value })),
-		startWith({ state: 'loading' } as const),
-		catchError((failure: unknown) => {
-			const refine = failure && typeof failure === 'object' && 'code' in failure &&
-				failure.code === 'functions/resource-exhausted';
-			return of({ state: refine ? 'refine' : 'error' } as const);
-		}),
-	);
+function watchReview<T>(
+	request: () => (() => Observable<T>) | null,
+	empty: 'unavailable' | 'idle',
+): Signal<ReadState<T>> {
+	const initialValue: ReadState<T> = { state: empty };
+	return toSignal(toObservable(computed(request)).pipe(
+		switchMap((start) => start ? defer(start).pipe(
+			map((value): ReadState<T> => ({ state: 'ready', value })),
+			startWith({ state: 'loading' } as const),
+			catchError((failure: unknown) => {
+				const refine = failure && typeof failure === 'object' && 'code' in failure &&
+					failure.code === 'functions/resource-exhausted';
+				return of({ state: refine ? 'refine' : 'error' } as const);
+			}),
+		) : of(initialValue)),
+	), { initialValue });
 }
-
-function registrationStates(record: ReviewCaseRegistration): string[] {
-	const states = [];
-	if (record.canceled) states.push('Canceled');
-	if (record.checkedIn) states.push('Checked in');
-	if (record.accessDisabled) states.push('Shopper access disabled');
-	if (record.blacklisted) states.push('Email blocked');
-	switch (record.blockOperationPhase) {
-		case 'applying': states.push('Sign-in restriction pending'); break;
-		case 'failed': states.push('Sign-in restriction needs review'); break;
-		case 'cleared': states.push('Verify sign-in separately'); break;
-	}
-	return states;
-}
-
-const mountainTime = new Intl.DateTimeFormat('en-US', {
-	dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Denver',
-});
 
 const labels: Record<ReviewQueueStatus, string> = {
 	new: 'New',
@@ -58,20 +47,15 @@ const labels: Record<ReviewQueueStatus, string> = {
 	selector: 'admin-registration-review-page',
 	templateUrl: './registration-review-page.component.html',
 	styleUrl: './registration-review-page.component.scss',
-	imports: [AdminTextPipe, RegistrationReviewToolsComponent],
+	imports: [AdminTextPipe, RegistrationReviewComparisonComponent],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class RegistrationReviewPageComponent {
-	private readonly reader = inject(REGISTRATION_REVIEW_READER, {
-		optional: true,
-	});
+	private readonly reader = inject(REGISTRATION_REVIEW_READER, { optional: true });
 	public readonly enabled = input(false);
 	public readonly claims = input<ReviewClaims>();
-	public readonly allowed = computed(
-		() => this.enabled() && canReadRegistrationReview(this.claims()),
-	);
-	public readonly available = computed(
-		() => this.allowed() && this.reader !== null,
+	public readonly available = computed(() =>
+		this.reader !== null && this.enabled() && canReadRegistrationReview(this.claims()),
 	);
 
 	protected readonly steps = [
@@ -79,7 +63,7 @@ export class RegistrationReviewPageComponent {
 		{ title: 'Compare registrations', text: 'Check the children’s names and birth dates on both registrations.' },
 		{ title: 'Record the outcome', text: 'Leave a staff note and update the review status. If you’re unsure, put the case on hold.' },
 	];
-	protected readonly isRemoved = isRemoved;
+	protected readonly formatTime = formatTime;
 	public readonly labels = labels;
 	public readonly actionLabels = reviewActionLabels;
 	public readonly statusOptions = Object.keys(labels) as ReviewQueueStatus[];
@@ -98,8 +82,7 @@ export class RegistrationReviewPageComponent {
 		{ id: 'all', label: 'All' },
 	] as const;
 	public readonly scope = signal<ReviewQueueScope>('open');
-	private readonly queueTitle =
-		viewChild<ElementRef<HTMLElement>>('queueTitle');
+	private readonly queueTitle = viewChild<ElementRef<HTMLElement>>('queueTitle');
 	public readonly finishNoteFirst = computed(() => {
 		const status = this.statusDraft();
 		return !!status && this.leavesScope(status) && !!this.note().trim();
@@ -116,89 +99,40 @@ export class RegistrationReviewPageComponent {
 	private readonly detailAttempt = signal(0);
 	public readonly selectedId = signal<string | undefined>(undefined);
 	private readonly destroyRef = inject(DestroyRef);
-	public readonly notesWritable = computed(
-		() => this.available() && !!this.reader?.appendNote,
-	);
+	public readonly notesWritable = computed(() => this.available() && !!this.reader?.appendNote);
 	public readonly noteMaxLength = reviewNoteMaxLength;
 	public readonly note = signal('');
-	private noteIntent: { id: string; text: string; noteId: string } | null =
-		null;
-	public readonly statusWritable = computed(
-		() => this.available() && !!this.reader?.setStatus,
-	);
+	private noteIntent: { id: string; text: string; noteId: string } | null = null;
+	public readonly statusWritable = computed(() => this.available() && !!this.reader?.setStatus);
 	public readonly statusSaving = signal(false);
 	public readonly statusError = signal(false);
 	public readonly feedback = signal('');
 	public readonly noteSaving = signal(false);
 	public readonly noteError = signal(false);
-	public readonly noteValid = computed(
-		() => normalizeReviewNote(this.note()) !== null,
-	);
+	public readonly noteValid = computed(() => normalizeReviewNote(this.note()) !== null);
 
-	private readonly listQuery = computed(() => {
+	public readonly listing = watchReview<ReviewQueuePage>(() => {
 		this.listAttempt();
-		return {
-			available: this.available(),
-			scope: this.scope(),
-			search: this.search(),
-			searchMode: this.searchMode(),
-			after: this.cursorTrail().at(-1),
-		};
-	});
-	private readonly detailQuery = computed(() => {
+		const reader = this.reader;
+		if (!this.available() || !reader) return null;
+		const search = this.search();
+		const searchMode = this.searchMode();
+		const scope = this.scope();
+		const after = this.cursorTrail().at(-1);
+		return (): Observable<ReviewQueuePage> => reader.list({
+			scope, limit: 25,
+			...(search ? { search } : {}),
+			...(search && searchMode === 'email-prefix' ? { searchMode } : {}),
+			...(after ? { after } : {}),
+		});
+	}, 'unavailable');
+
+	public readonly detail = watchReview<ReviewCaseDetail>(() => {
 		this.detailAttempt();
-		return { available: this.available(), id: this.selectedId() };
-	});
-
-	public readonly listing = toSignal(
-		toObservable(this.listQuery).pipe(
-			switchMap(({ available, scope, search, searchMode, after }) => {
-				const reader = this.reader;
-				if (!available || !reader) return of({ state: 'unavailable' } as const);
-				return load(() => reader.list({
-					scope, limit: 25,
-					...(search ? { search } : {}),
-					...(search && searchMode === 'email-prefix' ? { searchMode } : {}),
-					...(after ? { after } : {}),
-				}));
-			}),
-		),
-		{ initialValue: { state: 'unavailable' } as ReadState<ReviewQueuePage> },
-	);
-
-	public readonly detail = toSignal(
-		toObservable(this.detailQuery).pipe(
-			switchMap(({ available, id }) => {
-				const reader = this.reader;
-				return available && id && reader
-					? load(() => reader.detail({ id }))
-					: of({ state: 'idle' } as const);
-			}),
-		),
-		{ initialValue: { state: 'idle' } as ReadState<ReviewCaseDetail> },
-	);
-
-	public readonly comparisonRecords = computed(() => {
-		const detail = this.detail();
-		if (detail.state !== 'ready') return [];
-		const { registrations, records } = detail.value;
-		return registrations
-			.map((id, index) => {
-				const record = records?.[index];
-				const submitted = Date.parse(record?.submitted ?? '');
-				return {
-					id,
-					record,
-					states: record ? registrationStates(record) : [],
-					sortTime: Number.isFinite(submitted) ? submitted : Infinity,
-				};
-			})
-			.sort((left, right) =>
-				left.sortTime === right.sortTime
-					? 0
-					: left.sortTime - right.sortTime,
-			);
-	});
+		const reader = this.reader;
+		const id = this.selectedId();
+		return this.available() && reader && id ? (): Observable<ReviewCaseDetail> => reader.detail({ id }) : null;
+	}, 'idle');
 
 	public changeScope(scope: ReviewQueueScope): void {
 		if (scope === this.scope()) return;
@@ -347,14 +281,7 @@ export class RegistrationReviewPageComponent {
 	}
 
 	private leavesScope(status: ReviewQueueStatus): boolean {
-		return (
-			(status === 'resolved' && this.scope() === 'open') ||
-			(status !== 'resolved' && this.scope() === 'resolved')
-		);
-	}
-
-	public includedChildCount(children: readonly ReviewCaseChild[]): number {
-		return children.filter((child) => !isRemoved(child)).length;
+		return this.scope() === (status === 'resolved' ? 'open' : 'resolved');
 	}
 
 	private clearNote(): void {
@@ -364,17 +291,5 @@ export class RegistrationReviewPageComponent {
 		this.statusError.set(false);
 		this.note.set('');
 		this.noteError.set(false);
-	}
-
-	public formatAppointment(value: string): string {
-		if (!value) return 'Not available';
-		return /^\d{4}-\d{2}-\d{2}T/u.test(value)
-			? this.formatTime(value)
-			: value;
-	}
-
-	public formatTime(iso: string): string {
-		const time = new Date(iso);
-		return Number.isFinite(time.getTime()) ? mountainTime.format(time) + ' MT' : 'Not available';
 	}
 }

@@ -1,34 +1,17 @@
 import {
-	ChangeDetectionStrategy,
-	Component,
-	DestroyRef,
-	ElementRef,
-	computed,
-	effect,
-	inject,
-	input,
-	output,
-	signal,
-	viewChild,
+	ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, effect, inject, input, output, signal, viewChild,
 } from '@angular/core';
-import {
-	REGISTRATION_REVIEW_REASON_CODES,
-	isRegistrationReviewChildAction,
-	isRegistrationReviewReason,
-	type RegistrationReviewReasonCode,
-} from '@santashop/models';
 import { NgTemplateOutlet } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { defer, finalize, of, take } from 'rxjs';
+import {
+	REGISTRATION_REVIEW_REASON_CODES, isRegistrationReviewChildAction, isRegistrationReviewReason,
+	type RegistrationReviewReasonCode,
+} from '@santashop/models';
 import { AdminTextPipe } from '../../../../shared/preferences/admin-text.pipe';
 import {
-	REGISTRATION_REVIEW_READER,
-	canReadRegistrationReview, isRemoved,
-	type ReviewCaseChild,
-	type ReviewCaseRegistration,
-	type ReviewClaims,
-	type ReviewMutationAction,
-	type ReviewMutationRequest,
+	REGISTRATION_REVIEW_READER, canReadRegistrationReview, isRemoved, type ReviewCaseChild, type ReviewCaseRegistration,
+	type ReviewClaims, type ReviewMutationAction, type ReviewMutationRequest, type ReviewMutationResult,
 } from './registration-review-reader';
 
 export const reviewActionLabels: Record<ReviewMutationAction, string> = {
@@ -66,6 +49,16 @@ interface ActionOption {
 	readonly action: ReviewMutationAction;
 	readonly record: ReviewCaseRegistration;
 	readonly child?: ReviewCaseChild;
+}
+
+function actionFeedback(result: ReviewMutationResult): string {
+	const queued = result.notification === 'queued';
+	if (result.authAccess === 'requires-manual-review') {
+		return queued
+			? 'Email block removed. Shopper email queued. Verify sign-in separately.'
+			: 'Email block removed. Verify sign-in separately.';
+	}
+	return queued ? 'Action recorded. Shopper email queued.' : 'Action recorded. No shopper email was requested.';
 }
 
 @Component({
@@ -135,24 +128,11 @@ export class RegistrationReviewToolsComponent {
 		viewChild<ElementRef<HTMLDialogElement>>('actionDialog');
 
 	public readonly steps = computed(() =>
-		this.options([
-			'contact',
-			'editChild',
-			'removeChild',
-			'disable',
-			'cancel',
-			'blacklist',
-		]),
+		this.options(['contact', 'editChild', 'removeChild', 'disable', 'cancel', 'blacklist']),
 	);
-	public readonly recovery = computed(() =>
-		this.options(['restoreChild', 'enable', 'reinstate', 'unblacklist']),
-	);
-	public readonly registrationSteps = computed(() =>
-		this.steps().filter((option) => !option.child),
-	);
-	public readonly registrationRecovery = computed(() =>
-		this.recovery().filter((option) => !option.child),
-	);
+	public readonly recovery = computed(() => this.options(['restoreChild', 'enable', 'reinstate', 'unblacklist']));
+	public readonly registrationSteps = computed(() => this.steps().filter((option) => !option.child));
+	public readonly registrationRecovery = computed(() => this.recovery().filter((option) => !option.child));
 	public readonly childActions = computed(() => {
 		const grouped = new Map<ReviewCaseChild, ActionOption[]>();
 		for (const option of [...this.steps(), ...this.recovery()]) {
@@ -165,19 +145,9 @@ export class RegistrationReviewToolsComponent {
 	});
 	public readonly canConfirm = computed(() => {
 		const option = this.prompt();
-		if (
-			!option ||
-			!isRegistrationReviewReason(option.action, this.reason()) ||
-			this.pending()
-		)
-			return false;
-		if (option.action === 'editChild')
-			return (
-				!!this.firstName().trim() &&
-				!!this.lastName().trim() &&
-				/^\d{4}-\d{2}-\d{2}$/u.test(this.birthDate())
-			);
-		return true;
+		if (!option || this.pending() || !isRegistrationReviewReason(option.action, this.reason())) return false;
+		return option.action !== 'editChild' || (!!this.firstName().trim() && !!this.lastName().trim() &&
+			/^\d{4}-\d{2}-\d{2}$/u.test(this.birthDate()));
 	});
 
 	constructor() {
@@ -240,22 +210,10 @@ export class RegistrationReviewToolsComponent {
 		const option = this.prompt();
 		const reader = this.reader;
 		const current = this.record();
-		if (
-			!option ||
-			current.id !== option.record.id ||
-			!current.expectedRevision ||
-			!reader?.performAction ||
-			!this.canConfirm() ||
-			!canReadRegistrationReview(this.claims())
-		)
-			return;
-		if (
-			current.expectedRevision !== option.record.expectedRevision ||
-			!current.availableActions?.includes(option.action)
-		) {
-			this.error.set(
-				'Registration changed. Close this dialog and reload the case.',
-			);
+		if (!option || current.id !== option.record.id || !current.expectedRevision || !reader?.performAction) return;
+		if (!this.canConfirm() || !canReadRegistrationReview(this.claims())) return;
+		if (current.expectedRevision !== option.record.expectedRevision || !current.availableActions?.includes(option.action)) {
+			this.error.set('Registration changed. Close this dialog and reload the case.');
 			return;
 		}
 		const notification =
@@ -284,45 +242,20 @@ export class RegistrationReviewToolsComponent {
 		const submission = { ...request, mutationId };
 		this.error.set('');
 		this.pending.set(true);
-		defer(() => reader.performAction?.(submission) ?? of())
-			.pipe(
-				take(1),
-				takeUntilDestroyed(this.destroyRef),
-				finalize(() => this.pending.set(false)),
-			)
-			.subscribe({
-				next: (result) => {
-					this.pending.set(false);
-					this.close();
-					if (result.authAccess === 'requires-manual-review') {
-						this.updated.emit(
-							result.notification === 'queued'
-								? 'Email block removed. Shopper email queued. Verify sign-in separately.'
-								: 'Email block removed. Verify sign-in separately.',
-						);
-						return;
-					}
-					this.updated.emit(
-						result.notification === 'queued'
-							? 'Action recorded. Shopper email queued.'
-							: 'Action recorded. No shopper email was requested.',
-					);
-				},
-				error: (failure: unknown) => {
-					if (
-						option.action === 'blacklist' &&
-						this.blockActive(failure)
-					) {
-						this.error.set(
-							'The email block is active, but sign-in restriction could not be verified. Retry the same request without changing it.',
-						);
-						return;
-					}
-					this.error.set(
-						'The action was not confirmed. Retry unchanged to check the same request, or close and reload the case.',
-					);
-				},
-			});
+		defer(() => reader.performAction?.(submission) ?? of()).pipe(
+			take(1), takeUntilDestroyed(this.destroyRef), finalize(() => this.pending.set(false)),
+		).subscribe({
+			next: (result) => {
+				this.pending.set(false);
+				this.close();
+				this.updated.emit(actionFeedback(result));
+			},
+			error: (failure: unknown) => {
+				this.error.set(option.action === 'blacklist' && this.blockActive(failure)
+					? 'The email block is active, but sign-in restriction could not be verified. Retry the same request without changing it.'
+					: 'The action was not confirmed. Retry unchanged to check the same request, or close and reload the case.');
+			},
+		});
 	}
 
 	private blockActive(failure: unknown): boolean {

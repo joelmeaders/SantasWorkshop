@@ -1,26 +1,23 @@
-import {
-	beforeEach,
-	describe,
-	expect,
-	it,
-	type MockInstance,
-	type Mocked,
-	vi,
-} from 'vitest';
+import * as fc from 'fast-check';
+import { beforeEach, describe, expect, it, type Mocked, vi } from 'vitest';
+import { createMock, deferred } from '../../../../test-helpers/vitest';
 import { TestBed } from '@angular/core/testing';
 import { BehaviorSubject, firstValueFrom, Subject, Observable } from 'rxjs';
-import type { User, UserCredential } from 'firebase/auth';
+import type { IdTokenResult, User, UserCredential } from 'firebase/auth';
 import { AuthService } from './auth.service';
 import { AuthWrapper } from './_auth-wrapper';
 import { FunctionsWrapper } from './_functions-wrapper';
 
 describe('AuthService', () => {
 	let service: AuthService;
-	let authWrapperService: Mocked<AuthWrapper>;
-	let functionsWrapperService: Mocked<FunctionsWrapper>;
+	let auth: Mocked<AuthWrapper>;
+	let functions: Mocked<FunctionsWrapper>;
 	let authState$: BehaviorSubject<User | null>;
 
-	let authStateSpy: any;
+	const credential = (user: User): UserCredential =>
+		({ user }) as UserCredential;
+	const passwords = fc.string({ minLength: 1, maxLength: 40 });
+	const address = fc.nat().map((n) => 'next' + n + '@example.com');
 
 	const mockUser = {
 		email: 'test@test.com',
@@ -30,65 +27,52 @@ describe('AuthService', () => {
 		getIdTokenResult() {
 			return Promise.resolve({});
 		},
-	} as any as User;
+	} as unknown as User;
 
 	beforeEach(() => {
+		auth = createMock<AuthWrapper>([
+			'authState',
+			'currentUser',
+			'reloadCurrentUser',
+			'getCurrentUserToken',
+			'updatePassword',
+			'signInWithEmailAndPassword',
+			'reauthenticateWithPassword',
+			'signOut',
+		]);
+		functions = createMock<FunctionsWrapper>([
+			'requestPasswordReset',
+			'updateEmailAddress',
+		]);
+		authState$ = new BehaviorSubject<User | null>(mockUser);
+		auth.authState.mockReturnValue(authState$);
+		auth.currentUser.mockReturnValue(mockUser);
+		auth.reloadCurrentUser.mockResolvedValue(mockUser);
+		auth.signInWithEmailAndPassword.mockResolvedValue(credential(mockUser));
 		TestBed.configureTestingModule({
-			teardown: { destroyAfterEach: false },
 			providers: [
-				{
-					provide: AuthWrapper,
-					useValue: {
-						authState: vi.fn().mockName('AuthWrapper.authState'),
-						currentUser: vi
-							.fn()
-							.mockName('AuthWrapper.currentUser'),
-						reloadCurrentUser: vi
-							.fn()
-							.mockName('AuthWrapper.reloadCurrentUser'),
-						getCurrentUserToken: vi
-							.fn()
-							.mockName('AuthWrapper.getCurrentUserToken'),
-						updatePassword: vi
-							.fn()
-							.mockName('AuthWrapper.updatePassword'),
-						signInWithEmailAndPassword: vi
-							.fn()
-							.mockName('AuthWrapper.signInWithEmailAndPassword'),
-						reauthenticateWithPassword: vi
-							.fn()
-							.mockName('AuthWrapper.reauthenticateWithPassword'),
-						signOut: vi.fn().mockName('AuthWrapper.signOut'),
-					},
-				},
-				{
-					provide: FunctionsWrapper,
-					useValue: {
-						requestPasswordReset: vi
-							.fn()
-							.mockName('FunctionsWrapper.requestPasswordReset'),
-						updateEmailAddress: vi
-							.fn()
-							.mockName('FunctionsWrapper.updateEmailAddress'),
-					},
-				},
+				{ provide: AuthWrapper, useValue: auth },
+				{ provide: FunctionsWrapper, useValue: functions },
 			],
 		});
-
-		authWrapperService = TestBed.inject(AuthWrapper) as Mocked<AuthWrapper>;
-		functionsWrapperService = TestBed.inject(
-			FunctionsWrapper,
-		) as Mocked<FunctionsWrapper>;
-	});
-
-	beforeEach(() => {
-		authStateSpy = authWrapperService.authState;
-		authState$ = new BehaviorSubject<User | null>(mockUser);
-		authStateSpy.mockReturnValue(authState$);
-		authWrapperService.reloadCurrentUser.mockResolvedValue(mockUser);
 		service = TestBed.inject(AuthService);
 	});
 
+	it('requests a reset without exposing account information to the caller', async () => {
+		const request = functions.requestPasswordReset.mockResolvedValue({
+			data: { accepted: true },
+		});
+		await fc.assert(
+			fc.asyncProperty(fc.emailAddress(), async (email) => {
+				request.mockClear();
+				await expect(
+					service.resetPassword(email),
+				).resolves.toBeUndefined();
+				expect(request).toHaveBeenCalledExactlyOnceWith(email);
+			}),
+			{ seed: 20261213, numRuns: 10 },
+		);
+	});
 	it('currentUser$ emits the refreshed identity for cached consumers', async () => {
 		const refreshedUser = {
 			...mockUser,
@@ -98,500 +82,375 @@ describe('AuthService', () => {
 		const subscription = service.currentUser$.subscribe((value) =>
 			values.push(value),
 		);
-		authWrapperService.reloadCurrentUser.mockResolvedValue(refreshedUser);
+		auth.reloadCurrentUser.mockResolvedValue(refreshedUser);
 
 		await service.refreshCurrentUser();
 
-		expect(authStateSpy).toHaveBeenCalledTimes(1);
+		expect(auth.authState).toHaveBeenCalledTimes(1);
 		expect(values).toEqual([mockUser, refreshedUser]);
 		subscription.unsubscribe();
 	});
 
-	it('emailAndUid$: should return expected value', async () => {
-		// Arrange
-
-		// Act
-		const value = await firstValueFrom(service.emailAndUid$);
-
-		// Assert
-		expect(value?.emailAddress).toEqual('test@test.com');
-	});
-
-	it('uid$: should return expected value', async () => {
-		// Arrange
-
-		// Act
-		const value = await firstValueFrom(service.uid$);
-
-		// Assert
-		expect(value).toEqual('12345');
-	});
-
-	it('uid$ does not re-emit the same uid when the identity refreshes', async () => {
-		const values: (string | null)[] = [];
-		const subscription = service.uid$.subscribe((value) =>
-			values.push(value),
-		);
-
-		await service.refreshCurrentUser();
-
-		expect(values).toEqual(['12345']);
-		subscription.unsubscribe();
-	});
-
-	it('uid$ emits again when the user signs out and signs back in', () => {
-		const values: (string | null)[] = [];
-		const subscription = service.uid$.subscribe((value) =>
-			values.push(value),
-		);
-
-		authState$.next(null);
-		authState$.next(mockUser);
-
-		expect(values).toEqual(['12345', null, '12345']);
-		subscription.unsubscribe();
-	});
-
-	it('isAdmin$: should return true', async () => {
-		// Arrange
-		vi.spyOn(mockUser, 'getIdTokenResult').mockResolvedValue({
-			claims: { roles: ['admin', 'checkin'] },
-		} as any);
-
-		// Act
-		await firstValueFrom(service.claimsResolved$);
-		const value = await firstValueFrom(service.isAdmin$);
-
-		// Assert
-		expect(value).toBe(true);
-	});
-
-	it('isAdmin$: should return false', async () => {
-		// Arrange
-		vi.spyOn(mockUser, 'getIdTokenResult').mockResolvedValue({
-			claims: {},
-		} as any);
-
-		// Act
-		await firstValueFrom(service.claimsResolved$);
-		const value = await firstValueFrom(service.isAdmin$);
-
-		// Assert
-		expect(value).toBe(false);
-	});
-
-	it('treats an owner as an administrator and exposes the owner role', async () => {
-		vi.spyOn(mockUser, 'getIdTokenResult').mockResolvedValue({
-			claims: { owner: true },
-		} as any);
-
-		await firstValueFrom(service.claimsResolved$);
-		await expect(firstValueFrom(service.isAdmin$)).resolves.toBe(true);
-		await expect(firstValueFrom(service.isOwner$)).resolves.toBe(true);
-	});
-
-	it('maps named roles and grants check-in to a matching role', async () => {
-		vi.spyOn(mockUser, 'getIdTokenResult').mockResolvedValue({
-			claims: { roles: ['checkin', 'stats'] },
-		} as any);
-
-		await firstValueFrom(service.claimsResolved$);
-		await expect(firstValueFrom(service.roles$)).resolves.toEqual([
-			'checkin',
-			'stats',
-		]);
-		await expect(firstValueFrom(service.isCheckin$)).resolves.toBe(true);
-		await expect(firstValueFrom(service.hasRole('admin'))).resolves.toBe(
-			false,
-		);
-		await expect(firstValueFrom(service.isElevated$)).resolves.toBe(true);
-	});
-
-	it('reauthenticates the current user and refreshes their token', async () => {
-		const tokenRefresh = vi.fn().mockResolvedValue('fresh-token');
-		const currentUser = { ...mockUser, getIdToken: tokenRefresh } as User;
-		authWrapperService.currentUser.mockReturnValue(currentUser);
-		authWrapperService.reauthenticateWithPassword.mockResolvedValue(
-			{} as UserCredential,
-		);
-
-		await service.reauthenticate('secret');
-
-		expect(
-			authWrapperService.reauthenticateWithPassword,
-		).toHaveBeenCalledWith(currentUser, 'secret');
-		expect(tokenRefresh).toHaveBeenCalledWith(true);
-	});
-
-	it('rejects reauthentication when no user is signed in', async () => {
-		authWrapperService.currentUser.mockReturnValue(null);
-
-		await expect(service.reauthenticate('secret')).rejects.toThrow(
-			'User must be signed in.',
-		);
-	});
-
-	describe('changePassword()', () => {
-		it('should make expected call', async () => {
-			// Arrange
-			const spy = authWrapperService.currentUser;
-			spy.mockReturnValue(null);
-
-			// Act
-			const action = service.changePassword('abc', 'def');
-
-			// Assert
-			await expect(action).rejects.toThrowError('User cannot be null');
-			expect(spy).toHaveBeenCalled();
-		});
-
-		it('should handle and return error', async () => {
-			// Arrange
-			authWrapperService.currentUser.mockReturnValue(mockUser);
-
-			const signInSpy = authWrapperService.signInWithEmailAndPassword;
-			const testError = new Error('Sign in failed');
-			signInSpy.mockRejectedValue(testError);
-
-			// Act
-			const action = service.changePassword('abc', 'def');
-
-			// Assert
-			await expect(action).rejects.toEqual(testError);
-			expect(signInSpy).toHaveBeenCalledTimes(1);
-			expect(signInSpy).toHaveBeenCalledWith(mockUser.email!, 'abc');
-			// Note: ErrorHandlerService is not called in current implementation
-		});
-
-		it('should make expected calls', async () => {
-			// Arrange
-			authWrapperService.currentUser.mockReturnValue(mockUser);
-
-			const signInSpy = authWrapperService.signInWithEmailAndPassword;
-			signInSpy.mockResolvedValue({ user: mockUser } as UserCredential);
-
-			const updateSpy = authWrapperService.updatePassword;
-			updateSpy.mockResolvedValue(undefined);
-
-			// Act
-			await service.changePassword('currentPass', 'newPass');
-
-			// Assert
-			expect(signInSpy).toHaveBeenCalledWith(
-				mockUser.email!,
-				'currentPass',
-			);
-			expect(updateSpy).toHaveBeenCalledWith(mockUser, 'newPass');
-		});
-
-		it('uses the refreshed email after an email change in the same session', async () => {
-			const updatedUser = {
-				...mockUser,
-				email: 'updated@test.com',
-			} as User;
-			authWrapperService.currentUser
-				.mockReturnValueOnce(mockUser)
-				.mockReturnValue(updatedUser);
-			authWrapperService.reloadCurrentUser
-				.mockResolvedValueOnce(mockUser)
-				.mockResolvedValue(updatedUser);
-			authWrapperService.signInWithEmailAndPassword.mockResolvedValue({
-				user: updatedUser,
-			} as UserCredential);
-			authWrapperService.updatePassword.mockResolvedValue(undefined);
-			functionsWrapperService.updateEmailAddress.mockResolvedValue({
-				data: undefined,
-			});
-
-			await service.changeEmailAddress(
-				'current-pass',
-				'updated@test.com',
-			);
-			await service.changePassword('current-pass', 'new-pass');
-
-			expect(
-				authWrapperService.signInWithEmailAndPassword,
-			).toHaveBeenNthCalledWith(2, 'updated@test.com', 'current-pass');
-			expect(authWrapperService.updatePassword).toHaveBeenCalledWith(
-				updatedUser,
-				'new-pass',
-			);
-		});
-	});
-
-	describe('changeEmailAddress()', () => {
-		it('recovers an invalidated session without losing the original error or operation ID', async () => {
-			const originalError = {
-				code: 'functions/unavailable',
-				details: {
-					reason: 'email-change-incomplete',
-					targetEmailAddress: 'next@example.com',
-					mutationId: 'server-recovery-id',
+	it('emits each identity change once, including sign-out and return after a refresh', async () => {
+		const identity = fc.constantFrom(null, '12345', 'other');
+		await fc.assert(
+			fc.asyncProperty(
+				fc.array(identity, { maxLength: 12 }),
+				async (ids) => {
+					authState$.next(mockUser);
+					expect(
+						await firstValueFrom(service.emailAndUid$),
+					).toMatchObject({
+						uid: '12345',
+						emailAddress: 'test@test.com',
+					});
+					const values: (string | null)[] = [];
+					const sub = service.uid$.subscribe((uid) =>
+						values.push(uid),
+					);
+					try {
+						await service.refreshCurrentUser();
+						for (const uid of ids)
+							authState$.next(
+								uid === null ? null : { ...mockUser, uid },
+							);
+						const sequence = ['12345', ...ids];
+						expect(values).toEqual(
+							sequence.filter(
+								(uid, i) => uid !== sequence[i - 1],
+							),
+						);
+					} finally {
+						sub.unsubscribe();
+					}
 				},
-			};
-			const updated = { ...mockUser, email: 'next@example.com' } as User;
-			authWrapperService.currentUser.mockReturnValue(mockUser);
-			authWrapperService.reloadCurrentUser
-				.mockResolvedValueOnce(mockUser)
-				.mockRejectedValueOnce({ code: 'auth/user-token-expired' })
-				.mockResolvedValue(updated);
-			authWrapperService.signInWithEmailAndPassword
-				.mockResolvedValueOnce({ user: mockUser } as UserCredential)
-				.mockResolvedValue({ user: updated } as UserCredential);
-			functionsWrapperService.updateEmailAddress
-				.mockRejectedValueOnce(originalError)
-				.mockResolvedValue({ data: true });
-			await expect(
-				service.changeEmailAddress('password', 'next@example.com'),
-			).rejects.toMatchObject({
-				message: expect.stringContaining('Save the same email again'),
-				cause: originalError,
-			});
-			expect(
-				authWrapperService.signInWithEmailAndPassword,
-			).toHaveBeenLastCalledWith('next@example.com', 'password');
-			await service.changeEmailAddress('password', 'next@example.com');
-			expect(
-				functionsWrapperService.updateEmailAddress,
-			).toHaveBeenLastCalledWith({
-				mutationId: 'server-recovery-id',
-				emailAddress: 'next@example.com',
-				expectedEmailAddress: mockUser.email,
-			});
-		});
+			),
+			{
+				seed: 20261213,
+				numRuns: 30,
+				examples: [[[null, '12345']], [[]]],
+			},
+		);
+	});
 
-		it('preserves the original failure if recovery login fails and rejects another UID', async () => {
-			const originalError = new Error('Original incomplete email change');
-			authWrapperService.currentUser.mockReturnValue(mockUser);
-			authWrapperService.reloadCurrentUser
+	it('recomputes staff privileges for each signed-in identity', async () => {
+		const grants = fc.subarray(['checkin', 'stats', 'admin']);
+		await fc.assert(
+			fc.asyncProperty(fc.boolean(), grants, async (owner, roles) => {
+				const claims = { owner, roles };
+				authState$.next({
+					...mockUser,
+					getIdTokenResult: vi.fn().mockResolvedValue({ claims }),
+				});
+				await firstValueFrom(service.claimsResolved$);
+				const admin = owner || roles.includes('admin');
+				const checkin = admin || roles.includes('checkin');
+				expect(await firstValueFrom(service.roles$)).toEqual(roles);
+				expect(await firstValueFrom(service.isAdmin$)).toBe(admin);
+				expect(await firstValueFrom(service.isOwner$)).toBe(owner);
+				expect(await firstValueFrom(service.isCheckin$)).toBe(checkin);
+				expect(await firstValueFrom(service.hasRole('admin'))).toBe(
+					admin,
+				);
+				expect(await firstValueFrom(service.isElevated$)).toBe(checkin);
+			}),
+			{
+				seed: 20261213,
+				numRuns: 32,
+				examples: [
+					[false, ['checkin', 'stats']],
+					[false, []],
+					[true, []],
+				],
+			},
+		);
+	});
+
+	it('requires a signed-in user and refreshes the token after reauthentication', async () => {
+		await fc.assert(
+			fc.asyncProperty(passwords, async (secret) => {
+				vi.clearAllMocks();
+				auth.currentUser.mockReturnValueOnce(null);
+				await expect(service.reauthenticate(secret)).rejects.toThrow(
+					'User must be signed in.',
+				);
+				expect(auth.reauthenticateWithPassword).not.toHaveBeenCalled();
+				await service.reauthenticate(secret);
+				expect(
+					auth.reauthenticateWithPassword,
+				).toHaveBeenCalledExactlyOnceWith(mockUser, secret);
+				expect(mockUser.getIdToken).toHaveBeenCalledExactlyOnceWith(
+					true,
+				);
+			}),
+			{ seed: 20261213, numRuns: 12 },
+		);
+	});
+	it('requires a signed-in user and valid credentials before changing password or email', async () => {
+		const signIn = auth.signInWithEmailAndPassword;
+		const updateEmail = functions.updateEmailAddress;
+		const email = 'test2@test.com';
+		const failed = new Error('Sign in failed');
+		await fc.assert(
+			fc.asyncProperty(passwords, async (password) => {
+				for (const change of [
+					(): Promise<unknown> =>
+						service.changePassword(password, 'newPass'),
+					(): Promise<unknown> =>
+						service.changeEmailAddress(password, email),
+				]) {
+					vi.clearAllMocks();
+					auth.currentUser.mockReturnValue(null);
+					await expect(change()).rejects.toThrow(
+						'User cannot be null',
+					);
+					expect(signIn).not.toHaveBeenCalled();
+					auth.currentUser.mockReturnValue(mockUser);
+					signIn.mockRejectedValueOnce(failed);
+					await expect(change()).rejects.toBe(failed);
+					expect(signIn).toHaveBeenCalledExactlyOnceWith(
+						mockUser.email,
+						password,
+					);
+					expect(auth.updatePassword).not.toHaveBeenCalled();
+					expect(updateEmail).not.toHaveBeenCalled();
+				}
+				vi.clearAllMocks();
+
+				await service.changePassword(password, 'newPass');
+				expect(signIn).toHaveBeenCalledWith(mockUser.email, password);
+				expect(auth.updatePassword).toHaveBeenCalledWith(
+					mockUser,
+					'newPass',
+				);
+			}),
+			{ seed: 20261213, numRuns: 15 },
+		);
+	});
+	it('signs in at the new address and uses that identity for a subsequent password change', async () => {
+		const signIn = auth.signInWithEmailAndPassword;
+		await fc.assert(
+			fc.asyncProperty(
+				address,
+				passwords,
+				passwords,
+				async (email, secret, next) => {
+					vi.clearAllMocks();
+					const updated = { ...mockUser, email };
+					auth.currentUser
+						.mockReturnValueOnce(mockUser)
+						.mockReturnValue(updated);
+					auth.reloadCurrentUser
+						.mockResolvedValueOnce(mockUser)
+						.mockResolvedValue(updated);
+					signIn
+						.mockResolvedValueOnce(credential(mockUser))
+						.mockResolvedValue(credential(updated));
+					await service.changeEmailAddress(secret, email);
+					expect(signIn.mock.calls).toEqual([
+						[mockUser.email, secret],
+						[email, secret],
+					]);
+					expect(
+						functions.updateEmailAddress,
+					).toHaveBeenCalledExactlyOnceWith({
+						emailAddress: email,
+						mutationId: expect.any(String),
+						expectedEmailAddress: mockUser.email,
+					});
+					await service.changePassword(secret, next);
+					expect(service.emailChangeRecovery).toBeUndefined();
+					expect(signIn).toHaveBeenLastCalledWith(email, secret);
+					expect(auth.updatePassword).toHaveBeenCalledExactlyOnceWith(
+						updated,
+						next,
+					);
+				},
+			),
+			{ seed: 20261213, numRuns: 12 },
+		);
+	});
+
+	it('recovers the changed login and retries the original request or its server-supplied ID', async () => {
+		const update = functions.updateEmailAddress;
+		const signIn = auth.signInWithEmailAndPassword;
+		await fc.assert(
+			fc.asyncProperty(
+				address,
+				passwords,
+				fc.boolean(),
+				fc.option(fc.uuid(), { nil: undefined }),
+				async (email, secret, expired, mutationId) => {
+					vi.clearAllMocks();
+					const updated = { ...mockUser, email };
+					const reload =
+						auth.reloadCurrentUser.mockResolvedValueOnce(mockUser);
+					if (expired)
+						reload.mockRejectedValueOnce({
+							code: 'auth/user-token-expired',
+						});
+					reload.mockResolvedValue(updated);
+					signIn
+						.mockResolvedValueOnce(credential(mockUser))
+						.mockResolvedValue(credential(updated));
+					const cause = mutationId
+						? {
+								code: 'functions/unavailable',
+								details: {
+									reason: 'email-change-incomplete',
+									targetEmailAddress: email,
+									mutationId,
+								},
+							}
+						: new Error('Response lost');
+					update
+						.mockRejectedValueOnce(cause)
+						.mockResolvedValue({ data: true });
+					const change = (): Promise<void> =>
+						service.changeEmailAddress(secret, email);
+					await expect(change()).rejects.toMatchObject({
+						message: expect.stringContaining(
+							'Your sign-in email is ' +
+								email +
+								'. Save the same email again',
+						),
+						cause,
+						emailChangeRecovery: {
+							uid: mockUser.uid,
+							emailAddress: email,
+						},
+					});
+					expect(service.emailChangeRecovery).toEqual({
+						uid: mockUser.uid,
+						emailAddress: email,
+					});
+					auth.currentUser.mockReturnValueOnce(null);
+					expect(service.emailChangeRecovery).toBeUndefined();
+					expect(signIn).toHaveBeenLastCalledWith(email, secret);
+					const [first] = update.mock.calls[0];
+					expect(first).toEqual({
+						emailAddress: email,
+						expectedEmailAddress: mockUser.email,
+						mutationId: expect.any(String),
+					});
+					await change();
+					expect(service.emailChangeRecovery).toBeUndefined();
+					expect(update).toHaveBeenLastCalledWith({
+						...first,
+						mutationId: mutationId ?? first.mutationId,
+					});
+				},
+			),
+			{
+				seed: 20261213,
+				numRuns: 16,
+				examples: [
+					['retry@example.com', 'secret', true, 'recovery-id'],
+					['retry@example.com', 'secret', false, 'partial-id'],
+					['retry@example.com', 'secret', false, undefined],
+				],
+			},
+		);
+	});
+
+	it('preserves the original failure when recovery fails and signs out mismatched accounts', async () => {
+		const cause = new Error('Original incomplete email change');
+		functions.updateEmailAddress.mockRejectedValue(cause);
+		const signIn = auth.signInWithEmailAndPassword;
+		for (const wrongUser of [false, true]) {
+			auth.reloadCurrentUser
 				.mockResolvedValueOnce(mockUser)
 				.mockRejectedValueOnce({ code: 'auth/user-token-expired' });
-			authWrapperService.signInWithEmailAndPassword
-				.mockResolvedValueOnce({ user: mockUser } as UserCredential)
-				.mockRejectedValueOnce(new Error('Recovery unavailable'));
-			functionsWrapperService.updateEmailAddress.mockRejectedValue(
-				originalError,
-			);
-			await expect(
-				service.changeEmailAddress('password', 'next@example.com'),
-			).rejects.toBe(originalError);
-			authWrapperService.reloadCurrentUser
-				.mockResolvedValueOnce(mockUser)
-				.mockRejectedValueOnce({ code: 'auth/user-token-expired' });
-			authWrapperService.signInWithEmailAndPassword
-				.mockResolvedValueOnce({ user: mockUser } as UserCredential)
-				.mockResolvedValueOnce({
-					user: { ...mockUser, uid: 'another-account' },
-				} as UserCredential);
-			await expect(
-				service.changeEmailAddress('password', 'next@example.com'),
-			).rejects.toMatchObject({ cause: originalError });
-			expect(authWrapperService.signOut).toHaveBeenCalledOnce();
-		});
-
-		it('recovers the actual email and keeps the same request after a successful response is lost', async () => {
-			const updated = { ...mockUser, email: 'next@example.com' } as User;
-			authWrapperService.currentUser.mockReturnValue(mockUser);
-			authWrapperService.reloadCurrentUser
-				.mockResolvedValueOnce(mockUser)
-				.mockResolvedValue(updated);
-			authWrapperService.signInWithEmailAndPassword.mockResolvedValue({
-				user: mockUser,
-			} as UserCredential);
-			functionsWrapperService.updateEmailAddress
-				.mockRejectedValueOnce(new Error('Response lost'))
-				.mockResolvedValue({ data: true });
-			await expect(
-				service.changeEmailAddress('password', 'next@example.com'),
-			).rejects.toThrow('Your sign-in email is next@example.com');
-			const firstRequest =
-				functionsWrapperService.updateEmailAddress.mock.calls[0]![0];
-			await service.changeEmailAddress('password', 'next@example.com');
-			expect(
-				functionsWrapperService.updateEmailAddress,
-			).toHaveBeenLastCalledWith(firstRequest);
-		});
-		it('refreshes the actual login after partial success and reuses the operation ID on retry', async () => {
-			const updated = { ...mockUser, email: 'next@example.com' } as User;
-			authWrapperService.currentUser.mockReturnValue(mockUser);
-			authWrapperService.reloadCurrentUser
-				.mockResolvedValueOnce(mockUser)
-				.mockResolvedValue(updated);
-			authWrapperService.signInWithEmailAndPassword.mockResolvedValue({
-				user: mockUser,
-			} as UserCredential);
-			functionsWrapperService.updateEmailAddress
-				.mockRejectedValueOnce({
-					code: 'functions/unavailable',
-					details: {
-						reason: 'email-change-incomplete',
-						emailAddress: 'next@example.com',
-						targetEmailAddress: 'next@example.com',
-						mutationId: 'server-operation-id',
-					},
-				})
-				.mockResolvedValue({ data: true });
-			await expect(
-				service.changeEmailAddress('password', 'next@example.com'),
-			).rejects.toThrow('Your sign-in email is next@example.com');
-			expect(
-				authWrapperService.signInWithEmailAndPassword,
-			).toHaveBeenLastCalledWith('next@example.com', 'password');
-			await service.changeEmailAddress('password', 'next@example.com');
-			expect(
-				functionsWrapperService.updateEmailAddress,
-			).toHaveBeenLastCalledWith({
-				mutationId: 'server-operation-id',
-				emailAddress: 'next@example.com',
-				expectedEmailAddress: mockUser.email,
-			});
-		});
-		it('waits for a fresh token before requesting an email change', async () => {
-			authWrapperService.currentUser.mockReturnValue(mockUser);
-			authWrapperService.signInWithEmailAndPassword.mockResolvedValue({
-				user: mockUser,
-			} as UserCredential);
-			let finishRefresh!: (token: string) => void;
-			vi.spyOn(mockUser, 'getIdToken').mockImplementation(
-				() =>
-					new Promise((resolve) => {
-						finishRefresh = resolve;
-					}),
-			);
+			signIn.mockResolvedValueOnce(credential(mockUser));
+			if (wrongUser)
+				signIn.mockResolvedValueOnce(
+					credential({ ...mockUser, uid: 'another-account' }),
+				);
+			else
+				signIn.mockRejectedValueOnce(new Error('Recovery unavailable'));
 			const change = service.changeEmailAddress(
 				'password',
 				'next@example.com',
 			);
-			await vi.waitFor(() =>
-				expect(finishRefresh).toBeTypeOf('function'),
-			);
-			expect(mockUser.getIdToken).toHaveBeenCalledWith(true);
-			expect(
-				functionsWrapperService.updateEmailAddress,
-			).not.toHaveBeenCalled();
-			finishRefresh('fresh-token');
-			await change;
-			expect(
-				functionsWrapperService.updateEmailAddress,
-			).toHaveBeenCalledWith(
-				expect.objectContaining({
-					emailAddress: 'next@example.com',
-					mutationId: expect.any(String),
-					expectedEmailAddress: mockUser.email,
-				}),
-			);
-		});
-
-		it('does not change email when token refresh fails and permits a password retry', async () => {
-			authWrapperService.currentUser.mockReturnValue(mockUser);
-			authWrapperService.signInWithEmailAndPassword.mockResolvedValue({
-				user: mockUser,
-			} as UserCredential);
-			vi.spyOn(mockUser, 'getIdToken')
-				.mockRejectedValueOnce(new Error('token refresh failed'))
-				.mockResolvedValue('fresh-token');
+			if (wrongUser)
+				await expect(change).rejects.toMatchObject({ cause });
+			else await expect(change).rejects.toBe(cause);
+			expect(auth.signOut).toHaveBeenCalledTimes(Number(wrongUser));
+		}
+	});
+	it('does not retry login when the change cannot be verified', async () => {
+		const cause = new Error('Change not confirmed');
+		functions.updateEmailAddress.mockRejectedValue(cause);
+		for (const result of [
+			mockUser,
+			{ ...mockUser, uid: 'other' },
+			null,
+			undefined,
+		]) {
+			const reload =
+				auth.reloadCurrentUser.mockResolvedValueOnce(mockUser);
+			if (result === undefined)
+				reload.mockRejectedValueOnce({
+					code: 'auth/network-request-failed',
+				});
+			else reload.mockResolvedValueOnce(result);
+			auth.signInWithEmailAndPassword.mockClear();
 			await expect(
-				service.changeEmailAddress('password', 'next@example.com'),
-			).rejects.toThrow('token refresh failed');
-			expect(
-				functionsWrapperService.updateEmailAddress,
-			).not.toHaveBeenCalled();
-			await service.changeEmailAddress('password', 'next@example.com');
-			expect(
-				functionsWrapperService.updateEmailAddress,
-			).toHaveBeenCalledOnce();
-		});
-		it('should make expected call', async () => {
-			// Arrange
-			const spy = authWrapperService.currentUser;
-			spy.mockReturnValue(null);
-
-			// Act
-			const action = service.changeEmailAddress('abc', 'test2@test.com');
-
-			// Assert
-			await expect(action).rejects.toThrowError('User cannot be null');
-			expect(spy).toHaveBeenCalled();
-		});
-
-		it('should handle and return error', async () => {
-			// Arrange
-			authWrapperService.currentUser.mockReturnValue(mockUser);
-
-			const signInSpy = authWrapperService.signInWithEmailAndPassword;
-			const testError = new Error('Sign in failed');
-			signInSpy.mockRejectedValue(testError);
-
-			// Act
-			const action = service.changeEmailAddress('abc', 'test2@test.com');
-
-			// Assert
-			await expect(action).rejects.toEqual(testError);
-			expect(signInSpy).toHaveBeenCalledTimes(1);
-			expect(signInSpy).toHaveBeenCalledWith(mockUser.email!, 'abc');
-			// Note: ErrorHandlerService is not called in current implementation
-		});
-
-		it('should make expected calls', async () => {
-			// Arrange
-			authWrapperService.currentUser.mockReturnValue(mockUser);
-
-			const signInSpy = authWrapperService.signInWithEmailAndPassword;
-			signInSpy.mockResolvedValue({ user: mockUser } as UserCredential);
-
-			const updateSpy = functionsWrapperService.updateEmailAddress;
-			updateSpy.mockResolvedValue({ data: undefined });
-
-			// Act
-			await service.changeEmailAddress('password', 'test2@test.com');
-
-			// Assert
-			expect(signInSpy).toHaveBeenNthCalledWith(
-				1,
-				mockUser.email!,
-				'password',
-			);
-			expect(signInSpy).toHaveBeenNthCalledWith(
-				2,
-				'test2@test.com',
-				'password',
-			);
-			expect(updateSpy).toHaveBeenCalledWith(
-				expect.objectContaining({
-					emailAddress: 'test2@test.com',
-					mutationId: expect.any(String),
-					expectedEmailAddress: mockUser.email,
-				}),
-			);
-		});
+				service.changeEmailAddress('password', 'new@example.test'),
+			).rejects.toBe(cause);
+			expect(auth.signInWithEmailAndPassword).toHaveBeenCalledOnce();
+			expect(service.emailChangeRecovery).toBeUndefined();
+		}
+	});
+	it('waits for a fresh token before requesting an email change', async () => {
+		const refresh = deferred<string>();
+		vi.mocked(mockUser.getIdToken)
+			.mockClear()
+			.mockReturnValueOnce(refresh.promise);
+		const change = service.changeEmailAddress(
+			'password',
+			'next@example.com',
+		);
+		await vi.waitFor(() =>
+			expect(mockUser.getIdToken).toHaveBeenCalledWith(true),
+		);
+		expect(functions.updateEmailAddress).not.toHaveBeenCalled();
+		refresh.resolve('fresh-token');
+		await change;
+		expect(functions.updateEmailAddress).toHaveBeenCalledWith(
+			expect.objectContaining({
+				emailAddress: 'next@example.com',
+				mutationId: expect.any(String),
+				expectedEmailAddress: mockUser.email,
+			}),
+		);
 	});
 
-	it('logout(): should make expected call with reload=false', async () => {
-		// Arrange
-		const signOutSpy = authWrapperService.signOut;
-		signOutSpy.mockResolvedValue(undefined);
-
-		// Act
+	it('does not change email when token refresh fails and permits a password retry', async () => {
+		vi.mocked(mockUser.getIdToken).mockRejectedValueOnce(
+			new Error('token refresh failed'),
+		);
+		await expect(
+			service.changeEmailAddress('password', 'next@example.com'),
+		).rejects.toThrow('token refresh failed');
+		expect(functions.updateEmailAddress).not.toHaveBeenCalled();
+		await service.changeEmailAddress('password', 'next@example.com');
+		expect(functions.updateEmailAddress).toHaveBeenCalledOnce();
+	});
+	it('signs out without reloading on request', async () => {
+		auth.signOut.mockResolvedValue(undefined);
 		await service.logout(false);
-
-		// Assert
-		expect(signOutSpy).toHaveBeenCalled();
+		expect(auth.signOut).toHaveBeenCalledOnce();
 	});
 
-	it('getCurrentUserToken(): should return token result', async () => {
-		// Arrange
-		const mockToken = { claims: { roles: ['admin', 'checkin'] } } as any;
-		(
-			authWrapperService.getCurrentUserToken as unknown as MockInstance
-		).mockResolvedValue(mockToken);
-		const wrappedMethod = service.getCurrentUserToken;
-
-		// Act
-		const result = await wrappedMethod();
-
-		// Assert
-		expect(result).toEqual(mockToken);
-		expect(authWrapperService.getCurrentUserToken).toHaveBeenCalled();
+	it('returns the current token even when invoked as a detached callback', async () => {
+		const token = {
+			claims: { roles: ['admin', 'checkin'] },
+		} as unknown as IdTokenResult;
+		auth.getCurrentUserToken.mockResolvedValue(token);
+		const getToken = service.getCurrentUserToken;
+		expect(await getToken()).toEqual(token);
+		expect(auth.getCurrentUserToken).toHaveBeenCalledOnce();
 	});
 
 	it('clears every capability on sign-out and ignores late token results', async () => {
@@ -627,14 +486,11 @@ describe('AuthService', () => {
 			true,
 			true,
 		]);
-		let resolve!: (value: unknown) => void;
+		const token = deferred<unknown>();
 		authState$.next({
 			...mockUser,
 			uid: 'pending-b',
-			getIdTokenResult: () =>
-				new Promise((done) => {
-					resolve = done;
-				}),
+			getIdTokenResult: () => token.promise,
 		} as unknown as User);
 		expect(values.map((v) => v.at(-1))).toEqual([
 			'pending-b',
@@ -646,7 +502,7 @@ describe('AuthService', () => {
 			false,
 		]);
 		authState$.next(null);
-		resolve({ claims: { owner: true, roles: ['admin'] } });
+		token.resolve({ claims: { owner: true, roles: ['admin'] } });
 		await Promise.resolve();
 		expect(values.map((v) => v.at(-1))).toEqual([
 			null,

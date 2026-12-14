@@ -4,6 +4,8 @@ This package uses Firebase Functions v2 callable, Firestore, scheduler, and task
 handlers. Firebase configuration selects `nodejs24`; local tooling requires
 Node.js 24.15 or later. Use the workspace pnpm commands.
 
+Start with the [handler inventory](../docs/functions-reference.md). Before changing a runtime path, trace the [call boundaries](../docs/function-call-map.md) and identify any new writes or continuations.
+
 ## Configuration
 
 Copy the root `.env.example` to the ignored root `.env` and set explicit
@@ -14,7 +16,7 @@ Functions deployment runs through GitHub Actions and its predeploy guard.
 
 ## Validation
 
-Read the [runtime call boundaries](../docs/function-call-map.md) when changing helpers, queue writes, triggers, or schedules. Preserve the sender's update-only writes and the owner's bounded backup wait, persisted purge marker, terminal handling, and operation-ID-checked lock cleanup. Run the focused regression tests and affected emulator journeys. These checks do not certify acyclicity or deployed behavior.
+Choose [focused tests](../docs/test-coverage.md) for the affected contract, then verify emulator behavior. Preserve the [email queue](../docs/function-call-map.md#email-queue-never-recreate-a-triggering-document) and [owner worker](../docs/function-call-map.md#owner-worker-bounded-backup-continuation-resumable-purge) regression cases. Run commands from the workspace root.
 
 ```text
 pnpm --filter @santashop/functions lint

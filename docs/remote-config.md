@@ -10,6 +10,8 @@ The customer and admin applications retain `PUBLIC_PARAMETERS_SOURCE` and the
 existing `AppStateService` observables. Ordinary records, schedules, email
 templates, and runtime environment settings remain in their existing stores.
 
+[Loading failures](#loading-and-faults) · [Edit controls](#owner-editing) · [Release order](#migration-and-release-order) · [Identities](#identities-and-capacity) · [Emulator checks](#emulator-tests)
+
 ## Loading and faults
 
 - Each app starts with validated activated settings, or the settings bundled in

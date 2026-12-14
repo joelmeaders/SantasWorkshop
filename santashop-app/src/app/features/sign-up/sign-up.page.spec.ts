@@ -1,269 +1,192 @@
-import { CustomerLanguageService } from '../../core/services/customer-language.service';
-import { beforeEach, describe, expect, it, type Mocked, vi } from 'vitest';
-import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { ModalController, AlertController } from '@ionic/angular/standalone';
+import * as fc from 'fast-check';
+import { ChangeDetectorRef } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { AlertController, ModalController } from '@ionic/angular/standalone';
+import { provideTranslateService, TranslateService } from '@ngx-translate/core';
+import { AnalyticsWrapper, AppStateService } from '@santashop/core/customer';
+
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import en from '../../../assets/i18n/en.json';
+import es from '../../../assets/i18n/es.json';
 import {
-	provideTranslateServiceMock,
-	createModalControllerMock,
 	createAppStateServiceMock,
+	createModalControllerMock,
 	provideCustomerAnalyticsMock,
-	provideCustomerAuthMock,
-	provideCustomerFunctionsMock,
-	provideActivatedRouteMock,
 } from '../../../test-helpers';
+import { newOnboardUserForm } from './sign-up.form';
 import { SignUpPage } from './sign-up.page';
 import { SignUpPageService } from './sign-up.page.service';
-import { newOnboardUserForm } from './sign-up.form';
-import { AppStateService } from '@santashop/core/customer';
-import { TranslateService } from '@ngx-translate/core';
-import { of, BehaviorSubject } from 'rxjs';
-import { AnalyticsWrapper } from '@santashop/core/customer';
-import enTranslations from '../../../assets/i18n/en.json';
-import esTranslations from '../../../assets/i18n/es.json';
 
 describe('SignUpPage', () => {
 	let component: SignUpPage;
-	let fixture: ComponentFixture<SignUpPage>;
-	let modalController: Mocked<ModalController>;
+	const onboard = vi.fn();
+	let translate: TranslateService;
+	let modals: ReturnType<typeof createModalControllerMock>;
 
-	beforeEach(async () => {
-		modalController = createModalControllerMock();
+	const alerts = { create: vi.fn() };
+
+	beforeEach(() => {
+		vi.clearAllMocks();
+		modals = createModalControllerMock();
+
 		TestBed.configureTestingModule({
-			imports: [SignUpPage],
 			providers: [
+				SignUpPage,
 				{
-					provide: CustomerLanguageService,
-					useValue: {
-						language$: new BehaviorSubject('en'),
-						setLanguage: vi.fn(),
-					},
+					provide: ChangeDetectorRef,
+					useValue: { markForCheck: vi.fn() },
 				},
 				{
 					provide: SignUpPageService,
 					useValue: {
-						onboardUser: vi
-							.fn()
-							.mockName('SignUpPageService.onboardUser'),
 						form: newOnboardUserForm(),
-						email$: of(''),
-						password$: of(''),
+						onboardUser: onboard,
 					},
 				},
+				provideTranslateService(),
+				provideCustomerAnalyticsMock(),
+
+				{ provide: AlertController, useValue: alerts },
+				{ provide: ModalController, useValue: modals },
 				{
 					provide: AppStateService,
 					useFactory: createAppStateServiceMock,
 				},
-				provideCustomerAnalyticsMock(),
-				provideCustomerAuthMock(),
-				provideCustomerFunctionsMock(),
-				{
-					provide: AlertController,
-					useValue: {
-						create: vi.fn().mockName('AlertController.create'),
-					},
-				},
-				{
-					provide: ModalController,
-					useValue: modalController,
-				},
-				provideTranslateServiceMock(),
-				provideActivatedRouteMock(),
 			],
-		}).compileComponents();
-		fixture = TestBed.createComponent(SignUpPage);
-		component = fixture.componentInstance;
-		await fixture.whenStable();
+		});
+
+		translate = TestBed.inject(TranslateService);
+		translate.setTranslation('en', en);
+		translate.setTranslation('es', es);
+		translate.use('en');
+		component = TestBed.inject(SignUpPage);
+	});
+	it('records one signup start per visit', () => {
+		const log = vi.spyOn(TestBed.inject(AnalyticsWrapper), 'logEvent');
+		vi.useFakeTimers();
+		try {
+			component.ionViewWillEnter();
+			vi.advanceTimersByTime(500);
+			expect(log).toHaveBeenCalledExactlyOnceWith('sign_up_started');
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
-	it('defines the required referral label in every supported language', (): void => {
-		expect(enTranslations.REFERRAL.REQUIRED).toBe('Required');
-		expect(esTranslations.REFERRAL.REQUIRED).toBe('Obligatorio');
-	});
-
-	it('defines signup recovery messages in every supported language', (): void => {
-		expect(enTranslations.SIGNUP.VERIFICATION_FAILED).toBe(
-			'We could not verify your request',
-		);
-		expect(esTranslations.SIGNUP.VERIFICATION_FAILED).toBe(
-			'No pudimos verificar su solicitud',
-		);
-		expect(enTranslations.SIGNUP.ACCOUNT_CREATED_MESSAGE).toContain(
-			'could not sign you in',
-		);
-		expect(esTranslations.SIGNUP.ACCOUNT_CREATED_MESSAGE).toContain(
-			'no pudimos iniciar',
-		);
-	});
-
-	it('preserves the prior referral when the modal is cancelled', async () => {
-		component.form.controls.referredBy.setValue('Friend');
-		const modal = {
-			present: vi.fn().mockName('present').mockResolvedValue(undefined),
-			onDidDismiss: vi
-				.fn()
-				.mockName('onDidDismiss')
-				.mockResolvedValue({ role: 'cancel', data: undefined }),
-		};
-		modalController.create.mockResolvedValue(modal as never);
-
-		await component.showReferralModal();
-
-		expect(component.form.controls.referredBy.value).toBe('Friend');
-	});
-
-	it('exposes the referral question, required state, answer, and error description accessibly', async () => {
-		component.form.controls.referredBy.markAsTouched();
-		await fixture.whenStable();
-
-		const selector = fixture.nativeElement.querySelector(
-			'#referralSelector',
-		) as HTMLElement;
-		const error = fixture.nativeElement.querySelector(
-			'#referralSelectorError',
-		) as HTMLElement;
-
-		expect(selector.tagName).toBe('BUTTON');
-		expect(
-			selector.querySelector('.referral-selector-question'),
-		).toBeTruthy();
-		expect(
-			selector.querySelector('.referral-selector-required'),
-		).toBeTruthy();
-		expect(selector.querySelector('.referral-selector-value')).toBeTruthy();
-		expect(selector.getAttribute('aria-required')).toBeNull();
-		expect(selector.getAttribute('aria-haspopup')).toBe('dialog');
-		expect(selector.getAttribute('aria-describedby')).toBe(
-			'referralSelectorError',
-		);
-		expect(error).toBeTruthy();
-	});
-
-	it('only onboards after the customer confirms a supplied email address', async (): Promise<void> => {
-		const alertController = TestBed.inject(
-			AlertController,
-		) as unknown as Mocked<AlertController>;
-		const pageService = fixture.debugElement.injector.get(
-			SignUpPageService,
-		) as Mocked<SignUpPageService>;
-		const alert = {
-			present: vi.fn().mockResolvedValue(undefined),
-			onDidDismiss: vi.fn().mockResolvedValue({ role: 'confirm' }),
-		};
-		alertController.create.mockResolvedValue(alert as never);
-		component.form.controls.emailAddress.setValue('parent@example.com');
-		vi.spyOn(TestBed.inject(AnalyticsWrapper), 'logEvent');
-		vi.spyOn(pageService, 'onboardUser').mockResolvedValue(undefined);
-
-		await component.onCreateAccount();
-
-		expect(alert.present).toHaveBeenCalledOnce();
-		expect(pageService.onboardUser).toHaveBeenCalledOnce();
-		expect(TestBed.inject(AnalyticsWrapper).logEvent).toHaveBeenCalledWith(
-			'confirmed_email',
-		);
-	});
-
-	it.each(['cancel', 'backdrop', undefined])(
-		'records email dialog dismissal without claiming confirmation (%s)',
-		async (role) => {
-			const alertController = TestBed.inject(
-				AlertController,
-			) as unknown as Mocked<AlertController>;
-			const pageService = fixture.debugElement.injector.get(
-				SignUpPageService,
-			) as Mocked<SignUpPageService>;
-			vi.spyOn(pageService, 'onboardUser').mockResolvedValue(undefined);
-			alertController.create.mockResolvedValue({
-				present: vi.fn(),
-				onDidDismiss: vi.fn().mockResolvedValue({ role }),
-			} as never);
-			component.form.controls.emailAddress.setValue(
-				'private@example.com',
-			);
-			const analytics = TestBed.inject(AnalyticsWrapper);
-			const event = vi.spyOn(analytics, 'logEvent');
-			const params = vi.spyOn(analytics, 'logEventWithParams');
-			await component.onCreateAccount();
-			expect(event).not.toHaveBeenCalledWith('confirmed_email');
-			expect(params).toHaveBeenCalledWith('email_confirmation_dialog', {
-				outcome: 'dismissed',
-			});
-			expect(pageService.onboardUser).not.toHaveBeenCalled();
-		},
-	);
-
-	it('does not show confirmation or onboard without an email address', async (): Promise<void> => {
-		const alertController = TestBed.inject(
-			AlertController,
-		) as unknown as Mocked<AlertController>;
-		const pageService = fixture.debugElement.injector.get(
-			SignUpPageService,
-		) as Mocked<SignUpPageService>;
-		vi.spyOn(pageService, 'onboardUser').mockResolvedValue(undefined);
-		component.form.controls.emailAddress.setValue('');
-
-		await component.onCreateAccount();
-
-		expect(alertController.create).not.toHaveBeenCalled();
-		expect(pageService.onboardUser).not.toHaveBeenCalled();
-	});
-
-	it('formats an Other referral and uses the selection prompt when none is chosen', (): void => {
-		const translateService = TestBed.inject(
-			TranslateService,
-		) as Mocked<TranslateService>;
-		translateService.instant.mockImplementation(
-			(key: string | string[]) => {
-				const translationKey = Array.isArray(key) ? key[0] : key;
-				return (
-					{
-						'REFERRAL.OTHER': 'Other',
-						'REFERRAL.REFERRED_BY': 'How did you hear about us?',
-						'REFERRAL.SELECT': 'Select an answer',
-					}[translationKey] ?? translationKey
-				);
+	it('changes the prior referral only when a non-empty choice is confirmed', async () => {
+		const answer = component.form.controls.referredBy;
+		await fc.assert(
+			fc.asyncProperty(
+				fc.boolean(),
+				fc.string(),
+				async (confirm, data) => {
+					answer.reset('Friend');
+					const result = {
+						role: confirm ? 'confirm' : 'cancel',
+						data,
+					};
+					modals.create.mockResolvedValue({
+						present: vi.fn(),
+						onDidDismiss: vi.fn().mockResolvedValue(result),
+					} as never);
+					await component.showReferralModal();
+					const changed = confirm && data.length > 0;
+					expect(answer.value).toBe(changed ? data : 'Friend');
+					expect(answer.touched).toBe(changed);
+				},
+			),
+			{
+				seed: 20261213,
+				numRuns: 15,
+				examples: [
+					[false, ''],
+					[true, ''],
+					[true, 'School'],
+				],
 			},
 		);
+	});
 
+	it('only onboards and records confirmation for a supplied email and explicit confirmation', async () => {
+		const analytics = TestBed.inject(AnalyticsWrapper);
+		const event = vi.spyOn(analytics, 'logEvent');
+		const params = vi.spyOn(analytics, 'logEventWithParams');
+		const role = fc.oneof(
+			fc.constant('confirm'),
+			fc.option(fc.string(), { nil: undefined }),
+		);
+		await fc.assert(
+			fc.asyncProperty(
+				fc.oneof(fc.emailAddress(), fc.constant('')),
+				role,
+				async (email, action) => {
+					vi.clearAllMocks();
+					const present = vi.fn();
+					alerts.create.mockResolvedValue({
+						present,
+						onDidDismiss: vi
+							.fn()
+							.mockResolvedValue({ role: action }),
+					} as never);
+					component.form.controls.emailAddress.setValue(email);
+					await component.onCreateAccount();
+					const confirmed = !!email && action === 'confirm';
+					expect(onboard).toHaveBeenCalledTimes(confirmed ? 1 : 0);
+					expect(present).toHaveBeenCalledTimes(email ? 1 : 0);
+					if (!email) expect(alerts.create).not.toHaveBeenCalled();
+					else
+						expect(alerts.create).toHaveBeenCalledWith(
+							expect.objectContaining({ subHeader: email }),
+						);
+					if (confirmed)
+						expect(event).toHaveBeenCalledWith('confirmed_email');
+					else {
+						expect(event).not.toHaveBeenCalledWith(
+							'confirmed_email',
+						);
+						if (email)
+							expect(params).toHaveBeenCalledWith(
+								'email_confirmation_dialog',
+								{ outcome: 'dismissed' },
+							);
+					}
+				},
+			),
+			{
+				seed: 20261213,
+				numRuns: 25,
+				examples: [
+					['', 'confirm'],
+					['parent@example.com', 'confirm'],
+					['private@example.com', 'cancel'],
+					['private@example.com', 'backdrop'],
+					['private@example.com', undefined],
+				],
+			},
+		);
+	});
+
+	it.each([
+		['en', 'Other'],
+		['es', 'Otro'],
+	])('localizes Other without changing the answer in %s', (lang, label) => {
+		translate.use(lang);
 		expect(component.displayReferral('Other: Neighbor')).toBe(
-			'Other:  Neighbor',
+			label + ':  Neighbor',
 		);
 		expect(component.displayReferral(undefined)).toBe('');
+		expect(component.displayReferral('Friend')).toBe('Friend');
 	});
 
-	it('presents privacy and terms modals while recording each view', async (): Promise<void> => {
-		const analytics = TestBed.inject(
-			AnalyticsWrapper,
-		) as Mocked<AnalyticsWrapper>;
-		const logEvent = vi.spyOn(analytics, 'logEvent');
-		const privacyModal = { present: vi.fn().mockResolvedValue(undefined) };
-		const termsModal = { present: vi.fn().mockResolvedValue(undefined) };
-		modalController.create
-			.mockResolvedValueOnce(privacyModal as never)
-			.mockResolvedValueOnce(termsModal as never);
-
+	it('records the legal document requested and opens it once', async () => {
+		const log = vi.spyOn(TestBed.inject(AnalyticsWrapper), 'logEvent');
+		const present = vi.fn();
+		modals.create.mockResolvedValue({ present } as never);
 		await component.showPrivacyPolicyModal();
+		expect(present).toHaveBeenCalledOnce();
 		await component.showTermsConditionsModal();
-
-		expect(logEvent).toHaveBeenCalledWith('viewed_privacypolicy');
-		expect(logEvent).toHaveBeenCalledWith('viewed_termsofservice');
-		expect(privacyModal.present).toHaveBeenCalledOnce();
-		expect(termsModal.present).toHaveBeenCalledOnce();
-	});
-
-	it('exposes legal dialogs as keyboard-focusable buttons', (): void => {
-		const legalButtons = Array.from(
-			fixture.nativeElement.querySelectorAll('.legal-link'),
-		) as HTMLButtonElement[];
-
-		expect(legalButtons).toHaveLength(2);
-		expect(legalButtons.every((button) => button.type === 'button')).toBe(
-			true,
-		);
-		expect(
-			legalButtons.every(
-				(button) => button.getAttribute('aria-haspopup') === 'dialog',
-			),
-		).toBe(true);
+		expect(present).toHaveBeenCalledTimes(2);
+		expect(log).toHaveBeenCalledWith('viewed_privacypolicy');
+		expect(log).toHaveBeenCalledWith('viewed_termsofservice');
 	});
 });

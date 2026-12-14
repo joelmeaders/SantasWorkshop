@@ -1,13 +1,12 @@
 import * as fc from 'fast-check';
-import { beforeEach, describe, expect, it, type Mocked, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
-import { of, firstValueFrom } from 'rxjs';
-import type { DocumentReference, Query } from 'firebase/firestore';
-import { Registration } from '../../../../santashop-models/src';
-import { FireRepoLite } from './fire-repo-lite.service';
-import { FirestoreWrapper } from './_firestore-wrapper';
+import { firstValueFrom, type Observable } from 'rxjs';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { FIREBASE_FIRESTORE } from '../tokens';
 
-vi.mock('firebase/firestore', () => ({
+import { FireRepoLite } from './fire-repo-lite.service';
+
+const sdk = vi.hoisted(() => ({
 	addDoc: vi.fn(),
 	collection: vi.fn(),
 	deleteDoc: vi.fn(),
@@ -15,197 +14,177 @@ vi.mock('firebase/firestore', () => ({
 	onSnapshot: vi.fn(),
 	query: vi.fn(),
 	setDoc: vi.fn(),
-	Timestamp: class {
-		public static readonly fromDate = vi.fn((date: Date) => ({
-			toDate: (): Date => date,
-		}));
-	},
 }));
+vi.mock('firebase/firestore', () => sdk);
+interface Item {
+	id?: string;
+	name: string;
+}
+const item = fc.record({ id: fc.uuid(), name: fc.string() });
+const options = { seed: 20261213, numRuns: 40 };
 
-describe('FireRepoLite', () => {
+describe('FireRepoLite with FirestoreWrapper', () => {
 	let service: FireRepoLite;
-	let firestoreWrapper: Mocked<FirestoreWrapper>;
-
-	const mockData = { uid: '12345' } as Registration;
-	const collectionReference = { path: 'registrations' } as any;
-	const documentReference = {
-		id: '12345',
-		withConverter: vi
-			.fn()
-			.mockName('withConverter')
-			.mockImplementation(() => documentReference),
-	} as unknown as DocumentReference<Registration>;
-	const queryReference = {} as Query<Registration>;
-
+	const firestore = {};
+	const collection = { path: 'records' };
+	const query = { type: 'query' };
 	beforeEach(() => {
+		vi.clearAllMocks();
 		TestBed.configureTestingModule({
-			teardown: { destroyAfterEach: false },
-			providers: [
-				{
-					provide: FirestoreWrapper,
-					useValue: {
-						collection: vi.fn().mockName('frb.collection'),
-						collectionQuery: vi
-							.fn()
-							.mockName('frb.collectionQuery'),
-						doc: vi.fn().mockName('frb.doc'),
-						docData: vi.fn().mockName('frb.docData'),
-						query: vi.fn().mockName('frb.query'),
-						addDoc: vi.fn().mockName('frb.addDoc'),
-						setDoc: vi.fn().mockName('frb.setDoc'),
-						deleteDoc: vi.fn().mockName('frb.deleteDoc'),
-					},
-				},
-			],
+			providers: [{ provide: FIREBASE_FIRESTORE, useValue: firestore }],
 		});
-
 		service = TestBed.inject(FireRepoLite);
-		firestoreWrapper = TestBed.inject(
-			FirestoreWrapper,
-		) as Mocked<FirestoreWrapper>;
-
-		firestoreWrapper.collection.mockReturnValue(collectionReference);
-		firestoreWrapper.doc.mockReturnValue(documentReference);
-		firestoreWrapper.query.mockReturnValue(queryReference);
+		sdk.collection.mockReturnValue(collection);
+		sdk.query.mockReturnValue(query);
 	});
 
-	it('randomId(): should make expected call', () => {
-		// Act
-		const value = service.randomId();
-
-		// Assert
-		expect(value).toEqual('12345');
-		expect(firestoreWrapper.collection).toHaveBeenCalledTimes(1);
-		expect(firestoreWrapper.collection).toHaveBeenCalledWith('_');
-		expect(firestoreWrapper.doc).toHaveBeenCalledWith(collectionReference);
-	});
-
-	it('readMany<T>(): should make expected call', async () => {
-		firestoreWrapper.collectionQuery.mockReturnValue(of([mockData]));
-
-		// Act
-		const value = await firstValueFrom(
-			service
-				.collection<Registration>('registrations')
-				.readMany(undefined, 'uid'),
-		);
-
-		// Assert
-		expect(value).toEqual([mockData]);
-		expect(firestoreWrapper.query).toHaveBeenCalledWith(
-			collectionReference,
-		);
-		expect(firestoreWrapper.collectionQuery).toHaveBeenCalledWith(
-			queryReference,
-			'uid' as any,
-		);
-	});
-
-	it('add<T>(): should make expected call', async () => {
-		firestoreWrapper.addDoc.mockResolvedValue(documentReference);
-
-		// Act
-		const value = await firstValueFrom(
-			service.collection<Registration>('registrations').add(mockData),
-		);
-
-		// Assert
-		expect(value).toEqual(documentReference);
-		expect(firestoreWrapper.addDoc).toHaveBeenCalledTimes(1);
-		expect(firestoreWrapper.addDoc).toHaveBeenCalledWith(
-			collectionReference,
-			mockData,
-		);
-	});
-
-	it('addById<T>(): should make expected call', async () => {
-		firestoreWrapper.setDoc.mockResolvedValue(undefined);
-
-		// Act
-		const value = await firstValueFrom(
-			service
-				.collection<Registration>('registrations')
-				.addById('12345', mockData),
-		);
-
-		// Assert
-		expect(value).toEqual(documentReference);
-		expect(firestoreWrapper.setDoc).toHaveBeenCalledTimes(1);
-		expect(firestoreWrapper.setDoc).toHaveBeenCalledWith(
-			documentReference,
-			mockData,
-		);
-	});
-
-	it('delete(): should make expected call', async () => {
-		firestoreWrapper.deleteDoc.mockResolvedValue(undefined);
-
-		// Act
-		await firstValueFrom(
-			service.collection<Registration>('registrations').delete('12345'),
-		);
-
-		// Assert
-		expect(firestoreWrapper.deleteDoc).toHaveBeenCalledTimes(1);
-
-		// Assert
-		expect(firestoreWrapper.deleteDoc).toHaveBeenCalledWith(
-			documentReference,
-		);
-	});
-
-	it('preserves arbitrary collection paths, document IDs and update semantics', async () => {
-		const identifier = fc
-			.integer({ min: 1, max: 100000 })
-			.map((value) => 'id-' + value);
-		await fc.assert(
-			fc.asyncProperty(
-				identifier,
-				identifier,
-				fc.boolean(),
-				async (path, id, merge) => {
-					vi.clearAllMocks();
-					const value = { uid: id } as Registration;
-					firestoreWrapper.docData.mockReturnValue(of(value));
-					firestoreWrapper.setDoc.mockResolvedValue(undefined);
-					const collection = service.collection<Registration>(path);
-					expect(collection.collectionPathName).toBe(path);
-					expect(
-						await firstValueFrom(collection.read(id, 'uid')),
-					).toBe(value);
-					expect(firestoreWrapper.collection).toHaveBeenCalledWith(
-						path,
-					);
-					expect(firestoreWrapper.doc).toHaveBeenCalledWith(
-						collectionReference,
-						id,
-					);
-					expect(firestoreWrapper.docData).toHaveBeenCalledWith(
-						documentReference,
-						{ idField: 'uid' },
-					);
-					expect(
-						await firstValueFrom(
-							collection.update(id, value, merge),
-						),
-					).toBe(documentReference);
-					expect(
-						firestoreWrapper.setDoc,
-					).toHaveBeenCalledExactlyOnceWith(
-						documentReference,
-						value,
-						{ merge },
-					);
-				},
-			),
-			{
-				seed: 20261210,
-				numRuns: 40,
-				examples: [
-					['registrations', '12345', true],
-					['registrations', '12345', false],
-				],
+	it('uses generated and supplied IDs and keeps writes on the requested path', async () => {
+		const check = fc.asyncProperty(
+			fc.uuid(),
+			item,
+			fc.boolean(),
+			async (path, { id, name }, merge) => {
+				vi.clearAllMocks();
+				const value = { name };
+				const generated = {
+					id: 'new-' + id,
+					withConverter: vi.fn().mockReturnThis(),
+				};
+				sdk.collection.mockImplementation((_, path) => ({ path }));
+				sdk.doc.mockImplementation(({ path }, key) => ({
+					path,
+					id: key ?? generated.id,
+				}));
+				sdk.addDoc.mockResolvedValue(generated);
+				sdk.setDoc.mockResolvedValue(undefined);
+				sdk.deleteDoc.mockResolvedValue(undefined);
+				expect(service.randomId()).toBe(generated.id);
+				expect(sdk.collection).toHaveBeenCalledWith(firestore, '_');
+				expect(sdk.doc).toHaveBeenCalledWith({ path: '_' });
+				const repo = service.collection<Item>(path);
+				expect(repo.collectionPathName).toBe(path);
+				expect(await firstValueFrom(repo.add(value))).toBe(generated);
+				expect(sdk.addDoc).toHaveBeenCalledExactlyOnceWith(
+					{ path },
+					value,
+				);
+				const reference = { path, id };
+				const converter = generated.withConverter.mock.calls[0][0];
+				expect(converter.toFirestore(value)).toEqual(value);
+				expect(converter.fromFirestore({ data: () => value })).toEqual(
+					value,
+				);
+				expect(await firstValueFrom(repo.addById(id, value))).toEqual(
+					reference,
+				);
+				expect(
+					await firstValueFrom(repo.update(id, value, merge)),
+				).toEqual(reference);
+				expect(sdk.setDoc.mock.calls).toEqual([
+					[reference, value],
+					[reference, value, { merge }],
+				]);
+				await firstValueFrom(repo.delete(id));
+				expect(sdk.deleteDoc).toHaveBeenCalledExactlyOnceWith(
+					reference,
+				);
+				expect(sdk.collection).toHaveBeenCalledWith(firestore, path);
 			},
 		);
+		await fc.assert(check, {
+			...options,
+			examples: [
+				['registrations', { id: '12345', name: 'First' }, true],
+				['records', { id: 'one', name: 'First' }, false],
+			],
+		});
 	});
+	it('preserves snapshot order and includes document IDs only when requested', async () => {
+		const repo = service.collection<Item>('records');
+		sdk.doc.mockImplementation((_, id) => ({ id }));
+		const check = fc.asyncProperty(
+			fc.array(item, { maxLength: 8 }),
+			fc.boolean(),
+			async (values, withId) => {
+				const docs = values.map(({ id, name }) => ({
+					id,
+					data: (): Item => ({ name }),
+					exists: (): boolean => true,
+				}));
+				const stop = vi.fn();
+				const emit = (value: unknown): void => {
+					sdk.onSnapshot.mockImplementationOnce((_, next) => {
+						next(value);
+						return stop;
+					});
+				};
+				const idField = withId ? 'id' : undefined;
+				const expected = withId
+					? values
+					: values.map(({ name }) => ({ name }));
+				emit({ docs });
+				const constraints = withId
+					? [{ type: 'where' } as never]
+					: undefined;
+				expect(
+					await firstValueFrom(repo.readMany(constraints, idField)),
+				).toEqual(expected);
+				expect(sdk.query).toHaveBeenLastCalledWith(
+					collection,
+					...(constraints ?? []),
+				);
+				expect(sdk.onSnapshot).toHaveBeenLastCalledWith(
+					query,
+					expect.any(Function),
+					expect.any(Function),
+				);
+				for (const [i, doc] of docs.entries()) {
+					emit(doc);
+					expect(
+						await firstValueFrom(repo.read(doc.id, idField)),
+					).toEqual(expected[i]);
+					expect(sdk.onSnapshot).toHaveBeenLastCalledWith(
+						{ id: doc.id },
+						expect.any(Function),
+						expect.any(Function),
+					);
+					expect(sdk.doc).toHaveBeenLastCalledWith(
+						collection,
+						doc.id,
+					);
+				}
+				for (const exists of [true, false]) {
+					emit({ exists: () => exists, data: () => undefined });
+					expect(
+						await firstValueFrom(repo.read('missing', idField)),
+					).toBeUndefined();
+				}
+				expect(stop).toHaveBeenCalledTimes(values.length + 3);
+			},
+		);
+		await fc.assert(check, options);
+	});
+	it.each(['document', 'collection'])(
+		'forwards %s errors and detaches on failure or cancellation',
+		async (kind) => {
+			const repo = service.collection<Item>('records');
+			const stream: Observable<Item | Item[] | undefined> =
+				kind === 'document' ? repo.read('one') : repo.readMany();
+			const failure = new Error(kind + ' failed');
+			const stop = vi.fn();
+			sdk.onSnapshot
+				.mockImplementationOnce((_, __, error) => {
+					error(failure);
+					return stop;
+				})
+				.mockReturnValueOnce(stop);
+			await expect(firstValueFrom(stream)).rejects.toBe(failure);
+			expect(stop).toHaveBeenCalledOnce();
+			const live = stream.subscribe();
+			expect(sdk.onSnapshot).toHaveBeenCalledTimes(2);
+			expect(stop).toHaveBeenCalledOnce();
+			live.unsubscribe();
+			expect(stop).toHaveBeenCalledTimes(2);
+		},
+	);
 });

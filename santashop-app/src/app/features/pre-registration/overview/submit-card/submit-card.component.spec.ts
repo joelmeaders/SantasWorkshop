@@ -1,30 +1,19 @@
+import {
+	createComponentWithoutTemplate,
+	type ComponentInputs,
+} from '../../../../../../../test-helpers/vitest';
+import * as fc from 'fast-check';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { ActivatedRoute } from '@angular/router';
-import { provideTranslateServiceMock } from '../../../../../test-helpers';
+
 import { SubmitCardComponent } from './submit-card.component';
 
 describe('SubmitCardComponent', () => {
 	let component: SubmitCardComponent;
-	let fixture: ComponentFixture<SubmitCardComponent>;
+	let fixture: ComponentInputs<SubmitCardComponent>;
 
-	beforeEach(async (): Promise<void> => {
-		await TestBed.configureTestingModule({
-			imports: [SubmitCardComponent],
-			providers: [
-				provideTranslateServiceMock(),
-				{
-					provide: ActivatedRoute,
-					useValue: {
-						snapshot: { paramMap: { get: (): null => null } },
-					},
-				},
-			],
-		}).compileComponents();
-
-		fixture = TestBed.createComponent(SubmitCardComponent);
-		component = fixture.componentInstance;
-		await fixture.whenStable();
+	beforeEach(() => {
+		fixture = createComponentWithoutTemplate(SubmitCardComponent);
+		component = fixture.instance;
 	});
 
 	it('announces review state changes to the workspace', () => {
@@ -32,7 +21,7 @@ describe('SubmitCardComponent', () => {
 		const changesRequested = vi.fn().mockName('changesRequested');
 		component.reviewRequested.subscribe(reviewRequested);
 		component.changesRequested.subscribe(changesRequested);
-		fixture.componentRef.setInput('canSubmit', true);
+		fixture.setInput('canSubmit', true);
 
 		component.open();
 		expect(component.expanded()).toBe(true);
@@ -43,49 +32,47 @@ describe('SubmitCardComponent', () => {
 		expect(changesRequested).toHaveBeenCalledOnce();
 	});
 
-	it('renders the complete review and email update workflow', async (): Promise<void> => {
-		fixture.componentRef.setInput('canSubmit', true);
-		fixture.componentRef.setInput('emailAddress', 'holly@example.com');
-		fixture.componentRef.setInput('children', [
-			{
-				id: 'girl',
-				firstName: 'Holly',
-				lastName: 'Jolly',
-				toyType: 'girls',
-				dateOfBirth: new Date('2020-01-01'),
-			},
-			{
-				id: 'boy',
-				firstName: 'Nick',
-				lastName: 'Kringle',
-				toyType: 'boys',
-				dateOfBirth: new Date('2019-01-01'),
-			},
-			{
-				id: 'infant',
-				firstName: 'Noel',
-				lastName: 'Bell',
-				toyType: 'infants',
-				dateOfBirth: new Date('2025-01-01'),
-			},
-		] as never);
-		fixture.componentRef.setInput('dateTimeSlot', {
-			id: 'slot',
-			dateTime: new Date('2026-12-20T10:00:00'),
-			enabled: true,
-		} as never);
-		component.open();
-		component.openEmailUpdate();
+	it('prevents incomplete or duplicate requests and clears credentials after editing', () => {
+		const submitted = vi.fn();
+		const updated = vi.fn();
+		component.submitRequested.subscribe(submitted);
+		component.emailUpdateRequested.subscribe(updated);
+		const credentials = {
+			emailAddress: 'holly@example.com',
+			password: 'secret123',
+		};
+		fc.assert(
+			fc.property(
+				fc.boolean(),
+				fc.boolean(),
+				fc.boolean(),
+				(ready, busy, valid) => {
+					submitted.mockClear();
+					updated.mockClear();
+					fixture.setInput('canSubmit', ready);
+					fixture.setInput('busy', busy);
+					component.submit();
+					expect(submitted).toHaveBeenCalledTimes(
+						ready && !busy ? 1 : 0,
+					);
 
-		await fixture.whenStable();
-
-		expect(
-			fixture.nativeElement.querySelector('.submission-children-list'),
-		).toBeTruthy();
-		expect(fixture.nativeElement.querySelector('form')).toBeTruthy();
-		expect(
-			fixture.nativeElement.querySelector('#completeRegistrationButton'),
-		).toBeTruthy();
-		component.cancelEmailUpdate();
+					component.openEmailUpdate();
+					expect(component.emailUpdateOpen()).toBe(!busy);
+					if (valid) component.changeEmailForm.setValue(credentials);
+					component.updateEmail();
+					if (valid && !busy)
+						expect(updated).toHaveBeenCalledExactlyOnceWith(
+							credentials,
+						);
+					else expect(updated).not.toHaveBeenCalled();
+					component.completeEmailUpdate();
+					expect(component.emailUpdateOpen()).toBe(false);
+					expect(
+						component.changeEmailForm.controls.password.value,
+					).toBeFalsy();
+				},
+			),
+			{ seed: 20261213, numRuns: 24 },
+		);
 	});
 });

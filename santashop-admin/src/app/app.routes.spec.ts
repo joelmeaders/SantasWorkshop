@@ -1,3 +1,4 @@
+import * as fc from 'fast-check';
 import { elevatedUserGuard } from './auth.guards';
 import { TestBed } from '@angular/core/testing';
 import {
@@ -67,148 +68,96 @@ describe('app routes', () => {
 		expect(admin?.children).toBeUndefined();
 	});
 
-	it('redirects already-elevated users away from sign-in but permits unauthenticated users', async () => {
-		const signIn = routes.find((route) => route.path === '');
-		const guard = signIn?.canActivate?.[0] as CanActivateFn;
-
-		await expect(runGuard(guard)).resolves.toBe(true);
-		currentUser$.next(user({ roles: ['checkin'] }));
-		await expect(runGuard(guard)).resolves.toEqual({
-			commands: ['/admin'],
-		});
-		currentUser$.next(user({}));
-		await expect(runGuard(guard)).resolves.toBe(true);
-	});
-
-	it('requires an elevated claim before loading the admin route tree', async () => {
-		const admin = routes.find((route) => route.path === 'admin');
-		const guard = admin?.canMatch?.[0] as CanMatchFn;
-
-		await expect(runGuard(guard)).resolves.toEqual({ commands: ['/'] });
-		currentUser$.next(user({ owner: true }));
-		await expect(runGuard(guard)).resolves.toBe(true);
-		currentUser$.next(user({ roles: ['admin', 'checkin'] }));
-		await expect(runGuard(guard)).resolves.toBe(true);
-		currentUser$.next(user({ roles: ['checkin'] }));
-		await expect(runGuard(guard)).resolves.toBe(true);
-		currentUser$.next(user({ roles: [] }));
-		await expect(runGuard(guard)).resolves.toEqual({ commands: ['/'] });
-	});
-
-	it('retains admin-only and owner-only authorization inside the lazy routes', async () => {
+	it('enforces staff, admin and owner access at the workspace and every destination', async () => {
+		const signIn = routes.find((route) => route.path === '')
+			?.canActivate?.[0] as CanActivateFn;
+		const workspace = routes.find((route) => route.path === 'admin')
+			?.canMatch?.[0] as CanMatchFn;
 		const shell = adminRoutes.find(
 			(route) => route.path === '' && route.loadComponent,
 		);
-		const resend = shell?.children?.find(
-			(route) => route.path === 'resend-email',
-		);
-		const ownerOperations = shell?.children?.find(
-			(route) => route.path === 'owner-operations',
-		);
-		const registration = shell?.children?.find(
-			(route) => route.path === 'registration',
-		);
-		const preRegistration = shell?.children?.find(
-			(route) => route.path === 'pre-registration',
-		);
-		const adminGuard = resend?.canActivate?.[0] as CanActivateFn;
-		const ownerGuard = ownerOperations?.canActivate?.[0] as CanActivateFn;
-		const registrationGuard = registration
-			?.canActivate?.[0] as CanActivateFn;
-		const preRegistrationGuard = preRegistration
-			?.canActivate?.[0] as CanActivateFn;
-
-		currentUser$.next(user({ roles: ['checkin'] }));
-		await expect(runGuard(adminGuard)).resolves.toEqual({
-			commands: ['/'],
-		});
-		currentUser$.next(user({ roles: ['admin', 'checkin'] }));
-		await expect(runGuard(adminGuard)).resolves.toBe(true);
-		await expect(runGuard(ownerGuard)).resolves.toEqual({
-			commands: ['/admin/landing'],
-		});
-		currentUser$.next(user({ owner: true }));
-		await expect(runGuard(ownerGuard)).resolves.toBe(true);
-
-		currentUser$.next(user({ roles: ['checkin'], owner: false }));
-		await expect(runGuard(registrationGuard)).resolves.toBe(true);
-		await expect(runGuard(preRegistrationGuard)).resolves.toEqual({
-			commands: ['/'],
-		});
-		currentUser$.next(user({ roles: ['admin', 'checkin'], owner: false }));
-		await expect(runGuard(registrationGuard)).resolves.toBe(true);
-		await expect(runGuard(preRegistrationGuard)).resolves.toBe(true);
-	});
-
-	it('restricts App settings to owners without a maintenance guard', async () => {
-		const shell = adminRoutes.find(
-			(route) => route.path === '' && route.loadComponent,
-		);
-		const settings = shell?.children?.find(
-			(route) => route.path === 'app-settings',
-		);
-		expect(settings?.canActivate).toHaveLength(1);
-		const guard = settings?.canActivate?.[0] as CanActivateFn;
-		currentUser$.next(user({ roles: ['admin'] }));
-		await expect(runGuard(guard)).resolves.toEqual({
-			commands: ['/admin/landing'],
-		});
-		currentUser$.next(user({ owner: true }));
-		await expect(runGuard(guard)).resolves.toBe(true);
-	});
-	it.each([
-		{ role: 'checkin', claims: { roles: ['checkin'], owner: false } },
-		{ role: 'admin', claims: { roles: ['admin'], owner: false } },
-		{ role: 'owner', claims: { owner: true } },
-	])(
-		'enforces every main-screen destination for $role users',
-		async ({ role, claims }) => {
-			currentUser$.next(user(claims));
-			const admin = routes.find((route) => route.path === 'admin');
-			await expect(
-				runGuard(admin?.canMatch?.[0] as CanMatchFn),
-			).resolves.toBe(true);
-			const shell = adminRoutes.find(
-				(route) => route.path === '' && route.loadComponent,
-			);
-			const destinations = [
-				{ path: 'checkin', access: 'checkin' },
-				{ path: 'search', access: 'checkin' },
-				{ path: 'registration', access: 'checkin' },
-				{ path: 'pre-registration', access: 'admin' },
-				{ path: 'resend-email', access: 'admin' },
-				{ path: 'schedule-editor', access: 'admin' },
-				{ path: 'email-templates', access: 'admin' },
-				{ path: 'users', access: 'admin' },
-				{ path: 'app-settings', access: 'owner' },
-				{ path: 'owner-operations', access: 'owner' },
-				{ path: 'stats/scan-risk', access: 'admin' },
-				{ path: 'stats/registration', access: 'admin' },
-				{ path: 'stats/check-in', access: 'admin' },
-				{ path: 'stats/user', access: 'admin' },
-			];
-			for (const { path, access } of destinations) {
-				let children = shell?.children;
-				const outcomes: unknown[] = [];
-				for (const segment of path.split('/')) {
-					const route = children?.find(
-						(candidate) => candidate.path === segment,
-					);
-					expect(route, path).toBeDefined();
-					for (const guard of route?.canActivate ?? []) {
-						outcomes.push(await runGuard(guard as CanActivateFn));
+		const children = shell?.children;
+		expect(
+			children?.find((r) => r.path === 'app-settings')?.canActivate,
+		).toHaveLength(1);
+		const home = { commands: ['/'] };
+		const landing = { commands: ['/admin/landing'] };
+		const roles = fc.subarray([
+			'admin',
+			'checkin',
+			'stats',
+			'registration-review',
+		]);
+		await fc.assert(
+			fc.asyncProperty(fc.boolean(), roles, async (owner, roles) => {
+				currentUser$.next(user({ owner, roles }));
+				const admin = owner || roles.includes('admin');
+				const staff = admin || roles.includes('checkin');
+				expect(await runGuard(signIn)).toEqual(
+					staff ? { commands: ['/admin'] } : true,
+				);
+				expect(await runGuard(workspace)).toEqual(staff ? true : home);
+				if (!staff) return;
+				const groups = [
+					{
+						paths: ['checkin', 'search', 'registration'],
+						expected: true,
+					},
+					{
+						paths: [
+							'pre-registration',
+							'resend-email',
+							'schedule-editor',
+							'email-templates',
+							'users',
+							'stats/scan-risk',
+							'stats/registration',
+							'stats/check-in',
+							'stats/user',
+						],
+						expected: admin || home,
+					},
+					{
+						paths: ['app-settings', 'owner-operations'],
+						expected: owner || landing,
+					},
+				];
+				for (const { paths, expected } of groups) {
+					for (const path of paths) {
+						let nested = children;
+						let result: unknown = true;
+						for (const segment of path.split('/')) {
+							const route: Route | undefined = nested?.find(
+								(candidate) => candidate.path === segment,
+							);
+							expect(route, path).toBeDefined();
+							for (const guard of route?.canActivate ?? []) {
+								result = await runGuard(guard as CanActivateFn);
+								if (result !== true) break;
+							}
+							if (result !== true) break;
+							nested = route?.children;
+						}
+						expect(result, path).toEqual(expected);
 					}
-					children = route?.children;
 				}
-				const allowed =
-					access === 'checkin' || role === 'owner' || access === role;
-				expect(
-					outcomes.every((outcome) => outcome === true),
-					path,
-				).toBe(allowed);
-			}
-		},
-	);
+			}),
+			{
+				seed: 20261213,
+				numRuns: 24,
+				examples: [
+					[true, []],
+					[false, ['checkin']],
+					[false, ['admin']],
+					[false, ['admin', 'checkin']],
+					[false, []],
+				],
+			},
+		);
+		currentUser$.next(null);
+		expect(await runGuard(signIn)).toBe(true);
+		expect(await runGuard(workspace)).toEqual(home);
+	});
 	it('declares every operational destination inside the lazy admin tree', async () => {
 		const shell = adminRoutes.find(
 			(route) => route.path === '' && route.loadComponent,

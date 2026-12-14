@@ -1,58 +1,82 @@
+import { DOCUMENT } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { Router } from '@angular/router';
 import { AuthService } from '@santashop/core';
-import { of } from 'rxjs';
-import { beforeEach, describe, expect, it } from 'vitest';
-import { ComponentFixture, TestBed } from '@angular/core/testing';
-import {
-	provideActivatedRouteMock,
-	provideCustomerAuthMock,
-	provideFirestoreMock,
-	provideCustomerFunctionsMock,
-	provideCustomerStorageMock,
-	createPopoverControllerMock,
-	provideTranslateServiceMock,
-} from '../../../test-helpers';
-import { PopoverController } from '@ionic/angular/standalone';
-
+import { FunctionsWrapper } from '@santashop/core/customer';
+import { BehaviorSubject } from 'rxjs';
+import { afterEach, expect, it, vi } from 'vitest';
+import { deferred } from '../../../../../test-helpers/vitest';
+import { ShopperAccessService } from '../../core/services/shopper-access.service';
 import { PreRegistrationPage } from './pre-registration.page';
+import { provideShopperAccessWatch } from './shopper-access-watch';
 
-describe('PreRegistrationPage', () => {
-	let fixture: ComponentFixture<PreRegistrationPage>;
+afterEach(() => {
+	vi.useRealTimers();
+});
 
-	beforeEach(async () => {
-		TestBed.configureTestingModule({
-			imports: [PreRegistrationPage],
-			providers: [
-				{ provide: AuthService, useValue: { currentUser$: of(null) } },
-				provideFirestoreMock(),
-				provideCustomerAuthMock(),
-				provideCustomerFunctionsMock(),
-				provideCustomerStorageMock(),
-				provideTranslateServiceMock(),
-				{
-					provide: PopoverController,
-					useValue: createPopoverControllerMock(),
-				},
-				provideActivatedRouteMock(),
-			],
-		}).compileComponents();
-		fixture = TestBed.createComponent(PreRegistrationPage);
-		await fixture.whenStable();
+it('rechecks visible sessions, pauses on restrictions and stops polling after sign-out', async () => {
+	vi.useFakeTimers();
+	const currentUser$ = new BehaviorSubject<{ uid: string } | null>({
+		uid: 'first',
 	});
-
-	it('offsets routed content below the header and mobile safe area', (): void => {
-		document.documentElement.style.setProperty(
-			'--ion-safe-area-top',
-			'62px',
-		);
-		try {
-			const outlet = fixture.nativeElement.querySelector(
-				'ion-router-outlet#main',
-			) as HTMLElement;
-			expect(getComputedStyle(outlet).top).toBe('139px');
-		} finally {
-			document.documentElement.style.removeProperty(
-				'--ion-safe-area-top',
-			);
-		}
+	const lifecycle = Object.assign(new EventTarget(), {
+		visibilityState: 'hidden',
 	});
+	const status = { disabled: true, hasActiveRegistration: true };
+	const read = vi
+		.fn()
+		.mockRejectedValueOnce(new Error('offline'))
+		.mockResolvedValueOnce({ data: { disabled: false } })
+		.mockResolvedValue({ data: status });
+	const pending = deferred<boolean>();
+	const handleLiveRestriction = vi
+		.fn()
+		.mockReturnValueOnce(pending.promise)
+		.mockResolvedValue(true);
+	const navigateByUrl = vi.fn();
+	TestBed.configureTestingModule({
+		providers: [
+			PreRegistrationPage,
+			provideShopperAccessWatch(),
+			{ provide: AuthService, useValue: { currentUser$ } },
+			{ provide: Router, useValue: { navigateByUrl } },
+			{ provide: DOCUMENT, useValue: lifecycle },
+			{
+				provide: FunctionsWrapper,
+				useValue: { callableWrapper: (): typeof read => read },
+			},
+			{
+				provide: ShopperAccessService,
+				useValue: { handleLiveRestriction },
+			},
+		],
+	});
+	const page = TestBed.inject(PreRegistrationPage);
+	await vi.advanceTimersByTimeAsync(30_000);
+	expect(read).not.toHaveBeenCalled();
+	lifecycle.visibilityState = 'visible';
+	lifecycle.dispatchEvent(new Event('visibilitychange'));
+	await vi.advanceTimersByTimeAsync(30_000);
+	expect(read).toHaveBeenCalledTimes(2);
+	expect(handleLiveRestriction).not.toHaveBeenCalled();
+	expect(page.sessionActive()).toBe(true);
+	await vi.advanceTimersByTimeAsync(30_000);
+	expect(page.sessionActive()).toBe(false);
+	expect(handleLiveRestriction).toHaveBeenCalledExactlyOnceWith(
+		'first',
+		status,
+	);
+	pending.resolve(false);
+	await pending.promise;
+	expect(page.sessionActive()).toBe(true);
+	currentUser$.next({ uid: 'first' });
+	expect(navigateByUrl).not.toHaveBeenCalled();
+	await vi.advanceTimersByTimeAsync(30_000);
+	expect(page.sessionActive()).toBe(false);
+	currentUser$.next({ uid: 'second' });
+	expect(navigateByUrl).toHaveBeenCalledWith('/', { replaceUrl: true });
+	currentUser$.next(null);
+	read.mockClear();
+	await vi.advanceTimersByTimeAsync(30_000);
+	expect(read).not.toHaveBeenCalled();
 });

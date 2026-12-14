@@ -1,8 +1,8 @@
 # Yearly startup
 
-The yearly startup is split between deploy-time configuration and owner-only
-runtime operations. Never run the reset against production until the test
-project workflow has passed.
+Separate configuration from the owner-only reset. Validate the full workflow in TEST first. A passing rehearsal does not authorize production changes.
+
+**Before any reset**, check [production data restrictions](../AGENTS.md#testing-and-validation) and [backup and restore evidence](release-readiness.md#backup-and-restore-evidence). Never alter or delete existing production data in November or December (America/Denver). At other times require explicit authorization for the specific change.
 
 ## 1. Configure and validate the new year
 
@@ -35,6 +35,13 @@ Yearly resets and check-in statistics rebuilds are available January 1 through
 October 15, inclusive, in America/Denver. Schedule creation and editing remain
 available throughout the year, with the existing owner and administrator permissions.
 
+Before confirming, review what the reset removes.
+
+The reset deletes all nonstaff Auth users, including disabled customers;
+customer/registration/check-in/queue collections; registration QR images; and
+old `dateTimeSlots`. It retains staff and owner accounts, parameters, stats,
+email templates, private exports, and owner audit/job records.
+
 In **Admin > Owner Operations**:
 
 1. Create and download a marketing email export. The reset refuses to preview
@@ -46,11 +53,6 @@ In **Admin > Owner Operations**:
    resumable private tasks. No deletion starts if that export fails.
 5. Watch the recorded stages and counts to completion. Retrying the task skips
    purge stages already recorded as complete.
-
-The reset deletes all nonstaff Auth users, including disabled customers;
-customer/registration/check-in/queue collections; registration QR images; and
-old `dateTimeSlots`. It retains staff and owner accounts, parameters, stats,
-email templates, private exports, and owner audit/job records.
 
 Reset memory use does not grow with the complete customer or QR inventory.
 Auth enumeration and deletion use pages of 250 users. Staff checks fetch only
@@ -86,5 +88,4 @@ pnpm --filter @santashop/functions owner:archive-backup -- `
 ```
 
 Cloud Firestore exports do not restore Auth passwords or deleted QR objects.
-Finish by building/deploying to the test project, validating owner operations
-and generated schedules, and only then deploying the production app/admin.
+Verify owner operations and generated schedules in TEST before [promoting the applications](release-readiness.md#exact-sha-release-evidence-and-owner-approval).

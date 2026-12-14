@@ -2,6 +2,8 @@
 
 Read this guide before browser QA. Use the current repository, deployed UI, and environment configuration as evidence. A previous report is not proof that a flow still works.
 
+[Safety](#1-data-safety-comes-first) · [Target](#2-establish-the-target-and-baseline) · [Emulators](#3-start-an-emulator-browser-session) · [Roles](#4-create-accounts-and-assign-permissions) · [Evidence](#5-browser-procedure-and-evidence) · [Journeys](#6-complete-journey-matrix) · [Handoff](#7-finish-and-report-honestly)
+
 ## 1. Data safety comes first
 
 | Environment | Allowed test mutations | Cleanup |
@@ -48,7 +50,7 @@ For deployed CLI operations, always pass an explicit project. `pnpm exec firebas
 
 Use the [E2E guide](testing/e2e.md) for supported commands, exact ports, generated
 configuration, targeted specs, fixture APIs, and browser assertions. Read the
-`santashop-e2e-testing` skill before integrated emulator testing. Customer and
+[frontend skill's E2E reference](../.agents/skills/angular-ionic-frontend/references/journeys.md) before integrated emulator testing. Customer and
 admin suites share port/state on one machine and must run sequentially there.
 Parallel CI targets use separate runners and emulator instances.
 

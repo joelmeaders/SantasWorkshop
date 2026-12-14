@@ -8,6 +8,8 @@ joining while maintenance is active.
 Capacity uses the existing scheduled `slotsReserved` counters. This feature
 does not add a hard booking limit, priority, or a reserved appointment.
 
+[Eligibility](#controls-and-customer-access) · [Send campaigns](#manual-campaigns) · [Verify deployment](#deployment-and-validation)
+
 ## Controls and customer access
 
 `santashop_waiting_list` is a separate, unconditional JSON Remote Config

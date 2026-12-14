@@ -1,9 +1,9 @@
-import { CustomerLanguageService } from '../core/services/customer-language.service';
+import * as fc from 'fast-check';
+
 import { beforeEach, describe, expect, it, type Mocked, vi } from 'vitest';
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
 import {
-	createModalControllerMock,
 	provideTranslateServiceMock,
 	createAppStateServiceMock,
 	provideCustomerAnalyticsMock,
@@ -12,39 +12,33 @@ import {
 } from '../../test-helpers';
 
 import { HomePage } from './home.page';
-import { LoadingController, ModalController } from '@ionic/angular/standalone';
-import { AnalyticsWrapper, AppStateService, ErrorHandlerService } from '@santashop/core/customer';
+import { LoadingController } from '@ionic/angular/standalone';
+import {
+	AnalyticsWrapper,
+	AppStateService,
+	ErrorHandlerService,
+} from '@santashop/core/customer';
 import { BehaviorSubject } from 'rxjs';
 import { AuthService } from '@santashop/core/customer';
 
 describe('HomePage', () => {
 	let component: HomePage;
-	let fixture: ComponentFixture<HomePage>;
+
 	const queryParamMap$ = new BehaviorSubject(convertToParamMap({}));
 	const routeStub = {
 		snapshot: { queryParamMap: convertToParamMap({}) },
 		queryParamMap: queryParamMap$,
 	};
 
-	beforeEach(async () => {
-		await TestBed.configureTestingModule({
-			imports: [HomePage],
+	beforeEach(() => {
+		TestBed.configureTestingModule({
 			providers: [
-				{
-					provide: CustomerLanguageService,
-					useValue: {
-						language$: new BehaviorSubject('en'),
-						setLanguage: vi.fn(),
-					},
-				},
+				HomePage,
 				{
 					provide: AppStateService,
 					useFactory: createAppStateServiceMock,
 				},
-				{
-					provide: ModalController,
-					useValue: createModalControllerMock(),
-				},
+
 				provideCustomerAnalyticsMock(),
 				provideCustomerAuthMock(),
 				provideCustomerFunctionsMock(),
@@ -68,49 +62,29 @@ describe('HomePage', () => {
 					useValue: routeStub,
 				},
 			],
-		}).compileComponents();
-		fixture = TestBed.createComponent(HomePage);
-		component = fixture.componentInstance;
+		});
+		component = TestBed.inject(HomePage);
 		routeStub.snapshot.queryParamMap = convertToParamMap({});
 		queryParamMap$.next(convertToParamMap({}));
-		await fixture.whenStable();
 	});
 
-	it('renders each account entry mode as the query parameter changes', async (): Promise<void> => {
-		expect(
-			fixture.nativeElement.querySelector('#createAccountButton'),
-		).toBeTruthy();
-
-		queryParamMap$.next(convertToParamMap({ mode: 'sign-in' }));
-		await fixture.whenStable();
-		expect(
-			fixture.nativeElement.querySelector('#signInButton'),
-		).toBeTruthy();
-
-		queryParamMap$.next(convertToParamMap({ mode: 'reset' }));
-		await fixture.whenStable();
-		expect(
-			fixture.nativeElement.querySelector('#resetPasswordButton'),
-		).toBeTruthy();
-	});
-
-	it('reserves the hero image geometry and prioritizes the Santa logo', (): void => {
-		const logo = fixture.nativeElement.querySelector(
-			'.hero-logo',
-		) as HTMLImageElement;
-		const gifts = fixture.nativeElement.querySelectorAll(
-			'.hero-gift',
-		) as NodeListOf<HTMLImageElement>;
-
-		expect(logo.getAttribute('width')).toBe('491');
-		expect(logo.getAttribute('height')).toBe('482');
-		expect(logo.getAttribute('fetchpriority')).toBe('high');
-		expect(gifts).toHaveLength(2);
-		for (const gift of gifts) {
-			expect(gift.getAttribute('width')).toBe('256');
-			expect(gift.getAttribute('height')).toBe('256');
-			expect(gift.getAttribute('fetchpriority')).toBe('low');
-		}
+	it('accepts only supported account entry modes from the route', () => {
+		fc.assert(
+			fc.property(
+				fc.oneof(fc.constantFrom('sign-in', 'reset'), fc.string()),
+				(mode) => {
+					queryParamMap$.next(convertToParamMap({ mode }));
+					expect(component.mode()).toBe(
+						['sign-in', 'reset'].includes(mode) ? mode : 'choose',
+					);
+				},
+			),
+			{
+				seed: 20261213,
+				numRuns: 16,
+				examples: [['sign-in'], ['reset'], ['']],
+			},
+		);
 	});
 
 	it('does not create a sign-in request for an invalid form', async (): Promise<void> => {
@@ -181,11 +155,22 @@ describe('HomePage', () => {
 		});
 		component.resetEmail.setValue('parent@example.com');
 
-		const outcomes = vi.spyOn(TestBed.inject(AnalyticsWrapper), 'logEventWithParams');
+		const outcomes = vi.spyOn(
+			TestBed.inject(AnalyticsWrapper),
+			'logEventWithParams',
+		);
 		await component.onSignIn();
 		await component.resetPassword();
-		expect(outcomes).toHaveBeenCalledWith('workflow_action', { operation: 'sign_in', outcome: 'failed', error_code: 'unknown' });
-		expect(outcomes).toHaveBeenCalledWith('workflow_action', { operation: 'password_reset_request', outcome: 'failed', error_code: 'unknown' });
+		expect(outcomes).toHaveBeenCalledWith('workflow_action', {
+			operation: 'sign_in',
+			outcome: 'failed',
+			error_code: 'unknown',
+		});
+		expect(outcomes).toHaveBeenCalledWith('workflow_action', {
+			operation: 'password_reset_request',
+			outcome: 'failed',
+			error_code: 'unknown',
+		});
 
 		expect(component.isResettingPassword()).toBe(false);
 		expect(component.resetEmailSent()).toBe(false);
@@ -212,28 +197,32 @@ describe('HomePage', () => {
 	it('shows password reset progress, skips duplicate requests, and confirms success', async (): Promise<void> => {
 		const authService = TestBed.inject(AuthService);
 		let resolveRequest!: () => void;
-		const request = new Promise<void>((resolve) => { resolveRequest = resolve; });
-		const reset = vi.spyOn(authService, 'resetPassword').mockReturnValue(request);
+		const request = new Promise<void>((resolve) => {
+			resolveRequest = resolve;
+		});
+		const reset = vi
+			.spyOn(authService, 'resetPassword')
+			.mockReturnValue(request);
 		queryParamMap$.next(convertToParamMap({ mode: 'reset' }));
 		component.resetEmail.setValue('parent@example.com');
-		const outcomes = vi.spyOn(TestBed.inject(AnalyticsWrapper), 'logEventWithParams');
+		const outcomes = vi.spyOn(
+			TestBed.inject(AnalyticsWrapper),
+			'logEventWithParams',
+		);
 
 		const firstRequest = component.resetPassword();
 		await component.resetPassword();
-		fixture.detectChanges();
-		const button = fixture.nativeElement.querySelector(
-			'#resetPasswordButton',
-		) as HTMLIonButtonElement;
-		expect(button.disabled).toBe(true);
-		expect(button.querySelector('ion-spinner')).not.toBeNull();
+		expect(component.isResettingPassword()).toBe(true);
 		expect(reset).toHaveBeenCalledOnce();
 		expect(component.resetEmailSent()).toBe(false);
 
 		resolveRequest();
 		await firstRequest;
 		expect(component.isResettingPassword()).toBe(false);
-		expect(outcomes).toHaveBeenCalledWith('workflow_action', { operation: 'password_reset_request', outcome: 'succeeded' });
-		await fixture.whenStable();
+		expect(outcomes).toHaveBeenCalledWith('workflow_action', {
+			operation: 'password_reset_request',
+			outcome: 'succeeded',
+		});
 
 		expect(component.resetEmailSent()).toBe(true);
 		component.resetPasswordForm();

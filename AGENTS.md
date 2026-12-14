@@ -1,30 +1,24 @@
 # AGENTS.md
 
-## Scope
+Use this file for workspace rules. Follow the [documentation index](docs/README.md) for detailed procedures. Work from the repository root unless a package guide directs otherwise.
 
-This repository is a `pnpm` monorepo for Santa's Workshop applications and Firebase backends. Prefer workspace-root commands unless a package README says otherwise.
+## Choose the task
 
-## Language and tooling
+| When changing | Read first |
+| --- | --- |
+| Workspace setup, dependencies or builds | [Root README](README.md) and [scripts](package.json) |
+| Customer or staff workflows | [Customer](docs/app/ARCHITECTURE_OVERVIEW.md) or [admin architecture](docs/admin/ARCHITECTURE_OVERVIEW.md) and [frontend skill](.agents/skills/angular-ionic-frontend/SKILL.md) |
+| Shared contracts, callable clients or backend behavior | [Runtime call map](docs/function-call-map.md) and [Functions reference](docs/functions-reference.md) |
+| Tests or fixtures | [Test selection](docs/test-coverage.md) and [browser safety](docs/browser-flow-testing.md) |
+| Configuration, validation or release | [Configuration](docs/SECRETS_AND_CONFIGURATION.md), [CI selection](docs/ci-selection.md) and [release gates](docs/release-readiness.md) |
 
-- Keep repository code, scripts, and configuration in TypeScript/JavaScript and Node.js tooling. Do not introduce a second language runtime or package manager.
+Use TypeScript/JavaScript, Node.js and pnpm for code, scripts and configuration. Do not introduce another runtime or package manager.
 
 ## Annual reset and appointment capacity
 
 - Each year, all customer data is cleared and the customer workflow starts over. Statistics and settings are retained. This describes the annual process; it does not authorize an agent to delete data.
 - Overbooking is acceptable. Reducing customer friction takes priority over enforcing a hard appointment-capacity limit. Do not treat overbooking alone as a defect.
 - A scheduled process updates date/time slot availability. During high demand, its schedule is manually changed to run more often; this is not automatic demand-based scaling.
-
-## Monorepo map
-
-| Path | Role | Notes |
-| ---------------------- | --------------------------------- | ---------------------------------------------- |
-| `santashop-app/` | Customer-facing Ionic/Angular app | Standalone Angular app with Firebase + Ionic |
-| `santashop-admin/` | Admin Ionic/Angular app | Similar stack, separate routes and deploy flow |
-| `santashop-core/` | Shared Angular library | Shared services, helpers, tokens, pipes |
-| `santashop-models/` | Shared model library | Cross-project TypeScript data models |
-| `santashop-functions/` | Firebase Cloud Functions | Webpack-built Node functions |
-| `santashop-e2e/` | Playwright tests | End-to-end coverage for the app flow |
-| `test-helpers/` | Shared unit-test helpers | Reuse mocks/providers before creating new ones |
 
 ## Working rules
 
@@ -53,37 +47,24 @@ This repository is a `pnpm` monorepo for Santa's Workshop applications and Fireb
 
 ## Testing and validation
 
+- Use the [Angular/Ionic frontend skill](.agents/skills/angular-ionic-frontend/SKILL.md) and [testing guide](docs/test-coverage.md) to choose coverage. Prefer fast-check properties for TypeScript contracts. Unit tests must never access UI elements. Put isolated rendering, focus, keyboard, and interaction checks in Storybook play functions.
+- Preserve Playwright E2E journeys across routing, identity, permissions, and persistence. When consolidating tests, retain each distinct regression and compare all four coverage metrics for each affected package.
+
 - Read [`docs/browser-flow-testing.md`](docs/browser-flow-testing.md) before browser testing against emulators, deployed test, or production. It defines account setup, role checks, journey coverage, and evidence requirements.
 - Test data may be deleted in verified emulators or the deployed test project. Never run test cleanup against production.
 - Never alter or delete preexisting production data without an explicit instruction identifying the intended change. During November and December (America/Denver), never alter or delete preexisting production data, even for an otherwise authorized test.
 - Production browser testing is read-only by default. New production QA records and permissions require explicit approval. Do not delete production data as test cleanup, including newly created QA records.
 - Unit tests use Angular's native Vitest runner in headless Chromium with coverage enabled and watch disabled in [`angular.json`](angular.json). Run `pnpm run test:browser:setup` once when Chromium is not installed.
-- Typical scoped commands:
-    - `pnpm --filter @santashop/app lint`
-    - `pnpm --filter @santashop/app test`
-    - `pnpm --filter @santashop/admin lint`
-    - `pnpm --filter @santashop/admin test`
-    - `ng test santashop-core`
-- Reuse helpers from [`test-helpers/`](test-helpers/) before introducing new mocks or test utilities.
+- Choose [scoped checks](docs/test-coverage.md#run-checks) from the affected package. Reuse helpers from [`test-helpers/`](test-helpers/) before introducing new mocks or test utilities.
 - End-to-end orchestration lives in the root [`package.json`](package.json) and package docs at [`santashop-e2e/README.md`](santashop-e2e/README.md). Note that both app and admin `start:test` scripts use port `4100`, so only run one test server at a time.
 
-## Firebase and functions gotchas
+## Firebase and Functions safeguards
 
 - Before changing app callable clients, Functions, shared helpers/models, Firestore writes/triggers, task dispatch, routing, or schedules, read [the function call map](docs/function-call-map.md).
 - Trace runtime cycles through local helper calls, HTTP/callable calls, Cloud Tasks, and Firestore writes. Match create/update/delete/write events to the actual trigger. A `set` with merge can create a missing document. A retry limit on one task does not bound a chain of newly queued tasks. Imports and Firestore reads alone are not runtime call edges.
 - Preserve focused runtime regression tests when changing these paths. The email handler must only update existing queue records. Keep the worker backup deadline separate from purge resumption, and release locks only when the operation ID matches. Review continuations and their stop conditions explicitly; no source-hash or generated call-graph gate certifies that a workflow is cycle-free.
 
-- Emulator-oriented scripts target the `santas-workshop-test` Firebase project; start with the root [`README.md`](README.md) for setup.
+- Verify the [emulator target](docs/testing/e2e.md#runtime-and-configuration). Local and E2E runners use `demo-santashop` with different Firestore ports. The separate `emulators:start` command selects `santas-workshop-test`.
 - `santashop-functions` uses webpack and declares Node `24`, matching the root workspace Node `24` floor for app/tooling workflows. Check the relevant package before changing runtime-sensitive code.
 - In the Functions shell, callable functions must be invoked with a `data` wrapper such as `myFunction({ data: { ... } })`. See [`santashop-functions/FUNCTIONS_SHELL_GUIDE.md`](santashop-functions/FUNCTIONS_SHELL_GUIDE.md).
 - If a new callable function or rewrite behaves like a hosting redirect locally, verify the relevant entries in [`firebase.json`](firebase.json).
-
-## Good reference files
-
-- [`README.md`](README.md) — workspace overview, prerequisites, and root workflows
-- [`package.json`](package.json) — root scripts for builds, emulators, deployment, and e2e
-- [`angular.json`](angular.json) — project names, build/test targets, and configurations
-- [`pnpm-workspace.yaml`](pnpm-workspace.yaml) — workspace packages and dependency catalogs
-- [`santashop-app/README.md`](santashop-app/README.md) and [`santashop-core/README.md`](santashop-core/README.md) — package-specific notes
-- [`santashop-e2e/README.md`](santashop-e2e/README.md) — Playwright workflow and report usage
-- [`santashop-functions/FUNCTIONS_SHELL_GUIDE.md`](santashop-functions/FUNCTIONS_SHELL_GUIDE.md) — callable/scheduled function testing patterns

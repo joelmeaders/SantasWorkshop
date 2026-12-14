@@ -1,6 +1,7 @@
 import { type Meta, type StoryObj } from '@storybook/angular-vite';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import {
+	adminAppearance,
 	adminStoryDecorators,
 	demoSearchResults,
 	getAdminStoryFixtures,
@@ -63,62 +64,10 @@ export const NoSearchEntered: Story = {
 	},
 };
 
-export const EnglishLight: Story = {
-	decorators: adminStoryDecorators(),
-	parameters: { adminLanguage: 'en', adminTheme: 'light' },
-	play: async ({ canvasElement }): Promise<void> => {
-		const canvas = within(canvasElement);
-		await expect(await canvas.findByText('Refresh results')).toBeVisible();
-		await expect(document.documentElement).toHaveAttribute('lang', 'en');
-		await expect(document.documentElement).toHaveAttribute(
-			'data-admin-theme',
-			'light',
-		);
-	},
-};
+const english = 'Refresh results';
+const spanish = 'Actualizar resultados';
 
-export const EnglishDark: Story = {
-	decorators: adminStoryDecorators(),
-	parameters: { adminLanguage: 'en', adminTheme: 'dark' },
-	play: async ({ canvasElement }): Promise<void> => {
-		const canvas = within(canvasElement);
-		await expect(await canvas.findByText('Refresh results')).toBeVisible();
-		await expect(document.documentElement).toHaveAttribute('lang', 'en');
-		await expect(document.documentElement).toHaveAttribute(
-			'data-admin-theme',
-			'dark',
-		);
-	},
-};
-
-export const SpanishLight: Story = {
-	decorators: adminStoryDecorators(),
-	parameters: { adminLanguage: 'es', adminTheme: 'light' },
-	play: async ({ canvasElement }): Promise<void> => {
-		const canvas = within(canvasElement);
-		await expect(
-			await canvas.findByText('Actualizar resultados'),
-		).toBeVisible();
-		await expect(document.documentElement).toHaveAttribute('lang', 'es');
-		await expect(document.documentElement).toHaveAttribute(
-			'data-admin-theme',
-			'light',
-		);
-	},
-};
-
-export const SpanishDark: Story = {
-	decorators: adminStoryDecorators(),
-	parameters: { adminLanguage: 'es', adminTheme: 'dark' },
-	play: async ({ canvasElement }): Promise<void> => {
-		const canvas = within(canvasElement);
-		await expect(
-			await canvas.findByText('Actualizar resultados'),
-		).toBeVisible();
-		await expect(document.documentElement).toHaveAttribute('lang', 'es');
-		await expect(document.documentElement).toHaveAttribute(
-			'data-admin-theme',
-			'dark',
-		);
-	},
-};
+export const EnglishLight: Story = adminAppearance('en', 'light', english);
+export const EnglishDark: Story = adminAppearance('en', 'dark', english);
+export const SpanishLight: Story = adminAppearance('es', 'light', spanish);
+export const SpanishDark: Story = adminAppearance('es', 'dark', spanish);

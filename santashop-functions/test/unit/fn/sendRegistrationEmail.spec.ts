@@ -1,13 +1,18 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import * as fc from 'fast-check';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createBackgroundAdminMock } from '../../helpers/firebase-admin-background.mock';
 import {
 	loadTriggerScheduledHandlers,
-	sesSendMock,
+	sesSendMock as ses,
 	type TriggerScheduledAdminMock,
 } from '../helpers/trigger-scheduled.unit-helper';
 
 describe('sendRegistrationEmail handler', () => {
-	let backgroundMock: TriggerScheduledAdminMock;
+	let db: TriggerScheduledAdminMock;
+	const queuePath = 'tmp_registrationemails/user-1';
+	type DocumentMock = ReturnType<TriggerScheduledAdminMock['getDocRef']>;
+	let queue: DocumentMock;
+	let registration: DocumentMock;
 	const activeRegistration = (
 		uid: string,
 		code: string,
@@ -25,962 +30,466 @@ describe('sendRegistrationEmail handler', () => {
 		...overrides,
 	});
 
-	beforeEach(() => {
-		backgroundMock = createBackgroundAdminMock();
-		backgroundMock.setDocSnapshot('emailTemplates/confirmation', {
+	let send: Awaited<
+		ReturnType<typeof loadTriggerScheduledHandlers>
+	>['sendNewRegistrationEmails'];
+	beforeEach(async () => {
+		db = createBackgroundAdminMock();
+		queue = db.getDocRef(queuePath);
+		registration = db.getDocRef('registrations/user-1');
+		db.setDocSnapshot('emailTemplates/confirmation', {
 			key: 'confirmation',
 			awsTemplateName: 'confirmation-published',
 			publishedRevisionId: 'revision-1',
 			fieldMappings: [],
 		});
-		backgroundMock.setDocSnapshot(
-			'emailTemplates/confirmation/revisions/revision-1',
-			{ fieldMappings: [] },
-		);
-		backgroundMock.batchCommit.mockResolvedValue(undefined);
-		backgroundMock.exportDocuments.mockResolvedValue([{ name: 'op-123' }]);
-	});
-
-	const prepareQueuedEmail = (): {
-		id: string;
-		data: () => Record<string, unknown>;
-	} => {
-		const document = {
-			code: 'ABCD2345',
-			qrCodeStoragePath: 'registrations/user-1/test-asset.png',
-			name: 'Buddy',
-			email: 'buddy.elf@example.com',
-			formattedDateTime: 'Wednesday, December 10, 6:00 PM',
-			templateKey: 'confirmation',
-			deliveryState: 'queued',
-		};
-		backgroundMock.setDocSnapshot(
-			'tmp_registrationemails/user-1',
-			document,
-		);
-		backgroundMock.setDocSnapshot(
-			'registrations/user-1',
-			activeRegistration(
-				'user-1',
-				'ABCD2345',
-				'Buddy',
-				'buddy.elf@example.com',
-			),
-		);
-		return { id: 'user-1', data: () => document };
-	};
-
-	it('ignores an old create event when its queue document was deleted', async () => {
-		const { sendNewRegistrationEmails } =
-			await loadTriggerScheduledHandlers(backgroundMock);
-		const snapshot = prepareQueuedEmail();
-		backgroundMock.setDocSnapshot(
-			'tmp_registrationemails/user-1',
-			{},
-			false,
-		);
-
-		await expect(
-			sendNewRegistrationEmails(snapshot as never),
-		).resolves.toBeUndefined();
-
-		expect(sesSendMock).not.toHaveBeenCalled();
-		expect(
-			backgroundMock.getDocRef('tmp_registrationemails/user-1').set,
-		).not.toHaveBeenCalled();
-		expect(
-			backgroundMock.getDocRef('tmp_registrationemails/user-1').update,
-		).not.toHaveBeenCalled();
-	});
-
-	it('stops when the queue is deleted before the delivery claim', async () => {
-		const { sendNewRegistrationEmails } =
-			await loadTriggerScheduledHandlers(backgroundMock);
-		const snapshot = prepareQueuedEmail();
-		const queue = backgroundMock.getDocRef('tmp_registrationemails/user-1');
-		queue.get
-			.mockResolvedValueOnce({ exists: true, data: snapshot.data })
-			.mockResolvedValueOnce({ exists: false, data: () => undefined });
-
-		await expect(
-			sendNewRegistrationEmails(snapshot as never),
-		).resolves.toBeUndefined();
-
-		expect(sesSendMock).not.toHaveBeenCalled();
-		expect(queue.set).not.toHaveBeenCalled();
-		expect(queue.update).not.toHaveBeenCalled();
-	});
-
-	it('stops before SES when the claimed queue is deleted during template preparation', async () => {
-		const { sendNewRegistrationEmails } =
-			await loadTriggerScheduledHandlers(backgroundMock);
-		const snapshot = prepareQueuedEmail();
-		const queue = backgroundMock.getDocRef('tmp_registrationemails/user-1');
-		queue.update
-			.mockResolvedValueOnce(undefined)
-			.mockImplementationOnce(async () => {
-				backgroundMock.setDocSnapshot(
-					'tmp_registrationemails/user-1',
-					{},
-					false,
-				);
-				throw Object.assign(new Error('Queue no longer exists'), {
-					code: 5,
-				});
-			});
-
-		await expect(
-			sendNewRegistrationEmails(snapshot as never),
-		).resolves.toBeUndefined();
-
-		expect(sesSendMock).not.toHaveBeenCalled();
-		expect(queue.set).not.toHaveBeenCalled();
-		expect(queue.update).toHaveBeenCalledTimes(2);
-		expect(
-			backgroundMock.getDocRef('registrations/user-1').set,
-		).not.toHaveBeenCalled();
-	});
-
-	it('records an accepted send on its current registration without recreating a deleted queue', async () => {
-		const { sendNewRegistrationEmails } =
-			await loadTriggerScheduledHandlers(backgroundMock);
-		const snapshot = prepareQueuedEmail();
-		const queue = backgroundMock.getDocRef('tmp_registrationemails/user-1');
-		sesSendMock.mockImplementationOnce(async () => {
-			backgroundMock.setDocSnapshot(
-				'tmp_registrationemails/user-1',
-				{},
-				false,
-			);
-			queue.update.mockRejectedValue(
-				Object.assign(new Error('Queue no longer exists'), { code: 5 }),
-			);
-			return { MessageId: 'accepted-before-deletion' };
+		db.setDocSnapshot('emailTemplates/confirmation/revisions/revision-1', {
+			fieldMappings: [],
 		});
-
-		await expect(
-			sendNewRegistrationEmails(snapshot as never),
-		).resolves.toBeUndefined();
-		await expect(
-			sendNewRegistrationEmails(snapshot as never),
-		).resolves.toBeUndefined();
-
-		expect(sesSendMock).toHaveBeenCalledTimes(1);
-		expect(queue.set).not.toHaveBeenCalled();
-		expect(
-			backgroundMock.getDocRef('registrations/user-1').set,
-		).toHaveBeenCalledWith(
+		({ sendNewRegistrationEmails: send } =
+			await loadTriggerScheduledHandlers(db));
+		db.setDocSnapshot('registrations/user-1', buddy());
+		db.setDocSnapshot(queuePath, queued);
+		ses.mockResolvedValue({
+			$metadata: { httpStatusCode: 200 },
+		});
+	});
+	const buddy = (
+		overrides: Record<string, unknown> = {},
+	): Record<string, unknown> =>
+		activeRegistration(
+			'user-1',
+			'ABCD2345',
+			'Buddy',
+			'buddy.elf@example.com',
+			overrides,
+		);
+	const confirmation = {
+		code: 'ABCD2345',
+		qrCodeStoragePath: 'registrations/user-1/test-asset.png',
+		name: 'Buddy',
+		email: 'buddy.elf@example.com',
+		formattedDateTime: 'Wednesday, December 10, 6:00 PM',
+		templateKey: 'confirmation',
+	};
+	const queued = { ...confirmation, deliveryState: 'queued' };
+	const gone = Object.assign(new Error('Queue no longer exists'), {
+		code: 5,
+	});
+	const snapshot = (
+		data: Record<string, unknown> = queued,
+		id = 'user-1',
+	): Parameters<typeof send>[0] =>
+		({ id, data: () => data }) as unknown as Parameters<typeof send>[0];
+	const sent = {
+		deliveryState: 'sent',
+		deliveryCompletedOn: expect.any(Date),
+	};
+	const expectReceipt = (): void => {
+		expect(registration.set).toHaveBeenCalledWith(
 			expect.objectContaining({
 				reminderEmailSentOn: expect.any(Date),
 				reminderEmailFailedOn: false,
 			}),
 			{ merge: true },
 		);
+	};
+
+	it('never sends or recreates a queue deleted before the initial read or claim', async () => {
+		await fc.assert(
+			fc.asyncProperty(
+				fc.boolean(),
+				fc.integer({ min: 1, max: 4 }),
+				async (beforeClaim, repeats) => {
+					const event = snapshot();
+					if (beforeClaim)
+						queue.get.mockResolvedValueOnce({
+							exists: true,
+							data: () => queued,
+						});
+					queue.get.mockResolvedValue({
+						exists: false,
+						data: () => undefined,
+					});
+					for (let i = 0; i < repeats; i++)
+						await expect(send(event)).resolves.toBeUndefined();
+					expect(ses).not.toHaveBeenCalled();
+					expect(queue.set).not.toHaveBeenCalled();
+					expect(queue.update).not.toHaveBeenCalled();
+				},
+			),
+			{
+				seed: 20261213,
+				numRuns: 8,
+				examples: [
+					[false, 1],
+					[true, 1],
+				],
+			},
+		);
 	});
 
-	it('repairs an accepted send when the queue disappears during receipt synchronization', async () => {
-		const { sendNewRegistrationEmails } =
-			await loadTriggerScheduledHandlers(backgroundMock);
-		const snapshot = prepareQueuedEmail();
-		backgroundMock.setDocSnapshot('tmp_registrationemails/user-1', {
-			...snapshot.data(),
-			deliveryState: 'accepted',
-			deliveryProviderAcceptedOn: new Date(),
-			deliveryProviderMessageId: 'already-accepted',
-		});
-		const queue = backgroundMock.getDocRef('tmp_registrationemails/user-1');
-		queue.update.mockRejectedValue(
-			Object.assign(new Error('Queue no longer exists'), { code: 5 }),
-		);
-
-		await expect(
-			sendNewRegistrationEmails(snapshot as never),
-		).resolves.toBeUndefined();
-
-		expect(sesSendMock).not.toHaveBeenCalled();
+	it('stops before SES if the claimed queue disappears during preparation', async () => {
+		queue.update
+			.mockResolvedValueOnce(undefined)
+			.mockImplementationOnce(async () => {
+				db.setDocSnapshot(queuePath, {}, false);
+				throw gone;
+			});
+		await expect(send(snapshot())).resolves.toBeUndefined();
+		expect(ses).not.toHaveBeenCalled();
 		expect(queue.set).not.toHaveBeenCalled();
-		expect(
-			backgroundMock.getDocRef('registrations/user-1').set,
-		).toHaveBeenCalledWith(
-			expect.objectContaining({ reminderEmailSentOn: expect.any(Date) }),
-			{ merge: true },
-		);
+		expect(queue.update).toHaveBeenCalledTimes(2);
+		expect(registration.set).not.toHaveBeenCalled();
+	});
+
+	it('records an accepted send once even when its queue is deleted before the receipt', async () => {
+		ses.mockImplementationOnce(async () => {
+			db.setDocSnapshot(queuePath, {}, false);
+			queue.update.mockRejectedValue(gone);
+			return { MessageId: 'accepted-before-deletion' };
+		});
+		await expect(send(snapshot())).resolves.toBeUndefined();
+		await expect(send(snapshot())).resolves.toBeUndefined();
+		expect(ses).toHaveBeenCalledOnce();
+		expect(queue.set).not.toHaveBeenCalled();
+		expectReceipt();
 	});
 
 	it('records a permanent profile-read failure as a terminal job', async () => {
-		const { sendNewRegistrationEmails } =
-			await loadTriggerScheduledHandlers(backgroundMock);
-		const snapshot = prepareQueuedEmail();
-		const missingProfile = Object.assign(new Error('Profile read failed'), {
+		const error = Object.assign(new Error('Profile read failed'), {
 			code: 5,
 		});
-		backgroundMock
-			.getDocRef('users/user-1')
-			.get.mockRejectedValueOnce(missingProfile);
-
-		await expect(
-			sendNewRegistrationEmails(snapshot as never),
-		).resolves.toBeUndefined();
-
-		expect(sesSendMock).not.toHaveBeenCalled();
-		expect(
-			backgroundMock.getDocRef('tmp_registrationemails/user-1').update,
-		).toHaveBeenCalledWith(
+		db.getDocRef('users/user-1').get.mockRejectedValueOnce(error);
+		await expect(send(snapshot())).resolves.toBeUndefined();
+		expect(ses).not.toHaveBeenCalled();
+		expect(queue.update).toHaveBeenCalledWith(
 			expect.objectContaining({ deliveryState: 'failed' }),
 		);
 	});
 
-	it('preserves provider errors when failure recording finds a deleted queue', async () => {
-		const { sendNewRegistrationEmails } =
-			await loadTriggerScheduledHandlers(backgroundMock);
-		const snapshot = prepareQueuedEmail();
-		const providerError = new Error('SES unavailable');
-		const queue = backgroundMock.getDocRef('tmp_registrationemails/user-1');
-		sesSendMock.mockImplementationOnce(async () => {
-			queue.update.mockRejectedValue(
-				Object.assign(new Error('Queue no longer exists'), { code: 5 }),
-			);
-			throw providerError;
-		});
-
-		await expect(sendNewRegistrationEmails(snapshot as never)).rejects.toBe(
-			providerError,
-		);
-
-		expect(queue.set).not.toHaveBeenCalled();
-	});
-
-	it('marks queued registration email docs as sent after a successful send', async () => {
-		const { sendNewRegistrationEmails } =
-			await loadTriggerScheduledHandlers(backgroundMock);
-		sesSendMock.mockResolvedValue({ $metadata: { httpStatusCode: 200 } });
-		backgroundMock.setDocSnapshot('tmp_registrationemails/user-1', {
-			code: 'ABCD2345',
-			qrCodeStoragePath: 'registrations/user-1/test-asset.png',
-			name: 'Buddy',
-			email: 'buddy.elf@example.com',
-			formattedDateTime: 'Wednesday, December 10, 6:00 PM',
-			templateKey: 'confirmation',
-		});
-		backgroundMock.setDocSnapshot(
-			'registrations/user-1',
-			activeRegistration(
-				'user-1',
-				'ABCD2345',
-				'Buddy',
-				'buddy.elf@example.com',
+	it('preserves a provider error whether or not the queue still exists', async () => {
+		await fc.assert(
+			fc.asyncProperty(
+				fc.boolean(),
+				fc.string(),
+				async (deleted, message) => {
+					vi.clearAllMocks();
+					const failure = new Error(message);
+					db.setDocSnapshot(queuePath, confirmation);
+					queue.update.mockResolvedValue(undefined);
+					ses.mockImplementationOnce(async () => {
+						if (deleted) queue.update.mockRejectedValue(gone);
+						throw failure;
+					});
+					await expect(send(snapshot(confirmation))).rejects.toBe(
+						failure,
+					);
+					expect(queue.set).not.toHaveBeenCalled();
+					if (!deleted)
+						expect(registration.set).toHaveBeenCalledWith(
+							expect.objectContaining({
+								reminderEmailFailedOn: expect.any(Date),
+							}),
+							{ merge: true },
+						);
+				},
 			),
-		);
-		backgroundMock
-			.getDocRef('registrations/user-1')
-			.set.mockResolvedValue(undefined);
-		backgroundMock
-			.getDocRef('tmp_registrationemails/user-1')
-			.update.mockResolvedValue(undefined);
-
-		await sendNewRegistrationEmails({
-			id: 'user-1',
-			data: () => ({
-				code: 'ABCD2345',
-				qrCodeStoragePath: 'registrations/user-1/test-asset.png',
-				name: 'Buddy',
-				email: 'buddy.elf@example.com',
-				formattedDateTime: 'Wednesday, December 10, 6:00 PM',
-				templateKey: 'confirmation',
-			}),
-		} as never);
-
-		expect(sesSendMock).toHaveBeenCalledTimes(1);
-		expect(
-			backgroundMock.getDocRef('tmp_registrationemails/user-1').update,
-		).toHaveBeenCalledWith(
-			expect.objectContaining({
-				deliveryState: 'sent',
-				deliveryCompletedOn: expect.any(Date),
-			}),
-		);
-		expect(
-			backgroundMock.getDocRef('registrations/user-1').set,
-		).toHaveBeenCalledWith(
-			expect.objectContaining({
-				reminderEmailSentOn: expect.any(Date),
-				reminderEmailFailedOn: false,
-			}),
-			{ merge: true },
-		);
-	});
-
-	it('routes an immutable queue document to its registration owner', async () => {
-		const { sendNewRegistrationEmails } =
-			await loadTriggerScheduledHandlers(backgroundMock);
-		sesSendMock.mockResolvedValue({ $metadata: { httpStatusCode: 200 } });
-		const queuedOn = new Date('2025-12-01T01:00:00.000Z');
-		backgroundMock.setDocSnapshot(
-			'tmp_registrationemails/email-request-1',
 			{
-				registrationUid: 'user-1',
-				code: 'ABCD2345',
-				qrCodeStoragePath: 'registrations/user-1/test-asset.png',
-				name: 'Buddy',
-				email: 'buddy.elf@example.com',
-				formattedDateTime: 'Wednesday, December 10, 6:00 PM',
-				appointmentSlotId: 'slot-1',
-				templateKey: 'confirmation',
-				deliveryRequestedOn: queuedOn,
-				deliveryState: 'queued',
+				seed: 20261213,
+				numRuns: 10,
+				examples: [
+					[true, 'SES unavailable'],
+					[false, 'SES failure'],
+				],
 			},
 		);
-		backgroundMock.setDocSnapshot(
-			'registrations/user-1',
-			activeRegistration(
-				'user-1',
-				'ABCD2345',
-				'Buddy',
-				'buddy.elf@example.com',
-				{ reminderEmailQueuedOn: queuedOn },
-			),
-		);
-
-		await sendNewRegistrationEmails({
-			id: 'email-request-1',
-			data: () => ({ registrationUid: 'user-1' }),
-		} as never);
-
-		expect(sesSendMock).toHaveBeenCalledTimes(1);
-		expect(
-			backgroundMock.getDocRef('tmp_registrationemails/email-request-1')
-				.update,
-		).toHaveBeenCalledWith(
-			expect.objectContaining({ deliveryState: 'sent' }),
-		);
-		expect(
-			backgroundMock.getDocRef('registrations/user-1').set,
-		).toHaveBeenCalledWith(
-			expect.objectContaining({ reminderEmailSentOn: expect.any(Date) }),
-			{ merge: true },
-		);
 	});
 
-	it('marks an outdated appointment email as superseded', async () => {
-		const { sendNewRegistrationEmails } =
-			await loadTriggerScheduledHandlers(backgroundMock);
-		backgroundMock.setDocSnapshot(
-			'tmp_registrationemails/email-request-old',
+	it('routes legacy and immutable queue documents to the registration owner', async () => {
+		const queuedOn = new Date('2025-12-01T01:00Z');
+		await fc.assert(
+			fc.asyncProperty(fc.option(fc.uuid()), async (requestId) => {
+				vi.clearAllMocks();
+				const id = requestId ?? 'user-1';
+				const path = 'tmp_registrationemails/' + id;
+				const data = requestId
+					? {
+							...queued,
+							registrationUid: 'user-1',
+							appointmentSlotId: 'slot-1',
+							deliveryRequestedOn: queuedOn,
+						}
+					: confirmation;
+				db.setDocSnapshot(path, data);
+				db.setDocSnapshot(
+					'registrations/user-1',
+					buddy(requestId ? { reminderEmailQueuedOn: queuedOn } : {}),
+				);
+				await send(snapshot(data, id));
+				expect(ses).toHaveBeenCalledOnce();
+				expect(db.getDocRef(path).update).toHaveBeenCalledWith(
+					expect.objectContaining({
+						...sent,
+						deliveryProviderMessageId: false,
+					}),
+				);
+				expectReceipt();
+			}),
 			{
-				registrationUid: 'user-1',
-				code: 'ABCD2345',
-				qrCodeStoragePath: 'registrations/user-1/test-asset.png',
-				name: 'Buddy',
-				email: 'buddy.elf@example.com',
-				formattedDateTime: 'Wednesday, December 10, 6:00 PM',
-				appointmentSlotId: 'slot-old',
-				templateKey: 'confirmation',
-				deliveryState: 'queued',
+				seed: 20261213,
+				numRuns: 10,
+				examples: [[null], ['email-request-1']],
 			},
 		);
-		backgroundMock.setDocSnapshot(
-			'registrations/user-1',
-			activeRegistration(
-				'user-1',
-				'ABCD2345',
-				'Buddy',
-				'buddy.elf@example.com',
-				{ dateTimeSlot: { id: 'slot-new' } },
-			),
-		);
-
-		await sendNewRegistrationEmails({
-			id: 'email-request-old',
-			data: () => ({ registrationUid: 'user-1' }),
-		} as never);
-
-		expect(sesSendMock).not.toHaveBeenCalled();
-		expect(
-			backgroundMock.getDocRef('tmp_registrationemails/email-request-old')
-				.update,
-		).toHaveBeenCalledWith(
-			expect.objectContaining({
-				deliveryState: 'superseded',
-				deliveryRequiresReviewReason:
-					expect.stringContaining('newer appointment'),
-			}),
-		);
 	});
 
-	it('supersedes a legacy queue document whose confirmation code is obsolete', async () => {
-		const { sendNewRegistrationEmails } =
-			await loadTriggerScheduledHandlers(backgroundMock);
-		backgroundMock.setDocSnapshot('tmp_registrationemails/user-1', {
-			code: 'OLDCODE1',
-			qrCodeStoragePath: 'registrations/user-1/test-asset.png',
-			name: 'Buddy',
-			email: 'buddy.elf@example.com',
-			formattedDateTime: 'Wednesday, December 10, 6:00 PM',
-			templateKey: 'confirmation',
-		});
-		backgroundMock.setDocSnapshot(
-			'registrations/user-1',
-			activeRegistration(
-				'user-1',
-				'NEWCODE1',
-				'Buddy',
-				'buddy.elf@example.com',
+	it('supersedes stale appointments, confirmation codes and recipients without sending', async () => {
+		const queuedOn = new Date('2025-12-01T01:00:00Z');
+		const stale = fc.constantFrom(
+			'newer appointment',
+			'confirmation code',
+			'email address',
+		);
+		await fc.assert(
+			fc.asyncProperty(
+				stale,
+				fc.integer({ min: 1, max: 9999999 }),
+				async (reason, n) => {
+					const legacy = reason === 'confirmation code';
+					const id = legacy ? 'user-1' : 'request-' + n;
+					const path = 'tmp_registrationemails/' + id;
+					const queued = {
+						...confirmation,
+						code: legacy
+							? 'X' + String(n).padStart(7, '0')
+							: confirmation.code,
+						email:
+							reason === 'email address'
+								? n + '@example.com'
+								: confirmation.email,
+						...(legacy
+							? {}
+							: {
+									registrationUid: 'user-1',
+									deliveryState: 'queued',
+									appointmentSlotId:
+										reason === 'newer appointment'
+											? 'old-' + n
+											: 'slot-1',
+								}),
+						...(reason === 'email address'
+							? { deliveryRequestedOn: queuedOn }
+							: {}),
+					};
+					db.setDocSnapshot(path, queued);
+					db.setDocSnapshot(
+						'registrations/user-1',
+						buddy({ reminderEmailQueuedOn: queuedOn }),
+					);
+					const update = db.getDocRef(path).update;
+					update.mockClear();
+					await send(snapshot(queued, id));
+					expect(ses).not.toHaveBeenCalled();
+					expect(update).toHaveBeenCalledWith(
+						expect.objectContaining({
+							deliveryState: 'superseded',
+							deliveryRequiresReviewReason:
+								expect.stringContaining(reason),
+						}),
+					);
+				},
 			),
-		);
-
-		await sendNewRegistrationEmails({
-			id: 'user-1',
-			data: () => ({ code: 'OLDCODE1' }),
-		} as never);
-
-		expect(sesSendMock).not.toHaveBeenCalled();
-		expect(
-			backgroundMock.getDocRef('tmp_registrationemails/user-1').update,
-		).toHaveBeenCalledWith(
-			expect.objectContaining({
-				deliveryState: 'superseded',
-				deliveryRequiresReviewReason:
-					expect.stringContaining('confirmation code'),
-			}),
-		);
-	});
-
-	it('supersedes a queued email after the registration recipient changes', async () => {
-		const { sendNewRegistrationEmails } =
-			await loadTriggerScheduledHandlers(backgroundMock);
-		const queuedOn = new Date('2025-12-01T01:00:00.000Z');
-		backgroundMock.setDocSnapshot(
-			'tmp_registrationemails/email-request-2',
 			{
-				registrationUid: 'user-1',
-				code: 'ABCD2345',
-				qrCodeStoragePath: 'registrations/user-1/test-asset.png',
-				name: 'Buddy',
-				email: 'old@example.com',
-				formattedDateTime: 'Wednesday, December 10, 6:00 PM',
-				appointmentSlotId: 'slot-1',
-				templateKey: 'confirmation',
-				deliveryRequestedOn: queuedOn,
-				deliveryState: 'queued',
+				seed: 20261213,
+				numRuns: 15,
+				examples: [
+					['confirmation code', 1],
+					['newer appointment', 2],
+					['email address', 3],
+				],
 			},
 		);
-		backgroundMock.setDocSnapshot(
-			'registrations/user-1',
-			activeRegistration(
-				'user-1',
-				'ABCD2345',
-				'Buddy',
-				'new@example.com',
-				{ reminderEmailQueuedOn: queuedOn },
-			),
-		);
-
-		await sendNewRegistrationEmails({
-			id: 'email-request-2',
-			data: () => ({ registrationUid: 'user-1' }),
-		} as never);
-
-		expect(sesSendMock).not.toHaveBeenCalled();
-		expect(
-			backgroundMock.getDocRef('tmp_registrationemails/email-request-2')
-				.update,
-		).toHaveBeenCalledWith(
-			expect.objectContaining({
-				deliveryState: 'superseded',
-				deliveryRequiresReviewReason:
-					expect.stringContaining('email address'),
-			}),
-		);
 	});
-
-	it('sends a cancellation from its own queue document', async () => {
-		const { sendNewRegistrationEmails } =
-			await loadTriggerScheduledHandlers(backgroundMock);
-		sesSendMock.mockResolvedValue({ $metadata: { httpStatusCode: 200 } });
-		backgroundMock.setDocSnapshot(
-			'tmp_registrationemails/cancellation-request-1',
-			{
-				registrationUid: 'user-1',
-				cancellationLogId: 'cancellation-1',
-				code: 'NEWC1234',
-				name: 'Buddy',
-				email: 'buddy.elf@example.com',
-				formattedDateTime: 'Wednesday, December 10, 6:00 PM',
-				queueSource: 'registration-cancellation',
-				deliveryState: 'queued',
-			},
-		);
-		backgroundMock.setDocSnapshot('registrations/user-1', {
-			cancelledOn: new Date('2025-12-02T00:00:00.000Z'),
-			cancellationLogId: 'cancellation-1',
-			qrcode: 'NEWC1234',
-			firstName: 'Buddy',
-			emailAddress: 'buddy.elf@example.com',
-		});
-
-		await sendNewRegistrationEmails({
-			id: 'cancellation-request-1',
-			data: () => ({ registrationUid: 'user-1' }),
-		} as never);
-
-		expect(sesSendMock).toHaveBeenCalledTimes(1);
-		expect(
-			(
-				sesSendMock.mock.calls[0]?.[0] as {
-					input: { Message: { Subject: { Data: string } } };
-				}
-			).input.Message.Subject.Data,
-		).toContain('cancelled');
-		expect(
-			backgroundMock.getDocRef('registrations/user-1').set,
-		).not.toHaveBeenCalled();
-	});
-
-	it('does not send when another worker claims the queue document first', async () => {
-		const { sendNewRegistrationEmails } =
-			await loadTriggerScheduledHandlers(backgroundMock);
-		const queuedDocument = {
-			code: 'RACE1234',
-			qrCodeStoragePath: 'registrations/user-6/test-asset.png',
-			name: 'Holly',
-			email: 'holly.elf@example.com',
-			formattedDateTime: 'Wednesday, December 10, 6:00 PM',
-			templateKey: 'confirmation',
+	it('sends a cancellation from its own queue without changing registration status', async () => {
+		const id = 'cancellation-request-1';
+		const cancellationLogId = 'cancellation-1';
+		const data = {
+			name: confirmation.name,
+			email: confirmation.email,
+			formattedDateTime: confirmation.formattedDateTime,
 			deliveryState: 'queued',
+			registrationUid: 'user-1',
+			cancellationLogId,
+			code: 'NEWC1234',
+			queueSource: 'registration-cancellation',
 		};
-		backgroundMock
-			.getDocRef('tmp_registrationemails/user-6')
-			.get.mockResolvedValueOnce({
-				exists: true,
-				data: () => queuedDocument,
-			})
+		db.setDocSnapshot('tmp_registrationemails/' + id, data);
+		db.setDocSnapshot('registrations/user-1', {
+			cancelledOn: new Date('2025-12-02'),
+			cancellationLogId,
+			qrcode: data.code,
+			firstName: data.name,
+			emailAddress: data.email,
+		});
+		await send(snapshot(data, id));
+		expect(ses).toHaveBeenCalledOnce();
+		expect(ses.mock.calls[0]![0].input.Message.Subject.Data).toContain(
+			'cancelled',
+		);
+		expect(registration.set).not.toHaveBeenCalled();
+	});
+
+	it('does not send when another worker claims the queue first', async () => {
+		queue.get
+			.mockResolvedValueOnce({ exists: true, data: () => queued })
 			.mockResolvedValueOnce({
 				exists: true,
-				data: () => ({ ...queuedDocument, deliveryState: 'sending' }),
+				data: () => ({ ...queued, deliveryState: 'sending' }),
 			});
-		backgroundMock.setDocSnapshot(
-			'registrations/user-6',
-			activeRegistration(
-				'user-6',
-				'RACE1234',
-				'Holly',
-				'holly.elf@example.com',
-			),
-		);
-
-		await sendNewRegistrationEmails({
-			id: 'user-6',
-			data: () => queuedDocument,
-		} as never);
-
-		expect(sesSendMock).not.toHaveBeenCalled();
+		await send(snapshot());
+		expect(ses).not.toHaveBeenCalled();
 	});
 
-	it('does not resend when registration is already marked as sent', async () => {
-		const { sendNewRegistrationEmails } =
-			await loadTriggerScheduledHandlers(backgroundMock);
-		backgroundMock.setDocSnapshot('tmp_registrationemails/user-1', {
-			code: 'ABCD2345',
-			qrCodeStoragePath: 'registrations/user-1/test-asset.png',
-			name: 'Buddy',
-			email: 'buddy.elf@example.com',
-			formattedDateTime: 'Wednesday, December 10, 6:00 PM',
-			templateKey: 'confirmation',
-		});
-		backgroundMock.setDocSnapshot(
+	it('does not resend a registration already marked as sent', async () => {
+		db.setDocSnapshot(queuePath, confirmation);
+		db.setDocSnapshot(
 			'registrations/user-1',
-			activeRegistration(
-				'user-1',
-				'ABCD2345',
-				'Buddy',
-				'buddy.elf@example.com',
-				{ reminderEmailSentOn: new Date('2025-12-01T00:00:00.000Z') },
-			),
+			buddy({ reminderEmailSentOn: new Date('2025-12-01') }),
 		);
-		backgroundMock
-			.getDocRef('tmp_registrationemails/user-1')
-			.update.mockResolvedValue(undefined);
-
-		await sendNewRegistrationEmails({
-			id: 'user-1',
-			data: () => ({
-				code: 'ABCD2345',
-				qrCodeStoragePath: 'registrations/user-1/test-asset.png',
-				name: 'Buddy',
-				email: 'buddy.elf@example.com',
-				formattedDateTime: 'Wednesday, December 10, 6:00 PM',
-				templateKey: 'confirmation',
-			}),
-		} as never);
-
-		expect(sesSendMock).not.toHaveBeenCalled();
+		await send(snapshot(confirmation));
+		expect(ses).not.toHaveBeenCalled();
 	});
 
-	it('records failure metadata and throws when SES send fails', async () => {
-		const { sendNewRegistrationEmails } =
-			await loadTriggerScheduledHandlers(backgroundMock);
-		sesSendMock.mockRejectedValue(new Error('SES failure'));
-		backgroundMock.setDocSnapshot('tmp_registrationemails/user-1', {
-			code: 'ABCD2345',
-			qrCodeStoragePath: 'registrations/user-1/test-asset.png',
-			name: 'Buddy',
-			email: 'buddy.elf@example.com',
-			formattedDateTime: 'Wednesday, December 10, 6:00 PM',
-			templateKey: 'confirmation',
-		});
-		backgroundMock.setDocSnapshot(
-			'registrations/user-1',
-			activeRegistration(
-				'user-1',
-				'ABCD2345',
-				'Buddy',
-				'buddy.elf@example.com',
+	it('holds stale claims and retries of the claiming event for review without another send', async () => {
+		await fc.assert(
+			fc.asyncProperty(
+				fc.boolean(),
+				fc.integer({ min: 16, max: 1440 }),
+				async (replay, minutes) => {
+					const eventId = 'event-' + minutes;
+					const document = {
+						...confirmation,
+						deliveryState: 'sending',
+						deliveryAttemptedOn: new Date(
+							Date.now() - (replay ? 0 : minutes * 60000),
+						),
+						...(replay ? { deliveryAttemptEventId: eventId } : {}),
+					};
+					queue.update.mockClear();
+					db.setDocSnapshot(queuePath, document);
+					await send(
+						snapshot(document),
+						replay ? { eventId } : undefined,
+					);
+					expect(ses).not.toHaveBeenCalled();
+					expect(queue.update).toHaveBeenCalledWith(
+						expect.objectContaining({
+							deliveryRequiresReviewOn: expect.any(Date),
+							...(replay
+								? {
+										deliveryRequiresReviewReason:
+											expect.stringContaining(
+												'automatic resend was skipped',
+											),
+									}
+								: {}),
+						}),
+					);
+				},
 			),
-		);
-		backgroundMock
-			.getDocRef('registrations/user-1')
-			.set.mockResolvedValue(undefined);
-		backgroundMock
-			.getDocRef('tmp_registrationemails/user-1')
-			.update.mockResolvedValue(undefined);
-
-		await expect(
-			sendNewRegistrationEmails({
-				id: 'user-1',
-				data: () => ({
-					code: 'ABCD2345',
-					qrCodeStoragePath: 'registrations/user-1/test-asset.png',
-					name: 'Buddy',
-					email: 'buddy.elf@example.com',
-					formattedDateTime: 'Wednesday, December 10, 6:00 PM',
-					templateKey: 'confirmation',
-				}),
-			} as never),
-		).rejects.toThrow('SES failure');
-
-		expect(
-			backgroundMock.getDocRef('registrations/user-1').set,
-		).toHaveBeenCalledWith(
-			expect.objectContaining({
-				reminderEmailFailedOn: expect.any(Date),
-			}),
-			{ merge: true },
+			{
+				seed: 20261213,
+				numRuns: 18,
+				examples: [
+					[false, 16],
+					[true, 16],
+				],
+			},
 		);
 	});
 
-	it('holds stale sending documents for review without another provider send', async () => {
-		const { sendNewRegistrationEmails } =
-			await loadTriggerScheduledHandlers(backgroundMock);
-		sesSendMock.mockResolvedValue({ $metadata: { httpStatusCode: 200 } });
-		backgroundMock.setDocSnapshot('tmp_registrationemails/user-2', {
-			code: 'WXYZ6789',
-			qrCodeStoragePath: 'registrations/user-2/test-asset.png',
-			name: 'Noelle',
-			email: 'noelle.elf@example.com',
-			formattedDateTime: 'Wednesday, December 10, 6:00 PM',
-			templateKey: 'confirmation',
-			deliveryState: 'sending',
-			deliveryAttemptedOn: new Date(Date.now() - 16 * 60 * 1000),
-		});
-		backgroundMock.setDocSnapshot(
-			'registrations/user-2',
-			activeRegistration(
-				'user-2',
-				'WXYZ6789',
-				'Noelle',
-				'noelle.elf@example.com',
-			),
-		);
-		backgroundMock
-			.getDocRef('registrations/user-2')
-			.set.mockResolvedValue(undefined);
-		backgroundMock
-			.getDocRef('tmp_registrationemails/user-2')
-			.update.mockResolvedValue(undefined);
-
-		await sendNewRegistrationEmails({
-			id: 'user-2',
-			data: () => ({
-				code: 'WXYZ6789',
-				qrCodeStoragePath: 'registrations/user-2/test-asset.png',
-				name: 'Noelle',
-				email: 'noelle.elf@example.com',
-				formattedDateTime: 'Wednesday, December 10, 6:00 PM',
-				templateKey: 'confirmation',
-				deliveryState: 'sending',
-				deliveryAttemptedOn: new Date(Date.now() - 16 * 60 * 1000),
-			}),
-		} as never);
-
-		expect(sesSendMock).not.toHaveBeenCalled();
-		expect(
-			backgroundMock.getDocRef('tmp_registrationemails/user-2').update,
-		).toHaveBeenCalledWith(
-			expect.objectContaining({
-				deliveryRequiresReviewOn: expect.any(Date),
-			}),
-		);
-	});
-
-	it('preserves a sent queue marker when registration persistence fails after SES succeeds', async () => {
-		const { sendNewRegistrationEmails } =
-			await loadTriggerScheduledHandlers(backgroundMock);
-		sesSendMock.mockResolvedValue({
+	it('preserves the accepted and sent markers when registration persistence fails', async () => {
+		ses.mockResolvedValueOnce({
 			MessageId: 'msg-123',
 			$metadata: { httpStatusCode: 200 },
 		});
-		backgroundMock.setDocSnapshot('tmp_registrationemails/user-1', {
-			code: 'ABCD2345',
-			qrCodeStoragePath: 'registrations/user-1/test-asset.png',
-			name: 'Buddy',
-			email: 'buddy.elf@example.com',
-			formattedDateTime: 'Wednesday, December 10, 6:00 PM',
-			templateKey: 'confirmation',
-			deliveryState: 'queued',
+		registration.set.mockImplementationOnce(() => {
+			throw new Error('registration write failed');
 		});
-		backgroundMock.setDocSnapshot(
-			'registrations/user-1',
-			activeRegistration(
-				'user-1',
-				'ABCD2345',
-				'Buddy',
-				'buddy.elf@example.com',
+		await expect(send(snapshot())).rejects.toThrow(
+			'registration write failed',
+		);
+		expect(queue.update).toHaveBeenCalledWith(
+			expect.objectContaining({
+				deliveryState: 'accepted',
+				deliveryProviderMessageId: 'msg-123',
+			}),
+		);
+		expect(queue.update).toHaveBeenCalledWith(
+			expect.objectContaining(sent),
+		);
+		expect(ses).toHaveBeenCalledOnce();
+	});
+
+	it('repairs accepted receipts without resending even after queue deletion or a stale trigger', async () => {
+		const states = fc.constantFrom('queued', 'sending', 'accepted', 'sent');
+		await fc.assert(
+			fc.asyncProperty(
+				fc.uuid(),
+				states,
+				fc.boolean(),
+				async (messageId, deliveryState, deleted) => {
+					vi.clearAllMocks();
+					const accepted = {
+						...confirmation,
+						deliveryState: 'accepted',
+						deliveryProviderAcceptedOn: new Date(
+							'2025-12-10T18:15Z',
+						),
+						deliveryProviderMessageId: messageId,
+					};
+					db.setDocSnapshot(queuePath, accepted);
+					if (deleted) queue.update.mockRejectedValue(gone);
+					else queue.update.mockResolvedValue(undefined);
+					await expect(
+						send(snapshot({ ...confirmation, deliveryState })),
+					).resolves.toBeUndefined();
+					expect(ses).not.toHaveBeenCalled();
+					expect(queue.set).not.toHaveBeenCalled();
+					if (!deleted)
+						expect(queue.update).toHaveBeenCalledWith(
+							expect.objectContaining({
+								...sent,
+								deliveryProviderMessageId: messageId,
+							}),
+						);
+					expectReceipt();
+				},
 			),
-		);
-		const transactionImplementation =
-			backgroundMock.runTransaction.getMockImplementation();
-		if (!transactionImplementation) {
-			throw new Error('Transaction mock implementation is unavailable');
-		}
-		backgroundMock.runTransaction
-			.mockImplementationOnce(transactionImplementation)
-			.mockImplementationOnce(transactionImplementation)
-			.mockRejectedValueOnce(new Error('registration write failed'));
-		backgroundMock
-			.getDocRef('tmp_registrationemails/user-1')
-			.update.mockResolvedValue(undefined);
-
-		await expect(
-			sendNewRegistrationEmails({
-				id: 'user-1',
-				data: () => ({
-					code: 'ABCD2345',
-					qrCodeStoragePath: 'registrations/user-1/test-asset.png',
-					name: 'Buddy',
-					email: 'buddy.elf@example.com',
-					formattedDateTime: 'Wednesday, December 10, 6:00 PM',
-					templateKey: 'confirmation',
-					deliveryState: 'queued',
-				}),
-			} as never),
-		).rejects.toThrow('registration write failed');
-
-		expect(
-			backgroundMock.getDocRef('tmp_registrationemails/user-1').update,
-		).toHaveBeenCalledWith(
-			expect.objectContaining({
-				deliveryState: 'accepted',
-				deliveryProviderMessageId: 'msg-123',
-			}),
-		);
-		expect(
-			backgroundMock.getDocRef('tmp_registrationemails/user-1').update,
-		).toHaveBeenCalledWith(
-			expect.objectContaining({
-				deliveryState: 'sent',
-				deliveryCompletedOn: expect.any(Date),
-			}),
-		);
-		expect(sesSendMock).toHaveBeenCalledTimes(1);
-
-		backgroundMock.setDocSnapshot(
-			'tmp_registrationemails/user-1',
 			{
-				code: 'ABCD2345',
-				qrCodeStoragePath: 'registrations/user-1/test-asset.png',
-				name: 'Buddy',
-				email: 'buddy.elf@example.com',
-				formattedDateTime: 'Wednesday, December 10, 6:00 PM',
-				templateKey: 'confirmation',
-				deliveryState: 'accepted',
-				deliveryProviderAcceptedOn: new Date(
-					'2025-12-10T18:00:00.000Z',
-				),
-				deliveryProviderMessageId: 'msg-123',
+				seed: 20261213,
+				numRuns: 16,
+				examples: [
+					['msg-accepted', 'accepted', false],
+					['msg-123', 'sent', false],
+					['missing', 'queued', true],
+				],
 			},
-			true,
-		);
-		backgroundMock.setDocSnapshot(
-			'registrations/user-1',
-			activeRegistration(
-				'user-1',
-				'ABCD2345',
-				'Buddy',
-				'buddy.elf@example.com',
-			),
-		);
-		backgroundMock
-			.getDocRef('registrations/user-1')
-			.set.mockResolvedValue(undefined);
-		sesSendMock.mockClear();
-
-		await sendNewRegistrationEmails({
-			id: 'user-1',
-			data: () => ({
-				code: 'ABCD2345',
-				name: 'Buddy',
-				email: 'buddy.elf@example.com',
-				formattedDateTime: 'Wednesday, December 10, 6:00 PM',
-				templateKey: 'confirmation',
-				deliveryState: 'sent',
-			}),
-		} as never);
-
-		expect(sesSendMock).not.toHaveBeenCalled();
-		expect(
-			backgroundMock.getDocRef('registrations/user-1').set,
-		).toHaveBeenCalledWith(
-			expect.objectContaining({
-				reminderEmailSentOn: expect.any(Date),
-			}),
-			{ merge: true },
-		);
-	});
-
-	it('does not resend when the same Firestore event retries an already-claimed send', async () => {
-		const { sendNewRegistrationEmails } =
-			await loadTriggerScheduledHandlers(backgroundMock);
-		backgroundMock.setDocSnapshot('tmp_registrationemails/user-4', {
-			code: 'LOCK1234',
-			qrCodeStoragePath: 'registrations/user-4/test-asset.png',
-			name: 'Tinsel',
-			email: 'tinsel.elf@example.com',
-			formattedDateTime: 'Wednesday, December 10, 6:00 PM',
-			templateKey: 'confirmation',
-			deliveryState: 'sending',
-			deliveryAttemptEventId: 'evt-claimed',
-			deliveryAttemptedOn: new Date('2025-12-10T18:00:00.000Z'),
-		});
-		backgroundMock.setDocSnapshot(
-			'registrations/user-4',
-			activeRegistration(
-				'user-4',
-				'LOCK1234',
-				'Tinsel',
-				'tinsel.elf@example.com',
-			),
-		);
-		backgroundMock
-			.getDocRef('tmp_registrationemails/user-4')
-			.update.mockResolvedValue(undefined);
-
-		await sendNewRegistrationEmails(
-			{
-				id: 'user-4',
-				data: () => ({
-					code: 'LOCK1234',
-					name: 'Tinsel',
-					email: 'tinsel.elf@example.com',
-					formattedDateTime: 'Wednesday, December 10, 6:00 PM',
-					templateKey: 'confirmation',
-					deliveryState: 'sending',
-					deliveryAttemptEventId: 'evt-claimed',
-				}),
-			} as never,
-			{ eventId: 'evt-claimed' },
-		);
-
-		expect(sesSendMock).not.toHaveBeenCalled();
-		expect(
-			backgroundMock.getDocRef('tmp_registrationemails/user-4').update,
-		).toHaveBeenCalledWith(
-			expect.objectContaining({
-				deliveryRequiresReviewOn: expect.any(Date),
-				deliveryRequiresReviewReason: expect.stringContaining(
-					'automatic resend was skipped',
-				),
-			}),
-		);
-	});
-
-	it('repairs accepted sends without calling SES again', async () => {
-		const { sendNewRegistrationEmails } =
-			await loadTriggerScheduledHandlers(backgroundMock);
-		backgroundMock.setDocSnapshot('tmp_registrationemails/user-5', {
-			code: 'DONE1234',
-			qrCodeStoragePath: 'registrations/user-5/test-asset.png',
-			name: 'Sparkle',
-			email: 'sparkle.elf@example.com',
-			formattedDateTime: 'Wednesday, December 10, 6:00 PM',
-			templateKey: 'confirmation',
-			deliveryState: 'accepted',
-			deliveryProviderAcceptedOn: new Date('2025-12-10T18:15:00.000Z'),
-			deliveryProviderMessageId: 'msg-accepted',
-		});
-		backgroundMock.setDocSnapshot(
-			'registrations/user-5',
-			activeRegistration(
-				'user-5',
-				'DONE1234',
-				'Sparkle',
-				'sparkle.elf@example.com',
-			),
-		);
-		backgroundMock
-			.getDocRef('tmp_registrationemails/user-5')
-			.update.mockResolvedValue(undefined);
-		backgroundMock
-			.getDocRef('registrations/user-5')
-			.set.mockResolvedValue(undefined);
-
-		await sendNewRegistrationEmails({
-			id: 'user-5',
-			data: () => ({
-				code: 'DONE1234',
-				name: 'Sparkle',
-				email: 'sparkle.elf@example.com',
-				formattedDateTime: 'Wednesday, December 10, 6:00 PM',
-				templateKey: 'confirmation',
-				deliveryState: 'accepted',
-				deliveryProviderAcceptedOn: new Date(
-					'2025-12-10T18:15:00.000Z',
-				),
-				deliveryProviderMessageId: 'msg-accepted',
-			}),
-		} as never);
-
-		expect(sesSendMock).not.toHaveBeenCalled();
-		expect(
-			backgroundMock.getDocRef('tmp_registrationemails/user-5').update,
-		).toHaveBeenCalledWith(
-			expect.objectContaining({
-				deliveryState: 'sent',
-				deliveryProviderMessageId: 'msg-accepted',
-			}),
-		);
-		expect(
-			backgroundMock.getDocRef('registrations/user-5').set,
-		).toHaveBeenCalledWith(
-			expect.objectContaining({
-				reminderEmailSentOn: expect.any(Date),
-			}),
-			{ merge: true },
 		);
 	});
 
 	it('resolves a published template name from the logical template key', async () => {
-		const { sendNewRegistrationEmails } =
-			await loadTriggerScheduledHandlers(backgroundMock);
-		sesSendMock.mockResolvedValue({ $metadata: { httpStatusCode: 200 } });
-		backgroundMock.setDocSnapshot('tmp_registrationemails/user-3', {
+		const reminder = {
+			...confirmation,
 			code: 'REM12345',
 			qrCodeStoragePath: 'registrations/user-3/test-asset.png',
 			name: 'Noelle',
 			email: 'noelle.elf@example.com',
-			formattedDateTime: 'Wednesday, December 10, 6:00 PM',
 			templateKey: 'event-reminder',
-		});
-		backgroundMock.setDocSnapshot(
+		};
+		db.setDocSnapshot('tmp_registrationemails/user-3', reminder);
+		db.setDocSnapshot(
 			'registrations/user-3',
 			activeRegistration(
 				'user-3',
@@ -989,20 +498,14 @@ describe('sendRegistrationEmail handler', () => {
 				'noelle.elf@example.com',
 			),
 		);
-		backgroundMock.setDocSnapshot(
+		const fieldMappings = [
+			{ name: 'guestName', mapping: 'firstName', sampleValue: 'Noelle' },
+		];
+		db.setDocSnapshot(
 			'emailTemplates/special-reminder-2026/revisions/rev-3',
-			{
-				deliveryProfile: 'event-reminder',
-				fieldMappings: [
-					{
-						name: 'guestName',
-						mapping: 'firstName',
-						sampleValue: 'Noelle',
-					},
-				],
-			},
+			{ deliveryProfile: 'event-reminder', fieldMappings },
 		);
-		backgroundMock.setCollectionDocs('emailTemplates', [
+		db.setCollectionDocs('emailTemplates', [
 			{
 				id: 'special-reminder-2026',
 				data: {
@@ -1011,13 +514,7 @@ describe('sendRegistrationEmail handler', () => {
 					displayName: 'Event Reminder',
 					subjectPart: 'Reminder',
 					awsTemplateName: 'custom-event-reminder-v2',
-					fieldMappings: [
-						{
-							name: 'guestName',
-							mapping: 'firstName',
-							sampleValue: 'Noelle',
-						},
-					],
+					fieldMappings,
 					publishedRevisionId: 'rev-3',
 					publishedRevisionNumber: 3,
 					publishedOn: new Date('2025-11-02T00:00:00.000Z'),
@@ -1026,41 +523,12 @@ describe('sendRegistrationEmail handler', () => {
 				},
 			},
 		]);
-		backgroundMock
-			.getDocRef('registrations/user-3')
-			.set.mockResolvedValue(undefined);
-		backgroundMock
-			.getDocRef('tmp_registrationemails/user-3')
-			.update.mockResolvedValue(undefined);
-
-		await sendNewRegistrationEmails({
-			id: 'user-3',
-			data: () => ({
-				code: 'REM12345',
-				qrCodeStoragePath: 'registrations/user-3/test-asset.png',
-				name: 'Noelle',
-				email: 'noelle.elf@example.com',
-				formattedDateTime: 'Wednesday, December 10, 6:00 PM',
-				templateKey: 'event-reminder',
-			}),
-		} as never);
-
-		expect(
-			(
-				sesSendMock.mock.calls[0]?.[0] as {
-					input: { Template: string };
-				}
-			).input.Template,
-		).toBe('custom-event-reminder-v2');
-		expect(
-			JSON.parse(
-				(
-					sesSendMock.mock.calls[0]?.[0] as {
-						input: { TemplateData: string };
-					}
-				).input.TemplateData,
-			),
-		).toEqual(
+		await send(snapshot(reminder, 'user-3'));
+		const { input } = ses.mock.calls[0]?.[0] as {
+			input: { Template: string; TemplateData: string };
+		};
+		expect(input.Template).toBe('custom-event-reminder-v2');
+		expect(JSON.parse(input.TemplateData)).toEqual(
 			expect.objectContaining({
 				guestName: 'Noelle',
 				firstName: 'Noelle',
@@ -1068,23 +536,40 @@ describe('sendRegistrationEmail handler', () => {
 		);
 	});
 	it('stops expired or malformed create events before any dependency read', async () => {
-		sesSendMock.mockResolvedValue({ MessageId: 'unexpected' });
-		const { sendNewRegistrationEmails } =
-			await loadTriggerScheduledHandlers(backgroundMock);
-		const snapshot = prepareQueuedEmail();
-		sesSendMock.mockResolvedValue({ MessageId: 'unexpected' });
-		for (const eventTime of [
-			new Date(Date.now() - 31 * 60_000).toISOString(),
-			'bad-time',
+		const triggered = snapshot();
+		const now = new Date().toISOString();
+		for (const event of [
+			{},
+			{ eventId: 'missing-time' },
+			{ eventTime: now },
+			{ eventId: '', eventTime: now },
+			{ eventId: 'x'.repeat(513), eventTime: now },
+			{ eventId: 'invalid', eventTime: 'bad-time' },
 		]) {
-			await sendNewRegistrationEmails(snapshot as never, {
-				eventId: 'old-create',
-				eventTime,
+			await send(triggered, {
+				eventId: undefined,
+				eventTime: undefined,
+				...event,
 			});
 		}
-		expect(
-			backgroundMock.getDocRef('tmp_registrationemails/user-1').get,
-		).not.toHaveBeenCalled();
-		expect(sesSendMock).not.toHaveBeenCalled();
+		await fc.assert(
+			fc.asyncProperty(
+				fc.integer({ min: 31, max: 1440 }),
+				async (minutes) => {
+					for (const direction of [-1, 1]) {
+						const eventTime = new Date(
+							Date.now() + direction * minutes * 60_000,
+						).toISOString();
+						await send(triggered, {
+							eventId: 'outside-window',
+							eventTime,
+						});
+					}
+				},
+			),
+			{ seed: 20261213, numRuns: 12, examples: [[31]] },
+		);
+		expect(queue.get).not.toHaveBeenCalled();
+		expect(ses).not.toHaveBeenCalled();
 	});
 });

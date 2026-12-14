@@ -1,4 +1,9 @@
-import { TestBed, type ComponentFixture } from '@angular/core/testing';
+import * as fc from 'fast-check';
+import {
+	createComponentWithoutTemplate,
+	type ComponentInputs,
+} from '../../../../../../../test-helpers/vitest';
+import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { of, Subject, throwError } from 'rxjs';
 import { RegistrationReviewPageComponent } from './registration-review-page.component';
@@ -30,7 +35,7 @@ const entry: ReviewCaseDetail = {
 };
 
 describe('RegistrationReviewPageComponent', () => {
-	let fixture: ComponentFixture<RegistrationReviewPageComponent>;
+	let fixture: ComponentInputs<RegistrationReviewPageComponent>;
 	let component: RegistrationReviewPageComponent;
 	const list = vi.fn<RegistrationReviewReader['list']>();
 	const detail = vi.fn<RegistrationReviewReader['detail']>();
@@ -42,13 +47,7 @@ describe('RegistrationReviewPageComponent', () => {
 	const performAction =
 		vi.fn<NonNullable<RegistrationReviewReader['performAction']>>();
 
-	async function settle(): Promise<void> {
-		fixture.detectChanges();
-		await fixture.whenStable();
-		fixture.detectChanges();
-	}
-
-	beforeEach(async () => {
+	beforeEach(() => {
 		list.mockReset().mockReturnValue(
 			of({ cases: [entry], nextCursor: 'cursor-2' }),
 		);
@@ -70,34 +69,45 @@ describe('RegistrationReviewPageComponent', () => {
 				},
 			],
 		});
-		fixture = TestBed.createComponent(RegistrationReviewPageComponent);
-		component = fixture.componentInstance;
-		await settle();
+		fixture = createComponentWithoutTemplate(
+			RegistrationReviewPageComponent,
+		);
+		component = fixture.instance;
+		TestBed.tick();
 	});
 
-	async function enable(): Promise<void> {
-		fixture.componentRef.setInput('claims', { owner: true });
-		fixture.componentRef.setInput('enabled', true);
-		await settle();
+	function enable(): void {
+		fixture.setInput('claims', { owner: true });
+		fixture.setInput('enabled', true);
+		TestBed.tick();
 	}
 
-	it('makes no disabled requests and starts fresh pagination when the scoped search changes', async () => {
+	it('makes no disabled requests and starts fresh pagination when the scoped search changes', () => {
+		component.next();
+		expect(component.comparisonRecords()).toEqual([]);
 		expect(list).not.toHaveBeenCalled();
-		await enable();
+		enable();
+		component.previous();
+		component.changeScope('open');
+		TestBed.tick();
+		expect(list).toHaveBeenCalledOnce();
 		expect(list).toHaveBeenLastCalledWith({ scope: 'open', limit: 25 });
 		component.next();
-		await settle();
+		TestBed.tick();
 		expect(component.pageNumber()).toBe(2);
 		expect(list).toHaveBeenLastCalledWith({
 			scope: 'open',
 			limit: 25,
 			after: 'cursor-2',
 		});
+		component.next();
+		TestBed.tick();
+		expect(component.pageNumber()).toBe(2);
 		component.previous();
-		await settle();
+		TestBed.tick();
 		expect(component.pageNumber()).toBe(1);
 		component.next();
-		await settle();
+		TestBed.tick();
 		component.updateSearchMode('email-prefix');
 		component.updateSearch('xy');
 		component.submitSearch(new Event('submit'));
@@ -105,7 +115,7 @@ describe('RegistrationReviewPageComponent', () => {
 		expect(component.pageNumber()).toBe(2);
 		component.updateSearch('  DEMO@  ');
 		component.submitSearch(new Event('submit'));
-		await settle();
+		TestBed.tick();
 		expect(component.pageNumber()).toBe(1);
 		expect(list).toHaveBeenLastCalledWith({
 			scope: 'open',
@@ -114,171 +124,132 @@ describe('RegistrationReviewPageComponent', () => {
 			searchMode: 'email-prefix',
 		});
 		component.changeScope('resolved');
-		await settle();
+		TestBed.tick();
 		expect(list).toHaveBeenLastCalledWith({
 			scope: 'resolved',
 			limit: 25,
 			search: 'demo@',
 			searchMode: 'email-prefix',
 		});
+		component.updateSearchMode('exact');
+		component.updateSearch('   ');
+		component.submitSearch(new Event('submit'));
 		component.clearSearch();
-		await settle();
+		TestBed.tick();
 		expect(list).toHaveBeenLastCalledWith({ scope: 'resolved', limit: 25 });
 	});
 
-	it('surfaces refinement feedback for bounded searches and retries the current case', async () => {
+	it('surfaces refinement feedback for bounded searches and retries the current case', () => {
 		list.mockReturnValueOnce(
 			throwError(() => ({ code: 'functions/resource-exhausted' })),
 		);
-		await enable();
+		enable();
 		expect(component.listing().state).toBe('refine');
 		component.retryList();
-		await settle();
+		TestBed.tick();
 		expect(component.listing().state).toBe('ready');
 		detail.mockReturnValueOnce(
 			throwError(() => new Error('Synthetic case failure')),
 		);
 		component.open(entry.id);
-		await settle();
+		TestBed.tick();
 		expect(component.detail().state).toBe('error');
 		component.retryDetail();
-		await settle();
+		TestBed.tick();
 		expect(component.detail().state).toBe('ready');
 	});
 
-	it('puts registration and child actions inside the matching card and leaves notes at the case level', async () => {
-		const record = (id: string, index: number) => ({
-			id,
-			name: index ? 'Second Parent' : 'First Parent',
-			email: 'parent' + index + '@example.test',
-			appointment: index ? 'Dec 8, 10:00 AM' : 'Dec 10, 1:30 PM',
-			submitted: index
-				? '2026-11-16T19:47:00.000Z'
-				: '2026-11-15T16:12:00.000Z',
-			expectedRevision: '10:0',
-			availableActions: ['cancel', 'removeChild'] as const,
-			children: [
-				{
-					name: index ? 'Second Child' : 'First Child',
-					birthDate: '2018-05-01',
-					childIndex: 0,
+	it('counts only included children, including legacy records without flags', () => {
+		const flag = fc.option(fc.boolean(), { nil: undefined });
+		fc.assert(
+			fc.property(
+				fc.array(fc.record({ removed: flag, enabled: flag })),
+				(flags) => {
+					const children = flags.map((item, index) => ({
+						...item,
+						name: 'Child ' + index,
+						birthDate: '',
+					}));
+					const excluded = flags.filter(
+						(f) => f.removed || f.enabled === false,
+					);
+					expect(component.includedChildCount(children)).toBe(
+						flags.length - excluded.length,
+					);
 				},
-			],
-		});
-		const records = [record('DEMO-R2', 1), record('DEMO-R1', 0)] as const;
-		detail.mockReturnValueOnce(
-			of({ ...entry, registrations: ['DEMO-R2', 'DEMO-R1'], records }),
+			),
+			{ seed: 20261213, numRuns: 20 },
 		);
-		await enable();
-		component.open(entry.id);
-		await settle();
-		const page = fixture.nativeElement as HTMLElement;
-		const [first, second] = page.querySelectorAll<HTMLElement>(
-			'.comparison .record',
-		);
-		const facts = (card: HTMLElement): string[] =>
-			Array.from(
-				card.querySelectorAll('.record-facts dt, .record-facts dd'),
-				(field) => field.textContent.trim(),
-			);
-		expect(facts(first).slice(-4)).toEqual([
-			'Appointment',
-			'Dec 10, 1:30 PM',
-			'Submitted',
-			'Nov 15, 2026, 9:12 AM MT',
-		]);
-		expect(facts(second).slice(-4)).toEqual([
-			'Appointment',
-			'Dec 8, 10:00 AM',
-			'Submitted',
-			'Nov 16, 2026, 12:47 PM MT',
-		]);
-		expect(
-			first
-				.querySelector('section.tool-panel')
-				?.getAttribute('aria-label'),
-		).toBe('Registration actions First Parent (DEMO-R1)');
-		expect(
-			second
-				.querySelector('section.tool-panel')
-				?.getAttribute('aria-label'),
-		).toBe('Registration actions Second Parent (DEMO-R2)');
-		expect(
-			first
-				.querySelector('[aria-label^="Cancel registration"]')
-				?.getAttribute('aria-label'),
-		).toContain('First Parent (DEMO-R1)');
-		expect(
-			second.querySelector('.child-actions li')?.textContent,
-		).toContain('Second Child');
-		expect(
-			second
-				.querySelector('[aria-label^="Remove child"]')
-				?.getAttribute('aria-label'),
-		).toContain('Second Parent (DEMO-R2) Second Child');
-		expect(second.querySelector('[aria-label*="DEMO-R1"]')).toBeNull();
-		expect(page.querySelectorAll('.comparison textarea')).toHaveLength(0);
-		expect(
-			page.querySelector(
-				'[aria-labelledby="case-actions-title"] textarea',
-			)?.id,
-		).toBe('case-note');
-		expect(
-			page.querySelector('[aria-labelledby="case-actions-title"] select')
-				?.id,
-		).toBe('review-case-status');
 	});
-
-	it.each([
-		{ firstSubmitted: '', expectedFirst: 'DEMO-R2' },
-		{
-			firstSubmitted: '2026-11-15T16:12:00.000Z',
-			expectedFirst: 'DEMO-R1',
-		},
-	])(
-		'orders unknown times last and keeps ties stable ($firstSubmitted)',
-		async ({ firstSubmitted, expectedFirst }) => {
-			const record = (id: string, submitted: string) => ({
-				id,
-				name: id,
-				email: '',
-				appointment: '',
-				submitted,
-				children: [],
-			});
+	it('pairs each registration with its own details in chronological order, putting missing times last', () => {
+		enable();
+		const record = (id: string, submitted: string) => ({
+			id,
+			name: id,
+			email: '',
+			appointment: '',
+			submitted,
+			children: [],
+		});
+		const [a, b] = entry.registrations;
+		const early = '2026-11-15T16:12:00.000Z';
+		const late = '2026-11-16T19:47:00.000Z';
+		for (const [first, second, order] of [
+			[late, early, [b, a]],
+			['', early, [b, a]],
+			[late, late, [a, b]],
+			[early, late, [a, b]],
+		] as const) {
 			detail.mockReturnValueOnce(
 				of({
 					...entry,
-					registrations: ['DEMO-R1', 'DEMO-R2'],
-					records: [
-						record('DEMO-R1', firstSubmitted),
-						record('DEMO-R2', '2026-11-15T16:12:00.000Z'),
-					],
+					records: [record(a, first), record(b, second)],
 				}),
 			);
-			await enable();
 			component.open(entry.id);
-			await settle();
-			const page = fixture.nativeElement as HTMLElement;
+			component.retryDetail();
+			TestBed.tick();
 			expect(
-				page
-					.querySelector('.comparison .record')
-					?.getAttribute('aria-label'),
-			).toBe(expectedFirst);
-			if (!firstSubmitted) {
-				expect(
-					page.querySelector(
-						'[aria-label="DEMO-R1"] .record-facts dd:last-child',
-					)?.textContent,
-				).toContain('Not available');
-			}
-		},
-	);
+				component
+					.comparisonRecords()
+					.map(({ id, record }) => [id, record?.id]),
+			).toEqual(order.map((id) => [id, id]));
+		}
+		expect(component.formatAppointment(early)).toBe(
+			'Nov 15, 2026, 9:12 AM MT',
+		);
+		expect(component.formatAppointment('Dec 8, 10:00 AM')).toBe(
+			'Dec 8, 10:00 AM',
+		);
+		expect(component.formatAppointment('')).toBe('Not available');
+		expect(component.formatTime('bad')).toBe('Not available');
+	});
 
-	it('keeps a stable note ID on a lost receipt and clears detail after resolving from the open queue', async () => {
-		await enable();
+	it('rejects invalid status changes and ignores late replies for a different case', () => {
+		enable();
 		component.open(entry.id);
-		await settle();
+		TestBed.tick();
+		expect(component.comparisonRecords().map((r) => r.id)).toEqual(
+			entry.registrations,
+		);
+		for (const status of ['unknown', 'new']) {
+			component.updateStatusDraft(status);
+			component.saveStatus();
+		}
+		expect(setStatus).not.toHaveBeenCalled();
+		const response = new Subject<ReviewCaseDetail>();
+		setStatus.mockReturnValue(response);
+		component.updateStatusDraft('hold');
+		component.saveStatus();
+		component.open('NEXT');
+		response.next({ ...entry, status: 'hold' });
+		expect(component.selectedId()).toBe('NEXT');
+		expect(component.feedback()).toBe('');
+	});
+	it('keeps a stable note ID on a lost receipt and clears detail after resolving from the open queue', () => {
+		enable();
+		component.open(entry.id);
+		TestBed.tick();
 		const response = new Subject<
 			NonNullable<ReviewCaseDetail['notes']>[number]
 		>();
@@ -289,7 +260,12 @@ describe('RegistrationReviewPageComponent', () => {
 				),
 			)
 			.mockReturnValueOnce(response);
+		component.note.set('   ');
+		expect(component.noteValid()).toBe(false);
+		component.appendNote();
+		expect(appendNote).not.toHaveBeenCalled();
 		component.note.set('  Synthetic retry note  ');
+		expect(component.noteValid()).toBe(true);
 		component.appendNote();
 		expect(component.noteError()).toBe(true);
 		component.appendNote();
@@ -307,30 +283,22 @@ describe('RegistrationReviewPageComponent', () => {
 			at: entry.lastActionAt,
 		});
 		expect(component.note()).toBe('');
-		await settle();
-		const select = (fixture.nativeElement as HTMLElement).querySelector(
-			'select#review-case-status',
-		);
-		if (!(select instanceof HTMLSelectElement))
-			throw new Error('Review status selector missing.');
-		setStatus.mockReturnValueOnce(of({ ...entry, status: 'resolved' }));
-		select.value = 'resolved';
-		select.dispatchEvent(new Event('change'));
-		await settle();
+		TestBed.tick();
+		setStatus
+			.mockReturnValueOnce(throwError(() => new Error('offline')))
+			.mockReturnValueOnce(of({ ...entry, status: 'resolved' }));
+		component.updateStatusDraft('resolved');
 		expect(setStatus).not.toHaveBeenCalled();
-		const save = (
-			fixture.nativeElement as HTMLElement
-		).querySelector<HTMLButtonElement>(
-			'.case-status button[type="submit"]',
-		);
 		component.note.set('Unsaved handoff');
-		await settle();
-		expect(save?.disabled).toBe(true);
+		component.saveStatus();
+		expect(setStatus).not.toHaveBeenCalled();
 		component.note.set('');
-		await settle();
-		expect(save?.disabled).toBe(false);
-		save?.click();
-		await settle();
+		component.saveStatus();
+		expect(component.statusError()).toBe(true);
+		expect(component.selectedId()).toBe(entry.id);
+		component.saveStatus();
+		expect(component.statusError()).toBe(false);
+		TestBed.tick();
 		expect(setStatus).toHaveBeenCalledWith({
 			id: entry.id,
 			status: 'resolved',

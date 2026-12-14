@@ -1,14 +1,12 @@
 # Integrated test suite
 
-## Purpose
+Use the [business](../requirements/BUSINESS_REQUIREMENTS.md), [functional](../requirements/FUNCTIONAL_REQUIREMENTS.md) and [quality](../requirements/NON_FUNCTIONAL_REQUIREMENTS.md) requirements to select the feature below. Check the [executable specs](../../santashop-e2e/tests/) before reporting coverage.
 
-This document turns the business, functional, and non-functional requirements
-into an emulator-backed integrated test suite. Tests are grouped by user-facing
-feature so that a failure points to a business capability rather than an
-implementation layer.
+- Customer · [Entry](#feature-1-public-entry-language-and-operating-controls) · [Account](#feature-2-customer-account-and-session-access) · [Referral](#feature-3-registration-overview-referral-and-readiness) · [Children](#feature-4-child-management-and-eligibility) · [Appointments](#feature-5-appointment-selection-and-capacity) · [Submission](#feature-6-submission-confirmation-and-post-submission-changes) · [Help](#feature-7-profile-and-help)
+- Staff · [Access](#feature-8-staff-identity-authorization-and-navigation) · [Schedule](#feature-9-schedule-and-capacity-administration) · [Check-in](#feature-10-staff-lookup-and-event-day-check-in) · [Intake](#feature-11-staff-assisted-intake-and-communication-support)
+- Shared · [Reporting](#feature-12-reporting-seasonal-isolation-and-data-lifecycle) · [Quality](#feature-13-cross-cutting-quality) · [Spec map](#executable-spec-map) · [Limits](#coverage-boundaries)
 
-The executable baseline lives in `santashop-e2e/tests/`. Scenarios marked
-**Automated** must pass in the normal e2e command. Scenarios marked **Not automated**
+Scenarios marked **Automated** must pass in the normal e2e command. Scenarios marked **Not automated**
 remain part of the acceptance suite, but are not added as failing or skipped
 Playwright tests until the corresponding workflow and deterministic emulator
 setup exist.

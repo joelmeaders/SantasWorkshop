@@ -1,133 +1,154 @@
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
 import { createDefaultPublicParameters } from '@santashop/models';
+import * as fc from 'fast-check';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { AppSettingsService } from '../../../../shared/services/app-settings.service';
+import { provideCallables } from '../../../../../test-helpers';
 import { AppSettingsPage } from './app-settings.page';
+import { WaitingListSettingsComponent } from './waiting-list-settings.component';
 
-describe('AppSettingsPage', () => {
-	const read = vi.fn();
-	const publish = vi.fn();
-	let component: AppSettingsPage;
+describe('Owner settings', () => {
+	const read = vi.fn(),
+		publish = vi.fn(),
+		readWaiting = vi.fn(),
+		publishWaiting = vi.fn();
+	const defaults = createDefaultPublicParameters();
+	const current = { settings: defaults, etag: 'e1', version: '1' };
 	beforeEach(() => {
-		read.mockReset().mockResolvedValue({
-			settings: createDefaultPublicParameters(),
-			etag: 'etag-1',
-			version: '1',
-		});
-		publish.mockReset();
+		vi.resetAllMocks();
+		read.mockResolvedValue({ data: current });
 		TestBed.configureTestingModule({
 			providers: [
-				provideRouter([]),
-				{ provide: AppSettingsService, useValue: { read, publish,
-						readWaitingList: async (): Promise<object> => ({
-							settings: { joiningEnabled: false, emailSendingEnabled: false },
-							etag: 'waiting-1',
-							version: '1',
-						}),
-					},
-				},
+				AppSettingsPage,
+				WaitingListSettingsComponent,
+				provideCallables({
+					readPublicParametersSettings: read,
+					publishPublicParametersSettings: publish,
+					readWaitingListSettings: readWaiting,
+					publishWaitingListSettings: publishWaiting,
+				}),
 			],
 		});
-		component = TestBed.runInInjectionContext(() => new AppSettingsPage());
 	});
-	it('loads the full settings document and publishes edits with the loaded etag', async () => {
-		await component.reload();
-		component.form.controls.messageEs.setValue('Nuevo mensaje');
-		component.form.markAsDirty();
-		publish.mockResolvedValue({
-			settings: component.form.getRawValue(),
-			etag: 'etag-2',
-			version: '2',
-		});
-		await component.publish();
-		expect(publish).toHaveBeenCalledWith({
-			settings: expect.objectContaining({ messageEs: 'Nuevo mensaje' }),
-			expectedEtag: 'etag-1',
-		});
-		expect(component.form.pristine).toBe(true);
-		expect(component.status()).toBe('Published version 2.');
-		component.form.markAsDirty();
-		await component.publish();
-		expect(publish.mock.lastCall?.[0].expectedEtag).toBe('etag-2');
+
+	it('publishes the entire draft with the latest acknowledged version, once per edit', async () => {
+		const page = TestBed.inject(AppSettingsPage);
+		await page.publish();
+		const pending = page.reload();
+		expect(page.form.disabled).toBe(true);
+		await Promise.all([page.reload(), page.publish(), pending]);
+		expect(read).toHaveBeenCalledExactlyOnceWith({});
+		expect(page.form.enabled).toBe(true);
+		await page.publish();
+		expect(publish).not.toHaveBeenCalled();
+		let etag = current.etag;
+		await fc.assert(
+			fc.asyncProperty(
+				fc.string(),
+				fc.uuid(),
+				async (messageEs, next) => {
+					const settings = { ...defaults, messageEs };
+					page.form.controls.messageEs.setValue(messageEs);
+					page.form.markAsDirty();
+					publish
+						.mockClear()
+						.mockResolvedValue({
+							data: { settings, etag: next, version: '2' },
+						});
+					await Promise.all([page.publish(), page.publish()]);
+					expect(publish).toHaveBeenCalledExactlyOnceWith({
+						settings,
+						expectedEtag: etag,
+					});
+					expect(page.form.pristine).toBe(true);
+					expect(page.status()).toBe('Published version 2.');
+					etag = next;
+				},
+			),
+			{ seed: 20261213, numRuns: 12 },
+		);
 	});
+
 	it.each(['functions/aborted', 'functions/unavailable'])(
-		'preserves all unsaved edits after %s',
+		'preserves pending changes after %s and a malformed read until a successful reload',
 		async (code) => {
-			await component.reload();
-			component.form.controls.messageEn.setValue('Unsaved');
-			component.form.controls.admin.controls.checkinEnabled.setValue(
-				false,
-			);
-			component.form.markAsDirty();
+			const page = TestBed.inject(AppSettingsPage);
+			await page.reload();
+			page.form.patchValue({
+				messageEn: 'Unsaved',
+				admin: { checkinEnabled: false },
+			});
+			page.form.markAsDirty();
+			const draft = page.form.getRawValue();
 			publish.mockRejectedValue(
 				Object.assign(new Error('Unavailable'), { code }),
 			);
-			await component.publish();
-			expect(component.form.getRawValue().messageEn).toBe('Unsaved');
-			expect(component.form.getRawValue().admin.checkinEnabled).toBe(
-				false,
-			);
-			expect(component.form.dirty).toBe(true);
-			expect(component.error()).not.toBe('');
-			expect(component.busy()).toBe(false);
+			read.mockResolvedValueOnce({
+				data: { settings: {}, etag: 'invalid', version: 'bad' },
+			});
+			for (const request of [() => page.publish(), () => page.reload()]) {
+				await request();
+				expect(page.form.getRawValue()).toEqual(draft);
+				expect(page.version()).toBe('1');
+				expect(page.form.dirty).toBe(true);
+				expect(page.error()).not.toBe('');
+				expect(page.busy()).toBe(false);
+			}
+			await page.reload();
+			expect(page.form.pristine).toBe(true);
+			expect(page.form.getRawValue()).toEqual(defaults);
 		},
 	);
-	it('does not allow publishing before a successful read or without changes', async () => {
-		await component.publish();
-		await component.reload();
-		await component.publish();
-		expect(publish).not.toHaveBeenCalled();
-	});
-	it('rejects malformed loaded settings and preserves edits when reload fails', async () => {
-		await component.reload();
-		component.form.controls.messageEn.setValue('Keep this');
-		component.form.markAsDirty();
-		read.mockResolvedValue({
-			settings: {},
-			etag: 'invalid',
-			version: 'bad',
+
+	it('publishes waiting-list membership and email consent independently, preserving unconfirmed changes', async () => {
+		const page = TestBed.inject(WaitingListSettingsComponent);
+		readWaiting.mockRejectedValueOnce(new Error('offline'));
+		await page.reload();
+		expect(page.loaded()).toBe(false);
+		expect(page.error()).toContain('could not be loaded');
+		await page.publish();
+		expect(publishWaiting).not.toHaveBeenCalled();
+		const flags = fc.record({
+			joiningEnabled: fc.boolean(),
+			emailSendingEnabled: fc.boolean(),
 		});
-		await component.reload();
-		expect(component.form.getRawValue().messageEn).toBe('Keep this');
-		expect(component.version()).toBe('1');
-		expect(component.form.dirty).toBe(true);
-	});
-	it('discards edits only after an explicit successful reload', async () => {
-		const savedBanner = 'Published test banner';
-		read.mockResolvedValue({
-			settings: {
-				...createDefaultPublicParameters(),
-				messageEn: savedBanner,
-			},
-			etag: 'etag-1',
-			version: '1',
-		});
-		await component.reload();
-		component.form.controls.messageEn.setValue('Discard');
-		component.form.markAsDirty();
-		await component.reload();
-		expect(component.form.pristine).toBe(true);
-		expect(component.form.getRawValue().messageEn).toBe(savedBanner);
-	});
-	it('coalesces user actions while a request is pending', async () => {
-		let resolveRead!: (value: unknown) => void;
-		read.mockReturnValue(
-			new Promise((resolve) => {
-				resolveRead = resolve;
+		await fc.assert(
+			fc.asyncProperty(flags, fc.uuid(), async (settings, etag) => {
+				const initial = {
+					joiningEnabled: false,
+					emailSendingEnabled: false,
+				};
+				readWaiting.mockResolvedValue({
+					data: { settings: initial, etag },
+				});
+				publishWaiting
+					.mockClear()
+					.mockRejectedValueOnce(new Error('conflict'))
+					.mockResolvedValue({ data: { settings, etag: 'next' } });
+				await page.reload();
+				expect(page.form.getRawValue()).toEqual(initial);
+				await page.publish();
+				expect(publishWaiting).not.toHaveBeenCalled();
+				page.form.setValue(settings);
+				page.form.markAsDirty();
+				await Promise.all([
+					page.publish(),
+					page.publish(),
+					page.reload(),
+				]);
+				expect(publishWaiting).toHaveBeenCalledExactlyOnceWith({
+					settings,
+					expectedEtag: etag,
+				});
+				expect(page.form.getRawValue()).toEqual(settings);
+				expect(page.form.enabled && page.form.dirty).toBe(true);
+				expect(page.saved()).toBe(false);
+				expect(page.error()).toContain('not confirmed');
+				await page.publish();
+				expect(page.saved()).toBe(true);
+				expect(page.form.pristine).toBe(true);
+				expect(page.error()).toBe('');
 			}),
+			{ seed: 20261213, numRuns: 12 },
 		);
-		const pending = component.reload();
-		await component.reload();
-		await component.publish();
-		expect(read).toHaveBeenCalledTimes(1);
-		expect(component.form.disabled).toBe(true);
-		resolveRead({
-			settings: createDefaultPublicParameters(),
-			etag: 'e',
-			version: '1',
-		});
-		await pending;
-		expect(component.form.enabled).toBe(true);
 	});
 });

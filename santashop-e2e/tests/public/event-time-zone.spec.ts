@@ -29,7 +29,9 @@ test.describe('appointment time zone', () => {
 	}) => {
 		await clearData();
 		await seedScenario('create-account-enabled');
-		await setBookingClock(e2eDateTime(12, 1, 0));
+		const bookingStart = e2eDateTime(12, 1, 0);
+		await page.clock.install({ time: new Date(bookingStart) });
+		await setBookingClock(bookingStart);
 		await seedDateTimeSlots([
 			{
 				id: 'denver-late-slot',

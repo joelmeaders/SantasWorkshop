@@ -1,29 +1,38 @@
 # Project documentation
 
-Keep maintained project guidance here. Each page describes a contract, design,
-procedure, requirement, or source inventory that remains useful until the
-implementation or policy changes.
+Start with [workspace setup](../README.md) or [contributor instructions](../AGENTS.md). Follow the task below to the guide that owns the decision.
 
 ## Start here
 
-| Topic | Maintained reference |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Workspace setup and commands | [Root README](../README.md) |
-| Contributor rules | [AGENTS.md](../AGENTS.md) |
-| Customer architecture | [Customer app](app/ARCHITECTURE_OVERVIEW.md) |
-| Admin architecture and reads | [Admin app](admin/ARCHITECTURE_OVERVIEW.md), [data freshness](admin/DATA_FRESHNESS.md) |
-| Analytics and report definitions | [Event contract, legacy reports, and GA4 validation](analytics-and-reporting.md) |
-| Backend handlers and runtime paths | [Functions reference](functions-reference.md), [runtime call boundaries](function-call-map.md) |
-| Business and acceptance contracts | [Business](requirements/BUSINESS_REQUIREMENTS.md), [functional](requirements/FUNCTIONAL_REQUIREMENTS.md), [non-functional](requirements/NON_FUNCTIONAL_REQUIREMENTS.md) requirements |
-| Configuration and credentials | [Configuration](SECRETS_AND_CONFIGURATION.md), [Remote Config](remote-config.md) |
-| Email authoring and review | [Bilingual templates](email-templates.md) |
-| Waiting-list membership and campaigns | [Waiting list](waiting-list.md) |
-| Test coverage and acceptance | [Test coverage](test-coverage.md), [integrated suite](testing/integrated-test-suite.md) |
-| Browser test procedure | [Browser flows](browser-flow-testing.md), [emulator E2E](testing/e2e.md) |
-| UI development and visual tests | [Storybook](storybook.md) |
-| Deployment and operations | [Release procedure](release-readiness.md), [yearly startup](yearly-startup.md) |
-| Load and resource validation | [Load harness](../scripts/load/acceptance.md), [resource sizing](../scripts/load/resource-sizing.md) |
-| Browser updates and caching | [Service worker](service-worker-caching.md) |
+### Define or change a feature
+
+- Trace an outcome from [business policy](requirements/BUSINESS_REQUIREMENTS.md) through [functional behavior](requirements/FUNCTIONAL_REQUIREMENTS.md) and [quality constraints](requirements/NON_FUNCTIONAL_REQUIREMENTS.md) to [acceptance scenarios](testing/integrated-test-suite.md).
+- Follow [customer routes](app/ARCHITECTURE_OVERVIEW.md) or [staff workflows](admin/ARCHITECTURE_OVERVIEW.md). Check [admin data freshness](admin/DATA_FRESHNESS.md) before changing reads.
+- Check the [Functions inventory](functions-reference.md) for handlers and the [runtime call map](function-call-map.md) for side effects and stop conditions.
+- Look up [waiting-list campaigns](waiting-list.md), [bilingual email templates](email-templates.md) or [analytics and reporting](analytics-and-reporting.md).
+
+### Work in a package
+
+[Customer](../santashop-app/README.md) · [Admin](../santashop-admin/README.md) · [Core](../santashop-core/README.md) · [Models](../santashop-models/src/index.ts) · [Functions](../santashop-functions/README.md) · [Playwright](../santashop-e2e/README.md)
+
+### Verify a change
+
+- [Choose a test and compare coverage](test-coverage.md). Use the [frontend skill](../.agents/skills/angular-ionic-frontend/SKILL.md) for stack-specific workflows.
+- Exercise isolated UI in [Storybook](storybook.md). Read [browser safety](browser-flow-testing.md) before [emulator journeys](testing/e2e.md).
+- Inspect [emulator fixtures](../santashop-functions/src/fn/README.md) or [invoke Functions locally](../santashop-functions/FUNCTIONS_SHELL_GUIDE.md).
+- Check [CI target selection](ci-selection.md) to see which jobs a change affects.
+
+### Configure and operate the service
+
+- Set up [credentials and environments](SECRETS_AND_CONFIGURATION.md) or change [Remote Config](remote-config.md).
+- Follow [release gates](release-readiness.md), [browser update behavior](service-worker-caching.md) and [yearly startup](yearly-startup.md).
+- Review [hosted load acceptance](../scripts/load/acceptance.md) and [resource sizing](../scripts/load/resource-sizing.md) before using the [load harness](../scripts/load/README.md).
+
+## Maintain a guide
+
+State the task and target environment first. Put safety checks before commands. Link to the owning procedure for shared steps. Keep examples tied to observable outcomes and distinguish requirements from implemented behavior.
+
+When behavior changes, update the guide with the code. Check relative links, heading anchors and commands against the current package scripts. Report what you verified and which environments remain untested.
 
 ## Where records belong
 
@@ -79,9 +88,5 @@ Use an OS temporary directory outside the repository if the report must be saved
 report its path and migrate it when the vault becomes available. Do not silently
 fall back to repository documentation or claim the archive is complete.
 
-Keep secrets and credentials out of notes. Do not
-copy dependency caches, generated build trees, or unrelated personal notes into
+Keep secrets and credentials out of notes. Do not copy dependency caches, generated build trees, or unrelated personal notes into
 the project archive.
-
-Update maintained docs with code changes. Store acceptance results in the vault,
-not as dated files or appended execution logs in this directory.

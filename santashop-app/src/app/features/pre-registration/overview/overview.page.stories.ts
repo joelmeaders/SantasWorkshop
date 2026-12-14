@@ -19,15 +19,7 @@ const emptyDraftRegistration = {
 	dateTimeSlot: undefined,
 };
 
-let renderedReadyControls: CustomerStoryControls | undefined;
 let renderedReadinessControls: CustomerStoryControls | undefined;
-const createReadyControls = (): CustomerStoryControls => {
-	const controls = createCustomerStoryControls({
-		registration: draftRegistration,
-	});
-	renderedReadyControls = controls;
-	return controls;
-};
 const createReadinessControls = (): CustomerStoryControls => {
 	const controls = createCustomerStoryControls({
 		registration: emptyDraftRegistration,
@@ -54,30 +46,31 @@ export default meta;
 type Story = StoryObj<OverviewPage>;
 
 export const ReadyToSubmit: Story = {
-	decorators: customerStoryDecorators({ controls: createReadyControls }),
+	decorators: customerStoryDecorators({ registration: draftRegistration }),
 	play: async ({ canvasElement }) => {
-		if (!renderedReadyControls)
-			throw new Error('Overview controls were not created');
 		const canvas = within(canvasElement);
 		expect(
 			canvas.getByRole('heading', { name: /registration/i, level: 1 }),
 		).toBeVisible();
 		expect(canvas.getByText('Maya Garcia')).toBeVisible();
-		const nudge = canvasElement.querySelector(
-			'#reviewAndSubmitButton',
-		) as HTMLIonButtonElement;
-		await userEvent.click(nudge);
-		await waitFor(() =>
-			expect(
-				canvasElement.querySelector('#reviewAndSubmitButton'),
-			).toBeNull(),
-		);
+		const review = (): HTMLIonButtonElement | null =>
+			canvasElement.querySelector('#reviewAndSubmitButton');
+		const editChild = (): Element | null =>
+			canvasElement.querySelector('[data-child-id="101"]');
+		expect(editChild()).toBeVisible();
+		expect(getIonButton(canvasElement, /change time/i)).toBeVisible();
+		await userEvent.click(getIonButton(canvasElement, /review & submit/i));
+		await waitFor(() => expect(review()).toBeNull());
+		expect(editChild()).toBeNull();
+		expect(canvas.queryByText(/change time/i)).toBeNull();
+		window.dispatchEvent(new Event('online'));
+		await waitFor(() => expect(review()).toBeVisible());
+		await userEvent.click(getIonButton(canvasElement, /review & submit/i));
+		await waitFor(() => expect(review()).toBeNull());
 		await userEvent.click(getIonButton(canvasElement, /make changes/i));
-		await waitFor(() =>
-			expect(
-				canvasElement.querySelector('#reviewAndSubmitButton'),
-			).toBeInTheDocument(),
-		);
+		await waitFor(() => expect(review()).toBeVisible());
+		expect(editChild()).toBeVisible();
+		expect(getIonButton(canvasElement, /change time/i)).toBeVisible();
 	},
 };
 

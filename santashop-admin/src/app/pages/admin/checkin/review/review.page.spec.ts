@@ -1,290 +1,234 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { ReviewPage } from './review.page';
-import { provideActivatedRouteMock } from '../../../../../test-helpers';
-import { provideRouter, Router } from '@angular/router';
-import { BehaviorSubject, of } from 'rxjs';
+import { TestBed } from '@angular/core/testing';
+import { ActivatedRoute, Router } from '@angular/router';
+import { BehaviorSubject, firstValueFrom, of, throwError } from 'rxjs';
 import { AlertController, ModalController } from '@ionic/angular/standalone';
-import {
-	AppStateService,
-	AuthService,
-	FunctionsWrapper,
-} from '@santashop/core/admin/firestore';
+import { AppStateService, AuthService } from '@santashop/core/admin/firestore';
+import type { Registration } from '@santashop/models';
+import { provideCallables } from '../../../../../test-helpers';
 import { CheckInContextService } from '../../../../shared/services/check-in-context.service';
 import { CheckInService } from '../../../../shared/services/check-in.service';
 import { LookupService } from '../../../../shared/services/lookup.service';
 import { DateTimeModalService } from '../../../../shared/components/date-time-modal/date-time-modal.service';
-
-const registration = (): Record<string, unknown> => ({
-	uid: 'customer-1',
-	qrcode: 'ABCDEFGH',
-	emailAddress: 'family@example.test',
-	children: [{ id: 1, firstName: 'Ava' }],
-	dateTimeSlot: { id: 'slot-1', dateTime: new Date('2026-12-10T10:00:00Z') },
-});
+import { ReviewPage } from './review.page';
 
 describe('ReviewPage', () => {
-	let component: ReviewPage;
-	const isAdmin$ = new BehaviorSubject(true);
-	const isOwner$ = new BehaviorSubject(false);
-	let fixture: ComponentFixture<ReviewPage>;
-	let currentRegistration: BehaviorSubject<Record<string, unknown>>;
-	const setRegistration = vi.fn();
-	const setCheckIn = vi.fn();
-	const setBlockedScan = vi.fn();
-	const reset = vi.fn();
-	const checkIn = vi.fn();
-	const callable = vi.fn();
-	const callableWrapper = vi.fn(() => callable);
-	const alert = {
-		present: vi.fn().mockResolvedValue(undefined),
-		onDidDismiss: vi.fn().mockResolvedValue({ role: 'cancel' }),
+	const child = {
+		id: 1,
+		firstName: 'Ava',
+		lastName: 'Family',
+		dateOfBirth: new Date(2018, 2, 4),
+		enabled: true,
 	};
-	const createAlert = vi.fn().mockResolvedValue(alert);
-	const modal = {
-		present: vi.fn().mockResolvedValue(undefined),
-		onDidDismiss: vi.fn().mockResolvedValue({ data: undefined }),
+	const registration: Registration = {
+		uid: 'customer-1',
+		qrcode: 'ABCDEFGH',
+		qrCodeStoragePath: 'qr/1',
+		emailAddress: 'family@example.test',
+		children: [child],
+		dateTimeSlot: {
+			id: 'slot-1',
+			dateTime: new Date('2026-12-10T10:00:00Z'),
+		},
 	};
-	const createModal = vi.fn().mockResolvedValue(modal);
-
-	beforeEach(async () => {
+	const isAdmin$ = new BehaviorSubject(true),
+		allowCancelRegistration$ = new BehaviorSubject(true);
+	const navigate = vi.fn(),
+		checkIn = vi.fn(),
+		lookup = vi.fn(),
+		cancel = vi.fn(),
+		move = vi.fn();
+	const decision = vi.fn(),
+		selection = vi.fn();
+	const alert = vi
+		.fn()
+		.mockResolvedValue({ present: vi.fn(), onDidDismiss: decision });
+	const modal = vi
+		.fn()
+		.mockResolvedValue({ present: vi.fn(), onDidDismiss: selection });
+	let page: ReviewPage, context: CheckInContextService;
+	beforeEach(() => {
+		vi.clearAllMocks();
 		isAdmin$.next(true);
-		isOwner$.next(false);
-		currentRegistration = new BehaviorSubject(registration());
-		setRegistration.mockReset();
-		setRegistration.mockImplementation((value) =>
-			currentRegistration.next(value),
-		);
-		setCheckIn.mockReset();
-		setBlockedScan.mockReset();
-		reset.mockReset();
-		checkIn.mockReset();
-		callable.mockReset();
-		callable.mockResolvedValue({ data: true });
-		callableWrapper.mockClear();
-		alert.present.mockClear();
-		alert.onDidDismiss.mockReset();
-		alert.onDidDismiss.mockResolvedValue({ role: 'cancel' });
-		createAlert.mockClear();
-		modal.present.mockClear();
-		modal.onDidDismiss.mockReset();
-		modal.onDidDismiss.mockResolvedValue({ data: undefined });
-		createModal.mockClear();
+		allowCancelRegistration$.next(true);
+		decision.mockResolvedValue({ role: 'cancel' });
+		selection.mockResolvedValue({});
 		TestBed.configureTestingModule({
-			imports: [ReviewPage],
 			providers: [
-				provideActivatedRouteMock(),
-				{ provide: AuthService, useValue: { isAdmin$, isOwner$ } },
+				ReviewPage,
+				provideCallables({
+					undoRegistration: cancel,
+					changeRegistrationDateTime: move,
+				}),
 				{
-					provide: CheckInContextService,
-					useValue: {
-						currentRegistration$: currentRegistration,
-						inputMethod$: of('manual'),
-						setRegistration,
-						setCheckIn,
-						setBlockedScan,
-						resetRegistration: vi.fn(),
-						reset,
-					},
-				},
-				{
-					provide: LookupService,
-					useValue: {
-						getRegistrationByQrCode$: vi.fn(() => of(undefined)),
-					},
-				},
-				{ provide: CheckInService, useValue: { checkIn } },
-
-				{
-					provide: DateTimeModalService,
-					useValue: { availableSlots$: of([]) },
+					provide: AuthService,
+					useValue: { isAdmin$, currentUser$: of({ uid: 'staff' }) },
 				},
 				{
 					provide: AppStateService,
 					useValue: {
 						checkinEnabled$: of(true),
-						allowCancelRegistration$: of(true),
+						allowCancelRegistration$,
 					},
 				},
-				{ provide: FunctionsWrapper, useValue: { callableWrapper } },
-				{ provide: AlertController, useValue: { create: createAlert } },
-				{ provide: ModalController, useValue: { create: createModal } },
-				provideRouter([]),
+				{
+					provide: ActivatedRoute,
+					useValue: { snapshot: { params: { qrcode: 'NEXTCODE' } } },
+				},
+				{ provide: Router, useValue: { navigate } },
+				{
+					provide: LookupService,
+					useValue: { getRegistrationByQrCode$: lookup },
+				},
+				{ provide: CheckInService, useValue: { checkIn } },
+				{
+					provide: DateTimeModalService,
+					useValue: { availableSlots$: of([]) },
+				},
+				{ provide: AlertController, useValue: { create: alert } },
+				{ provide: ModalController, useValue: { create: modal } },
 			],
-		}).compileComponents();
-
-		fixture = TestBed.createComponent(ReviewPage);
-		component = fixture.componentInstance;
-		await fixture.whenStable();
-	});
-
-	it('omits shopper access for all Check-in roles without loading access data', async () => {
-		const panel = (): HTMLElement | null =>
-			fixture.nativeElement.querySelector('admin-shopper-access-panel');
-		expect(panel()).toBeNull();
-
-		isAdmin$.next(false);
-		await fixture.whenStable();
-		expect(panel()).toBeNull();
-
-		isOwner$.next(true);
-		await fixture.whenStable();
-		expect(panel()).toBeNull();
-		expect(callableWrapper).not.toHaveBeenCalledWith(
-			'callableGetShopperAccess',
-		);
-	});
-
-	it('hides forbidden reservation actions for check-in staff and clears them when roles change', async () => {
-		expect(fixture.nativeElement.textContent).toContain('Change Date/Time');
-		expect(
-			fixture.nativeElement.querySelector('.page-actions').textContent,
-		).toContain('Cancel Registration');
-		isAdmin$.next(false);
-		await fixture.whenStable();
-		expect(fixture.nativeElement.textContent).not.toContain(
-			'Change Date/Time',
-		);
-		expect(
-			fixture.nativeElement.querySelector('.page-actions').textContent,
-		).not.toContain('Cancel Registration');
-		expect(fixture.nativeElement.textContent).toContain('Yes, check in');
-		await component.cancelReservation();
-		await component.editDateTime();
-		expect(createAlert).not.toHaveBeenCalled();
-		expect(createModal).not.toHaveBeenCalled();
-		expect(callable).not.toHaveBeenCalled();
-	});
-	it('updates children in the current review registration', async () => {
-		await component.removeChild(1);
-		await component.addChild({ id: 2, firstName: 'Noah' } as never);
-		await component.editChild({ id: 2, firstName: 'Nora' } as never);
-
-		expect(setRegistration).toHaveBeenCalledTimes(3);
-		expect(
-			(
-				currentRegistration.value as {
-					children: { id: number; firstName: string }[];
-				}
-			).children,
-		).toEqual([{ id: 2, firstName: 'Nora' }]);
-		expect(component.wasEdited).toBe(true);
-	});
-
-	it('applies a selected date-time slot and marks the review as edited', async () => {
-		const newSlot = {
-			id: 'slot-2',
-			dateTime: new Date('2026-12-11T11:00:00Z'),
-		};
-		modal.onDidDismiss.mockResolvedValue({ data: newSlot });
-
-		await component.editDateTime();
-
-		expect(createModal).toHaveBeenCalledOnce();
-		expect(callableWrapper).toHaveBeenCalledWith(
-			'changeRegistrationDateTime',
-		);
-		expect(callable).toHaveBeenCalledWith({
-			mutationId: expect.any(String),
-			slotId: 'slot-2',
-			registrationUid: 'customer-1',
 		});
-		expect(component.wasEdited).toBe(true);
+		context = TestBed.inject(CheckInContextService);
+		context.setRegistration(registration, 'manual');
+		page = TestBed.inject(ReviewPage);
 	});
 
-	it('removes a date-time slot when the modal explicitly returns no selection', async () => {
-		modal.onDidDismiss.mockResolvedValue({ data: null });
-
-		await component.editDateTime();
-
-		expect(callable).not.toHaveBeenCalled();
-		expect(
-			(currentRegistration.value as { dateTimeSlot?: unknown })
-				.dateTimeSlot,
-		).toBeUndefined();
-		expect(setRegistration).toHaveBeenCalledWith(currentRegistration.value);
-		expect(component.wasEdited).toBe(true);
+	it('revokes reservation changes immediately and only cancels a confirmed, identified registration', async () => {
+		isAdmin$.next(false);
+		await page.cancelReservation();
+		await page.editDateTime();
+		expect(modal).not.toHaveBeenCalled();
+		isAdmin$.next(true);
+		allowCancelRegistration$.next(false);
+		await page.cancelReservation();
+		expect(alert).not.toHaveBeenCalled();
+		allowCancelRegistration$.next(true);
+		await page.cancelReservation();
+		expect(cancel).not.toHaveBeenCalled();
+		decision.mockResolvedValue({ role: 'confirm' });
+		await page.cancelReservation();
+		expect(cancel).toHaveBeenCalledExactlyOnceWith({
+			uid: registration.uid,
+			mutationId: expect.any(String),
+		});
+		expect(navigate).toHaveBeenCalledWith(['admin/landing']);
 	});
 
-	it('presents a date-time error without mutating the selected slot', async () => {
-		const newSlot = {
+	it('drops stale edits and cannot check in a departed shopper while resolving another code', async () => {
+		await page.removeChild(1);
+		await page.addChild({ ...child, id: 2, firstName: 'Noah' });
+		await page.editChild({ ...child, id: 2, firstName: 'Nora' });
+		expect(page.registration()?.children).toEqual([
+			{ ...child, id: 2, firstName: 'Nora' },
+		]);
+		expect(page.wasEdited).toBe(true);
+		page.ionViewWillLeave();
+		await page.addChild(child);
+		await page.editChild(child);
+		await page.removeChild(1);
+		await page.checkIn();
+		expect(page.registration()).toBeUndefined();
+		expect(checkIn).not.toHaveBeenCalled();
+		const next = { ...registration, uid: 'other', qrcode: 'NEXTCODE' };
+		lookup.mockReturnValue(of(next));
+		await page.ionViewDidEnter();
+		expect(lookup).toHaveBeenCalledWith(next.qrcode);
+		expect(page.registration()).toEqual(next);
+		expect(page.wasEdited).toBe(false);
+	});
+
+	it('offers search recovery after a missing registration', async () => {
+		page.ionViewWillLeave();
+		lookup.mockReturnValue(throwError(() => new Error('Missing')));
+		decision.mockResolvedValue({ role: 'search' });
+		await page.ionViewDidEnter();
+		await vi.waitFor(() =>
+			expect(navigate).toHaveBeenCalledWith(['admin/search']),
+		);
+		expect(page.registration()).toBeUndefined();
+	});
+
+	it('only applies acknowledged slot changes, distinguishing dismissal from explicit removal', async () => {
+		const slot = {
 			id: 'slot-2',
 			dateTime: new Date('2026-12-11T11:00:00Z'),
 		};
-		modal.onDidDismiss.mockResolvedValue({ data: newSlot });
-		callable.mockRejectedValue(new Error('Slot unavailable'));
-
-		await component.editDateTime();
-
-		expect(createAlert).toHaveBeenCalledWith(
+		await page.editDateTime();
+		selection.mockResolvedValueOnce({ data: { dateTime: slot.dateTime } });
+		await page.editDateTime();
+		expect(move).not.toHaveBeenCalled();
+		expect(alert).toHaveBeenCalledWith(
+			expect.objectContaining({ message: 'Appointment ID is required.' }),
+		);
+		selection.mockResolvedValue({ data: slot });
+		move.mockRejectedValueOnce(new Error('Slot unavailable'));
+		await page.editDateTime();
+		expect(alert).toHaveBeenCalledWith(
 			expect.objectContaining({
 				header: 'Error changing date/time',
 				message: 'Slot unavailable',
 			}),
 		);
-		expect(
-			(currentRegistration.value as { dateTimeSlot: { id: string } })
-				.dateTimeSlot.id,
-		).toBe('slot-1');
+		expect(page.registration()).toEqual(registration);
+		expect(page.wasEdited).toBe(false);
+		await page.editDateTime();
+		expect(move).toHaveBeenLastCalledWith({
+			mutationId: expect.any(String),
+			slotId: slot.id,
+			registrationUid: registration.uid,
+		});
+		expect(page.registration()?.dateTimeSlot).toEqual(slot);
+		expect(page.wasEdited).toBe(true);
+		selection.mockResolvedValue({ data: null });
+		await page.editDateTime();
+		expect(page.registration()?.dateTimeSlot).toBeUndefined();
+		expect(move).toHaveBeenCalledTimes(2);
 	});
 
-	it('routes a successful check-in to confirmation with the preserved input method', async () => {
-		checkIn.mockResolvedValue(4);
-		const navigate = vi
-			.spyOn(TestBed.inject(Router), 'navigate')
-			.mockResolvedValue(true);
-
-		await component.checkIn();
-
-		expect(checkIn).toHaveBeenCalledWith(
-			currentRegistration.value,
-			false,
-			'manual',
-		);
-		expect(setCheckIn).toHaveBeenCalledWith(4, 'ABCDEFGH');
+	it('preserves the input method and passes the coupon count to confirmation', async () => {
+		checkIn.mockResolvedValueOnce(4);
+		await page.checkIn();
+		expect(checkIn).toHaveBeenCalledWith(registration, false, 'manual');
+		expect(await firstValueFrom(context.checkin$)).toEqual({
+			count: 4,
+			code: registration.qrcode,
+		});
 		expect(navigate).toHaveBeenCalledWith(['/admin/checkin/confirmation']);
 	});
 
-	it('sends duplicate-risk errors to the blocked scan view', async () => {
-		const details = {
-			disposition: 'duplicate-risk',
-			registration: currentRegistration.value,
-			attempt: { inputMethod: 'manual' },
-		};
-		checkIn.mockRejectedValue({ details });
-		const navigate = vi
-			.spyOn(TestBed.inject(Router), 'navigate')
-			.mockResolvedValue(true);
+	it.each(['duplicate-accidental', 'duplicate-risk', 'cancelled'])(
+		'retains the scanned code for a %s block',
+		async (disposition) => {
+			const details = {
+				disposition,
+				registration,
+				attempt: { inputMethod: 'manual' },
+			};
+			checkIn.mockRejectedValueOnce({ details });
+			await page.checkIn();
+			expect(await firstValueFrom(context.blockedScan$)).toEqual({
+				...details,
+				scannedCode: registration.qrcode,
+			});
+			expect(navigate).toHaveBeenCalledWith([
+				'/admin/checkin/duplicate',
+				registration.uid,
+			]);
+		},
+	);
 
-		await component.checkIn();
-
-		expect(setBlockedScan).toHaveBeenCalledWith(
-			details,
-			currentRegistration.value?.['qrcode'],
-		);
-		expect(navigate).toHaveBeenCalledWith([
-			'/admin/checkin/duplicate',
-			'customer-1',
-		]);
-	});
-
-	it('shows ordinary check-in errors, resets context, and returns to scanning', async () => {
-		checkIn.mockRejectedValue(new Error('Network unavailable'));
-		alert.onDidDismiss.mockResolvedValue({ role: 'dismiss' });
-		const navigate = vi
-			.spyOn(TestBed.inject(Router), 'navigate')
-			.mockResolvedValue(true);
-
-		await component.checkIn();
-
-		expect(createAlert).toHaveBeenCalledWith(
+	it('clears the current registration on ordinary check-in errors', async () => {
+		checkIn.mockRejectedValueOnce(new Error('Network unavailable'));
+		await page.checkIn();
+		expect(alert).toHaveBeenCalledWith(
 			expect.objectContaining({
 				header: 'Error checking in',
 				message: 'Network unavailable',
 				buttons: ['OK'],
 			}),
 		);
-		expect(reset).toHaveBeenCalledOnce();
+		expect(page.registration()).toBeUndefined();
 		expect(navigate).toHaveBeenCalledWith(['/admin/checkin/scan']);
 	});
 });

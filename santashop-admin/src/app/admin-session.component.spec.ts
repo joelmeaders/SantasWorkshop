@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
-import { provideRouter, Router } from '@angular/router';
-import { AuthService, AppStateService } from '@santashop/core/admin/firestore';
-import { BehaviorSubject, firstValueFrom, of } from 'rxjs';
+import { Router } from '@angular/router';
+import { AuthService } from '@santashop/core/admin/firestore';
+import { BehaviorSubject, firstValueFrom } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { AdminSessionComponent } from './admin-session.component';
 import { CheckInContextService } from './shared/services/check-in-context.service';
@@ -13,34 +13,17 @@ describe('AdminSessionComponent', () => {
 			const currentUser$ = new BehaviorSubject<{ uid: string } | null>({
 				uid: 'staff-a',
 			});
+			const navigate = vi.fn();
 			TestBed.configureTestingModule({
-				imports: [AdminSessionComponent],
 				providers: [
-					provideRouter([]),
-					{
-						provide: AuthService,
-						useValue: {
-							currentUser$,
-							isAdmin$: of(false),
-							isOwner$: of(false),
-						},
-					},
-					{
-						provide: AppStateService,
-						useValue: {
-							checkinEnabled$: of(true),
-							onsiteRegistrationEnabled$: of(false),
-							preRegistrationEnabled$: of(false),
-						},
-					},
+					{ provide: AuthService, useValue: { currentUser$ } },
+					{ provide: Router, useValue: { navigateByUrl: navigate } },
 				],
+			}).overrideComponent(AdminSessionComponent, {
+				set: { template: '', imports: [] },
 			});
-			const navigate = vi
-				.spyOn(TestBed.inject(Router), 'navigateByUrl')
-				.mockResolvedValue(true);
 			const fixture = TestBed.createComponent(AdminSessionComponent);
-			await fixture.whenStable();
-			const oldContext = fixture.debugElement.injector.get(
+			const oldContext = fixture.componentRef.injector.get(
 				CheckInContextService,
 			);
 			oldContext.setCheckIn(2, 'old-code');
@@ -49,16 +32,13 @@ describe('AdminSessionComponent', () => {
 			currentUser$.next(nextUser);
 			expect(fixture.componentInstance.sessionActive()).toBe(false);
 			expect(navigate).toHaveBeenCalledWith('/', { replaceUrl: true });
-			await fixture.whenStable();
-			expect(
-				fixture.nativeElement.querySelector('ion-router-outlet'),
-			).toBeNull();
+
 			expect(await firstValueFrom(oldContext.checkin$)).toBeUndefined();
 			fixture.destroy();
 
 			currentUser$.next({ uid: 'staff-b' });
 			const nextFixture = TestBed.createComponent(AdminSessionComponent);
-			const nextContext = nextFixture.debugElement.injector.get(
+			const nextContext = nextFixture.componentRef.injector.get(
 				CheckInContextService,
 			);
 			oldContext.setCheckIn(2, 'late-old-code');

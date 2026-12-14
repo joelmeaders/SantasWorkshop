@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [2026.12.5] - 2026-12-13
+
+### Changed
+
+- Generate registration review permission combinations and verify bulk schedule edits across slot counts, field selections, and invalid capacities.
+- Check startup, sign-in, route access, scan outcomes, email template editing, and owner operations with generated cases.
+- Verify chart limits, report totals, complete exports, and legacy attendance dates across generated datasets.
+- Test waiting-list campaign retries, staff permissions, check-in decisions, and report calculations directly. Check rendered controls in Storybook.
+
 ## [2026.12.4] - 2026-12-12
 
 ### Changed

@@ -1,3 +1,4 @@
+import * as fc from 'fast-check';
 import { beforeEach, describe, expect, it, type Mocked, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import {
@@ -123,73 +124,48 @@ describe('ScheduleEditorService', () => {
 		});
 	});
 
-	it('bulkUpdate() should update every selected slot', async () => {
-		// Arrange
-		const firstSlot: DateTimeSlot = {
-			id: 'first',
-			programYear: 2025,
-			dateTime: new Date(2025, 11, 12, 10),
-			maxSlots: 10,
-			enabled: true,
-		};
-		const secondSlot: DateTimeSlot = {
-			id: 'second',
-			programYear: 2025,
-			dateTime: new Date(2025, 11, 12, 11),
-			maxSlots: 10,
-			enabled: true,
-		};
-
-		// Act
-		await service.bulkUpdate([firstSlot, secondSlot], {
-			maxSlots: 25,
-			enabled: false,
-		});
-
-		// Assert
-		expect(collection.update).toHaveBeenCalledTimes(2);
-		expect(collection.update).toHaveBeenCalledWith(
-			'first',
-			expect.objectContaining({
-				maxSlots: 25,
-				enabled: false,
-				lastUpdated: expect.any(Date),
-			}),
-			true,
+	it('updates exactly the selected slots and only the requested fields', async () => {
+		const capacity = fc.integer({ min: 0, max: 1000 });
+		const patch = fc.oneof(
+			fc.record({ maxSlots: capacity }),
+			fc.record({ enabled: fc.boolean() }),
+			fc.record({ maxSlots: capacity, enabled: fc.boolean() }),
 		);
-		expect(collection.update).toHaveBeenCalledWith(
-			'second',
-			expect.objectContaining({
-				maxSlots: 25,
-				enabled: false,
-				lastUpdated: expect.any(Date),
-			}),
-			true,
+		await fc.assert(
+			fc.asyncProperty(
+				fc.integer({ min: 1, max: 10 }),
+				patch,
+				async (count, change) => {
+					collection.update.mockClear();
+					const slots = Array.from({ length: count }, (_, i) => ({
+						id: 'slot-' + i,
+						programYear: 2025,
+						dateTime: new Date(2025, 11, 12, 10 + i),
+						enabled: true,
+						maxSlots: 20,
+						slotsReserved: 4,
+						remaining: 16,
+						capacityState: 'available',
+					}));
+					await service.bulkUpdate(slots, change);
+					expect(collection.update).toHaveBeenCalledTimes(count);
+					for (const { id } of slots)
+						expect(collection.update).toHaveBeenCalledWith(
+							id,
+							{ ...change, lastUpdated: expect.any(Date) },
+							true,
+						);
+				},
+			),
+			{
+				seed: 20261213,
+				numRuns: 35,
+				examples: [
+					[2, { maxSlots: 25, enabled: false }],
+					[1, { maxSlots: 0 }],
+				],
+			},
 		);
-	});
-
-	it('bulkUpdate() should persist only fields included in the change', async () => {
-		const slot = {
-			id: 'first',
-			programYear: 2025,
-			dateTime: new Date(2025, 11, 12, 10),
-			maxSlots: 20,
-			slotsReserved: 4,
-			enabled: true,
-			remaining: 16,
-			capacityState: 'available',
-		} as DateTimeSlot & {
-			remaining: number;
-			capacityState: string;
-		};
-
-		await service.bulkUpdate([slot], { maxSlots: 25 });
-
-		const persisted = collection.update.mock.calls[0][1];
-		expect(Object.keys(persisted).sort()).toEqual([
-			'lastUpdated',
-			'maxSlots',
-		]);
 	});
 
 	it('updateSlotDateTime() should patch only the date/time fields', async () => {
@@ -216,48 +192,29 @@ describe('ScheduleEditorService', () => {
 		);
 	});
 
-	it('bulkUpdate() should reject invalid capacities', async () => {
-		// Arrange
-		const slot: DateTimeSlot = {
+	it('rejects negative and fractional capacities before writing', async () => {
+		const slot = {
 			id: 'first',
 			programYear: 2025,
 			dateTime: new Date(2025, 11, 12, 10),
 			maxSlots: 10,
 			enabled: true,
 		};
-
-		// Act
-		const action = service.bulkUpdate([slot], {
-			maxSlots: -1,
-		});
-
-		// Assert
-		await expect(action).rejects.toThrow(
-			'Capacity must be a whole number zero or greater.',
+		const invalid = fc.oneof(
+			fc.integer({ max: -1 }),
+			fc.nat().map((n) => n + 0.5),
 		);
-		expect(collection.update).not.toHaveBeenCalled();
-	});
-
-	it('bulkUpdate() should reject fractional capacities', async () => {
-		// Arrange
-		const slot: DateTimeSlot = {
-			id: 'first',
-			programYear: 2025,
-			dateTime: new Date(2025, 11, 12, 10),
-			maxSlots: 10,
-			enabled: true,
-		};
-
-		// Act
-		const action = service.bulkUpdate([slot], {
-			maxSlots: 1.5,
-		});
-
-		// Assert
-		await expect(action).rejects.toThrow(
-			'Capacity must be a whole number zero or greater.',
+		await fc.assert(
+			fc.asyncProperty(invalid, async (maxSlots) => {
+				await expect(
+					service.bulkUpdate([slot], { maxSlots }),
+				).rejects.toThrow(
+					'Capacity must be a whole number zero or greater.',
+				);
+				expect(collection.update).not.toHaveBeenCalled();
+			}),
+			{ seed: 20261213, numRuns: 30, examples: [[-1], [1.5]] },
 		);
-		expect(collection.update).not.toHaveBeenCalled();
 	});
 
 	it('updateSlot() should reject duplicate date/time values', async () => {

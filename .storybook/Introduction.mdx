@@ -18,7 +18,11 @@ A story action can update local state or record a mock call. It must never chang
 
 Play functions assert visible UI state and exercise interactions. Browser tests also run automated accessibility checks. Accessibility violations fail validation.
 
-Automated checks do not replace keyboard, screen-reader, or zoom review. Storybook also does not replace service unit tests or Firebase integration tests.
+Review keyboard behavior, screen-reader output, and zoom manually. Choose the check by the failure you need to catch.
+
+- Use a play function for focus, validation messages, or an enabled button.
+- Use a TypeScript property test for the underlying validation rule. Keep unit tests free of UI element access.
+- Use Playwright with emulators to confirm that the submitted record survives a reload.
 
 ## Before converting a component to signals
 
@@ -38,4 +42,4 @@ pnpm run storybook:build
 pnpm run storybook:test
 ```
 
-Choose stories and play functions for meaningful UI risks rather than blanket presence rules. Keep accessibility and visual checks for retained stories. The repository's `docs/storybook.md` explains validation and coverage decisions; use the catalog sidebar for the current inventory.
+Use the sidebar for the current inventory and `docs/storybook.md` in the repository for visual comparisons and coverage decisions.

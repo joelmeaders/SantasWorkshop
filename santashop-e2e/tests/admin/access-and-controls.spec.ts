@@ -170,13 +170,12 @@ test.describe('staff identity, authorization, and runtime controls', () => {
 				.getByRole('button', { name: search.button, exact: true })
 				.click();
 			const form = page.locator(search.host);
-			for (const [label, value] of search.fields)
-				await form
-					.getByRole('textbox', { name: label, exact: true })
-					.fill(value);
+			const field = (name: string): Locator =>
+				form.getByRole('textbox', { name, exact: true, disabled: false });
+			for (const [label, value] of search.fields) await field(label).fill(value);
 			await form.getByRole('link', { name: 'Reset', exact: true }).click();
 			for (const [label, value] of search.fields) {
-				const input = form.getByRole('textbox', { name: label, exact: true });
+				const input = field(label);
 				await expect(input).toHaveValue('');
 				await input.fill(value);
 			}

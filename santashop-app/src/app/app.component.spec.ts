@@ -1,53 +1,33 @@
+import * as fc from 'fast-check';
 import { CustomerLanguageService } from './core/services/customer-language.service';
 import { beforeEach, describe, expect, it, type Mocked, vi } from 'vitest';
-import { CUSTOM_ELEMENTS_SCHEMA, NO_ERRORS_SCHEMA } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import {
-	provideActivatedRouteMock,
-	createTranslateServiceMock,
-	createModalControllerMock,
-} from '../test-helpers';
+import { createTranslateServiceMock } from '../test-helpers';
 
-import {
-	AlertController,
-	Platform,
-	ModalController,
-} from '@ionic/angular/standalone';
+import { AlertController, Platform } from '@ionic/angular/standalone';
 import { TranslateService } from '@ngx-translate/core';
 
 import { AppComponent } from './app.component';
-import {
-	AnalyticsWrapper,
-	AppStateService,
-} from '@santashop/core/customer';
-import { provideRouter } from '@angular/router';
+import { AnalyticsWrapper, AppStateService } from '@santashop/core/customer';
 import { of } from 'rxjs';
 import { ApplicationService } from './core/services/application.service';
 
 describe('AppComponent', () => {
 	let platformSpy: Mocked<Pick<Platform, 'ready'>>;
-
 	beforeEach(() => {
-		platformSpy = {
-			ready: vi
-				.fn()
-				.mockName('Platform.ready')
-				.mockReturnValue(Promise.resolve()),
-		};
+		platformSpy = { ready: vi.fn().mockResolvedValue('dom') };
 
 		const appStateSpy = {
 			globalAlert$: of({ enabled: false }),
 		};
 
 		TestBed.configureTestingModule({
-			imports: [AppComponent],
-			schemas: [CUSTOM_ELEMENTS_SCHEMA, NO_ERRORS_SCHEMA],
 			providers: [
+				AppComponent,
 				{
 					provide: CustomerLanguageService,
 					useValue: { initialize: vi.fn() },
 				},
-				provideRouter([]),
 				{ provide: Platform, useValue: platformSpy },
 				{
 					provide: TranslateService,
@@ -56,15 +36,7 @@ describe('AppComponent', () => {
 				{ provide: AppStateService, useValue: appStateSpy },
 				{
 					provide: AnalyticsWrapper,
-					useValue: {
-						logEvent: vi.fn().mockName('AnalyticsWrapper.logEvent'),
-						logEventWithParams: vi
-							.fn()
-							.mockName('AnalyticsWrapper.logEventWithParams'),
-						logErrorEvent: vi
-							.fn()
-							.mockName('AnalyticsWrapper.logErrorEvent'),
-					},
+					useValue: { logEventWithParams: vi.fn() },
 				},
 				{
 					provide: ApplicationService,
@@ -76,52 +48,67 @@ describe('AppComponent', () => {
 						create: vi.fn().mockName('AlertController.create'),
 					},
 				},
-				{
-					provide: ModalController,
-					useValue: createModalControllerMock(),
-				},
-				provideActivatedRouteMock(),
 			],
-		})
-			.overrideComponent(AppComponent, {
-				set: {
-					imports: [],
-					template: '<ion-app><ion-router-outlet /></ion-app>',
-				},
-			})
-			.compileComponents();
+		});
 	});
 
-	it('should create the app', () => {
-		const fixture = TestBed.createComponent(AppComponent);
-		const app = fixture.debugElement.componentInstance;
-		expect(app).toBeTruthy();
-	});
-
-	it('should initialize the app', async () => {
-		const fixture = TestBed.createComponent(AppComponent);
-		await fixture.whenStable();
-		expect(platformSpy.ready).toHaveBeenCalled();
-	});
-
-	it('reports the selected language when it differs from the browser language', async () => {
-		const storage = vi.spyOn(Storage.prototype, 'getItem').mockReturnValue('es');
+	it('uses the saved language when supported, otherwise the browser language or English', async () => {
+		const translate = TestBed.inject(TranslateService);
+		const analytics = TestBed.inject(AnalyticsWrapper);
+		const storage = vi.spyOn(Storage.prototype, 'getItem');
+		const language = fc.oneof(fc.constantFrom('en', 'es'), fc.string());
 		try {
-			const translate = TestBed.inject(TranslateService);
-			vi.mocked(translate.getBrowserLang).mockReturnValue('en');
-			const fixture = TestBed.createComponent(AppComponent);
-			await fixture.whenStable();
-			expect(translate.use).toHaveBeenCalledWith('es');
-			expect(TestBed.inject(AnalyticsWrapper).logEventWithParams).toHaveBeenCalledWith('default_language', { value: 'es' });
-		} finally { storage.mockRestore(); }
+			await fc.assert(
+				fc.asyncProperty(
+					fc.option(language),
+					fc.option(language, { nil: undefined }),
+					async (saved, browser) => {
+						vi.clearAllMocks();
+						storage.mockReturnValue(saved);
+						vi.mocked(translate.getBrowserLang).mockReturnValue(
+							browser,
+						);
+						const app = TestBed.runInInjectionContext(
+							() => new AppComponent(),
+						);
+						await app.initializeApp();
+						const value = [saved, browser, 'en'].find(
+							(lang) => lang === 'en' || lang === 'es',
+						);
+						expect(platformSpy.ready).toHaveBeenCalledOnce();
+						expect(translate.use).toHaveBeenCalledWith(value);
+						expect(
+							analytics.logEventWithParams,
+						).toHaveBeenCalledWith('default_language', { value });
+					},
+				),
+				{
+					seed: 20261213,
+					numRuns: 16,
+					examples: [
+						['es', 'en'],
+						['en', 'es'],
+						[null, 'es'],
+						['invalid', 'fr'],
+						[null, undefined],
+					],
+				},
+			);
+		} finally {
+			storage.mockRestore();
+		}
 	});
 
 	it('replaces an open global alert and dismisses it when disabled', async () => {
-		const firstAlert = { present: vi.fn().mockResolvedValue(undefined), dismiss: vi.fn().mockResolvedValue(true) };
-		const secondAlert = { present: vi.fn().mockResolvedValue(undefined), dismiss: vi.fn().mockResolvedValue(true) };
-		const create = TestBed.inject(AlertController).create as ReturnType<typeof vi.fn>;
-		create.mockResolvedValueOnce(firstAlert).mockResolvedValueOnce(secondAlert);
-		const component = TestBed.createComponent(AppComponent).componentInstance;
+		const firstAlert = { present: vi.fn(), dismiss: vi.fn() };
+		const secondAlert = { present: vi.fn(), dismiss: vi.fn() };
+		const create = TestBed.inject(AlertController).create as ReturnType<
+			typeof vi.fn
+		>;
+		create
+			.mockResolvedValueOnce(firstAlert)
+			.mockResolvedValueOnce(secondAlert);
+		const component = TestBed.inject(AppComponent);
 		await component.showGlobalMessage({ title: 'First', message: 'One' });
 		await component.showGlobalMessage({ title: 'Second', message: 'Two' });
 		expect(firstAlert.dismiss).toHaveBeenCalledTimes(1);

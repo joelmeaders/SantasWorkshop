@@ -2,6 +2,15 @@
 
 All notable changes to the core library will be documented in this file.
 
+## [2026.12.1] - 2026-12-13
+
+### Changed
+
+- Exercise sign-in limits, identity changes, and staff role combinations with property-based tests.
+- Check reauthentication, update notifications, form validation, and calendar conversions over generated input ranges.
+- Exercise the Firestore repository and its wrapper together, including document IDs, converters, and listener cleanup.
+- Test update messages and validation errors directly and isolate service lifecycle events from the browser document.
+
 ## [2026.12.0] - 2026-12-10
 
 ### Changed

@@ -1,3 +1,5 @@
+import { deferred } from '../../../../../test-helpers/vitest';
+import * as fc from 'fast-check';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { AlertController, LoadingController } from '@ionic/angular/standalone';
@@ -35,20 +37,12 @@ describe('SignUpPageService', () => {
 	const alertCreate = vi.fn().mockResolvedValue(alert);
 
 	beforeEach(() => {
-		analytics.logEvent.mockClear();
-		analytics.logEventWithParams.mockClear();
+		vi.clearAllMocks();
 		accountCallable.mockReset().mockResolvedValue({ data: undefined });
-		callableWrapper.mockClear();
 		login.mockReset().mockResolvedValue(undefined);
 		navigate.mockReset().mockResolvedValue(true);
-		handleError.mockClear();
 		loader.message = '';
-		loader.present.mockClear();
-		loader.dismiss.mockClear();
-		loadingCreate.mockClear();
-		alert.present.mockClear();
 		alert.onDidDismiss.mockReset().mockResolvedValue({ role: 'sign-in' });
-		alertCreate.mockClear();
 
 		TestBed.configureTestingModule({
 			providers: [
@@ -99,140 +93,112 @@ describe('SignUpPageService', () => {
 		return service;
 	}
 
-	it('creates the account, signs in, and navigates to registration', async () => {
-		const service = createService();
-
-		await service.onboardUser();
-
-		expect(callableWrapper).toHaveBeenCalledWith('newAccount');
-		expect(accountCallable).toHaveBeenCalledWith(
-			expect.objectContaining({
-				emailAddress: 'holly@example.com',
-				referredBy: 'Friend',
-			}),
-		);
-		expect(login).toHaveBeenCalledWith({
-			emailAddress: 'holly@example.com',
-			password: 'Password123!',
-		});
-		expect(navigate).toHaveBeenCalledWith(['pre-registration/overview']);
-		expect(loader.present).toHaveBeenCalled();
-		expect(loader.dismiss).toHaveBeenCalled();
-	});
-
-	it('offers sign-in and password reset when account creation succeeds but sign-in fails', async () => {
-		const service = createService();
-		const error = {
-			code: 'auth/network-request-failed',
-			message: 'The sign-in request failed.',
-		};
-		login.mockRejectedValue(error);
-		alert.onDidDismiss.mockResolvedValue({ role: 'sign-in' });
-
-		await service.onboardUser();
-
-		expect(alertCreate).toHaveBeenCalledWith(
-			expect.objectContaining({
-				header: es.SIGNUP.ACCOUNT_CREATED,
-				message: es.SIGNUP.ACCOUNT_CREATED_MESSAGE,
-				subHeader: 'holly@example.com',
-				buttons: expect.arrayContaining([
-					expect.objectContaining({
-						role: 'reset',
-						text: es.FORGOTPASS.RESET_PASSWORD,
-					}),
-					expect.objectContaining({
-						role: 'sign-in',
-						text: es.COMMON.SIGN_IN,
-					}),
-				]),
-				backdropDismiss: false,
-			}),
-		);
-		expect(alert.present).toHaveBeenCalled();
-		expect(navigate).toHaveBeenCalledWith(['/'], {
-			queryParams: { mode: 'sign-in' },
-		});
-		expect(handleError).not.toHaveBeenCalled();
-		expect(analytics.logEventWithParams).toHaveBeenCalledWith(
-			'workflow_action',
-			{
-				operation: 'signup_sign_in',
-				outcome: 'failed',
-				error_code: 'auth/network-request-failed',
-			},
-		);
-		expect(analytics.logEventWithParams).toHaveBeenCalledWith(
-			'signup_recovery_shown',
-			{ reason: 'sign_in_failed' },
-		);
-		expect(analytics.logEventWithParams).toHaveBeenCalledWith(
-			'signup_recovery_selected',
-			{ action: 'sign_in' },
-		);
-	});
-
-	it('uses the normal error handler when navigation fails after sign-in', async () => {
-		const service = createService();
-		const error = {
-			code: 'navigation-failed',
-			message: 'The registration route could not be opened.',
-		};
-		navigate.mockRejectedValue(error);
-
-		await service.onboardUser();
-
-		expect(login).toHaveBeenCalledWith({
-			emailAddress: 'holly@example.com',
-			password: 'Password123!',
-		});
-		expect(alertCreate).not.toHaveBeenCalled();
-		expect(handleError).toHaveBeenCalledWith(error);
-	});
-
-	it('offers recovery actions when the account already exists', async () => {
-		const service = createService();
-		accountCallable.mockRejectedValue({ code: 'functions/already-exists' });
-		alert.onDidDismiss.mockResolvedValue({ role: 'reset' });
-
-		await service.onboardUser();
-
-		expect(alertCreate).toHaveBeenCalledWith(
-			expect.objectContaining({
-				subHeader: 'holly@example.com',
-				backdropDismiss: false,
-				header: es.SIGNUP.ACCOUNT_EXISTS,
-				message: es.SIGNUP.ACCOUNT_EXISTS_MESSAGE,
-				buttons: expect.arrayContaining([
-					expect.objectContaining({
-						role: 'reset',
-						text: es.FORGOTPASS.RESET_PASSWORD,
-					}),
-					expect.objectContaining({
-						role: 'sign-in',
-						text: es.COMMON.SIGN_IN,
-					}),
-				]),
-			}),
-		);
-		expect(alert.present).toHaveBeenCalled();
-		expect(navigate).toHaveBeenCalledWith(['/'], {
-			queryParams: { mode: 'reset' },
-		});
-		expect(login).not.toHaveBeenCalled();
-	});
-
-	it('delegates unexpected account failures to the shared error handler', async () => {
-		const service = createService();
-		const error = { code: 'functions/internal', message: 'failed' };
-		accountCallable.mockRejectedValue(error);
-
-		await service.onboardUser();
-
-		expect(handleError).toHaveBeenCalledWith(error);
-		expect(alertCreate).not.toHaveBeenCalled();
-		expect(loader.dismiss).toHaveBeenCalled();
-	});
+	it.each(['account_exists', 'sign_in_failed'])(
+		'offers recovery for %s without losing the supplied email',
+		async (reason) => {
+			const service = createService();
+			const exists = reason === 'account_exists';
+			const code = 'auth/network-request-failed';
+			if (exists)
+				accountCallable.mockRejectedValue({
+					code: 'functions/already-exists',
+				});
+			else
+				login.mockRejectedValue({
+					code,
+					message: 'The sign-in request failed.',
+				});
+			const header = exists
+				? es.SIGNUP.ACCOUNT_EXISTS
+				: es.SIGNUP.ACCOUNT_CREATED;
+			const message = exists
+				? es.SIGNUP.ACCOUNT_EXISTS_MESSAGE
+				: es.SIGNUP.ACCOUNT_CREATED_MESSAGE;
+			const buttons = expect.arrayContaining([
+				expect.objectContaining({
+					role: 'reset',
+					text: es.FORGOTPASS.RESET_PASSWORD,
+				}),
+				expect.objectContaining({
+					role: 'sign-in',
+					text: es.COMMON.SIGN_IN,
+				}),
+			]);
+			const events = analytics.logEventWithParams;
+			const email = fc.stringMatching(/^[a-z]{1,16}@example\.com$/);
+			await fc.assert(
+				fc.asyncProperty(
+					email,
+					fc.constantFrom('reset', 'sign-in'),
+					async (subHeader, mode) => {
+						vi.clearAllMocks();
+						service.form.patchValue({ emailAddress: subHeader });
+						alert.onDidDismiss.mockResolvedValue({ role: mode });
+						await service.onboardUser();
+						expect(alertCreate).toHaveBeenCalledWith(
+							expect.objectContaining({
+								header,
+								message,
+								subHeader,
+								buttons,
+								backdropDismiss: false,
+							}),
+						);
+						expect(alert.present).toHaveBeenCalledOnce();
+						expect(navigate).toHaveBeenCalledWith(['/'], {
+							queryParams: { mode },
+						});
+						expect(handleError).not.toHaveBeenCalled();
+						expect(events).toHaveBeenCalledWith(
+							'signup_recovery_shown',
+							{ reason },
+						);
+						expect(events).toHaveBeenCalledWith(
+							'signup_recovery_selected',
+							{ action: mode === 'reset' ? 'reset' : 'sign_in' },
+						);
+						if (exists) expect(login).not.toHaveBeenCalled();
+						else
+							expect(events).toHaveBeenCalledWith(
+								'workflow_action',
+								{
+									operation: 'signup_sign_in',
+									outcome: 'failed',
+									error_code: code,
+								},
+							);
+					},
+				),
+				{
+					seed: 20261213,
+					numRuns: 10,
+					examples: [
+						['holly@example.com', 'reset'],
+						['holly@example.com', 'sign-in'],
+					],
+				},
+			);
+		},
+	);
+	it.each(['signup', 'navigation'])(
+		'reports unexpected %s failures without suggesting account recovery',
+		async (stage) => {
+			const service = createService();
+			const error = { code: 'functions/internal', message: 'failed' };
+			const destination = stage === 'signup' ? accountCallable : navigate;
+			destination.mockRejectedValue(error);
+			await service.onboardUser();
+			if (stage === 'navigation')
+				expect(login).toHaveBeenCalledWith({
+					emailAddress: 'holly@example.com',
+					password: 'Password123!',
+				});
+			else expect(login).not.toHaveBeenCalled();
+			expect(handleError).toHaveBeenCalledWith(error);
+			expect(alertCreate).not.toHaveBeenCalled();
+			expect(loader.dismiss).toHaveBeenCalled();
+		},
+	);
 
 	it('presents neutral recovery guidance for an App Check rejection', async () => {
 		const service = createService();
@@ -277,18 +243,10 @@ describe('SignUpPageService', () => {
 		async (language, catalog) => {
 			const service = createService();
 			TestBed.inject(TranslateService).use(language);
-			let createDone!: () => void;
-			let loginDone!: () => void;
-			accountCallable.mockReturnValue(
-				new Promise<void>((resolve) => {
-					createDone = resolve;
-				}),
-			);
-			login.mockReturnValue(
-				new Promise<void>((resolve) => {
-					loginDone = resolve;
-				}),
-			);
+			const create = deferred();
+			const signIn = deferred();
+			accountCallable.mockReturnValue(create.promise);
+			login.mockReturnValue(signIn.promise);
 			const pending = service.onboardUser();
 			await vi.waitFor(() => expect(accountCallable).toHaveBeenCalled());
 			expect(loadingCreate).toHaveBeenCalledWith({
@@ -302,7 +260,7 @@ describe('SignUpPageService', () => {
 				'workflow_action',
 				{ operation: 'create_account', outcome: 'attempted' },
 			);
-			createDone();
+			create.resolve();
 			await vi.waitFor(() => expect(login).toHaveBeenCalled());
 			expect(loader.message).toBe(catalog.SIGNUP.SIGNING_IN);
 			expect(analytics.logEvent).toHaveBeenCalledWith('account_created');
@@ -311,58 +269,64 @@ describe('SignUpPageService', () => {
 				{ operation: 'signup_sign_in', outcome: 'succeeded' },
 			);
 			expect(loader.dismiss).not.toHaveBeenCalled();
-			loginDone();
+			signIn.resolve();
 			await pending;
 			expect(loader.dismiss).toHaveBeenCalled();
 		},
 	);
-	it.each([
-		' winter-pass-2026',
-		'winter-pass-2026 ',
-		' winter-pass-2026 ',
-		'winter pass 2026',
-	])(
-		'uses the same raw password for signup and immediate sign-in',
-		async (password) => {
-			const service = createService();
-			service.form.patchValue({ password });
-			expect(service.form.valid).toBe(true);
-			await service.onboardUser();
-			expect(accountCallable).toHaveBeenCalledWith(
-				expect.objectContaining({ password, password2: password }),
-			);
-			expect(login).toHaveBeenCalledWith(
-				expect.objectContaining({ password }),
-			);
-		},
-	);
-	it('uses the signup length boundaries without a confirmation field', () => {
+	it('enforces length and passes the exact password to both signup and sign-in', async () => {
 		const service = createService();
-		for (const length of [7, 8, 40, 41]) {
-			service.form.patchValue({
-				password: 'a'.repeat(length),
-			});
-			expect(service.form.valid).toBe(length === 8 || length === 40);
-		}
-		service.form.patchValue({
-			password: ' winter-pass-2026 ',
-		});
-		expect(service.form.valid).toBe(true);
+		const passwords = fc.stringMatching(/^[a-zA-Z0-9 -]{1,44}$/);
+		await fc.assert(
+			fc.asyncProperty(passwords, async (password) => {
+				service.form.patchValue({ password });
+				const valid = password.length >= 8 && password.length <= 40;
+				expect(service.form.valid).toBe(valid);
+				if (!valid) return;
+				vi.clearAllMocks();
+				await service.onboardUser();
+				expect(callableWrapper).toHaveBeenCalledWith('newAccount');
+				const emailAddress = 'holly@example.com';
+				expect(accountCallable).toHaveBeenCalledWith(
+					expect.objectContaining({
+						emailAddress,
+						referredBy: 'Friend',
+						password,
+						password2: password,
+					}),
+				);
+				expect(login).toHaveBeenCalledWith({ emailAddress, password });
+				expect(navigate).toHaveBeenCalledWith([
+					'pre-registration/overview',
+				]);
+				expect(loader.present).toHaveBeenCalledOnce();
+				expect(loader.dismiss).toHaveBeenCalledOnce();
+			}),
+			{
+				seed: 20261213,
+				numRuns: 20,
+				examples: [
+					[' winter-pass-2026'],
+					['winter-pass-2026 '],
+					[' winter-pass-2026 '],
+					['winter pass 2026'],
+					['a'.repeat(7)],
+					['a'.repeat(8)],
+					['a'.repeat(40)],
+					['a'.repeat(41)],
+				],
+			},
+		);
 	});
 	it('retains one signup request after a lost response and blocks concurrent submissions', async () => {
 		const service = createService();
-		let reject!: (error: Error) => void;
-		accountCallable.mockImplementationOnce(
-			() =>
-				new Promise((_resolve, fail) => {
-					reject = fail;
-				}),
-		);
+		const response = deferred();
+		accountCallable.mockReturnValueOnce(response.promise);
 		const first = service.onboardUser();
 		await service.onboardUser();
 		await vi.waitFor(() => expect(accountCallable).toHaveBeenCalledOnce());
 		const original = accountCallable.mock.calls[0][0];
-		reject(new Error('Lost response'));
+		response.reject(new Error('Lost response'));
 		await first;
 		await service.onboardUser();
 		expect(accountCallable.mock.calls[1][0].mutationId).toBe(

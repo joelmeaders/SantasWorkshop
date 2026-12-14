@@ -1,3 +1,4 @@
+import fc from 'fast-check';
 import { Injector, runInInjectionContext } from '@angular/core';
 import {
 	type ActivatedRouteSnapshot,
@@ -6,10 +7,11 @@ import {
 } from '@angular/router';
 import { AuthService } from '@santashop/core/admin';
 import { firstValueFrom, isObservable, of } from 'rxjs';
-import { describe, expect, it, vi } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { registrationReviewGuard } from './registration-review-route.guard';
 import {
 	REGISTRATION_REVIEW_READER,
+	canReadRegistrationReview,
 	type ReviewClaims,
 } from './registration-review-reader';
 
@@ -38,25 +40,42 @@ async function evaluateGuard(
 	return isObservable(result) ? firstValueFrom(result) : result;
 }
 
-describe('registration review route guard', () => {
-	it('allows an Owner and a specifically delegated Admin', async () => {
-		await expect(evaluateGuard({ owner: true })).resolves.toBe(true);
-		await expect(
-			evaluateGuard({ roles: ['admin', 'registration-review'] }),
-		).resolves.toBe(true);
-	});
-	it('rejects ordinary Admin, standalone permission, and missing identity', async () => {
-		for (const claims of [
-			{ roles: ['admin'] },
-			{ roles: ['registration-review'] },
-			undefined,
-		]) {
-			await expect(evaluateGuard(claims)).resolves.toBe(landing);
-		}
-	});
-	it('fails closed for Owner without a data provider', async () => {
-		await expect(evaluateGuard({ owner: true }, false)).resolves.toBe(
-			landing,
-		);
-	});
+it('requires owner or delegated admin claims and a reader for route access', async () => {
+	const roles = fc.array(
+		fc.constantFrom('admin', 'checkin', 'registration-review', 'other'),
+		{ maxLength: 8 },
+	);
+	await fc.assert(
+		fc.asyncProperty(fc.boolean(), roles, async (owner, roles) => {
+			const claims = { owner, roles };
+			const allowed =
+				owner ||
+				(roles.includes('admin') &&
+					roles.includes('registration-review'));
+			expect(canReadRegistrationReview(claims)).toBe(allowed);
+			expect(await evaluateGuard(claims)).toBe(allowed ? true : landing);
+			expect(await evaluateGuard(claims, false)).toBe(landing);
+		}),
+		{
+			seed: 20261213,
+			numRuns: 40,
+			examples: [
+				[false, ['admin', 'registration-review']],
+				[false, ['admin']],
+				[false, ['registration-review']],
+				[false, ['checkin', 'registration-review']],
+			],
+		},
+	);
+});
+it('fails closed for missing or malformed claims', async () => {
+	for (const claims of [
+		undefined,
+		{ owner: 'true', roles: 'admin registration-review' },
+		{ owner: true },
+	]) {
+		const allowed = claims?.owner === true;
+		expect(canReadRegistrationReview(claims)).toBe(allowed);
+		expect(await evaluateGuard(claims)).toBe(allowed ? true : landing);
+	}
 });

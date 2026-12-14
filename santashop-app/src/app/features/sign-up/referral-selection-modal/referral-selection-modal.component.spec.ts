@@ -1,34 +1,24 @@
 import * as fc from 'fast-check';
 import { beforeEach, describe, expect, it, type Mocked } from 'vitest';
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { TestBed } from '@angular/core/testing';
 import { ModalController } from '@ionic/angular/standalone';
-import {
-	createModalControllerMock,
-	provideTranslateServiceMock,
-} from '../../../../test-helpers';
+import { createModalControllerMock } from '../../../../test-helpers';
 import { ReferralSelectionModalComponent } from './referral-selection-modal.component';
 
 describe('ReferralSelectionModalComponent', () => {
 	let component: ReferralSelectionModalComponent;
-	let fixture: ComponentFixture<ReferralSelectionModalComponent>;
+
 	let modalController: Mocked<ModalController>;
 
-	beforeEach(async () => {
+	beforeEach(() => {
 		modalController = createModalControllerMock();
-		await TestBed.configureTestingModule({
-			imports: [ReferralSelectionModalComponent],
+		TestBed.configureTestingModule({
 			providers: [
-				{
-					provide: ModalController,
-					useValue: modalController,
-				},
-				provideTranslateServiceMock(),
+				ReferralSelectionModalComponent,
+				{ provide: ModalController, useValue: modalController },
 			],
-		}).compileComponents();
-
-		fixture = TestBed.createComponent(ReferralSelectionModalComponent);
-		component = fixture.componentInstance;
-		await fixture.whenStable();
+		});
+		component = TestBed.inject(ReferralSelectionModalComponent);
 	});
 
 	it('trims Other referrals and accepts only lengths 3 through 20', async () => {
@@ -83,37 +73,41 @@ describe('ReferralSelectionModalComponent', () => {
 		expect(component.selectedReferral()).toBeUndefined();
 	});
 
-	it('renders the available choices as labelled native lists of buttons', async () => {
-		await fixture.whenStable();
-
-		const optionLists = fixture.nativeElement.querySelectorAll(
-			'ul.referral-options',
-		) as NodeListOf<HTMLUListElement>;
-		const referralButton =
-			fixture.nativeElement.ownerDocument.getElementById(
-				'referral-Denver Human Services DHS',
-			) as HTMLButtonElement;
-
-		expect(optionLists.length).toBeGreaterThan(0);
-		expect(referralButton.tagName).toBe('BUTTON');
-		expect(referralButton.closest('li')).toBeTruthy();
-		expect(
-			fixture.nativeElement.querySelector('[role="listitem"]'),
-		).toBeNull();
-	});
-
-	it('filters the rendered choices while the user types', async () => {
-		const searchbar = fixture.nativeElement.querySelector(
-			'#referralSearchbar',
-		) as HTMLElement;
-
-		searchbar.dispatchEvent(
-			new CustomEvent('ionInput', { detail: { value: 'Whiz' } }),
+	it('filters both referral groups by a trimmed case-insensitive search and resets on selection', async () => {
+		const { common, alphabetical } = component.referralGroups();
+		const choices = [...common, ...alphabetical];
+		expect(choices).not.toContain('----------');
+		fc.assert(
+			fc.property(
+				fc.constantFrom(...choices),
+				fc.integer({ min: 1, max: 6 }),
+				(choice, length) => {
+					const term = choice.slice(0, length).toLowerCase().trim();
+					component.filter(
+						new CustomEvent('search', {
+							detail: { value: ' ' + term + ' ' },
+						}),
+					);
+					const matches = (name: string): boolean =>
+						name.toLowerCase().includes(term);
+					expect(component.referralGroups()).toEqual({
+						common: common.filter(matches),
+						alphabetical: alphabetical.filter(matches),
+					});
+					component.setChoice(choice);
+					expect(component.referralGroups()).toEqual({
+						common,
+						alphabetical,
+					});
+				},
+			),
+			{ seed: 20261213, numRuns: 20 },
 		);
-		await fixture.whenStable();
-
-		const document = fixture.nativeElement.ownerDocument as Document;
-		expect(document.getElementById('referral-Whiz Kids')).toBeTruthy();
-		expect(document.getElementById('referral-Denver Health')).toBeNull();
+		component.setChoice('Whiz Kids');
+		await component.save();
+		expect(modalController.dismiss).toHaveBeenCalledWith(
+			'Whiz Kids',
+			'confirm',
+		);
 	});
 });

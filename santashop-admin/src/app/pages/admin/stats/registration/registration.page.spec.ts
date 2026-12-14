@@ -1,17 +1,11 @@
+import * as fc from 'fast-check';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { TestBed } from '@angular/core/testing';
 import {
-	AdminReadRepository,
-	type AdminReadCollection,
-} from '../../../../shared/services/admin-read-repository.service';
-import { beforeEach, describe, expect, it, type Mocked } from 'vitest';
-import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { RegistrationPage } from './registration.page';
-import {
-	createFireRepoLiteMock,
-	provideFirestoreWrapperMock,
-	provideActivatedRouteMock,
-	provideProgramYearMock,
+	createStatsPage,
+	type StatsPageFixture,
 } from '../../../../../test-helpers';
-import { provideRouter } from '@angular/router';
+import { RegistrationPage } from './registration.page';
 import { SHOP_DAYS } from '@santashop/core/admin/firestore';
 import {
 	DateTimeSlot,
@@ -20,66 +14,69 @@ import {
 	ScheduleStats,
 } from '@santashop/models';
 import { of, Subject, throwError } from 'rxjs';
-
 describe('RegistrationPage', () => {
 	let component: RegistrationPage;
-	let fixture: ComponentFixture<RegistrationPage>;
-	let collection: Mocked<AdminReadCollection<RegistrationStats>>;
 
-	beforeEach(async () => {
-		TestBed.configureTestingModule({
-			imports: [RegistrationPage],
-			providers: [
-				provideFirestoreWrapperMock(),
-				provideActivatedRouteMock(),
-				provideProgramYearMock(2026),
-				{ provide: SHOP_DAYS, useValue: [10, 11, 12, 13] },
-				{
-					provide: AdminReadRepository,
-					useFactory: createFireRepoLiteMock,
-				},
-				provideRouter([]),
-			],
-		}).compileComponents();
-
-		fixture = TestBed.createComponent(RegistrationPage);
-		component = fixture.componentInstance;
-		collection = TestBed.inject(AdminReadRepository).collection(
-			'stats',
-		) as Mocked<AdminReadCollection<RegistrationStats>>;
-		await fixture.whenStable();
+	let collection: StatsPageFixture<
+		RegistrationPage,
+		RegistrationStats
+	>['collection'];
+	beforeEach(() => {
+		({ component, collection } = createStatsPage<
+			RegistrationPage,
+			RegistrationStats
+		>(RegistrationPage, {
+			provide: SHOP_DAYS,
+			useValue: [10, 11, 12, 13],
+		}));
 	});
 
-	it('keeps legacy totals while marking new calculations and timestamps unavailable', async () => {
+	const first = new Date('2026-12-10T18:00:00Z');
+	const second = new Date('2026-12-11T18:00:00Z');
+	const slot = (
+		dateTime: Date,
+		maxSlots: number,
+		slotsReserved: number,
+	): DateTimeSlot => ({
+		dateTime,
+		maxSlots,
+		slotsReserved,
+		programYear: 2026,
+		enabled: true,
+	});
+	const reports = (
+		registration?: Partial<RegistrationStats>,
+		schedule?: ScheduleStats,
+		slots: DateTimeSlot[] = [],
+	): void => {
+		const saved = registration && {
+			dateTimeCount: [],
+			zipCodeCount: [],
+			...registration,
+		};
 		collection.read.mockImplementation(
-			(id: string) =>
-				of(
-					id.startsWith('registration-')
-						? {
-								completedRegistrations: 7,
-								dateTimeCount: [],
-								zipCodeCount: [],
-							}
-						: undefined,
-				) as never,
+			(id) =>
+				of(id.startsWith('registration-') ? saved : schedule) as never,
 		);
+		collection.readMany.mockReturnValue(of(slots) as never);
+	};
+
+	it('keeps legacy totals while marking new calculations and timestamps unavailable', () => {
+		reports({ completedRegistrations: 7 });
 		collection.readMany.mockReturnValue(of([]) as never);
 		component.year = 2024;
 		component.refresh();
-		await fixture.whenStable();
 		expect(component.registrationCount()).toBe(7);
 		expect(component.outcomeRows()).toEqual([]);
 		expect(component.snapshotRows()).toEqual([]);
-		expect(fixture.nativeElement.textContent).toContain(
-			'Update time not saved in this report.',
-		);
-		expect(fixture.nativeElement.textContent).toContain(
-			'Registration progress was not saved in this report.',
-		);
-		expect(fixture.nativeElement.textContent).not.toContain('0.0%');
+		expect(component.registrationExportContext()).toContainEqual([
+			'Updated at (UTC)',
+			undefined,
+		]);
+		expect(component.childrenPerCustomer()).toBe(0);
 	});
 
-	it('reads archived outcomes and daily totals from saved stats without customer or appointment-slot records', async () => {
+	it('reads archived outcomes and daily totals from saved stats without customer or appointment-slot records', () => {
 		const operational: RegistrationOperationalStats = {
 			coverage: 'current-records',
 			registrationRecords: 5,
@@ -97,26 +94,17 @@ describe('RegistrationPage', () => {
 			completionRate: 0,
 		};
 		const calculatedAt = new Date('2025-09-10T06:00:00Z');
-		collection.read.mockImplementation(
-			(id: string) =>
-				of(
-					id.startsWith('registration-')
-						? {
-								completedRegistrations: 3,
-								dateTimeCount: [],
-								zipCodeCount: [],
-								calculatedAt,
-								operational,
-								dailySnapshots: [
-									{
-										...operational,
-										dateKey: '2025-09-10',
-										calculatedAt,
-									},
-								],
-							}
-						: { dateTimeCounts: [] },
-				) as never,
+		reports(
+			{
+				completedRegistrations: 3,
+				calculatedAt,
+				operational,
+				dailySnapshots: [
+					{ ...operational, dateKey: '2025-09-12', calculatedAt },
+					{ ...operational, dateKey: '2025-09-10', calculatedAt },
+				],
+			},
+			{ dateTimeCounts: [] },
 		);
 		collection.readMany.mockClear().mockImplementation(() => {
 			throw new Error(
@@ -125,7 +113,6 @@ describe('RegistrationPage', () => {
 		});
 		component.year = 2025;
 		component.refresh();
-		await fixture.whenStable();
 		expect(component.registrationCount()).toBe(3);
 		expect(component.outcomeRows()).toContainEqual([
 			{ label: 'Canceled', description: expect.any(String) },
@@ -153,166 +140,113 @@ describe('RegistrationPage', () => {
 			'Updated at (UTC)',
 			undefined,
 		]);
-		expect(fixture.nativeElement.textContent).toContain('Unavailable');
+
 		expect(collection.readMany).not.toHaveBeenCalled();
 		expect(component.capacityByDay()).toEqual([]);
-		expect(fixture.nativeElement.textContent).not.toContain(
-			'Capacity by Day',
+	});
+
+	it('conserves every ZIP total across chart groups, rows and exports', () => {
+		const counts = fc.array(fc.integer({ min: 1, max: 100 }), {
+			minLength: 5,
+			maxLength: 12,
+		});
+		fc.assert(
+			fc.property(counts, (values) => {
+				const total = values.reduce((a, b) => a + b, 0);
+				const zipCodeCount = values.map((count, i) => ({
+					zip: 80200 + i,
+					count,
+					childCount: 2 * count,
+				}));
+				reports({ completedRegistrations: total, zipCodeCount });
+				component.refresh();
+				const chart = component.topTenZipCodesCountData();
+				const top = [...values].sort((a, b) => b - a).slice(0, 4);
+				const other = total - top.reduce((a, b) => a + b, 0);
+				expect(chart.labels).toContainEqual([
+					'Other',
+					other + ' Shoppers',
+				]);
+				expect(chart.datasets[0].data).toEqual([...top, other]);
+				expect(component.zipRows()).toHaveLength(values.length);
+				expect(component.zipTotals()).toEqual([
+					'Total',
+					total,
+					2 * total,
+				]);
+				expect(component.zipRows()).toEqual(
+					expect.arrayContaining(
+						zipCodeCount.map(({ zip, count, childCount }) => [
+							String(zip),
+							count,
+							childCount,
+						]),
+					),
+				);
+			}),
+			{ seed: 20261213, numRuns: 8, examples: [[[6, 5, 4, 3, 2, 1]]] },
 		);
 	});
 
-	it('includes every ZIP code in the pie, table and export totals', async () => {
-		const zipCodeCount = [6, 5, 4, 3, 2, 1].map((count, index) => ({
-			zip: 80200 + index,
-			count,
-			childCount: count * 2,
-		}));
-		collection.read.mockImplementation(
-			(id: string) =>
-				of(
-					id.startsWith('registration-')
-						? {
-								completedRegistrations: 21,
-								dateTimeCount: [],
-								zipCodeCount,
-							}
-						: undefined,
-				) as never,
-		);
-		collection.readMany.mockReturnValue(of([]) as never);
-		component.refresh();
-		await fixture.whenStable();
-		expect(component.topTenZipCodesCountData().labels).toContainEqual([
-			'Other',
-			'3 Shoppers',
-		]);
-		expect(component.topTenZipCodesCountData().datasets[0].data).toEqual([
-			6, 5, 4, 3, 3,
-		]);
-		expect(component.zipRows()).toHaveLength(6);
-		expect(component.zipTotals()).toEqual(['Total', 21, 42]);
-		const tables = Array.from(
-			fixture.nativeElement.querySelectorAll('table'),
-		) as HTMLTableElement[];
-		const zipTable = tables.find(
-			(table) =>
-				table.caption?.textContent?.trim() === 'Registration ZIP codes',
-		);
-		expect(zipTable?.querySelectorAll('tbody tr')).toHaveLength(6);
-		expect(zipTable?.querySelector('tfoot')?.textContent).toContain('21');
-	});
-
-	it('derives registration totals, demographic charts, and zip-code charts', async () => {
-		const registrationStats: RegistrationStats = {
-			completedRegistrations: 3,
-			dateTimeCount: [
-				{
-					dateTime: new Date('2026-12-11T18:00:00.000Z'),
-					count: 2,
-					childCount: 4,
-					stats: {
-						infants: {
-							total: 1,
-							age02: 1,
-							age35: 0,
-							age68: 0,
-							age911: 0,
-						},
-						girls: {
-							total: 2,
-							age02: 0,
-							age35: 1,
-							age68: 1,
-							age911: 0,
-						},
-						boys: {
-							total: 1,
-							age02: 0,
-							age35: 0,
-							age68: 1,
-							age911: 0,
+	it('aggregates demographics across days and sorts appointments and ZIP codes', () => {
+		const ages = (
+			age02 = 0,
+			age35 = 0,
+			age68 = 0,
+			age911 = 0,
+		): RegistrationStats['dateTimeCount'][number]['stats']['girls'] => ({
+			age02,
+			age35,
+			age68,
+			age911,
+			total: age02 + age35 + age68 + age911,
+		});
+		const dateTimeCounts = [
+			{ dateTime: first, count: 1 },
+			{ dateTime: second, count: 2 },
+		];
+		reports(
+			{
+				completedRegistrations: 3,
+				dateTimeCount: [
+					{
+						...dateTimeCounts[1],
+						childCount: 4,
+						stats: {
+							infants: ages(1),
+							girls: ages(0, 1, 1),
+							boys: ages(0, 0, 1),
 						},
 					},
-				},
-				{
-					dateTime: new Date('2026-12-10T18:00:00.000Z'),
-					count: 1,
-					childCount: 2,
-					stats: {
-						infants: {
-							total: 0,
-							age02: 0,
-							age35: 0,
-							age68: 0,
-							age911: 0,
-						},
-						girls: {
-							total: 1,
-							age02: 0,
-							age35: 0,
-							age68: 0,
-							age911: 1,
-						},
-						boys: {
-							total: 1,
-							age02: 0,
-							age35: 1,
-							age68: 0,
-							age911: 0,
+					{
+						...dateTimeCounts[0],
+						childCount: 2,
+						stats: {
+							infants: ages(),
+							girls: ages(0, 0, 0, 1),
+							boys: ages(0, 1),
 						},
 					},
-				},
-			],
-			zipCodeCount: [
-				{ zip: 80205, count: 3, childCount: 4 },
-				{ zip: 80219, count: 8, childCount: 9 },
-				{ zip: 80204, count: 5, childCount: 5 },
-			],
-		};
-		const scheduleStats: ScheduleStats = {
-			dateTimeCounts: [
-				{ dateTime: new Date('2026-12-10T18:00:00.000Z'), count: 1 },
-				{ dateTime: new Date('2026-12-11T18:00:00.000Z'), count: 2 },
-			],
-		};
-		collection.read.mockImplementation(
-			(id: string) =>
-				of(
-					id.startsWith('registration-')
-						? registrationStats
-						: scheduleStats,
-				) as never,
+				],
+				zipCodeCount: [
+					{ zip: 80205, count: 3, childCount: 4 },
+					{ zip: 80219, count: 8, childCount: 9 },
+					{ zip: 80204, count: 5, childCount: 5 },
+				],
+			},
+			{ dateTimeCounts },
+			[slot(first, 10, 12), slot(second, 20, 5)],
 		);
-		collection.readMany.mockReturnValue(
-			of([
-				{
-					id: 'slot-1',
-					dateTime: new Date('2026-12-10T18:00:00.000Z'),
-					maxSlots: 10,
-					slotsReserved: 12,
-					enabled: true,
-				},
-				{
-					id: 'slot-2',
-					dateTime: new Date('2026-12-11T18:00:00.000Z'),
-					maxSlots: 20,
-					slotsReserved: 5,
-					enabled: true,
-				},
-			] as DateTimeSlot[]) as never,
-		);
-
 		component.refresh();
-		await fixture.whenStable();
 		expect(component.registrationCount()).toBe(3);
 		expect(component.registrationCountBySchedule()).toBe(3);
 		expect(component.childCount()).toBe(6);
 		expect(component.childrenPerCustomer()).toBe(2);
 		expect(component.girlBoyInfantCounts()).toEqual([3, 2, 1]);
 		expect(component.statsNull()).toBe(false);
-		const familiesByDay = component.familiesBySlotsChartData();
-		expect(familiesByDay).toHaveLength(4);
-		expect(familiesByDay.slice(0, 2)).toMatchObject([
+		const families = component.familiesBySlotsChartData();
+		expect(families).toHaveLength(4);
+		expect(families.slice(0, 2)).toMatchObject([
 			{ datasets: [{ label: '10th', data: [1] }] },
 			{ datasets: [{ label: '11th', data: [2] }] },
 		]);
@@ -326,172 +260,162 @@ describe('RegistrationPage', () => {
 		});
 	});
 
-	it('maps capacity including overflow, remaining space, and mixed chart totals', async () => {
-		collection.read.mockReturnValue(of(undefined));
-		collection.readMany.mockReturnValue(
-			of([
-				{
-					id: 'overflow',
-					dateTime: new Date('2026-12-10T18:00:00.000Z'),
-					maxSlots: 10,
-					slotsReserved: 12,
-					enabled: true,
-				},
-				{
-					id: 'available',
-					dateTime: new Date('2026-12-11T18:00:00.000Z'),
-					maxSlots: 20,
-					slotsReserved: 5,
-					enabled: true,
-				},
-			] as DateTimeSlot[]) as never,
-		);
+	it('separates overbooking from remaining capacity without losing reservations', () => {
+		const count = fc.integer({ min: 1, max: 100 });
+		fc.assert(
+			fc.property(
+				count,
+				count,
+				count,
+				count,
+				(total, extra, used, free) => {
+					reports(undefined, undefined, [
+						slot(first, total, total + extra),
+						slot(second, used + free, used),
+					]);
+					component.refresh();
+					expect(component.hasScheduleData()).toBe(true);
 
-		component.refresh();
-		await fixture.whenStable();
-		expect(component.hasScheduleData()).toBe(true);
-		expect(fixture.nativeElement.textContent).toContain('Capacity by Day');
-		expect(fixture.nativeElement.textContent).not.toContain(
-			'No appointment data for this year',
+					const days = component.capacityByDay();
+					expect(days).toHaveLength(4);
+					expect(days[0]).toMatchObject({
+						label: '10th',
+						used: total + extra,
+						total,
+						remaining: 0,
+						overflow: extra,
+						chartData: {
+							labels: ['Used', 'Overflow'],
+							datasets: [{ data: [total, extra] }],
+						},
+					});
+					expect(days[1]).toMatchObject({
+						label: '11th',
+						used,
+						total: used + free,
+						remaining: free,
+						overflow: 0,
+						chartData: {
+							labels: ['Used', 'Remaining'],
+							datasets: [{ data: [used, free] }],
+						},
+					});
+				},
+			),
+			{ seed: 20261213, numRuns: 8, examples: [[10, 2, 5, 15]] },
 		);
-		const capacityByDay = component.capacityByDay();
-		expect(capacityByDay).toHaveLength(4);
-		expect(capacityByDay.slice(0, 2)).toMatchObject([
-			{
-				label: '10th',
-				used: 12,
-				total: 10,
-				remaining: 0,
-				overflow: 2,
-				chartData: {
-					labels: ['Used', 'Overflow'],
-					datasets: [{ data: [10, 2] }],
-				},
-			},
-			{
-				label: '11th',
-				used: 5,
-				total: 20,
-				remaining: 15,
-				overflow: 0,
-				chartData: {
-					labels: ['Used', 'Remaining'],
-					datasets: [{ data: [5, 15] }],
-				},
-			},
-		]);
 		expect(component.getTotalCount([2, [3, 7], null, 4])).toBe(9);
 	});
-
-	it('refreshes saved report inputs, retries errors, and skips live records for past years', async () => {
+	it('refreshes saved report inputs, retries errors, and skips live records for past years', () => {
 		collection.read.mockReturnValue(throwError(() => new Error('offline')));
 		component.refresh();
-		await fixture.whenStable();
-		expect(fixture.nativeElement.textContent).toContain(
-			'Report could not be loaded',
-		);
+		expect(component.state().status).toBe('error');
 		collection.read.mockClear().mockReturnValue(of(undefined));
 		collection.readMany.mockClear().mockReturnValue(of([]) as never);
 		component.year = 2025;
-		fixture.nativeElement.querySelector('ion-content ion-button').click();
-		await fixture.whenStable();
+		component.ionViewWillEnter();
 		expect(collection.read).toHaveBeenCalledTimes(2);
 		expect(collection.read).toHaveBeenCalledWith('registration-2025');
 		expect(collection.read).toHaveBeenCalledWith('schedule-2025');
 		expect(collection.readMany).not.toHaveBeenCalled();
-		expect(fixture.nativeElement.textContent).toContain(
-			'No appointment data for this year',
-		);
-	});
-	it('uses nightly registration totals when the seasonal schedule aggregate is absent', async () => {
-		const dateTime = new Date('2026-12-10T18:00:00.000Z');
-		collection.read.mockImplementation(
-			(id: string) =>
-				of(
-					id.startsWith('registration-')
-						? {
-								completedRegistrations: 4,
-								dateTimeCount: [
-									{ dateTime, count: 4, childCount: 4 },
-								],
-								zipCodeCount: [],
-							}
-						: undefined,
-				) as never,
-		);
-		collection.readMany.mockReturnValue(
-			of([
-				{ dateTime, maxSlots: 20, slotsReserved: 0, enabled: true },
-			] as DateTimeSlot[]) as never,
-		);
-		component.refresh();
-		await fixture.whenStable();
-		expect(component.registrationCountBySchedule()).toBe(4);
-		expect(component.familiesBySlots()).toEqual([
-			{ date: dateTime, count: 4 },
-		]);
-		expect(fixture.nativeElement.textContent).toContain('Capacity by Day');
-	});
-
-	it('keeps saved appointment totals without showing capacity when slot records are absent', async () => {
-		collection.read.mockImplementation(
-			(id: string) =>
-				of(
-					id.startsWith('schedule-')
-						? {
-								dateTimeCounts: [
-									{
-										dateTime: new Date(
-											'2026-12-10T18:00:00Z',
-										),
-										count: 7,
-									},
-								],
-							}
-						: undefined,
-				) as never,
-		);
-		collection.readMany.mockReturnValue(of([]) as never);
-		component.refresh();
-		await fixture.whenStable();
-		expect(component.registrationCountBySchedule()).toBe(7);
+		expect(component.state().status).toBe('ready');
+		expect(component.hasScheduleData()).toBe(false);
+		expect(component.statsNull()).toBe(true);
+		expect(component.registrationCountBySchedule()).toBe(0);
+		expect(component.appointmentRows()).toEqual([]);
+		expect(component.childrenPerCustomer()).toBe(0);
 		expect(component.capacityByDay()).toEqual([]);
-		expect(fixture.nativeElement.textContent).not.toContain(
-			'Capacity by Day',
-		);
-		expect(fixture.nativeElement.textContent).toContain(
-			'Appointments by Day',
+	});
+	it('reports saved appointments with or without live capacity and falls back to nightly totals', () => {
+		const dateTime = first;
+		fc.assert(
+			fc.property(
+				fc.integer({ min: 1, max: 100 }),
+				fc.boolean(),
+				fc.boolean(),
+				(count, schedule, live) => {
+					const row = { dateTime, count };
+					const stats = {
+						completedRegistrations: count,
+						dateTimeCount: [
+							{
+								...row,
+								childCount: count,
+							} as RegistrationStats['dateTimeCount'][number],
+						],
+					};
+					reports(
+						schedule ? undefined : stats,
+						schedule ? { dateTimeCounts: [row] } : undefined,
+						live ? [slot(first, 20, 0)] : [],
+					);
+					component.refresh();
+					expect(component.registrationCountBySchedule()).toBe(count);
+					expect(component.familiesBySlots()).toEqual([
+						{ date: dateTime, count },
+					]);
+					expect(component.hasScheduleData()).toBe(schedule || live);
+					expect(component.appointmentExportContext()).toContainEqual(
+						[
+							'Source',
+							schedule
+								? 'Saved appointment totals'
+								: 'Nightly registration report',
+						],
+					);
+					expect(component.capacityByDay().length > 0).toBe(live);
+					expect(component.appointmentRows()).toEqual([
+						['Dec 10, 2026, 11:00 AM', count],
+					]);
+					expect(component.appointmentDisplayRows()).toEqual(
+						component.appointmentRows(),
+					);
+					expect(component.appointmentTotals()).toEqual([
+						'Total',
+						count,
+					]);
+				},
+			),
+			{
+				seed: 20261213,
+				numRuns: 10,
+				examples: [
+					[4, false, true],
+					[7, true, false],
+					[23, true, true],
+					[1, false, false],
+				],
+			},
 		);
 	});
-
+	it('keeps ZIP and age labels readable without inventing missing counts', () => {
+		const group = component.chartOptions?.plugins?.datalabels?.formatter;
+		const zip = component.zipCodeOptions?.plugins?.datalabels?.formatter;
+		if (!group || !zip) throw new Error('Missing report formatter');
+		const context = (
+			labels?: unknown[],
+		): import('chartjs-plugin-datalabels').Context =>
+			({
+				dataIndex: 0,
+				chart: { data: { labels } },
+			}) as import('chartjs-plugin-datalabels').Context;
+		expect(group(0, context(['Infants']))).toBe('0 Infants');
+		expect(group(1200, context([['Age', '3–5']]))).toBe('1,200 Age 3–5');
+		expect(group(undefined, context()).trim()).toBe('');
+		expect(zip(4, context(['80219']))).toBe('80219');
+		for (const labels of [undefined, []])
+			expect(zip(0, context(labels))).toBe('');
+	});
 	it('applies chart colors when the first report arrives synchronously', () => {
-		collection.read.mockImplementation(
-			(id: string) =>
-				of(
-					id.startsWith('registration-')
-						? {
-								completedRegistrations: 1,
-								dateTimeCount: [],
-								zipCodeCount: [
-									{ zip: 80219, count: 1, childCount: 1 },
-								],
-							}
-						: undefined,
-				) as never,
+		reports(
+			{
+				completedRegistrations: 1,
+				zipCodeCount: [{ zip: 80219, count: 1, childCount: 1 }],
+			},
+			undefined,
+			[slot(first, 20, 5)],
 		);
-		collection.readMany.mockReturnValue(
-			of([
-				{
-					dateTime: new Date('2026-12-10T18:00:00.000Z'),
-					maxSlots: 20,
-					slotsReserved: 5,
-					enabled: true,
-				},
-			]) as never,
-		);
-		fixture.destroy();
-		fixture = TestBed.createComponent(RegistrationPage);
-		component = fixture.componentInstance;
+		component = TestBed.runInInjectionContext(() => new RegistrationPage());
 		expect(component.topTenZipCodesCountData().datasets[0]).toMatchObject(
 			component.colorSettings,
 		);
@@ -522,7 +446,7 @@ describe('RegistrationPage', () => {
 		collection.read.mockReturnValueOnce(pendingReport.asObservable());
 		component.refresh();
 		expect(pendingReport.observed).toBe(true);
-		fixture.destroy();
+		TestBed.resetTestingModule();
 		expect(pendingReport.observed).toBe(false);
 	});
 });

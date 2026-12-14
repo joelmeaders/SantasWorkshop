@@ -1,8 +1,12 @@
 # E2E testing guide
 
+[Setup](#runtime-and-configuration) · [Suites](#automated-suites) · [Debug a spec](#manual-debugging-and-individual-specs) · [Fixtures](#fixtures-and-supported-user-flows) · [Assertions](#reliable-browser-assertions) · [Troubleshooting](#troubleshooting)
+
+Read the [browser safety procedure](../browser-flow-testing.md) before running a journey. These commands use disposable emulator data. For hosted environments follow the manual procedure in that guide. Match the journey to an [acceptance scenario](integrated-test-suite.md) and report the observed result separately from the scenario’s automation status.
+
 ## Runtime and configuration
 
-Use Node.js 24.15+ and pnpm 10.14+. Run commands from the workspace root.
+Use Node.js 24.15+ and pnpm 10.34.9 or later within major version 10. Run commands from the workspace root.
 Install dependencies with `pnpm install`, then install Chromium with `pnpm run e2e:setup`.
 
 The root `.env` must supply the complete `LOCAL_*` Functions inputs from
@@ -183,6 +187,13 @@ Use `clearData()` and reseed each test's state. The helper deletes emulator Auth
 configured Firestore collections and the `registrations/` and `emailTemplates/`
 Storage prefixes. Use unique paths and explicit cleanup for other Storage fixtures.
 
+Use `seedScenario('create-account-enabled')` for a standard open season or
+`seedPublicParams(settings)` for a specific combination. The
+[fixture implementation](../../santashop-functions/src/fn/testHelpers.ts) merges
+nested `admin` and `globalAlert` fields with defaults. Seed each case independently.
+Keep the scenario ID in the test title so a failure can be replayed with
+`-g "AUTH-001"` or the corresponding ID in the prepared suite.
+
 Customer helpers live in [account-helpers.ts](../../santashop-e2e/fixtures/account-helpers.ts):
 
 - `randomAccount()` generates values within the form limits, including a string ZIP code.
@@ -229,6 +240,15 @@ accounts, children, and slots needed by the test. Do not depend on another test'
 
 ## Reliable browser assertions
 
+Preserve the complete journey when a step depends on authentication, routing,
+permissions, backend state, or another actor. Check isolated UI variations in
+[Storybook](../storybook.md) and generated input combinations in
+[TypeScript properties](../test-coverage.md#write-a-property).
+
+- Verify writes through a later read, navigation, or an independent session when persistence matters. Include denied actions for protected flows. Hidden controls alone cannot prove authorization.
+- Scope locators to the active form or overlay. If a disabled copy of a field shares its label, select the enabled control explicitly. See [staff search](../../santashop-e2e/tests/admin/access-and-controls.spec.ts) for the ZIP field. Avoid positional selectors that hide ambiguity.
+- When availability depends on today, start the browser clock and emulator booking clock at the same instant before navigation. Keep the slot in the configured season and test its Denver date from another timezone. See [appointment time zone](../../santashop-e2e/tests/public/event-time-zone.spec.ts).
+
 - Wait for a URL and a visible element. Firebase listeners keep `networkidle` from settling.
 - Reuse Ionic input helpers. Assert the native input value and blur when the UI listens to `ionChange`.
 - For Ionic buttons, inspect the `button-disabled` class when native enabled assertions do not reflect host state.
@@ -254,6 +274,16 @@ clear it afterward. WebKit on Windows does not expose a camera API; the smoke
 verifies manual entry remains available when a camera cannot start. The
 Chromium camera test decodes a synthetic QR video, not physical iOS hardware.
 See [reports and evidence](#reports-and-evidence) for report commands and artifacts.
+
+## Troubleshooting
+
+| Symptom | Check first |
+| --- | --- |
+| Callable missing or unreachable | Check the project ID, Functions build, exports, and emulator startup logs. The [readiness probe](../../santashop-e2e/scripts/wait-for-functions.mjs) calls `testClearAllData`. Run it only before seeding verified emulators. |
+| Sign-in or staff access differs from the seed | Verify the browser and fixture use the same Auth emulator. Check the account, claims, and route guard. Sign in through the UI with the seeded identity. |
+| A run passes only after another test | Replay the individual ID with a fresh seed. Check shared Storage paths, stale clocks, and unfinished writes. |
+| A click misses its target | Inspect the trace for an active overlay, focus movement, or a duplicate field. Wait for the actionable state before clicking. |
+| Port or process error | Check ownership of the listed ports and local process restrictions. Stop only processes you started. |
 
 ## Emulator boundaries and validation
 

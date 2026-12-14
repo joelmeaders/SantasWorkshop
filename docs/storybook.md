@@ -2,16 +2,18 @@
 
 Storybook contains the registration and admin components and pages. Each story renders the production Angular component with local fixture data. Stories do not need Firebase credentials, emulators, a signed-in account, email services, or a camera.
 
+[Run locally](#start-the-catalog) · [Validate](#validate-changes) · [Signals](#preparing-for-a-signals-migration) · [Visuals](#visual-regression-checks) · [Add a story](#add-a-component-or-page) · [Mocks](#mock-boundaries) · [Framework](#framework)
+
 ## Start the catalog
 
-Use Node and pnpm versions from the workspace README. From the workspace root:
+Use the [workspace toolchain](../README.md#local-development). Run these commands at the repository root.
 
 ```sh
 pnpm install
 pnpm run storybook
 ```
 
-Use the Registration and Admin groups to find a page or component. Choose a named state in the sidebar. Controls expose supported inputs. The Docs tab explains the state, component inputs, and mock boundaries. The accessibility panel reports automated checks for the current story.
+Start with the [catalog introduction](../.storybook/Introduction.mdx). Use the Registration and Admin groups to find a page or component. Choose a named state in the sidebar. Controls expose supported inputs. The Docs tab explains the state, component inputs, and mock boundaries. The accessibility panel reports automated checks for the current story.
 
 ## Validate changes
 
@@ -38,7 +40,24 @@ will still be covered. The live catalog replaces the committed second inventory.
 
 The browser tests render stories and execute their play functions. Accessibility violations fail the run. Automated accessibility checks cover machine-detectable issues. Also review keyboard navigation, focus order, zoom, and screen-reader announcements when changing interactive UI.
 
-These are isolated UI tests. Existing unit tests still cover service logic. Emulator E2E tests still cover integration with Firebase. Storybook does not verify deployed services or production workflows.
+Use Storybook for UI-only checks such as rendered text, keyboard interaction, and focus. Keep unit tests on TypeScript logic without reading or interacting with UI elements. Prefer property tests when a rule applies across a range of inputs. Use emulator E2E tests for complete journeys and integration with Firebase.
+
+### Write a repeatable interaction
+
+Start with the existing story for the relevant state. In its `play` function,
+use `within(canvasElement)` and accessible names. Scope an Ionic overlay to its
+named dialog in the owning document when it renders outside the canvas. Wait for
+the visible result of each action before starting the next one.
+
+- [Staff roles](../santashop-admin/src/app/pages/admin/users/user-editor.component.stories.ts) waits for a pending choice, changes language, and verifies that canceling preserves the saved role.
+- [Staff sign-in](../santashop-admin/src/app/pages/sign-in/sign-in.page.stories.ts) distinguishes Enter during text composition from a deliberate submission.
+- [Registration overview](../santashop-app/src/app/features/pre-registration/overview/overview.page.stories.ts) checks what happens when connectivity returns during review.
+
+Restore modified providers, spies, language, and overlays after the interaction.
+Keep each story's final visible state consistent with its name. Assert important
+intermediate states before cleanup. For an unexpected screenshot difference,
+compare the original story in the same browser, viewport, and baseline platform
+before changing a reference image. Keep the configured comparison tolerance.
 
 ## Preparing for a signals migration
 
@@ -85,7 +104,7 @@ include the project name. Local visual runs default to one worker; use
 `STORYBOOK_WORKERS` to choose a different limit. Emulator E2E tests continue to
 use one worker because they share seeded Firebase data.
 
-Release metadata is fixture data in visual stories. The admin sign-in story fixes its displayed environment and version independently of generated application configuration. Do not update those fixture values for a normal release bump. Its page unit test verifies that the real application renders `config.version` and the configured environment. This preserves visual coverage of the version label without requiring new images for every release.
+The admin sign-in story checks the rendered environment and release label with fixed fixture values. Keep those values stable during release bumps. The page unit test checks that the TypeScript properties use the configured environment and `config.version`.
 
 Update images only after inspecting and accepting an intentional visual change:
 

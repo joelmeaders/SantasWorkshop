@@ -1,3 +1,4 @@
+import * as fc from 'fast-check';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -45,136 +46,136 @@ const noWork = {
 	deploy: [],
 };
 
-test('leaf app and admin package tests select only their own validation', () => {
-	for (const project of ['app', 'admin']) {
-		for (const name of [
-			'test',
-			'test:unit',
-			'pretest',
-			'lint',
-			'lint:check',
-		]) {
-			const paths = configImpact(
-				`santashop-${project}/package.json`,
-				json({ scripts: { [name]: 'before' } }),
-				json({ scripts: { [name]: 'after' } }),
-			);
+const leaf = (project, after, before = {}) =>
+	configImpact(
+		`santashop-${project}/package.json`,
+		json(before),
+		json(after),
+	);
+
+// Always cover each change in isolation, then exercise combinations.
+function checkCombinations(values, check) {
+	fc.assert(fc.property(fc.subarray(values, { minLength: 1 }), check), {
+		seed: 20261213,
+		numRuns: 20,
+		examples: values.map((value) => [[value]]),
+	});
+}
+
+test('leaf test and lint scripts validate just their application', () => {
+	const scripts = ['test', 'test:unit', 'pretest', 'lint', 'lint:check'];
+	checkCombinations(scripts, (names) => {
+		const manifest = (value) => ({
+			scripts: Object.fromEntries(names.map((name) => [name, value])),
+		});
+		for (const project of ['app', 'admin']) {
+			const paths = leaf(project, manifest('after'), manifest('before'));
 			assert.deepEqual(selectChanges(paths), {
 				...noWork,
 				ui: [project],
 			});
 		}
-	}
+	});
 });
 
-test('leaf Functions test scripts and test tools run Functions tests without deployment', () => {
-	for (const after of [
-		{ scripts: { 'test:unit': 'new command' } },
-		{ devDependencies: { vitest: 'catalog:functions' } },
-		{ devDependencies: { eslint: 'catalog:functions' } },
-		{ devDependencies: { 'fast-check': 'catalog:' } },
-	]) {
-		const paths = configImpact(
-			'santashop-functions/package.json',
-			'{}',
-			json(after),
+test('Functions tests and test tools never trigger deployment', () => {
+	const expected = { ...noWork, functions: true };
+	const scripts = { 'test:unit': 'new command' };
+	assert.deepEqual(selectChanges(leaf('functions', { scripts })), expected);
+	checkCombinations(['vitest', 'eslint', 'fast-check'], (names) => {
+		const devDependencies = Object.fromEntries(
+			names.map((name) => [
+				name,
+				name === 'fast-check' ? 'catalog:' : 'catalog:functions',
+			]),
 		);
-		assert.deepEqual(selectChanges(paths), { ...noWork, functions: true });
-	}
+		assert.deepEqual(
+			selectChanges(leaf('functions', { devDependencies })),
+			expected,
+		);
+	});
 });
 
-test('leaf app runtime metadata, dependencies, and build scripts select only app consumers', () => {
-	for (const after of [
+test('runtime changes select only the owning app and its consumers', () => {
+	const changes = [
 		{ version: '2' },
 		{ name: '@santashop/renamed' },
 		{ scripts: { prebuild: 'new build step' } },
 		{ scripts: { 'config:prod': 'new config' } },
 		{ dependencies: { firebase: 'new' } },
 		{ devDependencies: { typescript: 'new' } },
-	]) {
-		const paths = configImpact(
-			'santashop-app/package.json',
-			'{}',
-			json(after),
-		);
-		assert.deepEqual(selectChanges(paths), {
-			...noWork,
-			ui: ['app'],
-			e2e: ['app'],
-			storybook: ['app'],
-			deploy: ['app'],
-		});
-	}
+	];
+	checkCombinations(changes, (items) => {
+		for (const project of ['app', 'admin']) {
+			const targets = [project];
+			const paths = leaf(project, Object.assign({}, ...items));
+			assert.deepEqual(selectChanges(paths), {
+				...noWork,
+				ui: targets,
+				e2e: targets,
+				storybook: targets,
+				deploy: targets,
+			});
+		}
+	});
 });
 
-test('leaf Functions runtime dependencies select backend validation and customer journeys', () => {
-	const paths = configImpact(
-		'santashop-functions/package.json',
-		'{}',
-		json({ dependencies: { 'firebase-admin': 'catalog:functions' } }),
-	);
-	assert.deepEqual(selectChanges(paths), {
-		...noWork,
-		e2e: ['app', 'admin'],
+test('Functions runtime changes and E2E scripts select distinct consumers', () => {
+	const backend = leaf('functions', {
+		dependencies: { 'firebase-admin': 'catalog:functions' },
+	});
+	const journeys = leaf('e2e', { scripts: { test: 'new test runner' } });
+	const expected = { ...noWork, e2e: ['app', 'admin'] };
+	assert.deepEqual(selectChanges(journeys), expected);
+	assert.deepEqual(selectChanges(backend), {
+		...expected,
 		functions: true,
 		deploy: ['functions'],
 	});
 });
-
-test('leaf package descriptive metadata changes do not run checks', () => {
-	for (const project of [
-		'app',
-		'admin',
-		'functions',
-		'core',
-		'models',
-		'e2e',
-	]) {
-		assert.deepEqual(
-			configImpact(
-				`santashop-${project}/package.json`,
-				'{}',
-				json({
-					author: 'Updated author',
-					license: 'MIT',
-					description: 'Updated description',
-				}),
-			),
-			[],
-		);
-	}
-});
-
-test('leaf E2E package changes select journeys without deployments', () => {
-	const paths = configImpact(
-		'santashop-e2e/package.json',
-		'{}',
-		json({ scripts: { test: 'new test runner' } }),
+test('descriptive package metadata is inert for every project', () => {
+	const metadata = fc.record(
+		{ author: fc.string(), license: fc.string(), description: fc.string() },
+		{ requiredKeys: [] },
 	);
-	assert.deepEqual(selectChanges(paths), {
-		...noWork,
-		e2e: ['app', 'admin'],
-	});
+	fc.assert(
+		fc.property(metadata, (change) => {
+			for (const project of [
+				'app',
+				'admin',
+				'functions',
+				'core',
+				'models',
+				'e2e',
+			])
+				assert.deepEqual(leaf(project, change), []);
+		}),
+		{ seed: 20261213, numRuns: 25 },
+	);
 });
-
-test('leaf core and models metadata changes preserve shared runtime impact', () => {
-	for (const project of ['core', 'models']) {
-		const paths = configImpact(
-			`santashop-${project}/package.json`,
-			json({ version: '1' }),
-			json({ version: '2' }),
-		);
-		const selection = selectChanges(paths);
-		assert.equal(selection.shared, true);
-		assert.deepEqual(
-			selection.deploy,
-			project === 'models'
-				? ['app', 'admin', 'functions']
-				: ['app', 'admin'],
-		);
-	}
+test('shared version changes preserve all downstream deployments', () => {
+	fc.assert(
+		fc.property(fc.integer({ min: 2 }), (version) => {
+			for (const project of ['core', 'models']) {
+				const selection = selectChanges(
+					leaf(
+						project,
+						{ version: String(version) },
+						{ version: '1' },
+					),
+				);
+				assert.equal(selection.shared, true);
+				assert.deepEqual(
+					selection.deploy,
+					project === 'models'
+						? ['app', 'admin', 'functions']
+						: ['app', 'admin'],
+				);
+			}
+		}),
+		{ seed: 20261213, numRuns: 15 },
+	);
 });
-
 test('known root helpers retain runtime callers without expanding sibling E2E suites', () => {
 	const before = {
 		scripts: {
@@ -253,38 +254,29 @@ for (const [script, expected] of [
 	});
 }
 
-test('root runtime dependencies follow package consumers', () => {
+test('root dependencies select the union of their package consumers', () => {
 	const read = reader(manifests);
-	assert.deepEqual(
-		configImpact(
+	const packages = [
+		['dependencies', 'chart.js', ['admin']],
+		['dependencies', 'firebase', ['admin', 'app']],
+		['devDependencies', '@angular/build', ['core']],
+	];
+	checkCombinations(packages, (changes) => {
+		const after = {};
+		const expected = new Set();
+		for (const [kind, name, consumers] of changes) {
+			(after[kind] ??= {})[name] = 'catalog:';
+			for (const consumer of consumers) expected.add(input(consumer));
+		}
+		const paths = configImpact(
 			'package.json',
 			'{}',
-			json({ dependencies: { 'chart.js': 'catalog:' } }),
+			json(after),
 			read,
 			read,
-		),
-		[input('admin')],
-	);
-	assert.deepEqual(
-		configImpact(
-			'package.json',
-			'{}',
-			json({ dependencies: { firebase: 'catalog:' } }),
-			read,
-			read,
-		),
-		[input('admin'), input('app')],
-	);
-	assert.deepEqual(
-		configImpact(
-			'package.json',
-			'{}',
-			json({ devDependencies: { '@angular/build': 'catalog:' } }),
-			read,
-			read,
-		),
-		[input('core')],
-	);
+		);
+		assert.deepEqual(paths.sort(), [...expected].sort());
+	});
 });
 
 test('unknown installation settings affect all consumers', () => {
@@ -302,164 +294,155 @@ test('unknown installation settings affect all consumers', () => {
 	);
 });
 
-test('Angular project targets separate app, admin, tests, and Storybook', () => {
-	const original = {
-		projects: {
-			'santashop-admin': {
-				architect: {
-					build: { options: { outputPath: 'old' } },
-					test: { options: {} },
-					storybook: {},
-				},
-			},
-		},
-	};
-	for (const [target, expected] of [
-		['build', input('admin')],
-		['test', 'santashop-admin/__config__.spec.ts'],
-		['storybook', '.storybook/__tooling__'],
-	]) {
-		const after = structuredClone(original);
-		after.projects['santashop-admin'].architect[target] = {
-			options: { changed: true },
+test('global Angular options select all UI consumers', () => {
+	assert.deepEqual(
+		configImpact('angular.json', '{}', json({ cli: { analytics: false } })),
+		[input('core')],
+	);
+});
+test('Angular target changes stay scoped to their project and task', () => {
+	for (const project of ['admin', 'app']) {
+		const name = 'santashop-' + project;
+		const targets = {
+			build: input(project),
+			test: name + '/__config__.spec.ts',
+			storybook: '.storybook/__tooling__',
 		};
-		assert.deepEqual(
-			configImpact('angular.json', json(original), json(after)),
-			[expected],
-		);
+		const config = (architect) =>
+			json({ projects: { [name]: { architect } } });
+		const before = {
+			build: { options: { outputPath: 'old' } },
+			test: { options: {} },
+			storybook: {},
+		};
+		checkCombinations(Object.keys(targets), (changes) => {
+			const after = { ...before };
+			for (const target of changes)
+				after[target] = { options: { changed: true } };
+			const paths = configImpact(
+				'angular.json',
+				config(before),
+				config(after),
+			);
+			assert.deepEqual(
+				paths.sort(),
+				changes.map((key) => targets[key]).sort(),
+			);
+		});
 	}
 });
 
-test('Firebase hosting target changes only select that application', () => {
-	const before = {
-		hosting: [
-			{ target: 'santashop-app', headers: [] },
-			{ target: 'santashop-admin', headers: [] },
-		],
-		functions: { runtime: 'nodejs24' },
-	};
-	const after = structuredClone(before);
-	after.hosting[1].headers.push({ source: '**' });
-	assert.deepEqual(configImpact('firebase.json', json(before), json(after)), [
-		input('admin'),
-	]);
+const firebase = (before, after) =>
+	configImpact('firebase.json', json(before), json(after));
+test('Firebase hosting changes select only affected targets', () => {
+	const apps = ['app', 'admin'];
+	const hosting = apps.map((app) => ({
+		target: 'santashop-' + app,
+		headers: [],
+	}));
+	const before = { hosting, functions: { runtime: 'nodejs24' } };
+	checkCombinations(apps, (changed) => {
+		const after = structuredClone(before);
+		for (const app of changed)
+			after.hosting[apps.indexOf(app)].headers.push({ source: '**' });
+		assert.deepEqual(
+			firebase(before, after).sort(),
+			changed.map(input).sort(),
+		);
+	});
 	assert.deepEqual(
-		configImpact(
-			'firebase.json',
-			json(before),
-			json({ ...before, functions: { runtime: 'nodejs26' } }),
-		),
+		firebase(before, { ...before, functions: { runtime: 'nodejs26' } }),
 		[input('functions')],
 	);
 	assert.deepEqual(
-		configImpact(
-			'firebase.json',
-			json(before),
-			json({ ...before, emulators: { auth: { port: 9099 } } }),
-		),
+		firebase(before, { ...before, emulators: { auth: { port: 9099 } } }),
 		['firebase.e2e.json'],
 	);
 });
 
 test('Firebase removed targets and changed rules paths retain their consumer', () => {
-	assert.deepEqual(
-		configImpact(
-			'firebase.json',
-			json({ hosting: [{ target: 'santashop-app' }] }),
-			'{}',
-		),
-		[input('app')],
-	);
-	assert.deepEqual(
-		configImpact(
-			'firebase.json',
-			json({ firestore: { rules: 'firestore.rules' } }),
-			json({ firestore: { rules: 'new.rules' } }),
-		),
-		['firestore.rules', 'new.rules'],
-	);
-	assert.deepEqual(
-		configImpact(
-			'firebase.json',
-			'{}',
-			json({ hosting: { public: 'dist/unknown' } }),
-		),
-		[SHARED],
-	);
+	for (const app of ['app', 'admin']) {
+		const hosting = [{ target: 'santashop-' + app }];
+		assert.deepEqual(firebase({ hosting }, {}), [input(app)]);
+	}
+	const rules = (path) => ({ firestore: { rules: path } });
+	assert.deepEqual(firebase(rules('firestore.rules'), rules('new.rules')), [
+		'firestore.rules',
+		'new.rules',
+	]);
+	assert.deepEqual(firebase({}, { hosting: { public: 'dist/unknown' } }), [
+		SHARED,
+	]);
 });
 
-test('catalog selection distinguishes default Firebase from the Functions catalog', () => {
-	const before = {
-		catalog: { firebase: '1', 'chart.js': '1' },
-		catalogs: { functions: { firebase: '1' } },
-	};
+const lockPath = 'pnpm-lock.yaml';
+const workspacePath = 'pnpm-workspace.yaml';
+const yamlImpact = (file, before, after, read) =>
+	configImpact(file, dump(before), dump(after), read, read);
+
+test('workspace and lockfile catalogs select just the consumers of changed packages', () => {
+	const entries = [
+		['default', 'firebase', ['app', 'admin']],
+		['default', 'chart.js', ['admin']],
+		['functions', 'firebase', ['functions']],
+	];
 	const read = reader(manifests);
-	const frontend = structuredClone(before);
-	frontend.catalog.firebase = '2';
-	assert.deepEqual(
-		configImpact(
-			'pnpm-workspace.yaml',
-			dump(before),
-			dump(frontend),
-			read,
-			read,
-		),
-		[input('admin'), input('app')],
-	);
-	const backend = structuredClone(before);
-	backend.catalogs.functions.firebase = '2';
-	assert.deepEqual(
-		configImpact(
-			'pnpm-workspace.yaml',
-			dump(before),
-			dump(backend),
-			read,
-			read,
-		),
-		[input('functions')],
-	);
-	const admin = structuredClone(before);
-	admin.catalog['chart.js'] = '2';
-	assert.deepEqual(
-		configImpact(
-			'pnpm-workspace.yaml',
-			dump(before),
-			dump(admin),
-			read,
-			read,
-		),
-		[input('admin')],
-	);
+	checkCombinations(entries, (changes) => {
+		const before = {
+			default: { firebase: '1', 'chart.js': '1' },
+			functions: { firebase: '1' },
+		};
+		const after = structuredClone(before);
+		for (const [catalog, name] of changes) after[catalog][name] = '2';
+		const expected = [
+			...new Set(
+				changes.flatMap(([, , consumers]) => consumers.map(input)),
+			),
+		].sort();
+		const workspace = ({ default: catalog, functions }) => ({
+			catalog,
+			catalogs: { functions },
+		});
+		const lock = (catalogs) => ({ ...lockFixture(), catalogs });
+		assert.deepEqual(
+			yamlImpact(
+				workspacePath,
+				workspace(before),
+				workspace(after),
+				read,
+			),
+			expected,
+		);
+		assert.deepEqual(
+			yamlImpact(lockPath, lock(before), lock(after), read),
+			expected,
+		);
+	});
 });
 
+test('catalog changes without manifests conservatively select the owning projects', () => {
+	const change = (name) =>
+		yamlImpact(
+			workspacePath,
+			{},
+			{ catalogs: { [name]: { firebase: '1' } } },
+		);
+	assert.deepEqual(change('default'), [SHARED]);
+	assert.deepEqual(change('functions'), [input('functions')]);
+});
 function lockFixture() {
+	const dependency = (name, version = '1.0.0') => ({
+		dependencies: { [name]: { specifier: '^1', version } },
+	});
+	const build = { specifier: 'catalog:', version: '1.0.0' };
 	return {
 		lockfileVersion: '9.0',
 		settings: { autoInstallPeers: false },
 		importers: {
-			'.': {
-				devDependencies: {
-					'@angular/build': {
-						specifier: 'catalog:',
-						version: '1.0.0',
-					},
-				},
-			},
-			'santashop-app': {
-				dependencies: {
-					frontend: { specifier: '^1', version: '1.0.0(peer@1)' },
-				},
-			},
-			'santashop-admin': {
-				dependencies: {
-					frontend: { specifier: '^1', version: '1.0.0(peer@1)' },
-				},
-			},
-			'santashop-functions': {
-				dependencies: {
-					backend: { specifier: '^1', version: '1.0.0' },
-				},
-			},
+			'.': { devDependencies: { '@angular/build': build } },
+			'santashop-app': dependency('frontend', '1.0.0(peer@1)'),
+			'santashop-admin': dependency('frontend', '1.0.0(peer@1)'),
+			'santashop-functions': dependency('backend'),
 		},
 		packages: {
 			'@angular/build@1.0.0': { resolution: { integrity: 'angular' } },
@@ -478,25 +461,28 @@ function lockFixture() {
 	};
 }
 
-test('backend transitive updates select Functions even with unchanged importer versions', () => {
+test('integrity changes reach every affected importer, with test tools kept validation-only', () => {
 	const before = lockFixture();
-	const after = structuredClone(before);
-	after.snapshots['backend@1.0.0'].dependencies.child = '2.0.0';
-	after.overrides = { child: '2.0.0' };
-	assert.deepEqual(
-		configImpact('pnpm-lock.yaml', dump(before), dump(after)),
-		[input('functions')],
-	);
-});
-
-test('package integrity changes affect every importer that uses the resolved package', () => {
-	const before = lockFixture();
-	const after = structuredClone(before);
-	after.packages['frontend@1.0.0'].resolution.integrity = 'changed';
-	assert.deepEqual(
-		configImpact('pnpm-lock.yaml', dump(before), dump(after)),
-		[input('admin'), input('app')],
-	);
+	before.importers['santashop-functions'].devDependencies = {
+		vitest: { version: '1.0.0' },
+	};
+	before.snapshots['vitest@1.0.0'] = {};
+	before.packages['vitest@1.0.0'] = { resolution: { integrity: 'vitest' } };
+	const packages = [
+		['frontend', [input('admin'), input('app')]],
+		['@angular/build', [input('core')]],
+		['vitest', ['santashop-functions/__config__.spec.ts']],
+		['child', [input('functions')]],
+	];
+	checkCombinations(packages, (changes) => {
+		const after = structuredClone(before);
+		for (const [name] of changes)
+			after.packages[name + '@1.0.0'].resolution.integrity += '-changed';
+		assert.deepEqual(
+			yamlImpact(lockPath, before, after),
+			changes.flatMap(([, paths]) => paths).sort(),
+		);
+	});
 });
 
 test('root dev-only fast-check changes validate properties without deploy selection', () => {
@@ -516,14 +502,13 @@ test('root dev-only fast-check changes validate properties without deploy select
 
 	for (const paths of [
 		configImpact('package.json', '{}', json(manifest), read, read),
-		configImpact(
-			'pnpm-workspace.yaml',
-			'{}',
-			dump({ catalog: { [dependency]: '1.0.0' } }),
-			read,
+		yamlImpact(
+			workspacePath,
+			{},
+			{ catalog: { [dependency]: '1.0.0' } },
 			read,
 		),
-		configImpact('pnpm-lock.yaml', dump(before), dump(after), read, read),
+		yamlImpact(lockPath, before, after, read),
 	]) {
 		const selection = selectChanges(paths);
 		assert.deepEqual(selection.ui, ['app', 'admin']);
@@ -543,31 +528,6 @@ test('root dev-only fast-check changes validate properties without deploy select
 	]);
 });
 
-test('root Angular tooling updates do not select Functions', () => {
-	const before = lockFixture();
-	const after = structuredClone(before);
-	after.packages['@angular/build@1.0.0'].resolution.integrity = 'changed';
-	assert.deepEqual(
-		configImpact('pnpm-lock.yaml', dump(before), dump(after)),
-		[input('core')],
-	);
-});
-
-test('Functions test tool updates do not deploy Functions', () => {
-	const before = lockFixture();
-	before.importers['santashop-functions'].devDependencies = {
-		vitest: { version: '1.0.0' },
-	};
-	before.snapshots['vitest@1.0.0'] = {};
-	before.packages['vitest@1.0.0'] = { resolution: { integrity: 'vitest' } };
-	const after = structuredClone(before);
-	after.packages['vitest@1.0.0'].resolution.integrity = 'changed';
-	assert.deepEqual(
-		configImpact('pnpm-lock.yaml', dump(before), dump(after)),
-		['santashop-functions/__config__.spec.ts'],
-	);
-});
-
 test('workspace links and cyclic dependency edges terminate and preserve impact', () => {
 	const before = lockFixture();
 	before.importers['santashop-app'].dependencies = {
@@ -576,49 +536,42 @@ test('workspace links and cyclic dependency edges terminate and preserve impact'
 	before.snapshots['child@1.0.0'].dependencies = { backend: '1.0.0' };
 	const after = structuredClone(before);
 	after.packages['child@1.0.0'].resolution.integrity = 'changed';
-	assert.deepEqual(
-		configImpact('pnpm-lock.yaml', dump(before), dump(after)),
-		[input('app'), input('functions')],
-	);
+	assert.deepEqual(yamlImpact(lockPath, before, after), [
+		input('app'),
+		input('functions'),
+	]);
 });
 
 test('missing snapshots, unknown lock versions and global settings fail closed', () => {
 	const before = lockFixture();
-	for (const mutation of [
-		(after) => {
-			delete after.snapshots['child@1.0.0'];
-		},
-		(after) => {
-			after.lockfileVersion = '10.0';
-		},
-		(after) => {
-			after.settings.autoInstallPeers = true;
-		},
-	]) {
+	checkCombinations(['snapshot', 'version', 'setting'], (changes) => {
 		const after = structuredClone(before);
-		mutation(after);
-		assert.ok(
-			configImpact('pnpm-lock.yaml', dump(before), dump(after)).includes(
-				SHARED,
-			),
-		);
-	}
+		if (changes.includes('snapshot')) delete after.snapshots['child@1.0.0'];
+		if (changes.includes('version')) after.lockfileVersion = '10.0';
+		if (changes.includes('setting')) after.settings.autoInstallPeers = true;
+		assert.ok(yamlImpact(lockPath, before, after).includes(SHARED));
+	});
 });
 
-test('root override changes use the resolved lock graph to preserve Functions isolation', () => {
+test('backend transitive changes stay scoped to Functions in both root overrides and the lockfile', () => {
 	const before = lockFixture();
 	const after = structuredClone(before);
 	after.snapshots['backend@1.0.0'].dependencies.child = '2.0.0';
 	after.overrides = { child: '2.0.0' };
+	const expected = [input('functions')];
+	const root = (child) => json({ pnpm: { overrides: { child } } });
+	const read = (lock) => (path) =>
+		path === lockPath ? dump(lock) : undefined;
+	assert.deepEqual(yamlImpact(lockPath, before, after), expected);
 	assert.deepEqual(
 		configImpact(
 			'package.json',
-			json({ pnpm: { overrides: { child: '1.0.0' } } }),
-			json({ pnpm: { overrides: { child: '2.0.0' } } }),
-			(path) => (path === 'pnpm-lock.yaml' ? dump(before) : undefined),
-			(path) => (path === 'pnpm-lock.yaml' ? dump(after) : undefined),
+			root('1.0.0'),
+			root('2.0.0'),
+			read(before),
+			read(after),
 		),
-		[input('functions')],
+		expected,
 	);
 });
 

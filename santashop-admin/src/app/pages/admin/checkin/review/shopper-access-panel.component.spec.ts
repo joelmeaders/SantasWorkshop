@@ -1,3 +1,7 @@
+import {
+	createComponentWithoutTemplate,
+	type ComponentInputs,
+} from '../../../../../../../test-helpers/vitest';
 import { TestBed } from '@angular/core/testing';
 import { AlertController } from '@ionic/angular/standalone';
 import { FunctionsWrapper } from '@santashop/core/admin/firestore';
@@ -28,21 +32,53 @@ describe('Shopper access panel', () => {
 		});
 	});
 
-	async function render(
+	async function loadShopper(
 		disabled = false,
-	): Promise<
-		ReturnType<typeof TestBed.createComponent<ShopperAccessPanelComponent>>
-	> {
+	): Promise<ComponentInputs<ShopperAccessPanelComponent>> {
 		read.mockResolvedValue({ data: { disabled, audit: null } });
-		const fixture = TestBed.createComponent(ShopperAccessPanelComponent);
-		fixture.componentRef.setInput('uid', 'shopper-1');
-		fixture.componentRef.setInput('canManageAccess', true);
-		await fixture.whenStable();
+		const fixture = createComponentWithoutTemplate(
+			ShopperAccessPanelComponent,
+		);
+		fixture.setInput('uid', 'shopper-1');
+		fixture.setInput('canManageAccess', true);
+		TestBed.tick();
+		await vi.waitFor(() =>
+			expect(fixture.instance.access()?.kind).toBe('ready'),
+		);
 		return fixture;
 	}
 
+	it('blocks changes while status is unknown and recovers with the latest audit record', async () => {
+		const { instance: shopper } = await loadShopper();
+		read.mockRejectedValueOnce(new Error('offline'));
+		shopper.loadAgain();
+		await vi.waitFor(() => expect(shopper.access()?.kind).toBe('error'));
+		await shopper.changeAccess(true);
+		expect(createAlert).not.toHaveBeenCalled();
+		const updatedAt = '2026-11-28T17:00:00Z';
+		for (const [reason, label] of [
+			['duplicate-registration', 'Duplicate registration'],
+			[
+				'both-parents-registered-same-children',
+				'Same children registered by both parents',
+			],
+		]) {
+			read.mockResolvedValueOnce({
+				data: { disabled: true, audit: { reason, updatedAt } },
+			});
+			shopper.loadAgain();
+			await vi.waitFor(() =>
+				expect(shopper.access()).toMatchObject({
+					disabled: true,
+					reason: label,
+					updatedAt: new Date(updatedAt),
+				}),
+			);
+		}
+		expect(update).not.toHaveBeenCalled();
+	});
 	it('requires an allowed reason and updates only the selected shopper account', async () => {
-		const fixture = await render();
+		const fixture = await loadShopper();
 		expect(read).toHaveBeenCalledWith({ uid: 'shopper-1' });
 		createAlert.mockImplementation(({ buttons }) =>
 			Promise.resolve({
@@ -57,7 +93,7 @@ describe('Shopper access panel', () => {
 			}),
 		);
 
-		await fixture.componentInstance.changeAccess(true);
+		await fixture.instance.changeAccess(true);
 		expect(update).toHaveBeenCalledExactlyOnceWith({
 			uid: 'shopper-1',
 			disabled: true,
@@ -65,32 +101,33 @@ describe('Shopper access panel', () => {
 		});
 	});
 
-	it('makes restoring access a separate operation without a cancellation or a reason', async () => {
-		const fixture = await render(true);
+	it('only restores the same shopper with current permission and confirmation', async () => {
+		const fixture = await loadShopper(true);
+		const shopper = fixture.instance;
+		let approved = false;
+		let allowed = true;
+		let uid = 'shopper-1';
 		createAlert.mockResolvedValue({
-			present: () => Promise.resolve(),
-			onDidDismiss: () => Promise.resolve({ role: 'confirm' }),
-		});
-
-		await fixture.componentInstance.changeAccess(false);
-		expect(update).toHaveBeenCalledExactlyOnceWith({
-			uid: 'shopper-1',
-			disabled: false,
-		});
-	});
-
-	it('does not send a confirmed action if permission or the record changed', async () => {
-		const fixture = await render(true);
-		createAlert.mockResolvedValue({
-			present: () => Promise.resolve(),
-			onDidDismiss: () => {
-				fixture.componentRef.setInput('uid', 'shopper-2');
-				fixture.componentRef.setInput('canManageAccess', false);
-				return Promise.resolve({ role: 'confirm' });
+			present: vi.fn(),
+			onDidDismiss: async () => {
+				fixture.setInput('uid', uid);
+				fixture.setInput('canManageAccess', allowed);
+				return { role: approved ? 'confirm' : 'cancel' };
 			},
 		});
-
-		await fixture.componentInstance.changeAccess(false);
+		await shopper.changeAccess(false);
 		expect(update).not.toHaveBeenCalled();
+		approved = true;
+		update.mockRejectedValueOnce(new Error('offline'));
+		await shopper.changeAccess(false);
+		expect(shopper.failedUid()).toBe(uid);
+		await shopper.changeAccess(false);
+		expect(shopper.failedUid()).toBeUndefined();
+		expect(update).toHaveBeenLastCalledWith({ uid, disabled: false });
+		expect(update).toHaveBeenCalledTimes(2);
+		uid = 'shopper-2';
+		allowed = false;
+		await shopper.changeAccess(false);
+		expect(update).toHaveBeenCalledTimes(2);
 	});
 });

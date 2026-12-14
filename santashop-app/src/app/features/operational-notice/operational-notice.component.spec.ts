@@ -19,8 +19,8 @@ describe('OperationalNoticeComponent', () => {
 			messageEs: 'El registro está en pausa.',
 		});
 		TestBed.configureTestingModule({
-			imports: [OperationalNoticeComponent],
 			providers: [
+				OperationalNoticeComponent,
 				{
 					provide: AuthService,
 					useValue: { currentUser$: new BehaviorSubject(null) },
@@ -37,8 +37,7 @@ describe('OperationalNoticeComponent', () => {
 	});
 
 	it('selects the image for each operating mode', () => {
-		const fixture = TestBed.createComponent(OperationalNoticeComponent);
-		const component = fixture.componentInstance;
+		const component = TestBed.inject(OperationalNoticeComponent);
 
 		component.mode = 'maintenance';
 		expect(component.image).toBe('assets/images/maintenance.png');
@@ -49,9 +48,7 @@ describe('OperationalNoticeComponent', () => {
 	});
 
 	it('uses the active language for the live operational message', async () => {
-		const component = TestBed.createComponent(
-			OperationalNoticeComponent,
-		).componentInstance;
+		const component = TestBed.inject(OperationalNoticeComponent);
 
 		expect(component.message()).toBe('Registration is paused.');
 		currentLanguage = 'es';
@@ -64,9 +61,7 @@ describe('OperationalNoticeComponent', () => {
 
 	it('suppresses an empty message', async () => {
 		messageDoc$.next({ messageEn: '', messageEs: '' });
-		const component = TestBed.createComponent(
-			OperationalNoticeComponent,
-		).componentInstance;
+		const component = TestBed.inject(OperationalNoticeComponent);
 
 		expect(component.message()).toBeNull();
 	});

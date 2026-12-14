@@ -1,3 +1,5 @@
+import { getDebugNode } from '@angular/core';
+import { TranslateService } from '@ngx-translate/core';
 import {
 	moduleMetadata,
 	type Meta,
@@ -75,22 +77,54 @@ export const CustomerHelp: Story = {
 	play: async ({ canvasElement }) => {
 		const canvas = within(canvasElement);
 		const close = getIonButton(canvasElement, /go back/i);
-		expect(
-			canvas.getByRole('heading', { name: /^help$/i, level: 1 }),
-		).toBeVisible();
-		expect(canvas.getAllByRole('listitem')).toHaveLength(5);
-		expect(
-			canvas.getByRole('heading', { name: /review and submit/i }),
-		).toBeInTheDocument();
-		expect(
-			getIonButton(canvasElement, /message.*facebook/i),
-		).toHaveAttribute('target', '_blank');
-		expect(
-			getIonButton(canvasElement, /message.*facebook/i),
-		).toHaveAttribute(
-			'href',
-			'https://www.facebook.com/denversantaclausshop/',
-		);
+		const translate = getDebugNode(close)?.injector.get(TranslateService);
+		if (!translate) throw new Error('Missing Help translations');
+		for (const [language, title, steps] of [
+			[
+				'es',
+				'Ayuda',
+				[
+					'Cree su cuenta o inicie sesión',
+					'Agregue a sus niños',
+					'Elija una cita',
+					'Revise y envíe',
+					'Guarde su entrada',
+				],
+			],
+			[
+				'en',
+				'Help',
+				[
+					'Create or sign in to your account',
+					'Add your children',
+					'Choose an appointment',
+					'Review and submit',
+					'Keep your ticket',
+				],
+			],
+		] as const) {
+			translate.use(language);
+			expect(
+				await canvas.findByRole('heading', { name: title, level: 1 }),
+			).toBeVisible();
+			expect(
+				canvas
+					.getAllByRole('listitem')
+					.map((item) =>
+						within(item)
+							.getByRole('heading', { level: 3 })
+							.textContent?.trim(),
+					),
+			).toEqual(steps);
+			expect(canvas.getByText(/\bQR\b/)).toBeVisible();
+			const contact = getIonButton(canvasElement, /facebook/i);
+			expect(contact).toHaveAttribute('target', '_blank');
+			expect(contact).toHaveAttribute('rel', 'noopener noreferrer');
+			expect(contact).toHaveAttribute(
+				'href',
+				'https://www.facebook.com/denversantaclausshop/',
+			);
+		}
 		expect(canvasElement.querySelector('[href$=".pdf"]')).toBeNull();
 		await userEvent.click(close);
 		expect(close).toBeEnabled();

@@ -1,86 +1,37 @@
-import { beforeEach, describe, expect, it, type Mocked, vi } from 'vitest';
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { computed } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 import { PopoverController } from '@ionic/angular/standalone';
 import { AuthService } from '@santashop/core/customer';
+import * as fc from 'fast-check';
 import { Subject } from 'rxjs';
-import {
-	createPopoverControllerMock,
-	provideTranslateServiceMock,
-} from '../../../../test-helpers';
+import { expect, it } from 'vitest';
 import { InternalHeaderComponent } from './internal-header.component';
 
-describe('InternalHeaderComponent', () => {
-	let component: InternalHeaderComponent;
-	let fixture: ComponentFixture<InternalHeaderComponent>;
-	let popoverController: Mocked<PopoverController>;
+it('keeps the name current across edits to the same account and clears it on sign-out', () => {
 	const currentUser$ = new Subject<{ displayName: string } | null>();
-
-	beforeEach(async () => {
-		popoverController = createPopoverControllerMock();
-		TestBed.configureTestingModule({
-			imports: [InternalHeaderComponent],
-			providers: [
-				{ provide: AuthService, useValue: { currentUser$ } },
-				provideTranslateServiceMock(),
-				{
-					provide: PopoverController,
-					useValue: popoverController,
-				},
-			],
-		}).compileComponents();
-
-		fixture = TestBed.createComponent(InternalHeaderComponent);
-		component = fixture.componentInstance;
-		await fixture.whenStable();
+	TestBed.configureTestingModule({
+		providers: [
+			InternalHeaderComponent,
+			{ provide: AuthService, useValue: { currentUser$ } },
+			{ provide: PopoverController, useValue: {} },
+		],
 	});
-
-	it('hides the decorative menu icon from assistive technology', () => {
-		fixture.detectChanges();
-
-		expect(
-			fixture.nativeElement
-				.querySelector('#menuButton')
-				?.getAttribute('aria-label'),
-		).toBe('translated');
-		expect(
-			fixture.nativeElement
-				.querySelector('#menuButton ion-icon')
-				?.getAttribute('aria-hidden'),
-		).toBe('true');
-	});
-
-	it('updates the greeting when a refreshed auth identity changes the name', () => {
-		const user = { displayName: 'HostedQA' };
-		currentUser$.next(user);
-		fixture.detectChanges();
-
-		expect(
-			fixture.nativeElement
-				.querySelector('.user-greeting')
-				?.textContent.trim(),
-		).toBe('HostedQA');
-
-		user.displayName = 'HostedQAUpdated';
-		currentUser$.next(user);
-		fixture.detectChanges();
-
-		expect(
-			fixture.nativeElement
-				.querySelector('.user-greeting')
-				?.textContent.trim(),
-		).toBe('HostedQAUpdated');
-	});
-
-	it('opens the public menu from the triggering event', async (): Promise<void> => {
-		const popover = { present: vi.fn().mockResolvedValue(undefined) };
-		popoverController.create.mockResolvedValue(popover as never);
-		const event = new Event('click');
-
-		await component.menu(event);
-
-		expect(popoverController.create).toHaveBeenCalledWith(
-			expect.objectContaining({ event, translucent: true }),
-		);
-		expect(popover.present).toHaveBeenCalledOnce();
-	});
+	const header = TestBed.inject(InternalHeaderComponent);
+	const name = computed(() => header.user()?.displayName);
+	fc.assert(
+		fc.property(
+			fc.uniqueArray(fc.string(), { minLength: 2, maxLength: 5 }),
+			(names) => {
+				const user = { displayName: '' };
+				for (const displayName of names) {
+					user.displayName = displayName;
+					currentUser$.next(user);
+					expect(name()).toBe(displayName);
+				}
+				currentUser$.next(null);
+				expect(name()).toBeUndefined();
+			},
+		),
+		{ seed: 20261213, numRuns: 10 },
+	);
 });

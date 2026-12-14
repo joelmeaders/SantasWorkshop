@@ -7,6 +7,15 @@ and this project adheres to a versioning scheme of `year.minor.patch`.
 
 ## [Unreleased]
 
+## [2026.12.5] - 2026-12-13
+
+### Changed
+
+- Raise the Functions unit test minimum for function coverage to 80% and add regression tests for registration review, shopper access, and waiting list settings.
+- Consolidate repeated examples into property tests for both apps, shared services, Functions, and CI target selection. Check both appointment pickers against the same generated schedules.
+- Test TypeScript behavior without rendering app templates. Check UI interactions in Storybook and stabilize the booking clock and staff search in Playwright.
+- Organize contributor instructions, package guides and operational references by task. Document test selection and coverage comparisons. Replace the E2E-only skill with an indexed Angular and Ionic frontend skill.
+
 ## [2026.12.4] - 2026-12-12
 
 ### Changed

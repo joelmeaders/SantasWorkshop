@@ -1,5 +1,7 @@
 # Function memory and CPU validation
 
+Use [hosted load acceptance](acceptance.md) to choose a workload and the [load harness](README.md) to identify the run. Compare measurements with the [release resource profiles](../../docs/release-readiness.md#function-resource-profiles) for that revision.
+
 ## Scope and method
 
 Resource sizing is part of hosted test acceptance. A successful request alone

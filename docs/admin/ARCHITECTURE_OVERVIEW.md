@@ -2,7 +2,7 @@
 
 The admin application uses standalone Angular and Ionic with Firebase Auth,
 Firestore, and callable Cloud Functions. The route trees are
-`santashop-admin/src/app/app.routes.ts` and `admin.routes.ts`.
+[entry routes](../../santashop-admin/src/app/app.routes.ts) and [staff routes](../../santashop-admin/src/app/admin.routes.ts). For a stale screen, identify its [refresh behavior](DATA_FRESHNESS.md) before changing a listener. See [admin checks](../../santashop-admin/README.md#checks) for validation.
 
 ## Access and workflows
 
@@ -75,7 +75,8 @@ statistics, templates, exports, and owner records. See
 
 ## Validation
 
-Admin unit tests cover guards, repositories, services, and views. Emulator
+Admin unit tests cover TypeScript contracts in guards, repositories, services,
+and page state. [Storybook](../storybook.md) checks rendered views and interactions. Emulator
 browser tests cover access, operational workflows, refresh recovery, and
 concurrent requests. The bundle check constrains initial JavaScript size and
 keeps full Firestore behind authenticated routes. Test results describe the

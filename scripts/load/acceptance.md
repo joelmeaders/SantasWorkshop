@@ -9,6 +9,8 @@ does not call emulator helpers. Keep `artifacts/load/` local: it contains labele
 QA account addresses, UIDs, and browser screenshots. Passwords and tokens stay
 in process memory and are not written to the journal.
 
+[Workload](#configured-workload) · [Email isolation](#email-isolation-comes-first) · [Commands](#commands) · [Acceptance criteria](#acceptance-and-operating-budget)
+
 ## Configured workload
 
 The workload below is defined in [`scripts/load/config.mjs`](config.mjs).

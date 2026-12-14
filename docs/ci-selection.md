@@ -1,9 +1,11 @@
 # CI target selection
 
-The PR and release workflows use `ci-changes.yml` and `scripts/ci-changes.mjs`.
+Inspect the [selection job](../.github/workflows/ci-changes.yml) and [selection rules](../scripts/ci-changes.mjs) when an unexpected job runs or a target is missing.
 Each workflow starts a selection job. Unselected test and deployment jobs are
 skipped. The selection job reports the changed files and selected work in its
 GitHub Actions summary.
+
+## Predict affected targets
 
 PR selection compares the head with its merge base. Push selection compares the
 previous and current commit. Renames select both the old and new consumers.
@@ -31,6 +33,8 @@ A backend change can affect both applications, so it validates both browser
 journeys. It does not publish unchanged Hosting bundles. E2E jobs build local
 Functions to run the emulators. That build is not a cloud deployment.
 
+## Shared inputs and build preparation
+
 Each UI job builds the shared models and core libraries once for its unit tests
 and Hosting builds. Release jobs load their validated Remote Config defaults
 before that preparation so the compiled models contain the selected project's
@@ -56,13 +60,13 @@ runs the selected stories, lint, typecheck, behavior tests, and visual compariso
 Existing snapshot names and paths stay the same. Local commands without this
 variable include both applications.
 
-A manual TEST release still validates and deploys the requested target. A manual
-production release keeps the exact-SHA checks in [release readiness](release-readiness.md).
-UI promotion requires its own UI and Storybook evidence. Missing evidence can be
-created through a manual TEST or Storybook run for that exact commit. Skipped
-jobs never count as successful test or deployment evidence.
+## Release evidence
 
-Run the selection and workflow regression checks from the root:
+For manual releases, follow [the release procedure](release-readiness.md#manual-releases-and-rollback). Check the selected revision and the result of each required job. A skipped check provides no test evidence. Record any authorized emergency skip explicitly.
+
+## Verify a selection change
+
+Run the selection and workflow regression checks from the root. Several checks execute workflow snippets with Bash. On Windows, verify that Git Bash can start in the test environment.
 
 ```sh
 node --test scripts/*.test.mjs scripts/load/*.test.mjs

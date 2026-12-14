@@ -34,4 +34,24 @@ describe('newOnboardUserForm', () => {
 			},
 		);
 	});
+	it('enforces inclusive name and password limits when the value changes or is cleared', () => {
+		const { firstName, lastName, password } = newOnboardUserForm().controls;
+		fc.assert(
+			fc.property(fc.integer({ min: 0, max: 50 }), (length) => {
+				const value = 'A'.repeat(length);
+				for (const name of [firstName, lastName]) {
+					name.setValue(value);
+					expect(name.valid).toBe(length >= 2 && length <= 25);
+					expect(name.hasError('required')).toBe(!length);
+				}
+				password.setValue(value);
+				expect(password.valid).toBe(length >= 8 && length <= 40);
+			}),
+			{
+				seed: 20261213,
+				numRuns: 24,
+				examples: [[2], [0], [1], [25], [26], [7], [8], [40], [41]],
+			},
+		);
+	});
 });

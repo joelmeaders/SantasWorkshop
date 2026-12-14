@@ -1,94 +1,54 @@
-import { beforeEach, describe, expect, it, type Mocked, vi } from 'vitest';
-import { TestBed } from '@angular/core/testing';
-import { Router, UrlTree } from '@angular/router';
-import { firstValueFrom, of } from 'rxjs';
+import { Injector } from '@angular/core';
+import { Router } from '@angular/router';
+import fc from 'fast-check';
+import { firstValueFrom, from } from 'rxjs';
+import { expect, it } from 'vitest';
 import { PreRegistrationService } from '../services/pre-registration.service';
 import { RegistrationCompleteGuard } from './registration-complete.guard';
+import { RegistrationIncompleteGuard } from './registration-incomplete.guard';
 
-describe('RegistrationCompleteGuard', () => {
-	let guard: RegistrationCompleteGuard;
-	let preregistrationService: Mocked<PreRegistrationService>;
-	let router: Mocked<Router>;
-
-	beforeEach(() => {
-		TestBed.configureTestingModule({
-			teardown: { destroyAfterEach: false },
-			providers: [
-				{
-					provide: Router,
-					useValue: {
-						parseUrl: vi.fn().mockName('Router.parseUrl'),
-					},
-				},
-				{
-					provide: PreRegistrationService,
-					useValue: {
-						registrationCompleteResolved$: of(false),
-					},
-				},
-			],
-		});
-		preregistrationService = TestBed.inject(
-			PreRegistrationService,
-		) as Mocked<PreRegistrationService>;
-		router = TestBed.inject(Router) as Mocked<Router>;
-		guard = TestBed.inject(RegistrationCompleteGuard);
-	});
-
-	it('should return true when registration is not complete', async () => {
-		// Arrange
-		Object.defineProperty(
-			preregistrationService,
-			'registrationCompleteResolved$',
-			{
-				get: () => of(false),
-				configurable: true,
+it('routes parent and child requests by the first resolved registration state', async () => {
+	await fc.assert(
+		fc.asyncProperty(
+			fc.array(fc.boolean(), { minLength: 1, maxLength: 10 }),
+			async (states) => {
+				const injector = Injector.create({
+					providers: [
+						RegistrationCompleteGuard,
+						RegistrationIncompleteGuard,
+						{
+							provide: PreRegistrationService,
+							useValue: {
+								registrationCompleteResolved$: from(states),
+							},
+						},
+						{
+							provide: Router,
+							useValue: {
+								parseUrl: (url: string): string => url,
+							},
+						},
+					],
+				});
+				const editing = injector.get(RegistrationCompleteGuard);
+				const ticket = injector.get(RegistrationIncompleteGuard);
+				for (const method of [
+					'canActivate',
+					'canActivateChild',
+				] as const) {
+					expect(await firstValueFrom(editing[method]())).toBe(
+						states[0] ? 'pre-registration/confirmation' : true,
+					);
+					expect(await firstValueFrom(ticket[method]())).toBe(
+						states[0] ? true : 'pre-registration/overview',
+					);
+				}
 			},
-		);
-
-		// Recreate guard with updated observable
-		guard = TestBed.inject(RegistrationCompleteGuard);
-
-		// Act
-		const value = await firstValueFrom(guard.canActivate());
-
-		// Assert
-		expect(value).toBe(true);
-	});
-
-	it('should return urlTree when registration is complete', async () => {
-		// Arrange
-		const mockUrlTree = new UrlTree();
-		router.parseUrl.mockReturnValue(mockUrlTree);
-
-		// Reconfigure TestBed with new PreRegistrationService mock
-		TestBed.resetTestingModule();
-		TestBed.configureTestingModule({
-			teardown: { destroyAfterEach: false },
-			providers: [
-				{
-					provide: Router,
-					useValue: router,
-				},
-				{
-					provide: PreRegistrationService,
-					useValue: {
-						registrationCompleteResolved$: of(true),
-					},
-				},
-			],
-		});
-
-		// Get new guard instance
-		guard = TestBed.inject(RegistrationCompleteGuard);
-
-		// Act
-		const value = await firstValueFrom(guard.canActivate());
-
-		// Assert
-		expect(value).toBeInstanceOf(UrlTree);
-		expect(router.parseUrl).toHaveBeenCalledWith(
-			'pre-registration/confirmation',
-		);
-	});
+		),
+		{
+			seed: 20261213,
+			numRuns: 20,
+			examples: [[[true, false]], [[false, true]]],
+		},
+	);
 });

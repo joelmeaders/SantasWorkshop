@@ -7,6 +7,8 @@ release reports.
 
 The headers use the hosted DSCS logo, localized alt text, and a link to the shop website.
 
+Before sending, check [delivery controls](SECRETS_AND_CONFIGURATION.md#remote-email-sending-control) and the [queue handler](function-call-map.md#email-queue-never-recreate-a-triggering-document). Normal TEST can deliver real email. Use a controlled recipient for authorized test sends.
+
 ## Use the templates
 
 Open **Admin → Email Templates → Create**. Choose one of the six 2026 starters or import a JSON package. The starters cover registration confirmation, event reminder, and cancellation in English and Spanish. Two additional waiting-list capacity starters use the same seasonal details. The eight canonical JSON packages are in `santashop-admin/src/assets/email-templates/2026/`; each includes HTML and plain text. Standalone copies are generated for review/export, not tracked as additional application assets.
@@ -14,7 +16,7 @@ Open **Admin → Email Templates → Create**. Choose one of the six 2026 starte
 JSON import creates an unsaved draft. Choose a unique key and SES name. A saved template keeps its language, delivery type, and SES name. HTML import replaces only the body after confirmation. Invalid files leave the editor unchanged. Export JSON to transfer metadata, mappings, samples, plain text, language, and review state; export HTML to transfer source with placeholders intact. Imports do not publish.
 
 Each language has its own saved revisions and publication status. Saving a draft does not change delivery mappings. Publishing selects a saved revision. Production publication updates its SES
-template; test sink mode records the revision without calling AWS. An older published revision can remain active while a newer draft is edited.
+template; isolated load-test mode records the revision without calling AWS. An older published revision can remain active while a newer draft is edited.
 
 ## Seasonal review is required
 

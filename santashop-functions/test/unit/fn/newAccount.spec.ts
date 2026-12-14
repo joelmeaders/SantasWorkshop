@@ -1,3 +1,4 @@
+import * as fc from 'fast-check';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { createDefaultPublicParameters } from '../../../src/models';
@@ -45,6 +46,7 @@ const loadSubject = async (
 describe('newAccount handler', () => {
 	afterEach(() => vi.unstubAllEnvs());
 	let adminMock: FirebaseAdminMock;
+	let newAccount: Awaited<ReturnType<typeof loadSubject>>['default'];
 	beforeEach(() => {
 		adminMock = createFirebaseAdminMock();
 		const auth = adminMock.module.auth();
@@ -60,6 +62,11 @@ describe('newAccount handler', () => {
 			.mockReset()
 			.mockResolvedValue(openSettings());
 		adminMock.createUser.mockResolvedValue({ uid: 'new-user-123' });
+		let subject: ReturnType<typeof loadSubject> | undefined;
+		newAccount = async (request) => {
+			subject ??= loadSubject(adminMock);
+			return (await subject).default(request);
+		};
 	});
 	it.each([
 		['true', { createAccountEnabled: false }],
@@ -76,7 +83,6 @@ describe('newAccount handler', () => {
 				...openSettings(),
 				...settings,
 			});
-			const { default: newAccount } = await loadSubject(adminMock);
 			await expect(
 				newAccount(createCallableRequest(createOnboardUser())),
 			).rejects.toMatchObject({ code: 'failed-precondition' });
@@ -89,7 +95,6 @@ describe('newAccount handler', () => {
 		getPublicParametersForMutation.mockRejectedValue(
 			new HttpsError('unavailable', 'Settings unavailable'),
 		);
-		const { default: newAccount } = await loadSubject(adminMock);
 		await expect(
 			newAccount(createCallableRequest(createOnboardUser())),
 		).rejects.toMatchObject({ code: 'unavailable' });
@@ -106,7 +111,6 @@ describe('newAccount handler', () => {
 				resolveSettings = resolve;
 			}),
 		);
-		const { default: newAccount } = await loadSubject(adminMock);
 		const result = newAccount(createCallableRequest(createOnboardUser()));
 		await vi.waitFor(() =>
 			expect(getPublicParametersForMutation).toHaveBeenCalledOnce(),
@@ -119,60 +123,67 @@ describe('newAccount handler', () => {
 		expect(prepare).toHaveBeenCalledOnce();
 		expect(adminMock.createUser).toHaveBeenCalledOnce();
 	});
-	it('resumes authenticated setup without reading unavailable settings', async () => {
-		getPublicParametersForMutation.mockRejectedValue(
-			new HttpsError('unavailable', 'Settings unavailable'),
-		);
-		const { default: newAccount } = await loadSubject(adminMock);
+	it('resumes only the signed-in account even if public signup is closed or unavailable', async () => {
 		await expect(
-			newAccount(
-				createCallableRequest(
-					{ resume: true },
-					{ uid: 'existing-user' },
-				),
+			newAccount({ data: { resume: true } } as never),
+		).rejects.toMatchObject({ code: 'unauthenticated' });
+		await fc.assert(
+			fc.asyncProperty(
+				fc.uuid(),
+				fc.boolean(),
+				async (uid, unavailable) => {
+					if (unavailable)
+						getPublicParametersForMutation.mockRejectedValue(
+							new HttpsError(
+								'unavailable',
+								'Settings unavailable',
+							),
+						);
+					else
+						getPublicParametersForMutation.mockResolvedValue({
+							...openSettings(),
+							createAccountEnabled: false,
+							maintenanceModeEnabled: true,
+							weatherModeEnabled: true,
+						});
+					finalize.mockClear();
+					await expect(
+						newAccount(
+							createCallableRequest({ resume: true }, { uid }),
+						),
+					).resolves.toBe(uid);
+					expect(finalize).toHaveBeenCalledExactlyOnceWith(uid);
+					expect(
+						getPublicParametersForMutation,
+					).not.toHaveBeenCalled();
+					expect(prepare).not.toHaveBeenCalled();
+					expect(adminMock.createUser).not.toHaveBeenCalled();
+				},
 			),
-		).resolves.toBe('existing-user');
-		expect(getPublicParametersForMutation).not.toHaveBeenCalled();
-		expect(prepare).not.toHaveBeenCalled();
-		expect(adminMock.createUser).not.toHaveBeenCalled();
-		expect(finalize).toHaveBeenCalledWith('existing-user');
+			{
+				seed: 20261213,
+				numRuns: 12,
+				examples: [
+					['existing-user', true],
+					['signed-in-owner', false],
+				],
+			},
+		);
 	});
 	it('allows account creation separately from appointment registration', async () => {
 		const settings = openSettings();
 		settings.registrationEnabled = false;
 		settings.admin.preRegistrationEnabled = false;
 		getPublicParametersForMutation.mockResolvedValue(settings);
-		const { default: newAccount } = await loadSubject(adminMock);
 		await expect(
 			newAccount(createCallableRequest(createOnboardUser())),
 		).resolves.toBe('new-user-123');
 	});
-	it('preserves authenticated setup recovery while new public signup is closed', async () => {
-		getPublicParametersForMutation.mockResolvedValue({
-			...openSettings(),
-			createAccountEnabled: false,
-			maintenanceModeEnabled: true,
-			weatherModeEnabled: true,
-		});
-		const { default: newAccount } = await loadSubject(adminMock);
-		await expect(
-			newAccount(
-				createCallableRequest(
-					{ resume: true },
-					{ uid: 'existing-user' },
-				),
-			),
-		).resolves.toBe('existing-user');
-		expect(getPublicParametersForMutation).not.toHaveBeenCalled();
-		expect(prepare).not.toHaveBeenCalled();
-		expect(adminMock.createUser).not.toHaveBeenCalled();
-		expect(finalize).toHaveBeenCalledWith('existing-user');
-	});
+
 	it.each([undefined, 'en', 'es'] as const)(
 		'preserves accepted signup data and language %s without persisting a password',
 		async (language) => {
 			const input = createOnboardUser({ preferredLanguage: language });
-			const { default: newAccount } = await loadSubject(adminMock);
 			expect(await newAccount(createCallableRequest(input))).toBe(
 				'new-user-123',
 			);
@@ -196,7 +207,6 @@ describe('newAccount handler', () => {
 		},
 	);
 	it('preserves the created identity when final setup fails', async () => {
-		const { default: newAccount } = await loadSubject(adminMock);
 		finalize.mockRejectedValue(
 			new Error('Firestore or Storage unavailable'),
 		);
@@ -207,7 +217,6 @@ describe('newAccount handler', () => {
 		expect(adminMock.deleteFile).not.toHaveBeenCalled();
 	});
 	it('does not create Auth when saving the provisioning intent fails', async () => {
-		const { default: newAccount } = await loadSubject(adminMock);
 		prepare.mockRejectedValue(new Error('Intent write failed'));
 		await expect(
 			newAccount(createCallableRequest(createOnboardUser())),
@@ -215,7 +224,6 @@ describe('newAccount handler', () => {
 		expect(adminMock.createUser).not.toHaveBeenCalled();
 	});
 	it('maps duplicate Auth identities without finalizing them for an unauthenticated caller', async () => {
-		const { default: newAccount } = await loadSubject(adminMock);
 		adminMock.createUser.mockRejectedValue({
 			code: 'auth/email-already-exists',
 		});
@@ -224,20 +232,8 @@ describe('newAccount handler', () => {
 		).rejects.toMatchObject({ code: 'already-exists' });
 		expect(finalize).not.toHaveBeenCalled();
 	});
-	it('requires authentication before resuming setup and scopes recovery to the token UID', async () => {
-		const { default: newAccount } = await loadSubject(adminMock);
-		await expect(
-			newAccount({ data: { resume: true } } as never),
-		).rejects.toMatchObject({ code: 'unauthenticated' });
-		await newAccount(
-			createCallableRequest({ resume: true }, { uid: 'signed-in-owner' }),
-		);
-		expect(finalize).toHaveBeenCalledWith('signed-in-owner');
-		expect(adminMock.createUser).not.toHaveBeenCalled();
-	});
-	it('rejects malformed onboarding requests with invalid-argument', async () => {
-		const { default: newAccount } = await loadSubject(adminMock);
 
+	it('rejects malformed onboarding requests with invalid-argument', async () => {
 		await expect(
 			newAccount(
 				createCallableRequest({
@@ -254,32 +250,41 @@ describe('newAccount handler', () => {
 		).rejects.toMatchObject({ code: 'invalid-argument' });
 	});
 
-	it('rejects a missing referral before creating the auth user', async () => {
-		const { default: newAccount } = await loadSubject(adminMock);
-
-		await expect(
-			newAccount(
-				createCallableRequest(createOnboardUser({ referredBy: '  ' })),
-			),
-		).rejects.toMatchObject({ code: 'invalid-argument' });
-		expect(adminMock.createUser).not.toHaveBeenCalled();
-	});
-
-	it('rejects oversized identity fields before creating the auth user', async () => {
-		const { default: newAccount } = await loadSubject(adminMock);
-
-		await expect(
-			newAccount(
-				createCallableRequest(
-					createOnboardUser({ firstName: 'A'.repeat(101) }),
+	it('rejects blank referrals, malformed Other answers and oversized names before creating an account', async () => {
+		const invalid = fc.oneof(
+			fc.record({
+				firstName: fc
+					.integer({ min: 101, max: 200 })
+					.map((n) => 'A'.repeat(n)),
+			}),
+			fc.record({
+				referredBy: fc.oneof(
+					fc.stringMatching(/^ +$/),
+					fc.constantFrom('Other:a', 'Other:ab'),
 				),
-			),
-		).rejects.toMatchObject({ code: 'invalid-argument' });
-		expect(adminMock.createUser).not.toHaveBeenCalled();
+			}),
+		);
+		await fc.assert(
+			fc.asyncProperty(invalid, async (fields) => {
+				await expect(
+					newAccount(
+						createCallableRequest(createOnboardUser(fields)),
+					),
+				).rejects.toMatchObject({ code: 'invalid-argument' });
+				expect(adminMock.createUser).not.toHaveBeenCalled();
+			}),
+			{
+				seed: 20261213,
+				numRuns: 20,
+				examples: [
+					[{ firstName: 'A'.repeat(101) }],
+					[{ referredBy: '  ' }],
+					[{ referredBy: 'Other:ab' }],
+				],
+			},
+		);
 	});
-
 	it('normalizes the Other referral answer before saving intent', async () => {
-		const { default: newAccount } = await loadSubject(adminMock);
 		await newAccount(
 			createCallableRequest(
 				createOnboardUser({ referredBy: ' Other:  Neighbor  ' }),
@@ -290,79 +295,60 @@ describe('newAccount handler', () => {
 			expect.objectContaining({ referredBy: 'Other:Neighbor' }),
 		);
 	});
-	it('rejects an invalid Other referral answer before creating the auth user', async () => {
-		const { default: newAccount } = await loadSubject(adminMock);
-
-		await expect(
-			newAccount(
-				createCallableRequest(
-					createOnboardUser({ referredBy: 'Other:ab' }),
-				),
-			),
-		).rejects.toMatchObject({ code: 'invalid-argument' });
-		expect(adminMock.createUser).not.toHaveBeenCalled();
-	});
-
-	it.each([
-		' winter-pass-2026',
-		'winter-pass-2026 ',
-		' winter-pass-2026 ',
-		'winter pass 2026',
-		'a'.repeat(8),
-		'a'.repeat(40),
-	])('passes an exact raw password to Auth', async (password) => {
-		adminMock.createUser.mockResolvedValue({ uid: 'raw-password-user' });
-		adminMock.batchCommit.mockResolvedValue(undefined);
-		const { default: newAccount } = await loadSubject(adminMock);
-		await newAccount(
-			createCallableRequest(
-				createOnboardUser({ password, password2: password }),
-			),
+	it('accepts only exact password pairs of 8–40 characters and preserves whitespace', async () => {
+		const passwords = fc.oneof(
+			fc.string({ maxLength: 48 }),
+			fc.constantFrom(null, undefined, 123, {}),
 		);
-		expect(adminMock.createUser).toHaveBeenCalledWith(
-			expect.objectContaining({ password }),
-		);
-	});
-	it.each([undefined, null, 123, {}, '', 'a'.repeat(7), 'a'.repeat(41)])(
-		'rejects invalid raw passwords without side effects',
-		async (password) => {
-			const { default: newAccount } = await loadSubject(adminMock);
-			await expect(
-				newAccount(
-					createCallableRequest(
+		const padded = ' winter-pass-2026 ';
+		await fc.assert(
+			fc.asyncProperty(
+				passwords,
+				fc.boolean(),
+				async (value, mismatch) => {
+					adminMock.createUser.mockClear();
+					adminMock.batchCreate.mockClear();
+					const password = mismatch ? padded : value;
+					const request = createCallableRequest(
 						createOnboardUser({
 							password,
-							password2: password,
+							password2: value,
 						} as never),
-					),
-				),
-			).rejects.toMatchObject({ code: 'invalid-argument' });
-			expect(adminMock.createUser).not.toHaveBeenCalled();
-			expect(adminMock.batchCreate).not.toHaveBeenCalled();
-		},
-	);
-	it.each([
-		'winter-pass-2026',
-		' winter-pass-2026',
-		'winter-pass-2026 ',
-		undefined,
-		123,
-	])(
-		'rejects an inexact or invalid confirmation without side effects',
-		async (password2) => {
-			const { default: newAccount } = await loadSubject(adminMock);
-			await expect(
-				newAccount(
-					createCallableRequest(
-						createOnboardUser({
-							password: ' winter-pass-2026 ',
-							password2,
-						} as never),
-					),
-				),
-			).rejects.toMatchObject({ code: 'invalid-argument' });
-			expect(adminMock.createUser).not.toHaveBeenCalled();
-			expect(adminMock.batchCreate).not.toHaveBeenCalled();
-		},
-	);
+					);
+					if (
+						password === value &&
+						typeof value === 'string' &&
+						value.length >= 8 &&
+						value.length <= 40
+					) {
+						await newAccount(request);
+						expect(adminMock.createUser).toHaveBeenCalledWith(
+							expect.objectContaining({ password: value }),
+						);
+					} else {
+						await expect(newAccount(request)).rejects.toMatchObject(
+							{ code: 'invalid-argument' },
+						);
+						expect(adminMock.createUser).not.toHaveBeenCalled();
+						expect(adminMock.batchCreate).not.toHaveBeenCalled();
+					}
+				},
+			),
+			{
+				seed: 20261213,
+				numRuns: 40,
+				examples: [
+					[padded, false],
+					[padded.trim(), true],
+					[padded.trimStart(), true],
+					[padded.trimEnd(), true],
+					['winter pass 2026', false],
+					['a'.repeat(7), false],
+					['a'.repeat(8), false],
+					['a'.repeat(40), false],
+					['a'.repeat(41), false],
+				],
+			},
+		);
+	});
 });

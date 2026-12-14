@@ -2,6 +2,12 @@
 
 All notable changes to the E2E testing suite will be documented in this file.
 
+## [2026.10.36] - 2026-12-13
+
+### Changed
+
+- Align the browser and booking clocks for the Denver appointment test and target enabled fields when resetting staff searches.
+
 ## [2026.10.35] - 2026-11-19
 
 ### Changed

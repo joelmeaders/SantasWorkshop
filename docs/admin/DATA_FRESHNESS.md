@@ -1,5 +1,7 @@
 # Admin data freshness
 
+Use this table to determine when a [staff screen](ARCHITECTURE_OVERVIEW.md) should change. Check the trigger for that screen before diagnosing a stale value.
+
 | Feature | Data | Refresh behavior |
 | --- | --- | --- |
 | Operational flags | Remote Config `santashop_public_parameters` | Activated settings, real-time listener, and visible-tab fetch fallback |
@@ -10,6 +12,8 @@
 | Search | Registration index | Query on entry or refresh with the same criteria |
 | Registration and check-in lookups | Individual records | Fetch once per action |
 | Owner operation | Job status | Poll while active; recover with Refresh operation status |
+
+## Request and listener lifetimes
 
 `AdminReadRepository` imports `firebase/firestore/lite`. Each subscription
 starts one deferred server request and completes. Errors reach the screen's
@@ -22,6 +26,8 @@ consumers use it for appointment controls. Operational flags use
 `PUBLIC_PARAMETERS_SOURCE`; see [Remote Config](../remote-config.md). Slot listeners
 release when their last consumer unsubscribes. Full Firestore loads behind the
 authenticated route; the initial bundle check also excludes Firebase Storage.
+
+## Interpret report and slot counts
 
 Report refresh reads stored aggregates. It does not run aggregation. Live slot
 updates do not enforce hard capacity: overbooking is acceptable, and scheduled
@@ -36,6 +42,8 @@ snapshot, export, and legacy-data definitions.
 
 `AppStateService.allowChangeRegistration$` exists but is not consumed by the
 admin UI. Server authorization remains the enforcement boundary.
+
+## Verify refresh behavior
 
 Unit tests cover deferred reads, completion, errors, retries, shared requests,
 year selection, and listener teardown. Emulator browser tests cover navigation,

@@ -1,53 +1,46 @@
+import type { DateTimeSlot } from '@santashop/models';
+import * as fc from 'fast-check';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { TestBed } from '@angular/core/testing';
 import { PreRegistrationPage } from './pre-registration.page';
 import {
-	provideActivatedRouteMock,
 	provideProgramYearMock,
+	provideCallables,
 } from '../../../../test-helpers';
-import { provideRouter } from '@angular/router';
 import {
 	AlertController,
 	LoadingController,
 	ModalController,
 } from '@ionic/angular/standalone';
-import {
-	FireRepoLite,
-	FunctionsWrapper,
-} from '@santashop/core/admin/firestore';
+import { FireRepoLite } from '@santashop/core/admin/firestore';
 import { of } from 'rxjs';
 import { SearchService } from '../search/search.service';
 
 describe('PreRegistrationPage', () => {
 	let component: PreRegistrationPage;
-	let fixture: ComponentFixture<PreRegistrationPage>;
 	const readMany = vi.fn();
-	const availableSlots = [
-		{
-			id: 'late',
-			dateTime: new Date('2026-12-13T10:00:00Z'),
-			enabled: true,
-			maxSlots: 3,
-			slotsReserved: 0,
-		},
-		{
-			id: 'early',
-			dateTime: new Date('2026-12-12T10:00:00Z'),
-			enabled: true,
-			maxSlots: 3,
-			slotsReserved: 2,
-		},
-		{
-			id: 'full',
-			dateTime: new Date('2026-12-12T12:00:00Z'),
-			enabled: true,
-			maxSlots: 3,
-			slotsReserved: 3,
-		},
-	];
+	const slot = (
+		id: string,
+		day: number,
+		reserved?: number,
+	): DateTimeSlot => ({
+		programYear: 2026,
+		id,
+		dateTime: new Date(2026, 11, day),
+		enabled: true,
+		maxSlots: 3,
+		slotsReserved: reserved,
+	});
+	const child = {
+		id: 1,
+		firstName: 'Ava',
+		lastName: 'Family',
+		dateOfBirth: new Date(2017, 2, 4),
+		enabled: true,
+	};
 	const searchUsersByEmailAddress = vi.fn();
 	const callable = vi.fn();
-	const callableWrapper = vi.fn().mockReturnValue(callable);
+
 	const loading = {
 		present: vi.fn().mockResolvedValue(undefined),
 		dismiss: vi.fn().mockResolvedValue(undefined),
@@ -58,42 +51,25 @@ describe('PreRegistrationPage', () => {
 		onDidDismiss: vi.fn().mockResolvedValue({ data: undefined }),
 	};
 	const createModal = vi.fn().mockResolvedValue(modal);
-	const alerts: { present: ReturnType<typeof vi.fn> }[] = [];
-	const createAlert = vi.fn(
-		async (): Promise<{ present: ReturnType<typeof vi.fn> }> => {
-			const alert = { present: vi.fn().mockResolvedValue(undefined) };
-			alerts.push(alert);
-			return alert;
-		},
-	);
-
-	beforeEach(async () => {
-		readMany.mockReset();
-		readMany.mockReturnValue(of(availableSlots));
-		searchUsersByEmailAddress.mockReset();
+	const createAlert = vi.fn().mockResolvedValue({ present: vi.fn() });
+	beforeEach(() => {
+		vi.clearAllMocks();
+		readMany.mockReturnValue(
+			of([slot('late', 13), slot('full', 12, 3), slot('early', 12, 2)]),
+		);
 		searchUsersByEmailAddress.mockReturnValue(of([]));
-		callable.mockReset();
 		callable.mockResolvedValue({ data: 1 });
-		callableWrapper.mockClear();
-		loading.present.mockClear();
-		loading.dismiss.mockClear();
-		createLoading.mockClear();
-		modal.present.mockClear();
-		modal.onDidDismiss.mockReset();
-		modal.onDidDismiss.mockResolvedValue({ data: undefined });
-		createModal.mockClear();
-		alerts.length = 0;
-		createAlert.mockClear();
+		modal.onDidDismiss.mockResolvedValue({});
 		TestBed.configureTestingModule({
-			imports: [PreRegistrationPage],
 			providers: [
+				PreRegistrationPage,
 				{
 					provide: FireRepoLite,
 					useValue: {
 						collection: vi.fn().mockReturnValue({ readMany }),
 					},
 				},
-				{ provide: FunctionsWrapper, useValue: { callableWrapper } },
+				provideCallables({ callableAdminPreRegister: callable }),
 				{
 					provide: SearchService,
 					useValue: { searchUsersByEmailAddress },
@@ -104,71 +80,120 @@ describe('PreRegistrationPage', () => {
 					provide: LoadingController,
 					useValue: { create: createLoading },
 				},
-				provideActivatedRouteMock(),
 				provideProgramYearMock(2026),
-				provideRouter([]),
 			],
-		}).compileComponents();
+		});
 
-		fixture = TestBed.createComponent(PreRegistrationPage);
-		component = fixture.componentInstance;
-		await fixture.whenStable();
+		component = TestBed.inject(PreRegistrationPage);
 	});
 
-	it('sorts available slots, excludes full slots, and keeps stable identifiers', async () => {
+	it('sorts available slots, excludes full slots and keeps stable identifiers', () => {
 		expect(component.availableSlots()).toMatchObject([
 			{ id: 'early' },
 			{ id: 'late' },
 		]);
-		expect(component.slotIndex(0, { id: 'early' } as never)).toBe('early');
-		expect(component.slotIndex(0, {} as never)).toBe('');
+		const early = slot('early', 12);
+		expect(component.slotIndex(0, early)).toBe('early');
+		expect(component.slotIndex(0, { ...early, id: undefined })).toBe('');
 	});
 
 	it('manages children and uses a selected referral from the modal', async () => {
-		await component.addChild({ id: 1, firstName: 'Ava' } as never);
-		await component.editChild({ id: 1, firstName: 'Ada' } as never);
-		await component.addChild({ id: 2, firstName: 'Noah' } as never);
+		await component.addChild(child);
+		await component.editChild({ ...child, firstName: 'Ada' });
+		await component.addChild({ ...child, id: 2, firstName: 'Noah' });
 		await component.removeChild(1);
 		modal.onDidDismiss.mockResolvedValue({ data: 'School flyer' });
 
 		await component.chooseReferral();
-		await fixture.whenStable();
 
 		expect(component.children()).toMatchObject([
 			{ id: 2, firstName: 'Noah' },
 		]);
-		expect(fixture.nativeElement.textContent).toContain('Noah');
+
 		expect(component.form.controls['referredBy'].value).toBe(
 			'School flyer',
 		);
 		expect(component.chosenReferrer()).toBe('School flyer');
 	});
 
-	it('shows the callable error, dismisses the loader, and preserves the draft', async () => {
-		vi.spyOn(component, 'checkIfCustomerExists').mockResolvedValue(false);
-		callable.mockRejectedValue(new Error('Callable unavailable'));
-		component.form.controls['firstName'].setValue('Ada');
-		await component.addChild({
-			id: 1,
-			firstName: 'Ava',
-			dateOfBirth: new Date(2017, 2, 4),
-		} as never);
-
-		await component.register();
-
-		expect(callable).toHaveBeenCalledOnce();
-		expect(createAlert).toHaveBeenCalledWith(
-			expect.objectContaining({
-				header: 'Error registering',
-				message: 'Callable unavailable',
-			}),
+	it('preserves drafts on duplicate or failed registration and sends calendar birthdays in UTC', async () => {
+		await fc.assert(
+			fc.asyncProperty(
+				fc.integer({ min: 1, max: 365 }),
+				fc.emailAddress(),
+				async (day, emailAddress) => {
+					vi.clearAllMocks();
+					component.ionViewWillLeave();
+					component.form.patchValue({
+						firstName: 'Ada',
+						emailAddress,
+					});
+					const local = new Date(2017, 0, day);
+					await component.addChild({ ...child, dateOfBirth: local });
+					searchUsersByEmailAddress.mockReturnValueOnce(
+						of([{ emailAddress }]),
+					);
+					await component.register();
+					expect(searchUsersByEmailAddress).toHaveBeenCalledWith(
+						emailAddress,
+					);
+					expect(callable).not.toHaveBeenCalled();
+					expect(createLoading).not.toHaveBeenCalled();
+					expect(createAlert).toHaveBeenCalledWith(
+						expect.objectContaining({
+							subHeader: 'This customer already has an account.',
+						}),
+					);
+					callable.mockRejectedValueOnce(
+						new Error('Callable unavailable'),
+					);
+					await component.register();
+					expect(createAlert).toHaveBeenLastCalledWith(
+						expect.objectContaining({
+							header: 'Error registering',
+							message: 'Callable unavailable',
+						}),
+					);
+					expect(loading.dismiss).toHaveBeenCalledOnce();
+					expect(component.children()).toMatchObject([
+						{ dateOfBirth: local },
+					]);
+					expect(component.form.value.emailAddress).toBe(
+						emailAddress,
+					);
+					await component.register();
+					expect(callable).toHaveBeenCalledTimes(2);
+					expect(callable).toHaveBeenLastCalledWith(
+						expect.objectContaining({
+							emailAddress,
+							children: [
+								{
+									...child,
+									dateOfBirth: new Date(
+										Date.UTC(2017, 0, day),
+									),
+								},
+							],
+						}),
+					);
+					expect(component.children()).toEqual([]);
+					expect(component.form.value.emailAddress).toBeFalsy();
+					expect(component.chosenReferrer()).toBe('None Selected');
+					expect(createAlert).toHaveBeenLastCalledWith(
+						expect.objectContaining({
+							header: 'Registration Complete',
+						}),
+					);
+				},
+			),
+			{
+				seed: 20261213,
+				numRuns: 10,
+				examples: [
+					[1, 'first@example.test'],
+					[365, 'last@example.test'],
+				],
+			},
 		);
-		expect(createAlert).not.toHaveBeenCalledWith(
-			expect.objectContaining({ header: 'Registration Complete' }),
-		);
-		expect(createAlert).toHaveBeenCalledTimes(1);
-		expect(loading.dismiss).toHaveBeenCalledOnce();
-		expect(component.form.controls['firstName'].value).toBe('Ada');
-		expect(component.children()).toHaveLength(1);
 	});
 });

@@ -1,3 +1,4 @@
+import * as fc from 'fast-check';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createBackgroundAdminMock } from '../../helpers/firebase-admin-background.mock';
 
@@ -23,93 +24,63 @@ describe('registration scan resolution', () => {
 		emailAddress: 'buddy@example.com',
 	});
 
-	it.each(['camera', 'manual'] as const)(
-		'rejects a disabled shopper from %s scan before check-in',
-		async (inputMethod) => {
-			const { resolveRegistrationCode } = await loadResolver();
-			adminMock.setCollectionDocs('registrations', [
-				{ id: 'customer-1', data: submittedRegistration() },
-			]);
-			adminMock.setDocSnapshot('shopperAccess/customer-1', {
-				disabled: true,
-			});
-			await expect(
-				resolveRegistrationCode('ABCD1234', inputMethod, 'staff-1'),
-			).rejects.toMatchObject({
-				code: 'failed-precondition',
-				message: expect.stringContaining(
-					'There is an issue with this account.',
-				),
-			});
-			expect(
-				adminMock.getCollectionRef('registrationScanAttempts').doc,
-			).not.toHaveBeenCalled();
-		},
-	);
-	it('returns an eligible submitted registration with no prior check-in', async () => {
-		const { resolveRegistrationCode } = await loadResolver();
-		adminMock.setCollectionDocs('registrations', [
-			{ id: 'customer-1', data: submittedRegistration() },
-		]);
-
-		await expect(
-			resolveRegistrationCode('ABCD1234', 'camera', 'staff-1'),
-		).resolves.toMatchObject({
-			disposition: 'eligible',
-			registration: { uid: 'customer-1' },
-		});
-	});
-
-	it('returns incomplete before recording a scan for an unfinished registration', async () => {
-		const { resolveRegistrationCode } = await loadResolver();
-		adminMock.setCollectionDocs('registrations', [
+	const method = fc.constantFrom('camera' as const, 'manual' as const);
+	it('only admits enabled shoppers with submitted tickets and never records a duplicate on first scan', async () => {
+		const { resolveRegistrationCode: scan } = await loadResolver();
+		const state = fc.constantFrom('disabled', 'eligible', 'incomplete');
+		await fc.assert(
+			fc.asyncProperty(
+				method,
+				state,
+				fc.uuid(),
+				async (input, expected, id) => {
+					const data =
+						expected === 'incomplete'
+							? { uid: id, qrcode: 'ABCD1234' }
+							: submittedRegistration(id);
+					adminMock.setCollectionDocs('registrations', [
+						{ id, data },
+					]);
+					adminMock.setDocSnapshot('shopperAccess/' + id, {
+						disabled: expected === 'disabled',
+					});
+					const result = scan('ABCD1234', input, 'staff-1');
+					if (expected === 'disabled') {
+						await expect(result).rejects.toMatchObject({
+							code: 'failed-precondition',
+							message: expect.stringContaining(
+								'There is an issue with this account.',
+							),
+						});
+					} else if (expected === 'eligible') {
+						await expect(result).resolves.toMatchObject({
+							disposition: expected,
+							registration: { uid: id },
+						});
+					} else {
+						await expect(result).resolves.toEqual({
+							disposition: expected,
+							customerId: id,
+						});
+					}
+					expect(
+						adminMock.getCollectionRef('registrationScanAttempts')
+							.doc,
+					).not.toHaveBeenCalled();
+				},
+			),
 			{
-				id: 'customer-1',
-				data: { uid: 'customer-1', qrcode: 'ABCD1234' },
+				seed: 20261213,
+				numRuns: 20,
+				examples: [
+					['manual', 'disabled', 'customer-1'],
+					['camera', 'disabled', 'customer-1'],
+					['camera', 'eligible', 'customer-1'],
+					['manual', 'incomplete', 'customer-1'],
+				],
 			},
-		]);
-
-		await expect(
-			resolveRegistrationCode('ABCD1234', 'manual', 'staff-1'),
-		).resolves.toEqual({
-			disposition: 'incomplete',
-			customerId: 'customer-1',
-		});
-		expect(
-			adminMock.getCollectionRef('registrationScanAttempts').doc,
-		).not.toHaveBeenCalled();
-	});
-
-	it('records a short-interval duplicate as an accidental rescan', async () => {
-		const { resolveRegistrationCode } = await loadResolver();
-		const checkedInOn = new Date('2025-12-10T18:00:00.000Z');
-		adminMock.setCollectionDocs('registrations', [
-			{ id: 'customer-1', data: submittedRegistration() },
-		]);
-		adminMock.setDocSnapshot('checkins/customer-1', {
-			checkInDateTime: { toDate: () => checkedInOn },
-		});
-
-		const result = await resolveRegistrationCode(
-			'ABCD1234',
-			'camera',
-			'staff-1',
-			new Date('2025-12-10T18:04:00.000Z'),
 		);
-
-		expect(result).toMatchObject({
-			disposition: 'duplicate-accidental',
-			attempt: {
-				outcome: 'duplicate-accidental',
-				elapsedSeconds: 240,
-				codeSuffix: '1234',
-			},
-		});
-		expect(
-			adminMock.getCollectionRef('registrationScanAttempts').doc,
-		).toHaveBeenCalledTimes(1);
 	});
-
 	it('records a create conflict only when the check-in now exists', async () => {
 		const { recordCheckInCreateConflictAttempt } = await loadResolver();
 		const checkedInOn = new Date('2025-12-10T18:00:00.000Z');
@@ -146,47 +117,78 @@ describe('registration scan resolution', () => {
 		});
 	});
 
-	it('records a late duplicate in a risk summary transaction', async () => {
-		const { resolveRegistrationCode } = await loadResolver();
-		const checkedInOn = new Date('2025-12-10T18:00:00.000Z');
+	it('records one rescan and increments risk only after five minutes', async () => {
+		const { resolveRegistrationCode: scan } = await loadResolver();
+		const checkedInOn = new Date('2025-12-10T18:00:00Z');
 		adminMock.setCollectionDocs('registrations', [
 			{ id: 'customer-1', data: submittedRegistration() },
 		]);
 		adminMock.setDocSnapshot('checkins/customer-1', {
 			checkInDateTime: { toDate: () => checkedInOn },
 		});
-		adminMock.setDocSnapshot(
-			'registrationScanRiskSummaries/2025_customer-1',
+		const summary = 'registrationScanRiskSummaries/2025_customer-1';
+		const attempts = adminMock.getCollectionRef(
+			'registrationScanAttempts',
+		).doc;
+		await fc.assert(
+			fc.asyncProperty(
+				method,
+				fc.integer({ min: 0, max: 600000 }),
+				fc.nat(100),
+				async (input, ms, prior) => {
+					attempts.mockClear();
+					adminMock.runTransaction.mockClear();
+					adminMock.transactionSet.mockClear();
+					adminMock.setDocSnapshot(summary, {
+						accidentalAttemptCount: 2,
+						lateDuplicateAttemptCount: prior,
+						cancelledCodeAttemptCount: 1,
+						totalRiskAttemptCount: prior + 1,
+						firstRiskOn: { toDate: () => checkedInOn },
+					});
+					const outcome =
+						ms <= 300000
+							? 'duplicate-accidental'
+							: 'duplicate-risk';
+					const now = new Date(checkedInOn.getTime() + ms);
+					await expect(
+						scan('ABCD1234', input, 'staff-1', now),
+					).resolves.toMatchObject({
+						disposition: outcome,
+						attempt: {
+							outcome,
+							elapsedSeconds: Math.floor(ms / 1000),
+							codeSuffix: '1234',
+						},
+					});
+					expect(attempts).toHaveBeenCalledOnce();
+					if (ms <= 300000)
+						expect(adminMock.transactionSet).not.toHaveBeenCalled();
+					else {
+						expect(adminMock.runTransaction).toHaveBeenCalledOnce();
+						expect(adminMock.transactionSet).toHaveBeenCalledWith(
+							adminMock.getDocRef(summary),
+							expect.objectContaining({
+								lateDuplicateAttemptCount: prior + 1,
+								totalRiskAttemptCount: prior + 2,
+								latestOutcome: outcome,
+							}),
+						);
+					}
+				},
+			),
 			{
-				accidentalAttemptCount: 2,
-				lateDuplicateAttemptCount: 3,
-				cancelledCodeAttemptCount: 1,
-				totalRiskAttemptCount: 4,
-				firstRiskOn: { toDate: () => checkedInOn },
+				seed: 20261213,
+				numRuns: 25,
+				examples: [
+					['camera', 240000, 0],
+					['manual', 360000, 3],
+					['manual', 300000, 1],
+					['camera', 300001, 1],
+				],
 			},
 		);
-
-		await expect(
-			resolveRegistrationCode(
-				'ABCD1234',
-				'manual',
-				'staff-1',
-				new Date('2025-12-10T18:06:00.000Z'),
-			),
-		).resolves.toMatchObject({ disposition: 'duplicate-risk' });
-		expect(adminMock.runTransaction).toHaveBeenCalledTimes(1);
-		expect(adminMock.transactionSet).toHaveBeenCalledWith(
-			adminMock.getDocRef(
-				'registrationScanRiskSummaries/2025_customer-1',
-			),
-			expect.objectContaining({
-				lateDuplicateAttemptCount: 4,
-				totalRiskAttemptCount: 5,
-				latestOutcome: 'duplicate-risk',
-			}),
-		);
 	});
-
 	it('finds a cancelled superseded code and records it as a risk attempt', async () => {
 		const { resolveRegistrationCode } = await loadResolver();
 		adminMock.setCollectionDocs('registrations', []);

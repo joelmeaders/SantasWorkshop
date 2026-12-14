@@ -1,216 +1,193 @@
+import * as fc from 'fast-check';
 import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createCallableRequest } from '../../helpers/callable-context';
 import { createBackgroundAdminMock } from '../../helpers/firebase-admin-background.mock';
-
-const sesSend = vi.fn();
-const emailSendingEnabled = vi.fn();
-const logDebug = vi.fn();
-const logInfo = vi.fn();
-const logWarn = vi.fn();
-const logError = vi.fn();
-
-const loadSubject = async (
-	adminMock: ReturnType<typeof createBackgroundAdminMock>,
-): Promise<typeof import('../../../src/fn/requestPasswordReset')> => {
-	vi.resetModules();
-	emailSendingEnabled.mockReset().mockResolvedValue(true);
-	vi.doMock('../../../src/utility/email-sending', () => ({
-		isEmailSendingEnabled: emailSendingEnabled,
-	}));
-	vi.doMock('firebase-admin', () => adminMock.module);
-	vi.doMock('@aws-sdk/client-ses', () => ({
-		SESClient: class {
-			public send = sesSend;
-		},
-		SendEmailCommand: class {
-			constructor(public readonly input: unknown) {}
-		},
-	}));
-	vi.doMock('../../../src/utility/observability', () => ({
-		createFunctionLogger: () => ({
-			debug: logDebug,
-			info: logInfo,
-			warn: logWarn,
-			error: logError,
-		}),
-	}));
-	return import('../../../src/fn/requestPasswordReset');
-};
-
+const send = vi.fn();
+const log = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+type Handler = typeof import('../../../src/fn/requestPasswordReset');
 describe('requestPasswordReset handler', () => {
-	let adminMock: ReturnType<typeof createBackgroundAdminMock>;
-
-	beforeEach(() => {
-		adminMock = createBackgroundAdminMock();
-		sesSend.mockReset().mockResolvedValue({ MessageId: 'ses-message' });
-		logDebug.mockReset();
-		logInfo.mockReset();
-		logWarn.mockReset();
-		logError.mockReset();
-		vi.stubEnv('FUNCTIONS_EMULATOR', 'false');
-		vi.stubEnv('SANTASHOP_SEND_EMAILS_FROM_EMULATOR', 'false');
+	let db: ReturnType<typeof createBackgroundAdminMock>;
+	let reset: Handler['default'];
+	const now = Date.parse('2026-09-10T12:00:00Z');
+	beforeEach(async () => {
+		db = createBackgroundAdminMock();
+		vi.useFakeTimers({ toFake: ['Date'] });
+		vi.setSystemTime(now);
+		vi.resetModules();
+		vi.doMock('../../../src/utility/email-sending', () => ({
+			isEmailSendingEnabled: async () => true,
+		}));
+		vi.doMock('firebase-admin', () => db.module);
+		vi.doMock('@aws-sdk/client-ses', () => ({
+			SESClient: class {
+				public send = send;
+			},
+			SendEmailCommand: class {
+				constructor(public readonly input: unknown) {}
+			},
+		}));
+		vi.doMock('../../../src/utility/observability', () => ({
+			createFunctionLogger: () => log,
+		}));
+		reset = (
+			await vi.importActual<Handler>(
+				'../../../src/fn/requestPasswordReset',
+			)
+		).default;
 	});
-
 	afterEach(() => {
 		vi.unstubAllEnvs();
+		vi.useRealTimers();
 	});
-
-	it('normalizes the email, reserves a hash-only claim, and sends Spanish content', async () => {
-		const normalizedEmail = 'parent@example.com';
-		const emailHash = createHash('sha256')
-			.update(normalizedEmail)
-			.digest('hex');
-		adminMock.getUserByEmail.mockResolvedValue({ uid: 'user-1' });
-		adminMock.generatePasswordResetLink.mockResolvedValue(
-			'https://auth.example/reset?oobCode=secret-code&mode=resetPassword',
+	it('rejects malformed email addresses before reserving a claim', async () => {
+		vi.clearAllMocks();
+		await fc.assert(
+			fc.asyncProperty(
+				fc.string().filter((value) => !value.includes('@')),
+				async (emailAddress) => {
+					await expect(
+						reset(createCallableRequest({ emailAddress })),
+					).rejects.toMatchObject({ code: 'invalid-argument' });
+					expect(db.runTransaction).not.toHaveBeenCalled();
+					expect(db.getUserByEmail).not.toHaveBeenCalled();
+				},
+			),
+			{ seed: 20261213, numRuns: 12, examples: [['not-an-email']] },
 		);
-		adminMock.setDocSnapshot('users/user-1', { preferredLanguage: 'es' });
-		const { default: requestPasswordReset } = await loadSubject(adminMock);
-
-		const response = await requestPasswordReset(
-			createCallableRequest({ emailAddress: '  Parent@Example.COM  ' }),
-		);
-
-		expect(response).toEqual({ accepted: true });
-		expect(adminMock.doc).toHaveBeenCalledWith(
-			`passwordResetRateLimits/${emailHash}`,
-		);
-		expect(adminMock.transactionSet).toHaveBeenCalledWith(
-			expect.objectContaining({
-				path: `passwordResetRateLimits/${emailHash}`,
-			}),
-			expect.objectContaining({
-				lastRequestedAt: expect.any(Date),
-				expiresAt: expect.any(Date),
-			}),
-		);
-		const persisted = adminMock.transactionSet.mock.calls[0]?.[1];
-		expect(JSON.stringify(persisted)).not.toContain(normalizedEmail);
-		expect(JSON.stringify(persisted)).not.toContain('secret-code');
-		expect(adminMock.getUserByEmail).toHaveBeenCalledWith(normalizedEmail);
-		expect(adminMock.generatePasswordResetLink).toHaveBeenCalledWith(
-			normalizedEmail,
-			{
-				url: 'http://localhost:4100/?mode=sign-in',
+	});
+	async function request(id: string): Promise<void> {
+		const email = id + '@example.com';
+		const emailAddress = '  ' + email.toUpperCase() + '  ';
+		const result = await reset(createCallableRequest({ emailAddress }));
+		expect(result).toEqual({ accepted: true });
+		const logs = Object.values(log).map((entry) => entry.mock.calls);
+		const claims = db.transactionSet.mock.calls.map(([, claim]) => claim);
+		const trace = JSON.stringify([logs, claims]);
+		expect(trace.toLowerCase()).not.toContain(email);
+		expect(trace).not.toContain('secret-code');
+	}
+	it('limits requests for one minute and stores only the hashed address and expiry', async () => {
+		const check = fc.asyncProperty(
+			fc.uuid(),
+			fc.nat(120000),
+			fc.boolean(),
+			async (id, elapsed, timestamp) => {
+				vi.clearAllMocks();
+				const email = id + '@example.com';
+				const hash = createHash('sha256').update(email).digest('hex');
+				const path = 'passwordResetRateLimits/' + hash;
+				const previous = new Date(now - elapsed);
+				const lastRequestedAt = timestamp
+					? { toDate: () => previous }
+					: previous;
+				db.setDocSnapshot(path, { lastRequestedAt });
+				db.getUserByEmail.mockRejectedValue({
+					code: 'auth/user-not-found',
+				});
+				await request(id);
+				expect(db.doc).toHaveBeenCalledWith(path);
+				expect(db.generatePasswordResetLink).not.toHaveBeenCalled();
+				expect(send).not.toHaveBeenCalled();
+				if (elapsed < 60000) {
+					expect(db.transactionSet).not.toHaveBeenCalled();
+					expect(db.getUserByEmail).not.toHaveBeenCalled();
+				} else {
+					const claim = {
+						lastRequestedAt: new Date(now),
+						expiresAt: new Date(now + 86400000),
+					};
+					expect(db.transactionSet).toHaveBeenCalledWith(
+						expect.objectContaining({ path }),
+						claim,
+					);
+					expect(db.getUserByEmail).toHaveBeenCalledWith(email);
+				}
 			},
 		);
-		expect(sesSend).toHaveBeenCalledOnce();
-		const command = sesSend.mock.calls[0]?.[0] as {
-			input: Record<string, any>;
-		};
-		expect(command.input).toMatchObject({
-			Destination: { ToAddresses: [normalizedEmail] },
-			Source: 'noreply@denversantaclausshop.org',
-			ReturnPath: 'admin@denversantaclausshop.org',
+		await fc.assert(check, {
+			seed: 20261213,
+			numRuns: 16,
+			examples: [
+				['limited', 0, false],
+				['limited', 59999, true],
+				['missing', 60000, false],
+			],
 		});
-		expect(command.input.Message.Subject.Data).toContain('Restablece');
-		expect(command.input.Message.Body.Text.Data).toContain('secret-code');
-		expect(command.input.Message.Body.Html.Data).toContain(
-			'oobCode=secret-code&amp;mode=resetPassword',
+	});
+	it('acknowledges reservation failures without provider work', async () => {
+		vi.clearAllMocks();
+		db.runTransaction.mockRejectedValueOnce(new Error('offline'));
+		await request('offline');
+		expect(db.getUserByEmail).not.toHaveBeenCalled();
+		expect(send).not.toHaveBeenCalled();
+	});
+	it('keeps delivery outcomes private and sends from emulators only when explicitly enabled', async () => {
+		const mode = fc.constantFrom(
+			'send',
+			'rejected',
+			'emulator',
+			'integration',
 		);
-		const logs = JSON.stringify([
-			logDebug.mock.calls,
-			logInfo.mock.calls,
-			logWarn.mock.calls,
-			logError.mock.calls,
-		]);
-		expect(logs).not.toContain(normalizedEmail);
-		expect(logs).not.toContain('secret-code');
-	});
-
-	it('rejects invalid input before it reserves a rate-limit claim', async () => {
-		const { default: requestPasswordReset } = await loadSubject(adminMock);
-
-		await expect(
-			requestPasswordReset(
-				createCallableRequest({ emailAddress: 'not-an-email' }),
-			),
-		).rejects.toMatchObject({ code: 'invalid-argument' });
-		expect(adminMock.runTransaction).not.toHaveBeenCalled();
-		expect(adminMock.getUserByEmail).not.toHaveBeenCalled();
-	});
-
-	it('returns the same accepted response for a missing account', async () => {
-		adminMock.getUserByEmail.mockRejectedValue({
-			code: 'auth/user-not-found',
+		const check = fc.asyncProperty(
+			mode,
+			fc.uuid(),
+			async (scenario, id) => {
+				vi.clearAllMocks();
+				const emulator =
+					scenario === 'emulator' || scenario === 'integration';
+				vi.stubEnv('FUNCTIONS_EMULATOR', String(emulator));
+				vi.stubEnv(
+					'SANTASHOP_SEND_EMAILS_FROM_EMULATOR',
+					String(scenario === 'integration'),
+				);
+				const email = id + '@example.com';
+				const preferredLanguage =
+					scenario === 'rejected' ? 'unknown' : 'es';
+				db.setDocSnapshot('users/' + id, { preferredLanguage });
+				db.getUserByEmail.mockResolvedValue({ uid: id });
+				const origin = emulator
+					? 'http://127.0.0.1:9099/emulator/action'
+					: 'https://auth.example/reset';
+				db.generatePasswordResetLink.mockResolvedValue(
+					origin + '?oobCode=secret-code&mode=resetPassword',
+				);
+				send.mockResolvedValue({ MessageId: 'ses-message' });
+				if (scenario === 'rejected')
+					send.mockRejectedValue({ code: 'MessageRejected' });
+				await request(id);
+				const options = { url: 'http://localhost:4100/?mode=sign-in' };
+				expect(
+					db.generatePasswordResetLink,
+				).toHaveBeenCalledExactlyOnceWith(email, options);
+				if (scenario === 'emulator') {
+					expect(send).not.toHaveBeenCalled();
+					return;
+				}
+				expect(send).toHaveBeenCalledOnce();
+				const { input } = send.mock.calls[0][0];
+				expect(input).toMatchObject({
+					Destination: { ToAddresses: [email] },
+					Source: 'noreply@denversantaclausshop.org',
+					ReturnPath: 'admin@denversantaclausshop.org',
+				});
+				if (preferredLanguage === 'es')
+					expect(input.Message.Subject.Data).toContain('Restablece');
+				expect(input.Message.Body.Text.Data).toContain('secret-code');
+				expect(input.Message.Body.Html.Data).toContain(
+					'oobCode=secret-code&amp;mode=resetPassword',
+				);
+			},
+		);
+		await fc.assert(check, {
+			seed: 20261213,
+			numRuns: 12,
+			examples: [
+				['send', 'parent'],
+				['emulator', 'local'],
+				['integration', 'local'],
+				['rejected', 'parent'],
+			],
 		});
-		const { default: requestPasswordReset } = await loadSubject(adminMock);
-
-		await expect(
-			requestPasswordReset(
-				createCallableRequest({ emailAddress: 'missing@example.com' }),
-			),
-		).resolves.toEqual({ accepted: true });
-		expect(adminMock.generatePasswordResetLink).not.toHaveBeenCalled();
-		expect(sesSend).not.toHaveBeenCalled();
-	});
-
-	it('returns accepted without provider work during the minimum interval', async () => {
-		const email = 'limited@example.com';
-		const emailHash = createHash('sha256').update(email).digest('hex');
-		adminMock.setDocSnapshot(`passwordResetRateLimits/${emailHash}`, {
-			lastRequestedAt: new Date(),
-		});
-		const { default: requestPasswordReset } = await loadSubject(adminMock);
-
-		await expect(
-			requestPasswordReset(
-				createCallableRequest({ emailAddress: email }),
-			),
-		).resolves.toEqual({ accepted: true });
-		expect(adminMock.transactionSet).not.toHaveBeenCalled();
-		expect(adminMock.getUserByEmail).not.toHaveBeenCalled();
-	});
-
-	it('returns accepted when SES rejects the delivery request', async () => {
-		adminMock.getUserByEmail.mockResolvedValue({ uid: 'user-2' });
-		adminMock.generatePasswordResetLink.mockResolvedValue(
-			'https://auth.example/reset?oobCode=one-time-code',
-		);
-		adminMock.setDocSnapshot('users/user-2', {
-			preferredLanguage: 'unknown',
-		});
-		sesSend.mockRejectedValue({ code: 'MessageRejected' });
-		const { default: requestPasswordReset } = await loadSubject(adminMock);
-
-		await expect(
-			requestPasswordReset(
-				createCallableRequest({ emailAddress: 'parent@example.com' }),
-			),
-		).resolves.toEqual({ accepted: true });
-	});
-
-	it('creates an Auth emulator reset code but suppresses SES by default', async () => {
-		vi.stubEnv('FUNCTIONS_EMULATOR', 'true');
-		adminMock.getUserByEmail.mockResolvedValue({ uid: 'user-3' });
-		adminMock.generatePasswordResetLink.mockResolvedValue(
-			'http://127.0.0.1:9099/emulator/action?oobCode=emulator-code',
-		);
-		const { default: requestPasswordReset } = await loadSubject(adminMock);
-
-		await expect(
-			requestPasswordReset(
-				createCallableRequest({ emailAddress: 'emulator@example.com' }),
-			),
-		).resolves.toEqual({ accepted: true });
-		expect(adminMock.generatePasswordResetLink).toHaveBeenCalledOnce();
-		expect(sesSend).not.toHaveBeenCalled();
-	});
-
-	it('allows an explicit emulator SES integration run', async () => {
-		vi.stubEnv('FUNCTIONS_EMULATOR', 'true');
-		vi.stubEnv('SANTASHOP_SEND_EMAILS_FROM_EMULATOR', 'true');
-		adminMock.getUserByEmail.mockResolvedValue({ uid: 'user-4' });
-		adminMock.generatePasswordResetLink.mockResolvedValue(
-			'http://127.0.0.1:9099/emulator/action?oobCode=emulator-code',
-		);
-		const { default: requestPasswordReset } = await loadSubject(adminMock);
-
-		await requestPasswordReset(
-			createCallableRequest({ emailAddress: 'emulator@example.com' }),
-		);
-
-		expect(sesSend).toHaveBeenCalledOnce();
 	});
 });

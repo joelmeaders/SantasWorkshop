@@ -3,6 +3,8 @@
 The staff app uses standalone Angular and Ionic components. Keep routes, guards,
 operational flags, and Firebase contracts independent of display preferences.
 
+After [workspace setup](../README.md#local-development), start the app and emulators with `pnpm run dev:admin:local`. Use [staff architecture](../docs/admin/ARCHITECTURE_OVERVIEW.md) for access rules and [data freshness](../docs/admin/DATA_FRESHNESS.md) for refresh behavior.
+
 ## Navigation and layout
 
 The shell keeps Home, Check-In, and Search available on every signed-in screen,
@@ -58,7 +60,7 @@ calculation as distinct values.
 
 ## Checks
 
-Run these commands from the workspace root:
+Choose the [checks](../docs/test-coverage.md) that cover your change. Read [browser safety](../docs/browser-flow-testing.md) and the [frontend skill](../.agents/skills/angular-ionic-frontend/SKILL.md) before running journeys. Run commands from the workspace root.
 
 ```text
 pnpm --filter @santashop/admin lint
@@ -71,6 +73,4 @@ pnpm run e2e:test:admin
 
 The home, scanner, search-results, and registration-report stories include both
 languages and both explicit themes. Review phone, tablet, and desktop layouts
-when changing shared controls. Read `docs/browser-flow-testing.md` and the
-repository E2E skill before running browser journeys. Keep release evidence in
-the project Obsidian archive as required by `docs/README.md`.
+when changing shared controls. Keep release evidence in the [project archive](../docs/README.md#recording-future-work).

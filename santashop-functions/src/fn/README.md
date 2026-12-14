@@ -1,22 +1,10 @@
-# E2E Test Helper Functions
+# E2E fixture helpers
 
-This directory contains helper functions for E2E testing with Firebase emulators.
+Use these callables only in [verified disposable emulators](../../../docs/testing/e2e.md#runtime-and-configuration). Never deploy or invoke them against production. Check the [exports](../index.ts) for the complete list and [helper implementation](testHelpers.ts) for input validation.
 
-## Functions
+## Common callables
 
-### Test Helper Functions
-
-These functions are exposed as callable Firebase functions and should **ONLY** be used with emulators, never in production.
-
-Common helper callables (see `src/index.ts` for the complete export list):
-
-- `testSeedScenario`
-- `testSeedPublicParameters`
-- `testClearAllData`
-- `testSeedAdminUser`
-- `testSeedDateTimeSlots`
-
-#### `testSeedScenario(scenario: string)`
+### `testSeedScenario(scenario: string)`
 
 Seeds the database with predefined test scenarios.
 
@@ -29,7 +17,7 @@ Available scenarios:
 - `weather-mode` - Weather mode enabled
 - `default` - Everything enabled (default state)
 
-#### `testSeedPublicParameters(params: object)`
+### `testSeedPublicParameters(params: object)`
 
 Seeds `_testConfig/publicParameters` in verified emulators. It merges complete
 nested defaults and validates the `PublicParameters` schema. Fields include:
@@ -43,7 +31,7 @@ nested defaults and validates the `PublicParameters` schema. Fields include:
 - `admin`: staff operating controls
 - `globalAlert`: bilingual alert content and display control
 
-#### `testClearAllData()`
+### `testClearAllData()`
 
 Clears configured test data in verified emulators. This includes:
 
@@ -55,7 +43,7 @@ This is not a general recursive or bucket-wide cleanup tool. The exact collectio
 list is in `clearAllData` in `testHelpers.ts`. Use isolated fixtures and verify
 cleanup results when a test creates nested data.
 
-#### `testSeedAdminUser({ emailAddress, password, uid?, roles?, owner? })`
+### `testSeedAdminUser({ emailAddress, password, uid?, roles?, owner? })`
 
 Creates an Auth emulator user and applies custom claims. This is intended for
 admin-app end-to-end sign-in flows.
@@ -66,7 +54,7 @@ admin-app end-to-end sign-in flows.
 - `roles?: ('admin' | 'checkin')[]` (defaults to both roles)
 - `owner?: boolean` (separate owner capability)
 
-#### `testSeedDateTimeSlots({ slots })`
+### `testSeedDateTimeSlots({ slots })`
 
 Seeds `dateTimeSlots` documents for schedule-editor tests.
 
@@ -80,34 +68,12 @@ Each slot supports:
 - `enabled?: boolean`
 - `lastUpdated?: string` (ISO string)
 
-## Usage in Tests
+## Arrange a journey
 
-Use the fixtures provided in `test-fixtures.ts`:
+Use the [Playwright fixtures](../../../santashop-e2e/fixtures/test-fixtures.ts) from the [E2E guide](../../../docs/testing/e2e.md#fixtures-and-supported-user-flows).
 
-```typescript
-import { test, expect } from '../fixtures/test-fixtures';
+1. Verify every endpoint and the cleanup scope before using `clearData()`.
+2. Seed only the required state. For example, use `await seedScenario('create-account-enabled')` to make account creation available.
+3. Complete the action through the application and assert the user-visible outcome. A successful seed proves only that setup completed.
 
-test('my test', async ({ page, seedScenario, clearData }) => {
-	// Clear data before test
-	await clearData();
-
-	// Seed a scenario
-	await seedScenario('create-account-enabled');
-
-	// Run your test
-	await page.goto('/sign-up');
-	// ...
-});
-```
-
-## Implementation Details
-
-The helper functions are implemented in:
-
-- `santashop-functions/src/fn/testHelpers.ts` - Core helper logic
-- `santashop-functions/src/index.ts` - Exported as callable functions
-- `santashop-e2e/fixtures/test-fixtures.ts` - Playwright fixtures that call the functions
-
-## Security
-
-These functions do NOT have `enforceAppCheck` enabled, making them only suitable for emulator use. They should never be deployed to production environments.
+The exports use `emulatorOnly`. Keep this boundary intact. These helpers lack App Check enforcement.

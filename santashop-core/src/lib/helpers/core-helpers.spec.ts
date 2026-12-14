@@ -18,6 +18,7 @@ import {
 	yyyymmddToLocalDate,
 } from './date-time';
 import { deepCopy } from './methods';
+import { timestampDateFix } from '../services/_firestore-wrapper';
 
 describe('core helpers', () => {
 	afterEach(() => vi.useRealTimers());
@@ -37,77 +38,63 @@ describe('core helpers', () => {
 		});
 	});
 
-	it('preserves calendar dates across local dates and UTC-midnight Firestore dates', () => {
+	const year = fc.integer({ min: 1900, max: 2050 });
+	it('keeps each calendar day stable through local dates, UTC midnight and timestamp conversions', () => {
+		const dates = fc.date({
+			min: new Date('1900-01-01'),
+			max: new Date('2050-12-31'),
+			noInvalidDate: true,
+		});
+		expect(() => dateToCalendarString(new Date(NaN))).toThrow(RangeError);
 		fc.assert(
-			fc.property(
-				fc.integer({ min: 1900, max: 2050 }),
-				fc.integer({ min: 1, max: 12 }),
-				fc.integer({ min: 1, max: 28 }),
-				(year, month, day) => {
-					const calendar = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-					const utc = new Date(Date.UTC(year, month - 1, day));
-					const localNoon = new Date(year, month - 1, day, 12);
-					const local = yyyymmddToLocalDate(calendar);
-					expect(local).toEqual(new Date(year, month - 1, day));
-					expect(dateToCalendarString(utc)).toBe(calendar);
-					expect(dateToCalendarString(localNoon)).toBe(calendar);
-					const instant = new Date(
-						Date.UTC(year, month - 1, day, 12),
-					);
-					const stored = dateToTimestamp(instant);
-					expect(stored.toDate()).toEqual(instant);
-					expect(timestampToDate(stored as unknown as Date)).toEqual(
-						instant,
-					);
-					expect(timestampToDate(localNoon)).toBe(localNoon);
+			fc.property(dates, (date) => {
+				const day = date.toISOString().slice(0, 10);
+				const local = yyyymmddToLocalDate(day);
+				const noon = new Date(day + 'T12:00:00');
+				expect(local).toEqual(new Date(day + 'T00:00:00'));
+				expect(dateToCalendarString(new Date(day))).toBe(day);
+				expect(dateToCalendarString(noon)).toBe(day);
+				const stored = dateToTimestamp(date);
+				expect(stored.toDate()).toEqual(date);
+				for (const asDate of [timestampToDate, timestampDateFix]) {
+					expect(asDate(stored as unknown as Date)).toEqual(date);
+					expect(asDate(noon)).toBe(noon);
 					expect(
-						timestampToDate({
-							toDate: () => instant,
-						} as unknown as Date),
-					).toBe(instant);
-				},
-			),
+						asDate({ toDate: () => date } as unknown as Date),
+					).toBe(date);
+				}
+			}),
 			{
 				seed: 20261211,
 				numRuns: 60,
 				examples: [
-					[2016, 12, 31],
-					[2017, 1, 1],
-					[2017, 1, 2],
-					[2026, 12, 10],
-					[2026, 12, 15],
-				],
+					'2016-12-31',
+					'2017-01-01',
+					'2017-01-02',
+					'2020-02-29',
+					'2026-12-10',
+					'2026-12-15',
+				].map((day) => [new Date(day)] as [Date]),
 			},
 		);
 	});
-
-	it('age increments on the birthday across years', () => {
+	it('increments age on the birthday', () => {
+		const month = fc.integer({ min: 0, max: 11 });
+		const day = fc.integer({ min: 1, max: 28 });
+		const years = fc.integer({ min: 1, max: 100 });
 		fc.assert(
-			fc.property(
-				fc.integer({ min: 1900, max: 2050 }),
-				fc.integer({ min: 0, max: 11 }),
-				fc.integer({ min: 2, max: 28 }),
-				fc.integer({ min: 1, max: 100 }),
-				(year, month, day, age) => {
-					const birthday = new Date(year, month, day);
-					expect(
-						getAgeFromDate(
-							birthday,
-							new Date(year + age, month, day - 1),
-						),
-					).toBe(age - 1);
-					expect(
-						getAgeFromDate(
-							birthday,
-							new Date(year + age, month, day),
-						),
-					).toBe(age);
-				},
-			),
-			{ seed: 20261210, numRuns: 100 },
+			fc.property(year, month, day, years, (y, m, d, age) => {
+				const birthday = new Date(y, m, d);
+				expect(
+					getAgeFromDate(birthday, new Date(y + age, m, d - 1)),
+				).toBe(age - 1);
+				expect(getAgeFromDate(birthday, new Date(y + age, m, d))).toBe(
+					age,
+				);
+			}),
+			{ seed: 20261210 },
 		);
 	});
-
 	it('deep copies arrays, dates, nested objects, and primitives', () => {
 		const source = {
 			children: [{ name: 'Ada' }],
@@ -124,81 +111,74 @@ describe('core helpers', () => {
 		expect(deepCopy(null)).toBeNull();
 	});
 
-	it('validates child age and name limits without mutating the input', () => {
+	it('includes the entire eligible birth year for both stored and local dates', () => {
 		vi.useFakeTimers();
 		vi.setSystemTime(new Date(2026, 7, 1));
-		const child = {
-			firstName: 'Ada',
-			lastName: 'Lovelace',
-			dateOfBirth: new Date(2018, 0, 1),
-			enabled: false,
-		} as Child;
-
-		const result = validateChild(child);
-		expect(result).not.toBe(child);
-		expect(result.enabled).toBe(true);
-		expect(child.enabled).toBe(false);
-		expect(ageValid(MIN_BIRTHDATE())).toBe(true);
-		expect(ageValid(MAX_BIRTHDATE())).toBe(true);
 		expect(MIN_BIRTHDATE()).toEqual(new Date(2015, 0, 1));
-		expect(ageValid(new Date(2015, 0, 1))).toBe(true);
-		expect(ageValid(new Date(2014, 11, 31))).toBe(false);
-		expect(MIN_BIRTHDATE(2030)).toEqual(new Date(2019, 0, 1));
-		expect(MAX_BIRTHDATE(2030)).toEqual(new Date(2030, 11, 31));
-		expect(ageValid(new Date(2019, 0, 1), 2030)).toBe(true);
-		expect(ageValid(new Date(Date.UTC(2019, 0, 1)), 2030)).toBe(true);
-		expect(ageValid(new Date(2018, 11, 31), 2030)).toBe(false);
-		expect(ageValid(new Date(Number.NaN), 2030)).toBe(false);
+		expect(ageValid(MAX_BIRTHDATE())).toBe(true);
+		expect(ageValid(MIN_BIRTHDATE())).toBe(true);
+		expect(ageValid(new Date(NaN), 2030)).toBe(false);
 		fc.assert(
-			fc.property(fc.integer({ min: 0, max: 30 }), (length) => {
-				const name = 'A'.repeat(length);
-				expect(firstNameValid(name)).toBe(length >= 2 && length <= 20);
-				expect(lastNameValid(name)).toBe(length >= 2 && length <= 25);
+			fc.property(year, (y) => {
+				const first = new Date(y - 11, 0, 1);
+				const last = new Date(y, 11, 31);
+				expect(MIN_BIRTHDATE(y)).toEqual(first);
+				expect(MAX_BIRTHDATE(y)).toEqual(last);
+				expect(ageValid(first, y)).toBe(true);
+				expect(ageValid(new Date(Date.UTC(y - 11, 0, 1)), y)).toBe(
+					true,
+				);
+				expect(ageValid(new Date(y - 12, 11, 31), y)).toBe(false);
+				expect(ageValid(last, y)).toBe(true);
+				expect(ageValid(new Date(y + 1, 0, 1), y)).toBe(false);
 			}),
-			{
-				seed: 20261210,
-				numRuns: 32,
-				examples: [[1], [2], [20], [21], [25], [26]],
-			},
+			{ seed: 20261213, examples: [[2026], [2030]] },
 		);
 	});
-
-	it.each([
-		[
+	it('validates age and both name limits without mutating the child', () => {
+		const length = fc.integer({ min: 0, max: 30 });
+		const years = fc.integer({ min: 0, max: 26 });
+		fc.assert(
+			fc.property(length, length, years, (first, last, age) => {
+				const firstName = 'A'.repeat(first),
+					lastName = 'L'.repeat(last);
+				const child = {
+					firstName,
+					lastName,
+					dateOfBirth: new Date(2026 - age, 0, 1),
+					enabled: false,
+				} as Child;
+				const validFirst = first >= 2 && first <= 20;
+				const validLast = last >= 2 && last <= 25;
+				expect(firstNameValid(firstName)).toBe(validFirst);
+				expect(lastNameValid(lastName)).toBe(validLast);
+				const validate = (): Child => validateChild(child, 2026);
+				if (age >= 12)
+					expect(validate).toThrow(
+						expect.objectContaining({ code: 'invalid_age' }),
+					);
+				else if (!validFirst)
+					expect(validate).toThrow(
+						expect.objectContaining({ code: 'invalid_firstname' }),
+					);
+				else if (!validLast)
+					expect(validate).toThrow(
+						expect.objectContaining({ code: 'invalid_lastname' }),
+					);
+				else expect(validate()).toEqual({ ...child, enabled: true });
+				expect(child.enabled).toBe(false);
+			}),
 			{
-				firstName: 'Ada',
-				lastName: 'Lovelace',
-				dateOfBirth: new Date(2000, 0, 1),
+				seed: 20261213,
+				examples: [
+					[3, 8, 26],
+					[1, 8, 8],
+					[3, 1, 8],
+					[2, 2, 0],
+					[20, 25, 11],
+					[21, 26, 12],
+				],
 			},
-			'invalid_age',
-		],
-		[
-			{
-				firstName: 'A',
-				lastName: 'Lovelace',
-				dateOfBirth: new Date(2018, 0, 1),
-			},
-			'invalid_firstname',
-		],
-		[
-			{
-				firstName: 'Ada',
-				lastName: 'L',
-				dateOfBirth: new Date(2018, 0, 1),
-			},
-			'invalid_lastname',
-		],
-	] as const)('rejects invalid child data with %s', (input, code) => {
-		vi.useFakeTimers();
-		vi.setSystemTime(new Date(2026, 7, 1));
-		let thrown: unknown;
-
-		try {
-			validateChild(input as Child);
-		} catch (error) {
-			thrown = error;
-		}
-
-		expect(thrown).toMatchObject({ code });
+		);
 	});
 });

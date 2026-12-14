@@ -5,6 +5,8 @@ Use the shell only with verified emulators. Read the
 Use the workspace's pinned Firebase CLI through `pnpm exec`; a global CLI is
 not required.
 
+Check the [handler inventory](../docs/functions-reference.md) for its trigger type. Use [fixture helpers](src/fn/README.md) for deterministic setup. A shell invocation checks the handler in isolation. Verify downstream writes and retries through the [runtime paths](../docs/function-call-map.md).
+
 ## Prepare the emulator environment
 
 From the workspace root, generate local configuration and build Functions:

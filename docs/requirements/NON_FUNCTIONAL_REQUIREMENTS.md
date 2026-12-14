@@ -1,29 +1,10 @@
 # Santa's Workshop Non-Functional Requirements
 
-## Purpose
+Use these constraints to review both applications, shared services and operating procedures. They cover quality and seasonal risk. They do not prescribe vendors, provide legal interpretations or establish unapproved service levels.
 
-This document defines the non-functional requirements for Santa's Workshop. It captures the quality attributes and operational constraints the rebuilt service must satisfy, including security, privacy, reliability, performance, accessibility, maintainability, and seasonal operability.
+[Business outcomes](BUSINESS_REQUIREMENTS.md) · [Functional behavior](FUNCTIONAL_REQUIREMENTS.md) · [Acceptance scenarios](../testing/integrated-test-suite.md)
 
-## Audience
-
-- Solution architects and lead engineers
-- Security, operations, and platform stakeholders
-- QA engineers deriving non-functional validation criteria
-- Product and delivery leaders evaluating rebuild scope and risk
-
-## Scope
-
-In scope:
-
-- Customer and staff experiences
-- Shared operational controls and support processes
-- Security, privacy, reliability, performance, and operational requirements for the service as a whole
-
-Out of scope:
-
-- Specific implementation patterns or vendor choices
-- Formal legal interpretation beyond the requirements the organization chooses to adopt
-- Invented service-level targets that have not yet been agreed by stakeholders
+[Conventions](#conventions) · [Security](#security-and-authorization-requirements) · [Privacy](#privacy-consent-and-data-handling-requirements) · [Reliability](#reliability-resilience-and-recoverability-requirements) · [Integrity](#data-integrity-and-consistency-requirements) · [Performance](#performance-and-scalability-requirements) · [Availability](#availability-and-operational-continuity-requirements) · [Accessibility](#accessibility-usability-and-localization-requirements) · [Operations](#operability-configuration-and-deployment-requirements) · [Maintenance](#maintainability-and-architectural-sustainability-requirements) · [Seasonal rules](#seasonal-operating-model-requirements)
 
 ## Conventions
 

@@ -50,8 +50,12 @@ import {
 	type StaffAccount,
 	type UserStats,
 } from '@santashop/models';
-import { applicationConfig, type Decorator } from '@storybook/angular-vite';
-import { fn } from 'storybook/test';
+import {
+	applicationConfig,
+	type Decorator,
+	type StoryObj,
+} from '@storybook/angular-vite';
+import { expect, fn, within } from 'storybook/test';
 import { BehaviorSubject, map, of } from 'rxjs';
 import { EmailTemplateService } from '../../santashop-admin/src/app/pages/admin/tools/email-templates/email-template.service';
 import { LandingPage } from '../../santashop-admin/src/app/pages/admin/landing/landing.page';
@@ -929,6 +933,27 @@ export const adminStoryDecorators = (
 		providers: [provideAdminLanguage(), ...createProviders(options)],
 	}),
 ];
+
+export function adminAppearance(
+	adminLanguage: 'en' | 'es',
+	adminTheme: 'light' | 'dark',
+	expected: string | { heading: string },
+): StoryObj {
+	return {
+		parameters: { adminLanguage, adminTheme },
+		play: async ({ canvasElement }): Promise<void> => {
+			const canvas = within(canvasElement);
+			const label =
+				typeof expected === 'string'
+					? await canvas.findByText(expected)
+					: await canvas.findByRole('heading', { name: expected.heading });
+			expect(label).toBeVisible();
+			const root = canvasElement.ownerDocument.documentElement;
+			expect(root).toHaveAttribute('lang', adminLanguage);
+			expect(root).toHaveAttribute('data-admin-theme', adminTheme);
+		},
+	};
+}
 
 export const enterIonicStoryPage = async <
 	T extends { ionViewWillEnter: () => unknown },

@@ -1,5 +1,8 @@
+import starter from '../../../../../assets/email-templates/2026/event-reminder-2026-en.json';
+import * as fc from 'fast-check';
 import { beforeEach, describe, expect, it, type Mocked, vi } from 'vitest';
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ChangeDetectorRef } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 import {
 	ActivatedRoute,
 	convertToParamMap,
@@ -15,76 +18,65 @@ import {
 	requireDefined,
 } from '../../../../../test-helpers';
 import { EmailTemplateService } from './email-template.service';
-
+import { createMock, deferred } from '../../../../../../../test-helpers/vitest';
 describe('EmailTemplateEditorPage', () => {
 	let component: EmailTemplateEditorPage;
-	let fixture: ComponentFixture<EmailTemplateEditorPage>;
-	let emailTemplateService: Mocked<EmailTemplateService>;
-
-	beforeEach(async () => {
-		emailTemplateService = {
-			getEmailTemplate: vi
-				.fn()
-				.mockName('EmailTemplateService.getEmailTemplate'),
-			getEmailTemplateRevision: vi
-				.fn()
-				.mockName('EmailTemplateService.getEmailTemplateRevision'),
-			saveEmailTemplateRevision: vi
-				.fn()
-				.mockName('EmailTemplateService.saveEmailTemplateRevision'),
-			publishEmailTemplate: vi
-				.fn()
-				.mockName('EmailTemplateService.publishEmailTemplate'),
-			deleteEmailTemplate: vi
-				.fn()
-				.mockName('EmailTemplateService.deleteEmailTemplate'),
-			sendTestEmailTemplate: vi
-				.fn()
-				.mockName('EmailTemplateService.sendTestEmailTemplate'),
-		} as unknown as Mocked<EmailTemplateService>;
-		emailTemplateService.getEmailTemplate.mockResolvedValue({
-			template: {
-				key: 'registration-confirmation',
-				deliveryProfile: 'registration-confirmation',
-				displayName: 'Registration Confirmation',
-				subjectPart: 'Ticket for {{eventName}}',
-				awsTemplateName: 'dscs-registration-confirmation-v1',
-				fieldMappings: [
-					{
-						name: 'firstName',
-						mapping: 'firstName',
-						sampleValue: 'Buddy',
-					},
-				],
-				currentRevisionId: 'rev-1',
-				currentRevisionNumber: 1,
-				createdOn: new Date(),
-				updatedOn: new Date(),
+	let api: Mocked<EmailTemplateService>;
+	let alerts: Mocked<AlertController>;
+	const key = 'registration-confirmation';
+	const recipientEmail = 'preview@example.com';
+	const html = '<h1>Hello {{firstName}}</h1>';
+	const subjectPart = 'Ticket for {{eventName}}';
+	const revision = {
+		id: 'rev-1',
+		templateKey: key,
+		revisionNumber: 1,
+		htmlStoragePath:
+			'emailTemplates/registration-confirmation/revisions/rev-1.html',
+		htmlFileName: 'registration-confirmation-revision-1.html',
+		subjectPart,
+		deliveryProfile: 'registration-confirmation' as const,
+		fieldMappings: [
+			{
+				name: 'firstName',
+				mapping: 'firstName' as const,
+				sampleValue: 'Buddy',
 			},
-			revisions: [
-				{
-					id: 'rev-1',
-					templateKey: 'registration-confirmation',
-					deliveryProfile: 'registration-confirmation',
-					revisionNumber: 1,
-					subjectPart: 'Ticket for {{eventName}}',
-					htmlStoragePath:
-						'emailTemplates/registration-confirmation/revisions/rev-1.html',
-					htmlFileName: 'registration-confirmation-revision-1.html',
-					fieldMappings: [
-						{
-							name: 'firstName',
-							mapping: 'firstName',
-							sampleValue: 'Buddy',
-						},
-					],
-					createdOn: new Date(),
-				},
-			],
-			currentHtml: '<h1>Hello {{firstName}}</h1>',
-		});
-		emailTemplateService.sendTestEmailTemplate.mockResolvedValue({
-			recipientEmail: 'preview@example.com',
+		],
+		createdOn: new Date(),
+	};
+	const template = {
+		key,
+		deliveryProfile: revision.deliveryProfile,
+		subjectPart,
+		fieldMappings: revision.fieldMappings,
+		displayName: 'Registration Confirmation',
+		awsTemplateName: 'dscs-registration-confirmation-v1',
+		currentRevisionId: revision.id,
+		currentRevisionNumber: 1,
+		createdOn: new Date(),
+		updatedOn: new Date(),
+	};
+	const detail = { template, revisions: [revision], currentHtml: html };
+
+	function reply(role: string): void {
+		alerts.create.mockResolvedValueOnce({
+			present: vi.fn(),
+			onDidDismiss: vi.fn().mockResolvedValue({ role }),
+		} as never);
+	}
+	beforeEach(() => {
+		api = createMock<EmailTemplateService>([
+			'getEmailTemplate',
+			'getEmailTemplateRevision',
+			'saveEmailTemplateRevision',
+			'publishEmailTemplate',
+			'deleteEmailTemplate',
+			'sendTestEmailTemplate',
+		]);
+		api.getEmailTemplate.mockResolvedValue(detail);
+		api.sendTestEmailTemplate.mockResolvedValue({
+			recipientEmail,
 			renderedSubject: 'Ticket for Toy Drive',
 			renderedHtml: '<h1>Hello Buddy</h1>',
 		});
@@ -92,90 +84,69 @@ describe('EmailTemplateEditorPage', () => {
 		const routeMock = createActivatedRouteMock();
 		routeMock.snapshot = {
 			...routeMock.snapshot,
-			paramMap: convertToParamMap({
-				key: 'registration-confirmation',
-			}),
+			paramMap: convertToParamMap({ key }),
 		} as NonNullable<ActivatedRoute['snapshot']>;
 
-		await TestBed.configureTestingModule({
-			imports: [EmailTemplateEditorPage],
+		TestBed.configureTestingModule({
 			providers: [
+				EmailTemplateEditorPage,
+				{
+					provide: ChangeDetectorRef,
+					useValue: { markForCheck: vi.fn() },
+				},
 				provideRouter([]),
 				{ provide: ActivatedRoute, useValue: routeMock },
 				provideAlertControllerMock(),
 				provideLoadingControllerMock(),
 				{
 					provide: EmailTemplateService,
-					useValue: emailTemplateService,
+					useValue: api,
 				},
 			],
-		}).compileComponents();
-
-		fixture = TestBed.createComponent(EmailTemplateEditorPage);
-		component = fixture.componentInstance;
-		await fixture.whenStable();
+		});
+		alerts = vi.mocked(TestBed.inject(AlertController));
+		component = TestBed.inject(EmailTemplateEditorPage);
 	});
 
-	it('merges subject placeholders into the runtime field mapping list', async () => {
-		// Act
+	it('sends the current draft with detected fields from both the subject and HTML', async () => {
 		await component.ionViewWillEnter();
-
-		// Assert
-		expect(component.fieldMappings).toHaveLength(2);
-		expect(component.fieldMappings.at(0).value).toEqual(
-			expect.objectContaining({
-				name: 'firstName',
-				mapping: 'firstName',
-			}),
-		);
-		expect(component.fieldMappings.at(1).value).toEqual(
-			expect.objectContaining({
-				name: 'eventName',
-				mapping: 'eventName',
-			}),
-		);
-	});
-
-	it('sends a test email using the current draft and detected field values', async () => {
-		// Arrange
-		await component.ionViewWillEnter();
+		expect(component.fieldMappings.value).toMatchObject([
+			{ name: 'firstName', mapping: 'firstName' },
+			{ name: 'eventName', mapping: 'eventName' },
+		]);
 		component.testEmailForm.controls['recipientEmail'].setValue(
-			'preview@example.com',
+			recipientEmail,
 		);
-
-		// Act
 		await component.sendTestEmail();
-
-		// Assert
-		expect(emailTemplateService.sendTestEmailTemplate).toHaveBeenCalledWith(
+		expect(api.sendTestEmailTemplate).toHaveBeenCalledWith(
 			expect.objectContaining({
-				recipientEmail: 'preview@example.com',
-				deliveryProfile: 'registration-confirmation',
-				subjectPart: 'Ticket for {{eventName}}',
+				recipientEmail,
+				deliveryProfile: key,
+				subjectPart,
+				html,
 			}),
 		);
 	});
 
 	it('loads a selected historical revision into the editable draft', async () => {
 		await component.ionViewWillEnter();
-		const revision = component.revisions()[0];
-		emailTemplateService.getEmailTemplateRevision.mockResolvedValue({
-			template: requireDefined(component.currentTemplate()),
+		const subjectPart = 'Updated {{firstName}}';
+		const updated = '<p>Updated {{firstName}}</p>';
+		api.getEmailTemplateRevision.mockResolvedValue({
+			template,
 			revision: {
 				...revision,
 				id: 'rev-2',
 				revisionNumber: 2,
-				subjectPart: 'Updated {{firstName}}',
+				subjectPart,
 			},
-			html: '<p>Updated {{firstName}}</p>',
+			html: updated,
 		});
 
 		await component.loadRevision(revision);
 
-		expect(
-			emailTemplateService.getEmailTemplateRevision,
-		).toHaveBeenCalledWith({
-			key: 'registration-confirmation',
+		expect(api.getEmailTemplateRevision).toHaveBeenCalledWith({
+			key,
 			revisionId: 'rev-1',
 		});
 		expect(component.selectedRevisionId()).toBe('rev-2');
@@ -200,73 +171,54 @@ describe('EmailTemplateEditorPage', () => {
 		expect(component.previewHtml).toContain('Buddy');
 	});
 
-	it('saves a valid draft and renders a new revision while remaining in edit mode', async () => {
+	it('keeps the new revision current after saving a draft in edit mode', async () => {
 		await component.ionViewWillEnter();
-		await fixture.whenStable();
+
 		expect(component.isCreateMode()).toBe(false);
-		const template = {
-			...requireDefined(component.currentTemplate()),
-			currentRevisionId: 'rev-2',
-			currentRevisionNumber: 2,
-		};
-		const revision = {
-			...component.revisions()[0],
-			id: 'rev-2',
-			revisionNumber: 2,
-		};
-		emailTemplateService.saveEmailTemplateRevision.mockResolvedValue({
-			template,
-			revision,
-			html: '<h1>Hello {{firstName}}</h1>',
+		api.saveEmailTemplateRevision.mockResolvedValue({
+			template: {
+				...template,
+				currentRevisionId: 'rev-2',
+				currentRevisionNumber: 2,
+			},
+			revision: { ...revision, id: 'rev-2', revisionNumber: 2 },
+			html,
 		});
 		component.form.controls['notes'].setValue('Updated copy');
 
 		await component.saveRevision();
 
-		expect(
-			emailTemplateService.saveEmailTemplateRevision,
-		).toHaveBeenCalledWith(
+		expect(api.saveEmailTemplateRevision).toHaveBeenCalledWith(
 			expect.objectContaining({
-				key: 'registration-confirmation',
-				html: '<h1>Hello {{firstName}}</h1>',
+				key,
+				html,
 				notes: 'Updated copy',
 			}),
 		);
 		expect(component.currentTemplate()?.currentRevisionId).toBe('rev-2');
 		expect(component.revisions()[0].id).toBe('rev-2');
-		await fixture.whenStable();
-		expect(fixture.nativeElement.textContent).toContain('Revision r2');
+		expect(component.revisions()[0].revisionNumber).toBe(2);
 	});
 
 	it('publishes the selected revision and marks it as current', async () => {
 		await component.ionViewWillEnter();
-		const alerts = TestBed.inject(
-			AlertController,
-		) as Mocked<AlertController>;
-		alerts.create.mockResolvedValueOnce({
-			present: vi.fn().mockResolvedValue(undefined),
-			onDidDismiss: vi.fn().mockResolvedValue({ role: 'confirm' }),
-		} as unknown as HTMLIonAlertElement);
-		const template = {
-			...requireDefined(component.currentTemplate()),
-			publishedRevisionId: 'rev-1',
-			publishedRevisionNumber: 1,
-		};
-		emailTemplateService.publishEmailTemplate.mockResolvedValue({
-			template,
-			revision: component.revisions()[0],
+		reply('confirm');
+		api.publishEmailTemplate.mockResolvedValue({
+			template: {
+				...template,
+				publishedRevisionId: 'rev-1',
+				publishedRevisionNumber: 1,
+			},
+			revision,
 			renderedHtml: '<h1>Hello Buddy</h1>',
 		});
 
 		await component.publishTemplate();
 
-		expect(emailTemplateService.publishEmailTemplate).toHaveBeenCalledWith({
-			key: 'registration-confirmation',
-			revisionId: 'rev-1',
+		expect(api.publishEmailTemplate).toHaveBeenCalledExactlyOnceWith({
+			key,
+			revisionId: revision.id,
 		});
-		expect(
-			emailTemplateService.publishEmailTemplate,
-		).toHaveBeenCalledOnce();
 		expect(component.currentTemplate()?.publishedRevisionId).toBe('rev-1');
 	});
 
@@ -276,36 +228,25 @@ describe('EmailTemplateEditorPage', () => {
 	] as const)(
 		'explains customer delivery in %s and waits for approval before publishing',
 		async (language, languageLabel) => {
-			const detail = await emailTemplateService.getEmailTemplate(
-				'registration-confirmation',
-			);
-			emailTemplateService.getEmailTemplate.mockResolvedValue({
+			api.getEmailTemplate.mockResolvedValue({
 				...detail,
 				template: { ...detail.template, language },
 			});
 			await component.ionViewWillEnter();
-			const alerts = TestBed.inject(
-				AlertController,
-			) as Mocked<AlertController>;
-			let dismiss!: (result: { role: string }) => void;
+
+			const decision = deferred<{ role: string }>();
 			const confirmation = {
-				present: vi.fn().mockResolvedValue(undefined),
-				onDidDismiss: vi.fn().mockReturnValue(
-					new Promise<{ role: string }>((resolve) => {
-						dismiss = resolve;
-					}),
-				),
+				present: vi.fn(),
+				onDidDismiss: vi.fn().mockReturnValue(decision.promise),
 			};
-			alerts.create.mockResolvedValueOnce(
-				confirmation as unknown as HTMLIonAlertElement,
+			vi.mocked(alerts.create, { partial: true }).mockResolvedValueOnce(
+				confirmation,
 			);
 			const publish = component.publishTemplate();
 			await vi.waitFor(() =>
 				expect(confirmation.present).toHaveBeenCalled(),
 			);
-			expect(
-				emailTemplateService.publishEmailTemplate,
-			).not.toHaveBeenCalled();
+			expect(api.publishEmailTemplate).not.toHaveBeenCalled();
 			expect(alerts.create).toHaveBeenCalledWith(
 				expect.objectContaining({
 					header: 'Publish and activate template?',
@@ -320,171 +261,188 @@ describe('EmailTemplateEditorPage', () => {
 				}),
 			);
 			expect(confirmation.onDidDismiss).toHaveBeenCalledOnce();
-			dismiss({ role: 'cancel' });
+			decision.resolve({ role: 'cancel' });
 			await publish;
-			expect(
-				emailTemplateService.publishEmailTemplate,
-			).not.toHaveBeenCalled();
+			expect(api.publishEmailTemplate).not.toHaveBeenCalled();
 		},
 	);
 
-	it('marks validation failures before attempting to send or save', async () => {
-		await component.sendTestEmail();
-		expect(
-			emailTemplateService.sendTestEmailTemplate,
-		).not.toHaveBeenCalled();
-
-		await component.saveRevision();
-		expect(
-			emailTemplateService.saveEmailTemplateRevision,
-		).not.toHaveBeenCalled();
-	});
-
-	it('sets up a blank editable draft when the route has no template key', async () => {
-		const route = TestBed.inject(ActivatedRoute);
-		(
-			route.snapshot as { paramMap: ReturnType<typeof convertToParamMap> }
-		).paramMap = convertToParamMap({});
-
+	it('uses a starter as an unsaved, unreviewed draft and only navigates after the first save', async () => {
+		Object.assign(TestBed.inject(ActivatedRoute).snapshot, {
+			paramMap: convertToParamMap({}),
+		});
+		const navigate = vi
+			.spyOn(TestBed.inject(Router), 'navigate')
+			.mockResolvedValue(true);
 		await component.ionViewWillEnter();
-
 		expect(component.isCreateMode()).toBe(true);
 		expect(component.form.controls['key'].enabled).toBe(true);
-		expect(component.revisions()).toEqual([]);
 		expect(component.previewHtml).toBe('');
+		await component.loadRevision(revision);
+		await component.deleteTemplate();
+		await component.sendTestEmail();
+		await component.saveRevision();
+		expect(api.getEmailTemplateRevision).not.toHaveBeenCalled();
+		expect(api.deleteEmailTemplate).not.toHaveBeenCalled();
+		expect(api.sendTestEmailTemplate).not.toHaveBeenCalled();
+		expect(api.saveEmailTemplateRevision).not.toHaveBeenCalled();
+		const fetchStarter = vi
+			.spyOn(globalThis, 'fetch')
+			.mockResolvedValueOnce(Response.json(starter));
+		try {
+			await component.loadStarter(starter.template.key);
+		} finally {
+			fetchStarter.mockRestore();
+		}
+		expect(component.html()).toBe(starter.template.html);
+		expect(component.form.value).toMatchObject({
+			key: starter.template.key,
+			seasonalDetailsReviewed: false,
+		});
+		expect(component.revisions()).toEqual([]);
+		expect(navigate).not.toHaveBeenCalled();
+		api.saveEmailTemplateRevision.mockResolvedValueOnce({
+			template: { ...template, key: starter.template.key },
+			revision,
+			html: starter.template.html,
+		});
+		await component.saveRevision();
+		expect(navigate).toHaveBeenCalledWith(
+			['/admin/email-templates', starter.template.key],
+			{ replaceUrl: true },
+		);
 	});
-
-	it('uses the published revision badge and shows service failures to the user', async () => {
+	it('preserves an existing template when a starter fails or is declined and opens approved copies separately', async () => {
+		await component.ionViewWillEnter();
+		const navigate = vi
+			.spyOn(TestBed.inject(Router), 'navigate')
+			.mockResolvedValue(true);
+		const fetchStarter = vi
+			.spyOn(globalThis, 'fetch')
+			.mockResolvedValueOnce(new Response(null, { status: 404 }))
+			.mockImplementation(async () => Response.json(starter));
+		try {
+			await component.loadStarter('unknown');
+			expect(fetchStarter).not.toHaveBeenCalled();
+			await component.loadStarter(starter.template.key);
+			expect(alerts.create).toHaveBeenCalledWith(
+				expect.objectContaining({
+					message: 'Could not load the starter template.',
+				}),
+			);
+			for (const role of ['cancel', 'confirm']) {
+				reply(role);
+				await component.loadStarter(starter.template.key);
+				expect(component.html()).toBe(html);
+				expect(component.currentTemplate()?.key).toBe(key);
+				expect(navigate).toHaveBeenCalledTimes(
+					Number(role === 'confirm'),
+				);
+			}
+			expect(navigate).toHaveBeenCalledWith(
+				['/admin/email-templates/create'],
+				{
+					state: {
+						emailTemplateDraft: expect.objectContaining({
+							key: starter.template.key,
+							html: starter.template.html,
+						}),
+					},
+				},
+			);
+			expect(api.saveEmailTemplateRevision).not.toHaveBeenCalled();
+		} finally {
+			fetchStarter.mockRestore();
+		}
+	});
+	it('distinguishes the active revision from an unpublished revision', async () => {
 		await component.ionViewWillEnter();
 		component.currentTemplate.set({
-			...requireDefined(component.currentTemplate()),
-			publishedRevisionId: 'rev-1',
+			...template,
+			publishedRevisionId: revision.id,
 		});
-		expect(
-			component.revisionBadgeColor(
-				requireDefined(component.revisions()[0]),
-			),
-		).toBe('success');
-		expect(
-			component.revisionBadgeColor({
-				...requireDefined(component.revisions()[0]),
-				id: 'rev-2',
-			}),
-		).toBe('medium');
-
-		emailTemplateService.publishEmailTemplate.mockRejectedValueOnce(
-			new Error('SES unavailable'),
-		);
-		const alerts = TestBed.inject(
-			AlertController,
-		) as Mocked<AlertController>;
-		alerts.create.mockResolvedValueOnce({
-			present: vi.fn().mockResolvedValue(undefined),
-			onDidDismiss: vi.fn().mockResolvedValue({ role: 'confirm' }),
-		} as unknown as HTMLIonAlertElement);
-		await component.publishTemplate();
-		expect(alerts.create).toHaveBeenCalledWith(
-			expect.objectContaining({
-				header: 'Something went wrong',
-				message: 'SES unavailable',
-			}),
+		expect(component.revisionBadgeColor(revision)).toBe('success');
+		expect(component.revisionBadgeColor({ ...revision, id: 'rev-2' })).toBe(
+			'medium',
 		);
 	});
 
-	it('keeps the editor open and reports a failed template deletion', async () => {
+	it.each(['publish', 'delete'])(
+		'keeps the editor open and reports a failed %s',
+		async (action) => {
+			await component.ionViewWillEnter();
+			const navigate = vi.spyOn(TestBed.inject(Router), 'navigate');
+			const deleting = action === 'delete';
+			reply(deleting ? 'destructive' : 'confirm');
+			const message = deleting
+				? 'Template deletion unavailable'
+				: 'SES unavailable';
+			const operation = deleting
+				? api.deleteEmailTemplate
+				: api.publishEmailTemplate;
+			operation.mockRejectedValueOnce(new Error(message));
+			if (deleting) await component.deleteTemplate();
+			else await component.publishTemplate();
+			expect(alerts.create).toHaveBeenCalledWith(
+				expect.objectContaining({
+					header: 'Something went wrong',
+					message,
+				}),
+			);
+			expect(navigate).not.toHaveBeenCalled();
+		},
+	);
+
+	it('leaves the editor after confirmed deletion only', async () => {
 		await component.ionViewWillEnter();
-		const alerts = TestBed.inject(
-			AlertController,
-		) as Mocked<AlertController>;
-		const navigate = vi.spyOn(TestBed.inject(Router), 'navigate');
-		alerts.create.mockResolvedValueOnce({
-			present: vi.fn().mockResolvedValue(undefined),
-			onDidDismiss: vi.fn().mockResolvedValue({ role: 'destructive' }),
-		} as unknown as HTMLIonAlertElement);
-		emailTemplateService.deleteEmailTemplate.mockRejectedValueOnce(
-			new Error('Template deletion unavailable'),
-		);
-
+		const navigate = vi
+			.spyOn(TestBed.inject(Router), 'navigate')
+			.mockResolvedValue(true);
+		reply('cancel');
 		await component.deleteTemplate();
-
-		expect(alerts.create).toHaveBeenCalledWith(
-			expect.objectContaining({
-				header: 'Something went wrong',
-				message: 'Template deletion unavailable',
-			}),
-		);
+		expect(api.deleteEmailTemplate).not.toHaveBeenCalled();
 		expect(navigate).not.toHaveBeenCalled();
+		reply('destructive');
+		await component.deleteTemplate();
+		expect(api.deleteEmailTemplate).toHaveBeenCalledExactlyOnceWith(key);
+		expect(navigate).toHaveBeenCalledWith(['/admin/email-templates']);
 	});
-
 	it('invalidates seasonal review after content changes and blocks publication of unsaved edits', async () => {
 		await component.ionViewWillEnter();
 		component.form.controls['seasonalReviewRequired'].setValue(true);
-		component.confirmSeasonalReview(true);
-		component.onHtmlChange('<p>Changed {{firstName}}</p>');
-		expect(component.form.controls['seasonalDetailsReviewed'].value).toBe(
-			false,
-		);
+		for (const field of ['subjectPart', 'textPart', 'html']) {
+			component.confirmSeasonalReview(true);
+			if (field === 'html')
+				component.onHtmlChange('<p>Changed {{firstName}}</p>');
+			else {
+				component.form.controls[field].setValue('Edited {{firstName}}');
+				if (field === 'subjectPart') component.onSubjectChanged();
+				else component.onTextChanged();
+			}
+			expect(
+				component.form.controls['seasonalDetailsReviewed'].value,
+			).toBe(false);
+		}
 		await component.publishTemplate();
-		expect(
-			emailTemplateService.publishEmailTemplate,
-		).not.toHaveBeenCalled();
+		expect(api.publishEmailTemplate).not.toHaveBeenCalled();
 	});
 
-	it('keeps unsaved HTML when an import is invalid or replacement is cancelled', async () => {
+	it('refreshes draft field mappings without saving or publishing an edit', async () => {
 		await component.ionViewWillEnter();
-		const html = component.html();
-		const alerts = TestBed.inject(
-			AlertController,
-		) as Mocked<AlertController>;
-		const input = {
-			files: [new File(['{{broken'], 'broken.html')],
-			value: 'file',
-		};
-		await component.importFile({ target: input } as unknown as Event);
-		expect(component.html()).toBe(html);
-		expect(alerts.create).toHaveBeenCalledWith(
-			expect.objectContaining({ header: 'Something went wrong' }),
+		fc.assert(
+			fc.property(fc.stringMatching(/^[a-z]{1,16}$/), (copy) => {
+				const body = '<p>' + copy + ' {{firstName}}: {{dateTime}}</p>';
+				component.onHtmlChange(body);
+				expect(component.html()).toBe(body);
+				expect(component.form.controls['key'].value).toBe(key);
+				expect(component.fieldMappings.value).toContainEqual(
+					expect.objectContaining({ name: 'dateTime' }),
+				);
+				expect(component.previewHtml).toContain(copy);
+			}),
+			{ seed: 20261213, numRuns: 10 },
 		);
-		alerts.create.mockResolvedValueOnce({
-			present: vi.fn(),
-			onDidDismiss: vi.fn().mockResolvedValue({ role: 'cancel' }),
-		} as unknown as HTMLIonAlertElement);
-		input.files = [
-			new File(['<p>Replacement {{firstName}}</p>'], 'valid.html'),
-		];
-		await component.importFile({ target: input } as unknown as Event);
-		expect(component.html()).toBe(html);
-	});
-
-	it('imports confirmed HTML, retains metadata, and detects new placeholders', async () => {
-		await component.ionViewWillEnter();
-		const key = component.form.controls['key'].value;
-		const alerts = TestBed.inject(
-			AlertController,
-		) as Mocked<AlertController>;
-		alerts.create.mockResolvedValueOnce({
-			present: vi.fn(),
-			onDidDismiss: vi.fn().mockResolvedValue({ role: 'confirm' }),
-		} as unknown as HTMLIonAlertElement);
-		const input = {
-			files: [
-				new File(['<p>{{firstName}}: {{dateTime}}</p>'], 'body.html'),
-			],
-			value: 'file',
-		};
-		await component.importFile({ target: input } as unknown as Event);
-		expect(component.html()).toBe('<p>{{firstName}}: {{dateTime}}</p>');
-		expect(component.form.controls['key'].value).toBe(key);
-		expect(component.fieldMappings.value).toEqual(
-			expect.arrayContaining([
-				expect.objectContaining({ name: 'dateTime' }),
-			]),
-		);
-		expect(
-			emailTemplateService.saveEmailTemplateRevision,
-		).not.toHaveBeenCalled();
-		expect(
-			emailTemplateService.publishEmailTemplate,
-		).not.toHaveBeenCalled();
+		expect(api.saveEmailTemplateRevision).not.toHaveBeenCalled();
+		expect(api.publishEmailTemplate).not.toHaveBeenCalled();
 	});
 });

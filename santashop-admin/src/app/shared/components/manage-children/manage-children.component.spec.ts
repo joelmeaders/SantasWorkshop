@@ -1,6 +1,10 @@
+import {
+	createComponentWithoutTemplate,
+	type ComponentInputs,
+} from '../../../../../../test-helpers/vitest';
 import { beforeEach, describe, expect, it, type Mocked, vi } from 'vitest';
-import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { AlertController } from '@ionic/angular/standalone';
+import { TestBed } from '@angular/core/testing';
+import { AlertController, ModalController } from '@ionic/angular/standalone';
 import type { Child } from '@santashop/models';
 import { ManageChildrenComponent } from './manage-children.component';
 import {
@@ -10,33 +14,47 @@ import {
 
 describe('ManageChildrenComponent', () => {
 	let component: ManageChildrenComponent;
-	let fixture: ComponentFixture<ManageChildrenComponent>;
+	let fixture: ComponentInputs<ManageChildrenComponent>;
 
-	beforeEach(async () => {
+	beforeEach(() => {
 		TestBed.configureTestingModule({
-			imports: [ManageChildrenComponent],
 			providers: [
 				provideModalControllerMock(),
 				provideAlertControllerMock(),
 			],
-		}).compileComponents();
+		});
 
-		fixture = TestBed.createComponent(ManageChildrenComponent);
-		component = fixture.componentInstance;
-		await fixture.whenStable();
+		fixture = createComponentWithoutTemplate(ManageChildrenComponent);
+		component = fixture.instance;
 	});
 
-	it('renders a child when a legacy fixture has no birth date', () => {
-		fixture.componentRef.setInput('children', [
-			{ id: 1, firstName: 'Ava', lastName: 'Evergreen' } as Child,
-		]);
-
-		expect(() => fixture.detectChanges()).not.toThrow();
-		expect(fixture.nativeElement.textContent).toContain('Ava Evergreen');
+	it('routes accepted changes to the matching child operation and ignores cancellations', async () => {
+		const added = vi.fn(),
+			edited = vi.fn();
+		component.adddedChild.subscribe(added);
+		component.editedChild.subscribe(edited);
+		const create = vi.mocked(TestBed.inject(ModalController).create, {
+			partial: true,
+		});
+		const child: Child = {
+			id: 5,
+			firstName: 'Holly',
+			lastName: 'Jolly',
+			dateOfBirth: new Date(2019, 2, 4),
+			enabled: true,
+		};
+		for (const role of ['cancelled', 'add', 'edit']) {
+			create.mockResolvedValueOnce({
+				present: vi.fn(),
+				onDidDismiss: vi.fn().mockResolvedValue({ role, data: child }),
+			});
+			await component.addEditChild(role === 'add' ? undefined : child);
+		}
+		expect(added).toHaveBeenCalledExactlyOnceWith(child);
+		expect(edited).toHaveBeenCalledExactlyOnceWith(child);
 	});
-
 	it('confirms removal only for an existing child', async () => {
-		fixture.componentRef.setInput('children', [
+		fixture.setInput('children', [
 			{ id: 5, firstName: 'Holly', lastName: 'Jolly' } as Child,
 		]);
 		const alert = TestBed.inject(
@@ -44,10 +62,10 @@ describe('ManageChildrenComponent', () => {
 		) as Mocked<AlertController>;
 		const removed = vi.fn();
 		component.removedChild.subscribe(removed);
-		alert.create.mockResolvedValue({
+		vi.mocked(alert.create, { partial: true }).mockResolvedValue({
 			present: vi.fn(),
 			onDidDismiss: vi.fn().mockResolvedValue({ role: 'confirm' }),
-		} as unknown as HTMLIonAlertElement);
+		});
 		await component.removeChild(5);
 		await component.removeChild(99);
 		expect(removed).toHaveBeenCalledWith(5);

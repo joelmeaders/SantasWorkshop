@@ -1,9 +1,11 @@
 # Functions reference
 
-`santashop-functions/src/index.ts` defines exported triggers and their runtime
+The [Functions entry point](../santashop-functions/src/index.ts) defines exported triggers and their runtime
 options. Handler modules are loaded on invocation. Production callables enforce
 App Check; handlers enforce customer identity or staff capabilities as required.
 Firebase deployment selects Node.js 24.
+
+Use the [call map](function-call-map.md) to review downstream writes, retries and stop conditions. Use the [Functions shell](../santashop-functions/FUNCTIONS_SHELL_GUIDE.md) for emulator checks.
 
 ## Customer and staff mutations
 

@@ -64,10 +64,11 @@ export const ConfirmedRegistration: Story = {
 			'src',
 			expect.stringMatching(/^data:image\/svg\+xml/),
 		);
-		expect(getIonButton(canvasElement, /google maps/i)).toHaveAttribute(
-			'target',
-			'_blank',
-		);
+		for (const name of [/google maps/i, /apple maps/i]) {
+			const link = getIonButton(canvasElement, name);
+			expect(link).toHaveAttribute('target', '_blank');
+			expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+		}
 		const change = getIonButton(
 			canvasElement,
 			/change.*date|change.*time/i,
@@ -86,7 +87,26 @@ export const ConfirmedRegistrationSpanish: Story = {
 		language: 'es',
 	}),
 	play: async ({ canvasElement }) => {
-		const information = canvasElement.querySelector('#event-information');
+		const information =
+			canvasElement.querySelector<HTMLElement>('#event-information');
+		const content = canvasElement.querySelector('ion-content');
+		if (!information || !content)
+			throw new Error('Missing event details or ticket content');
+		await userEvent.click(
+			getIonButton(canvasElement, /información sobre el evento/i),
+		);
+		await waitFor(() => expect(information).toHaveFocus());
+		const heading = within(information).getByRole('heading', {
+			name: 'Información del evento',
+		});
+
+		expect(heading.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+			content.getBoundingClientRect().top - 1,
+		);
+		expect(heading.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+			content.getBoundingClientRect().bottom,
+		);
+		await content.scrollToTop(0);
 		expect(information).toHaveTextContent('1812 35th Street');
 		expect(information).toHaveTextContent('Denver, CO 80216');
 		expect(information).toHaveTextContent(

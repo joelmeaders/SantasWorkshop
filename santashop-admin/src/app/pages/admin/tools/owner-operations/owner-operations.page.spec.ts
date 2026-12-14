@@ -1,47 +1,33 @@
-import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import * as fc from 'fast-check';
+import { deferred } from '../../../../../../../test-helpers/vitest';
+import { TestBed } from '@angular/core/testing';
 import { AuthService, PROGRAM_YEAR } from '@santashop/core/admin/firestore';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { provideActivatedRouteMock } from '../../../../../test-helpers';
 import { OwnerOperationsPage } from './owner-operations.page';
 import { OwnerOperationsService } from './owner-operations.service';
 
-interface OwnerOperationPageInternals {
-	poll(operationId: string): Promise<void>;
-	showError(error: unknown): void;
-}
-
 describe('OwnerOperationsPage', () => {
 	let component: OwnerOperationsPage;
-	let fixture: ComponentFixture<OwnerOperationsPage>;
 	const preview = vi.fn();
 	const start = vi.fn();
 	const get = vi.fn();
 	const getExportUrl = vi.fn();
 	const reauthenticate = vi.fn();
 
-	beforeEach(async () => {
-		preview.mockReset();
-		start.mockReset();
-		get.mockReset();
-		getExportUrl.mockReset();
-		reauthenticate.mockReset();
+	beforeEach(() => {
+		vi.resetAllMocks();
 		TestBed.configureTestingModule({
-			imports: [OwnerOperationsPage],
 			providers: [
+				OwnerOperationsPage,
 				{ provide: PROGRAM_YEAR, useValue: 2026 },
 				{ provide: AuthService, useValue: { reauthenticate } },
 				{
 					provide: OwnerOperationsService,
 					useValue: { preview, start, get, getExportUrl },
 				},
-				provideActivatedRouteMock(),
-				provideRouter([]),
 			],
-		}).compileComponents();
-		fixture = TestBed.createComponent(OwnerOperationsPage);
-		component = fixture.componentInstance;
-		await fixture.whenStable();
+		});
+		component = TestBed.inject(OwnerOperationsPage);
 	});
 
 	it('switches the year when a yearly reset is selected and clears prior state', () => {
@@ -79,30 +65,6 @@ describe('OwnerOperationsPage', () => {
 		expect(component.busy()).toBe(false);
 	});
 
-	it('reauthenticates, starts the operation, and stops polling on success', async () => {
-		component.preview.set({ previewId: 'preview-1' } as never);
-		component.form.controls.password.setValue('password');
-		component.form.controls.confirmationPhrase.setValue('CONFIRM');
-		reauthenticate.mockResolvedValue(undefined);
-		start.mockResolvedValue({ operationId: 'operation-1' });
-		get.mockResolvedValue({
-			id: 'operation-1',
-			operation: 'yearly-reset',
-			status: 'succeeded',
-		});
-
-		await component.start();
-
-		expect(reauthenticate).toHaveBeenCalledWith('password');
-		expect(start).toHaveBeenCalledWith({
-			previewId: 'preview-1',
-			confirmationPhrase: 'CONFIRM',
-		});
-		expect(get).toHaveBeenCalledWith('operation-1');
-		expect(component.form.controls.password.value).toBe('');
-		expect(component.busy()).toBe(false);
-	});
-
 	it('marks invalid forms touched instead of starting a privileged operation', async () => {
 		await component.start();
 
@@ -110,42 +72,79 @@ describe('OwnerOperationsPage', () => {
 		expect(component.form.touched).toBe(true);
 	});
 
-	it('retries a failed first status read without starting the job again', async () => {
-		component.preview.set({ previewId: 'preview-1' } as never);
-		component.form.controls.password.setValue('password');
-		component.form.controls.confirmationPhrase.setValue('CONFIRM');
-		start.mockResolvedValue({ operationId: 'operation-1' });
-		get.mockRejectedValueOnce(new Error('Connection lost'));
-		await component.start();
-		expect(component.operationId()).toBe('operation-1');
-		expect(component.errorMessage()).toBe('Connection lost');
-		expect(component.busy()).toBe(false);
-		get.mockResolvedValue({ id: 'operation-1', status: 'succeeded' });
-		await component.refreshStatus();
-		await component.start();
-		expect(start).toHaveBeenCalledTimes(1);
-		expect(get).toHaveBeenNthCalledWith(2, 'operation-1');
-		expect(component.operation()?.status).toBe('succeeded');
-		expect(component.errorMessage()).toBe('');
-	});
-
-	it('ignores a status response after the selected operation changes', async () => {
-		let resolve!: (value: unknown) => void;
-		get.mockImplementation(
-			() =>
-				new Promise((done) => {
-					resolve = done;
-				}),
+	it('starts once, reauthenticates and resumes the same job across failed status reads', async () => {
+		await fc.assert(
+			fc.asyncProperty(
+				fc.uuid(),
+				fc.integer({ min: 0, max: 4 }),
+				async (operationId, failures) => {
+					vi.clearAllMocks();
+					component.onOperationChange();
+					component.preview.set({ previewId: 'preview-1' } as never);
+					component.form.patchValue({
+						password: 'password',
+						confirmationPhrase: 'CONFIRM',
+					});
+					start.mockResolvedValue({ operationId });
+					get.mockResolvedValue({
+						id: operationId,
+						status: 'succeeded',
+					});
+					for (let i = 0; i < failures; i++)
+						get.mockRejectedValueOnce(new Error('Connection lost'));
+					await component.start();
+					expect(reauthenticate).toHaveBeenCalledExactlyOnceWith(
+						'password',
+					);
+					expect(component.form.controls.password.value).toBe('');
+					for (let i = 0; i < failures; i++) {
+						expect(component.operationId()).toBe(operationId);
+						expect(component.errorMessage()).toBe(
+							'Connection lost',
+						);
+						expect(component.busy()).toBe(false);
+						await component.refreshStatus();
+					}
+					await component.start();
+					expect(start).toHaveBeenCalledExactlyOnceWith({
+						previewId: 'preview-1',
+						confirmationPhrase: 'CONFIRM',
+					});
+					expect(get.mock.calls).toEqual(
+						Array(failures + 1).fill([operationId]),
+					);
+					expect(component.operation()?.status).toBe('succeeded');
+					expect(component.errorMessage()).toBe('');
+					expect(component.busy()).toBe(false);
+				},
+			),
+			{
+				seed: 20261213,
+				numRuns: 8,
+				examples: [
+					['operation-1', 0],
+					['operation-2', 1],
+				],
+			},
 		);
-		component.operationId.set('old-operation');
-		const pending = component.refreshStatus();
-		component.onOperationChange();
-		resolve({ id: 'old-operation', status: 'succeeded' });
-		await pending;
-		expect(component.operation()).toBeUndefined();
-		expect(component.operationId()).toBeUndefined();
-		expect(component.busy()).toBe(false);
 	});
+	it.each([true, false])(
+		'ignores stale status after a selection change (failed=%s)',
+		async (failed) => {
+			const status = deferred<unknown>();
+			get.mockReturnValue(status.promise);
+			component.operationId.set('old-operation');
+			const pending = component.refreshStatus();
+			component.onOperationChange();
+			if (failed) status.reject(new Error('Old request failed'));
+			else status.resolve({ id: 'old-operation', status: 'succeeded' });
+			await pending;
+			expect(component.operation()).toBeUndefined();
+			expect(component.operationId()).toBeUndefined();
+			expect(component.errorMessage()).toBe('');
+			expect(component.busy()).toBe(false);
+		},
+	);
 
 	it('reports failed operation and callable errors to the operator', async () => {
 		get.mockResolvedValue({
@@ -155,38 +154,66 @@ describe('OwnerOperationsPage', () => {
 			errorMessage: 'Denied',
 		});
 
-		await (component as unknown as OwnerOperationPageInternals).poll(
-			'operation-1',
-		);
-		(component as unknown as OwnerOperationPageInternals).showError({
-			details: 'Use owner access',
-		});
-
+		component.operationId.set('operation-1');
+		await component.refreshStatus();
+		expect(component.errorMessage()).toBe('Denied');
+		get.mockRejectedValueOnce({ details: 'Use owner access' });
+		await component.refreshStatus();
 		expect(component.errorMessage()).toBe('Use owner access');
 		expect(component.busy()).toBe(false);
 		expect(component.statusMessage()).toBe('');
 	});
 
-	it('does not poll before a job exists', async () => {
+	it('stops before polling or exporting an unconfirmed operation', async () => {
 		await component.refreshStatus();
+		await component.downloadExport();
+		expect(getExportUrl).not.toHaveBeenCalled();
+		preview
+			.mockRejectedValueOnce({})
+			.mockResolvedValue({ previewId: 'preview' });
+		await component.createPreview();
+		expect(component.errorMessage()).toBe('An unexpected error occurred.');
+		await component.createPreview();
+		component.form.patchValue({
+			password: 'invalid',
+			confirmationPhrase: 'CONFIRM',
+		});
+		reauthenticate.mockRejectedValueOnce(new Error('Reauthenticate'));
+		await component.start();
+		expect(component.errorMessage()).toBe('Reauthenticate');
+		expect(component.busy()).toBe(false);
+		expect(start).not.toHaveBeenCalled();
 		expect(get).not.toHaveBeenCalled();
 	});
-
-	it('ignores a failed status request after the selected operation changes', async () => {
-		let reject!: (error: Error) => void;
-		get.mockImplementation(
-			() =>
-				new Promise((_resolve, fail) => {
-					reject = fail;
-				}),
-		);
-		component.operationId.set('old-operation');
-		const pending = component.refreshStatus();
-		component.onOperationChange();
-		reject(new Error('Old request failed'));
-		await pending;
-		expect(component.errorMessage()).toBe('');
-		expect(component.busy()).toBe(false);
+	it('reports completed work with the correct metric and stage, including zero totals', async () => {
+		component.operationId.set('run');
+		const cases = [
+			[{ rows: 0 }, 'Created an export with 0 rows.'],
+			[{ records: 5 }, 'Rebuilt check-in statistics from 5 records.'],
+			[{ repaired: 2 }, 'Repaired 2 registration check-in flags.'],
+			[
+				{ created: 8, skipped: 3 },
+				'Created 8 schedules and skipped 3 existing schedules.',
+			],
+			[{ message: 'Done' }, 'Done'],
+			[undefined, ''],
+		] as const;
+		for (const [result, expected] of cases) {
+			get.mockResolvedValueOnce({
+				id: 'run',
+				operation: 'yearly-reset',
+				status: 'succeeded',
+				stage: 'purged-registrations',
+				result,
+			});
+			await component.refreshStatus();
+			const job = component.operation();
+			if (!job) throw new Error('Missing operation receipt');
+			expect(component.resultMessage(job)).toBe(expected);
+			expect(component.statusMessage()).toContain(
+				'Removed registrations',
+			);
+		}
 	});
 
 	it('stops automatic polling after failure and resumes the same job on refresh', async () => {

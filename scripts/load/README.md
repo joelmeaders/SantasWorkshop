@@ -20,6 +20,8 @@ Archive Index links prior attempts and their source evidence. A report applies
 only to its recorded revision and workload; source changes require fresh
 deployment and load evidence before acceptance.
 
+[Prepare](#prepare-the-environment) · [Retire](#retire-the-environment-after-a-campaign) · [Commands](#choose-a-command) · [Stop a run](#monitor-and-stop) · [Verify results](#read-and-verify-results) · [Local checks](#local-checks-and-implementation)
+
 ## Prepare the environment
 
 1. Install dependencies with `pnpm install`. Use a clean, committed worktree so
@@ -244,4 +246,3 @@ This runs local unit tests for the harness; it does not send hosted load.
 
 Update the targets or stop conditions only as an explicit test-plan change.
 Commit changes before a hosted run and retain earlier failed evidence.
-

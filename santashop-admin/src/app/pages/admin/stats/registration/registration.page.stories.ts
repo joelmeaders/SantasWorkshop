@@ -1,6 +1,7 @@
 import { type Meta, type StoryObj } from '@storybook/angular-vite';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import {
+	adminAppearance,
 	adminStoryDecorators,
 	getAdminStoryFixtures,
 } from '../../../../../../../.storybook/admin/admin-story.providers';
@@ -11,6 +12,7 @@ import { type RegistrationOperationalStats } from '@santashop/models';
 const meta = {
 	title: 'Admin/Reports/Registration Statistics',
 	component: RegistrationPage,
+	decorators: adminStoryDecorators(),
 	parameters: {
 		docs: {
 			description: {
@@ -59,12 +61,9 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const CurrentSeason: Story = {
-	decorators: adminStoryDecorators(),
-};
+export const CurrentSeason: Story = {};
 
 export const SavedOutcomeCalculations: Story = {
-	decorators: adminStoryDecorators(),
 	play: async ({ canvasElement }): Promise<void> => {
 		const canvas = within(canvasElement);
 		const fixtures = getAdminStoryFixtures(canvasElement);
@@ -126,20 +125,27 @@ export const SavedOutcomeCalculations: Story = {
 			],
 		});
 		await userEvent.click(canvas.getByText('Refresh report'));
-		await expect(
-			await canvas.findByRole('table', { name: 'Registration progress' }),
-		).toBeVisible();
-		await expect(
+		const progress = await canvas.findByRole('table', {
+			name: 'Registration progress',
+		});
+		expect(
 			canvas.getByRole('table', { name: 'Daily registration totals' }),
 		).toBeVisible();
-		await expect(
-			within(
-				canvas.getByRole('table', { name: 'Registration progress' }),
-			).getByText('80.0%'),
-		).toBeVisible();
-		await scrollToReportTable(
-			canvas.getByRole('table', { name: 'Registration progress' }),
-		);
+		const table = within(progress);
+		expect(
+			table
+				.getAllByRole('columnheader')
+				.map((cell) => cell.textContent?.trim()),
+		).toEqual(['Status', 'Total or rate']);
+		for (const [name, value] of [
+			[/^Completion rate/, '80.0%'],
+			[/^Checked in/, '0'],
+			[/^Attendance rate/, 'Unavailable'],
+		] as const) {
+			const row = table.getByRole('row', { name });
+			expect(within(row).getByRole('cell')).toHaveTextContent(value);
+		}
+		await scrollToReportTable(progress);
 	},
 };
 
@@ -159,66 +165,10 @@ export const NoReportData: Story = {
 	},
 };
 
-export const EnglishLight: Story = {
-	decorators: adminStoryDecorators(),
-	parameters: { adminLanguage: 'en', adminTheme: 'light' },
-	play: async ({ canvasElement }): Promise<void> => {
-		const canvas = within(canvasElement);
-		await expect(
-			await canvas.findByRole('heading', { name: 'Registrations' }),
-		).toBeVisible();
-		await expect(document.documentElement).toHaveAttribute('lang', 'en');
-		await expect(document.documentElement).toHaveAttribute(
-			'data-admin-theme',
-			'light',
-		);
-	},
-};
+const english = { heading: 'Registrations' };
+const spanish = { heading: 'Inscripciones' };
 
-export const EnglishDark: Story = {
-	decorators: adminStoryDecorators(),
-	parameters: { adminLanguage: 'en', adminTheme: 'dark' },
-	play: async ({ canvasElement }): Promise<void> => {
-		const canvas = within(canvasElement);
-		await expect(
-			await canvas.findByRole('heading', { name: 'Registrations' }),
-		).toBeVisible();
-		await expect(document.documentElement).toHaveAttribute('lang', 'en');
-		await expect(document.documentElement).toHaveAttribute(
-			'data-admin-theme',
-			'dark',
-		);
-	},
-};
-
-export const SpanishLight: Story = {
-	decorators: adminStoryDecorators(),
-	parameters: { adminLanguage: 'es', adminTheme: 'light' },
-	play: async ({ canvasElement }): Promise<void> => {
-		const canvas = within(canvasElement);
-		await expect(
-			await canvas.findByRole('heading', { name: 'Inscripciones' }),
-		).toBeVisible();
-		await expect(document.documentElement).toHaveAttribute('lang', 'es');
-		await expect(document.documentElement).toHaveAttribute(
-			'data-admin-theme',
-			'light',
-		);
-	},
-};
-
-export const SpanishDark: Story = {
-	decorators: adminStoryDecorators(),
-	parameters: { adminLanguage: 'es', adminTheme: 'dark' },
-	play: async ({ canvasElement }): Promise<void> => {
-		const canvas = within(canvasElement);
-		await expect(
-			await canvas.findByRole('heading', { name: 'Inscripciones' }),
-		).toBeVisible();
-		await expect(document.documentElement).toHaveAttribute('lang', 'es');
-		await expect(document.documentElement).toHaveAttribute(
-			'data-admin-theme',
-			'dark',
-		);
-	},
-};
+export const EnglishLight: Story = adminAppearance('en', 'light', english);
+export const EnglishDark: Story = adminAppearance('en', 'dark', english);
+export const SpanishLight: Story = adminAppearance('es', 'light', spanish);
+export const SpanishDark: Story = adminAppearance('es', 'dark', spanish);

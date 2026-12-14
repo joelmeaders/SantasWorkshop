@@ -1,3 +1,4 @@
+import { DOCUMENT } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDefaultPublicParameters, type PublicParameters, type PublicParametersStatus } from '@santashop/models';
@@ -14,8 +15,13 @@ describe('RemoteConfigPublicParametersSource', () => {
 	const unsubscribe = vi.fn();
 	const changed = (): PublicParameters => ({ ...createDefaultPublicParameters(), messageEn: 'Maintenance notice' });
 	const settle = async (): Promise<void> => { for (let index = 0; index < 8; index++) await Promise.resolve(); };
+	const lifecycle = Object.assign(new EventTarget(), { visibilityState: 'visible', defaultView: new EventTarget() });
+	const setVisibility = (state: DocumentVisibilityState): void => {
+		lifecycle.visibilityState = state;
+		lifecycle.dispatchEvent(new Event('visibilitychange'));
+	};
 	const start = async (): Promise<void> => {
-		TestBed.configureTestingModule({ providers: [RemoteConfigPublicParametersSource, { provide: PUBLIC_PARAMETERS_RUNTIME, useValue: runtime }] });
+		TestBed.configureTestingModule({ providers: [{ provide: DOCUMENT, useValue: lifecycle }, RemoteConfigPublicParametersSource, { provide: PUBLIC_PARAMETERS_RUNTIME, useValue: runtime }] });
 		source = TestBed.inject(RemoteConfigPublicParametersSource);
 		source.publicParameters$.subscribe((value) => { current = value; });
 		source.status$.subscribe((value) => { status = value; });
@@ -25,7 +31,7 @@ describe('RemoteConfigPublicParametersSource', () => {
 	beforeEach(() => {
 		startupSettled = false;
 		vi.useFakeTimers();
-		vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+		lifecycle.visibilityState = 'visible';
 		unsubscribe.mockReset();
 		runtime = {
 			local: false,
@@ -187,12 +193,10 @@ describe('RemoteConfigPublicParametersSource', () => {
 	it('suspends retries while hidden and recovers on return to the foreground', async () => {
 		runtime.refresh = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue(changed());
 		await start();
-		vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
-		document.dispatchEvent(new Event('visibilitychange'));
+		setVisibility('hidden');
 		await vi.advanceTimersByTimeAsync(120_000);
 		expect(runtime.refresh).toHaveBeenCalledTimes(1);
-		vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
-		document.dispatchEvent(new Event('visibilitychange'));
+		setVisibility('visible');
 		await settle();
 		expect(current).toEqual(changed());
 		expect(status?.error).toBeUndefined();
@@ -204,14 +208,12 @@ describe('RemoteConfigPublicParametersSource', () => {
 			.mockImplementationOnce(() => new Promise((_, reject) => { rejectFirst = reject; }))
 			.mockResolvedValue(changed());
 		await start();
-		vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
-		document.dispatchEvent(new Event('visibilitychange'));
+		setVisibility('hidden');
 		rejectFirst(new Error('offline'));
 		await settle();
 		await vi.advanceTimersByTimeAsync(10_000);
 		expect(runtime.refresh).toHaveBeenCalledTimes(1);
-		vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
-		document.dispatchEvent(new Event('visibilitychange'));
+		setVisibility('visible');
 		await settle();
 		expect(runtime.refresh).toHaveBeenCalledTimes(1);
 		await vi.advanceTimersByTimeAsync(9_999);
@@ -222,14 +224,14 @@ describe('RemoteConfigPublicParametersSource', () => {
 
 	it('coalesces lifecycle requests and limits healthy refreshes to once per minute', async () => {
 		await start();
-		window.dispatchEvent(new Event('online'));
+		lifecycle.defaultView.dispatchEvent(new Event('online'));
 		expect(runtime.refresh).toHaveBeenCalledTimes(1);
 		let resolve: (value: unknown) => void = (): void => undefined;
 		runtime.refresh = vi.fn(() => new Promise((done) => { resolve = done; }));
 		await vi.advanceTimersByTimeAsync(60_000);
 		const first = source.refresh();
 		expect(source.refresh()).toBe(first);
-		window.dispatchEvent(new Event('online'));
+		lifecycle.defaultView.dispatchEvent(new Event('online'));
 		expect(runtime.refresh).toHaveBeenCalledTimes(1);
 		resolve(changed());
 		await first;
@@ -241,7 +243,7 @@ describe('RemoteConfigPublicParametersSource', () => {
 		listenerError(new Error('disconnected'));
 		source.ngOnDestroy();
 		await vi.advanceTimersByTimeAsync(300_000);
-		window.dispatchEvent(new Event('online'));
+		lifecycle.defaultView.dispatchEvent(new Event('online'));
 		expect(runtime.refresh).toHaveBeenCalledTimes(1);
 		expect(unsubscribe).toHaveBeenCalledTimes(1);
 	});
@@ -304,12 +306,10 @@ describe('RemoteConfigPublicParametersSource', () => {
 
 	it('pauses the visible watchdog while hidden and resumes it when visible', async () => {
 		await start();
-		vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
-		document.dispatchEvent(new Event('visibilitychange'));
+		setVisibility('hidden');
 		await vi.advanceTimersByTimeAsync(120_000);
 		expect(runtime.refresh).toHaveBeenCalledTimes(1);
-		vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
-		document.dispatchEvent(new Event('visibilitychange'));
+		setVisibility('visible');
 		await settle();
 		expect(runtime.refresh).toHaveBeenCalledTimes(2);
 	});
@@ -318,12 +318,10 @@ describe('RemoteConfigPublicParametersSource', () => {
 		await start();
 		listenerError(new Error('Stream stopped'));
 		await vi.advanceTimersByTimeAsync(10_000);
-		vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
-		document.dispatchEvent(new Event('visibilitychange'));
+		setVisibility('hidden');
 		await vi.advanceTimersByTimeAsync(120_000);
 		expect(runtime.refresh).toHaveBeenCalledTimes(2);
-		vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
-		document.dispatchEvent(new Event('visibilitychange'));
+		setVisibility('visible');
 		await settle();
 		expect(runtime.refresh).toHaveBeenCalledTimes(3);
 		await vi.advanceTimersByTimeAsync(60_000);
@@ -352,12 +350,13 @@ describe('RemoteConfigPublicParametersSource', () => {
 
 	it('constructs the emulator runtime without a Firebase app or any remote SDK initialization', async () => {
 		const readLocal = vi.fn().mockResolvedValue(changed());
-		TestBed.configureTestingModule({ providers: provideRemoteConfigPublicParameters({ useEmulator: true, readLocal }) });
+		TestBed.configureTestingModule({ providers: [{ provide: DOCUMENT, useValue: lifecycle }, ...provideRemoteConfigPublicParameters({ useEmulator: true, readLocal, readLocalWaitingList: async () => null })] });
 		const localSource = TestBed.inject(RemoteConfigPublicParametersSource);
 		let latest: PublicParameters | undefined;
 		localSource.publicParameters$.subscribe((value) => { latest = value; });
 		await settle();
 		expect(readLocal).toHaveBeenCalledTimes(1);
 		expect(latest).toEqual(changed());
+		expect(TestBed.inject(PUBLIC_PARAMETERS_RUNTIME).readWaitingList?.()).toEqual({ joiningEnabled: false, emailSendingEnabled: false });
 	});
 });

@@ -1,4 +1,5 @@
-import { ApplicationRef } from '@angular/core';
+import * as fc from 'fast-check';
+import { ApplicationRef, DOCUMENT } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { SwUpdate, type VersionEvent } from '@angular/service-worker';
 import { BehaviorSubject, Subject } from 'rxjs';
@@ -7,6 +8,11 @@ import { AppUpdateService } from './app-update.service';
 
 describe('AppUpdateService', () => {
 	let service: AppUpdateService;
+	const reload = vi.fn();
+	const lifecycle = Object.assign(new EventTarget(), {
+		visibilityState: 'visible',
+		defaultView: Object.assign(new EventTarget(), { location: { reload } }),
+	});
 	let versionUpdates: Subject<VersionEvent>;
 	let unrecoverable: Subject<{
 		type: 'UNRECOVERABLE_STATE';
@@ -26,7 +32,7 @@ describe('AppUpdateService', () => {
 			type: 'VERSION_READY',
 			currentVersion: { hash: 'current' },
 			latestVersion: { hash },
-		} as VersionEvent);
+		}) as VersionEvent;
 
 	afterEach(() => {
 		vi.clearAllTimers();
@@ -35,6 +41,8 @@ describe('AppUpdateService', () => {
 	});
 
 	beforeEach(() => {
+		reload.mockClear();
+		lifecycle.visibilityState = 'visible';
 		versionUpdates = new Subject<VersionEvent>();
 		unrecoverable = new Subject();
 		isStable = new BehaviorSubject(false);
@@ -42,6 +50,7 @@ describe('AppUpdateService', () => {
 
 		TestBed.configureTestingModule({
 			providers: [
+				{ provide: DOCUMENT, useValue: lifecycle },
 				{
 					provide: SwUpdate,
 					useValue: {
@@ -60,64 +69,44 @@ describe('AppUpdateService', () => {
 		service = TestBed.inject(AppUpdateService);
 	});
 
-	it('shows a ready notice without activating the update', () => {
-		versionUpdates.next(readyEvent);
-
-		expect(service.notice()).toBe('ready');
-		expect(checkForUpdate).not.toHaveBeenCalled();
-	});
-
-	it('keeps a dismissed notice dismissed for the same version and renotifies for a new version', () => {
-		versionUpdates.next(readyEventWithHash('same-version'));
-		service.dismiss();
-		versionUpdates.next(readyEventWithHash('same-version'));
-
-		expect(service.notice()).toBeNull();
-
-		versionUpdates.next(readyEventWithHash('new-version'));
-
-		expect(service.notice()).toBe('ready');
-	});
-
-	it('shows failed and unrecoverable notices without reloading', () => {
-		versionUpdates.next({
+	it('dismisses only the announced version and preserves urgent notices across failed installs', () => {
+		const failed: VersionEvent = {
 			type: 'VERSION_INSTALLATION_FAILED',
 			version: { hash: 'latest' },
 			error: 'download failed',
-		} as VersionEvent);
-		expect(service.notice()).toBe('failed');
-
-		unrecoverable.next({
-			type: 'UNRECOVERABLE_STATE',
-			reason: 'missing chunk',
-		});
-		expect(service.notice()).toBe('unrecoverable');
-		expect(checkForUpdate).not.toHaveBeenCalled();
+		};
+		fc.assert(
+			fc.property(
+				fc.uuid(),
+				fc.integer({ min: 1, max: 8 }),
+				(hash, repeats) => {
+					service.dismiss();
+					versionUpdates.next(failed);
+					expect(service.notice()).toBe('failed');
+					versionUpdates.next(readyEventWithHash('first-' + hash));
+					versionUpdates.next(failed);
+					expect(service.notice()).toBe('ready');
+					service.dismiss();
+					for (let i = 0; i < repeats; i++)
+						versionUpdates.next(
+							readyEventWithHash('first-' + hash),
+						);
+					expect(service.notice()).toBeNull();
+					versionUpdates.next(readyEventWithHash('next-' + hash));
+					expect(service.notice()).toBe('ready');
+					unrecoverable.next({
+						type: 'UNRECOVERABLE_STATE',
+						reason: 'missing chunk',
+					});
+					expect(service.notice()).toBe('unrecoverable');
+					versionUpdates.next(failed);
+					expect(service.notice()).toBe('unrecoverable');
+					expect(checkForUpdate).not.toHaveBeenCalled();
+				},
+			),
+			{ seed: 20261213, numRuns: 20 },
+		);
 	});
-
-	it('does not replace ready or unrecoverable notices with an installation failure', () => {
-		versionUpdates.next(readyEvent);
-		versionUpdates.next({
-			type: 'VERSION_INSTALLATION_FAILED',
-			version: { hash: 'latest' },
-			error: 'download failed',
-		} as VersionEvent);
-
-		expect(service.notice()).toBe('ready');
-
-		unrecoverable.next({
-			type: 'UNRECOVERABLE_STATE',
-			reason: 'missing chunk',
-		});
-		versionUpdates.next({
-			type: 'VERSION_INSTALLATION_FAILED',
-			version: { hash: 'latest' },
-			error: 'download failed',
-		} as VersionEvent);
-
-		expect(service.notice()).toBe('unrecoverable');
-	});
-
 	it('checks after stability and handles a rejected check safely', async () => {
 		checkForUpdate.mockRejectedValueOnce(new Error('offline'));
 		isStable.next(true);
@@ -142,13 +131,16 @@ describe('AppUpdateService', () => {
 		expect(checkForUpdate).toHaveBeenCalledOnce();
 
 		vi.advanceTimersByTime(300_000);
-		document.defaultView?.dispatchEvent(new Event('focus'));
+		lifecycle.visibilityState = 'hidden';
+		lifecycle.dispatchEvent(new Event('visibilitychange'));
+		lifecycle.visibilityState = 'visible';
+		lifecycle.dispatchEvent(new Event('visibilitychange'));
 		expect(checkForUpdate).toHaveBeenCalledOnce();
 
 		resolveCheck(false);
 		await Promise.resolve();
 		vi.advanceTimersByTime(300_000);
-		document.defaultView?.dispatchEvent(new Event('focus'));
+		lifecycle.defaultView.dispatchEvent(new Event('focus'));
 
 		expect(checkForUpdate).toHaveBeenCalledTimes(2);
 	});
@@ -179,11 +171,11 @@ describe('AppUpdateService', () => {
 		isStable.next(true);
 		expect(checkForUpdate).toHaveBeenCalledOnce();
 		await vi.advanceTimersByTimeAsync(299_999);
-		document.defaultView?.dispatchEvent(new Event('focus'));
+		lifecycle.defaultView.dispatchEvent(new Event('focus'));
 		expect(checkForUpdate).toHaveBeenCalledOnce();
 
 		await vi.advanceTimersByTimeAsync(1);
-		document.defaultView?.dispatchEvent(new Event('focus'));
+		lifecycle.defaultView.dispatchEvent(new Event('focus'));
 		expect(checkForUpdate).toHaveBeenCalledTimes(2);
 
 		await vi.advanceTimersByTimeAsync(300_000);
@@ -249,11 +241,15 @@ describe('AppUpdateService', () => {
 		expect(unavailableService.notice()).toBeNull();
 	});
 
-	it('dismisses a notice without activating or checking an update', () => {
-		versionUpdates.next(readyEvent);
-		service.dismiss();
+	it.each(['dismiss', 'reload'] as const)(
+		'clears the notice on %s and reloads only by request',
+		(action) => {
+			versionUpdates.next(readyEvent);
+			service[action]();
+			expect(reload).toHaveBeenCalledTimes(action === 'reload' ? 1 : 0);
 
-		expect(service.notice()).toBeNull();
-		expect(checkForUpdate).not.toHaveBeenCalled();
-	});
+			expect(service.notice()).toBeNull();
+			expect(checkForUpdate).not.toHaveBeenCalled();
+		},
+	);
 });

@@ -21,9 +21,14 @@ const meta = {
 	play: async ({ canvasElement }): Promise<void> => {
 		const canvas = within(canvasElement);
 		await expect(canvas.getByText('Child Information')).toBeVisible();
-		await expect(canvas.getByText('Save Child').closest('ion-button')).toHaveAttribute(
-			'disabled',
-		);
+		await expect(
+			canvas.getByText('Save Child').closest('ion-button'),
+		).toHaveAttribute('disabled');
+		for (const name of ['First Name', 'Last Name', 'Birth Date']) {
+			expect(
+				canvas.getByLabelText(name, { selector: 'input' }),
+			).toBeVisible();
+		}
 		await userEvent.click(canvas.getByText('Cancel'));
 	},
 } satisfies Meta<AddEditChildModalComponent>;
@@ -38,8 +43,8 @@ export const ExistingChild: Story = {
 	play: async ({ canvasElement }): Promise<void> => {
 		const canvas = within(canvasElement);
 		await expect(canvas.getByText('Child Information')).toBeVisible();
-		await expect(canvas.getByText('Save Child').closest('ion-button')).not.toHaveAttribute(
-			'disabled',
-		);
+		await expect(
+			canvas.getByText('Save Child').closest('ion-button'),
+		).not.toHaveAttribute('disabled');
 	},
 };

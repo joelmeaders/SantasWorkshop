@@ -727,6 +727,52 @@ export const VolunteerPractice: Story = {
 			};
 		}),
 	],
+	play: async ({ canvasElement }): Promise<void> => {
+		const canvas = within(canvasElement);
+		await userEvent.click(
+			await canvas.findByRole('button', { name: /TEST-RV-01/ }),
+		);
+		const first = within(
+			await canvas.findByRole('article', { name: 'TEST-REG-A' }),
+		);
+		const second = within(
+			canvas.getByRole('article', { name: 'TEST-REG-B' }),
+		);
+		const remove = { name: /Remove child.*Casey Sample/i };
+		expect(first.queryByRole('button', remove)).toBeNull();
+		await userEvent.click(second.getByRole('button', remove));
+		const dialog = within(canvas.getByRole('dialog'));
+		expect(dialog.getByText(/Casey Sample/)).toBeVisible();
+		expect(dialog.queryByRole('checkbox')).toBeNull();
+		await userEvent.click(
+			dialog.getByRole('button', { name: 'Go back without saving' }),
+		);
+		expect(canvas.queryByRole('dialog')).toBeNull();
+		const status = canvas.getByRole('combobox', { name: 'Review status' });
+		const save = canvas.getByRole('button', { name: 'Save review status' });
+		await userEvent.selectOptions(status, 'resolved');
+		expect(save).toBeEnabled();
+		const note = canvas.getByRole('textbox', {
+			name: 'Add an internal note',
+		});
+		await userEvent.type(note, 'Unsaved handoff');
+		expect(save).toBeDisabled();
+		await userEvent.clear(note);
+		expect(save).toBeEnabled();
+		await userEvent.click(
+			canvas.getByRole('button', { name: 'Back to cases' }),
+		);
+		await userEvent.click(
+			canvas.getByRole('button', { name: /^Resolved$/ }),
+		);
+		expect(await canvas.findByText('No cases in this view.')).toBeVisible();
+		const open = canvas.getByRole('button', { name: /^Open$/ });
+		await userEvent.click(open);
+		open.blur();
+		expect(
+			await canvas.findByRole('button', { name: /TEST-RV-01/ }),
+		).toBeVisible();
+	},
 };
 
 export const ReviewActionJourney: Story = {

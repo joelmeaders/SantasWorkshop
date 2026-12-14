@@ -1,15 +1,18 @@
-import {
-	AuthService as CustomerAuthService,
-	AppStateService as CustomerAppStateService,
-} from '@santashop/core/customer';
+import * as fc from 'fast-check';
+
 import { TranslateService } from '@ngx-translate/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { By } from '@angular/platform-browser';
+import { TestBed } from '@angular/core/testing';
+
 import { provideRouter, Router } from '@angular/router';
-import { AnalyticsWrapper, AuthService, FireRepoLite, PROGRAM_YEAR } from '@santashop/core';
-import { DateTimeSlot, Registration } from '@santashop/models';
-import { BehaviorSubject, Observable, of } from 'rxjs';
+import {
+	AnalyticsWrapper,
+	AuthService,
+	FireRepoLite,
+	PROGRAM_YEAR,
+} from '@santashop/core';
+import { DateTimeSlot, Registration, ToyType } from '@santashop/models';
+import { BehaviorSubject, Observable, of, throwError } from 'rxjs';
 import { AlertController, ToastController } from '@ionic/angular/standalone';
 import {
 	provideTranslateServiceMock,
@@ -18,33 +21,32 @@ import {
 	provideFunctionsMock,
 	provideStorageMock,
 	provideActivatedRouteMock,
-	provideAnalyticsMock,
 } from '../../../../test-helpers';
 import { OverviewPage } from './overview.page';
-import { ChildrenCardComponent } from './children-card/children-card.component';
-import { ScheduleCardComponent } from './schedule-card/schedule-card.component';
-import { SubmitCardComponent } from './submit-card/submit-card.component';
+
 import { PreRegistrationService } from '../../../core';
 import en from '../../../../assets/i18n/en.json';
 import es from '../../../../assets/i18n/es.json';
 
 describe('OverviewPage', () => {
 	let component: OverviewPage;
-	let fixture: ComponentFixture<OverviewPage>;
-	const alert = {
-		present: vi.fn().mockName('HTMLIonAlertElement.present'),
-		onDidDismiss: vi.fn().mockName('HTMLIonAlertElement.onDidDismiss'),
-	};
-	const alertController = {
-		create: vi.fn().mockName('AlertController.create'),
-	};
-	const toast = {
-		present: vi.fn().mockName('HTMLIonToastElement.present'),
-	};
-	const toastController = {
-		create: vi.fn().mockName('ToastController.create'),
-		dismiss: vi.fn().mockName('ToastController.dismiss'),
-	};
+
+	const alert = { present: vi.fn(), onDidDismiss: vi.fn() };
+	const alerts = { create: vi.fn() };
+	const toast = { present: vi.fn() };
+	const toasts = { create: vi.fn(), dismiss: vi.fn() };
+	const analytics = { logEvent: vi.fn(), logEventWithParams: vi.fn() };
+	const slot = {
+		id: 'slot-1',
+		enabled: true,
+		dateTime: new Date('2025-12-10T18:00:00Z'),
+	} as DateTimeSlot;
+	const slots = { readMany: vi.fn<() => Observable<DateTimeSlot[]>>() };
+	const complete = vi.fn();
+	const choose = vi.fn();
+	const save = vi.fn();
+	const remove = vi.fn();
+
 	const childCount = new BehaviorSubject(0);
 	const dateTimeSlot = new BehaviorSubject<DateTimeSlot | undefined>(
 		undefined,
@@ -54,121 +56,106 @@ describe('OverviewPage', () => {
 	const userRegistration = new BehaviorSubject<Registration | undefined>(
 		undefined,
 	);
-	const preregistrationService = {
-		userRegistration$: userRegistration.asObservable(),
+	const draft = {
+		userRegistration$: userRegistration,
 		children$: of([]),
-		childCount$: childCount.asObservable(),
-		dateTimeSlot$: dateTimeSlot.asObservable(),
-		registrationComplete$: registrationComplete.asObservable(),
-		registrationSubmitted$: registrationSubmitted.asObservable(),
+		childCount$: childCount,
+		dateTimeSlot$: dateTimeSlot,
+		registrationComplete$: registrationComplete,
+		registrationSubmitted$: registrationSubmitted,
 		noErrorsInChildren$: of(true),
-		saveDraftChild: vi.fn().mockName('saveDraftChild'),
-		deleteDraftChild: vi.fn().mockName('deleteDraftChild'),
-		setDraftAppointment: vi.fn().mockName('setDraftAppointment'),
-		completeRegistration: vi.fn().mockName('completeRegistration'),
+		saveDraftChild: save,
+		deleteDraftChild: remove,
+		setDraftAppointment: choose,
+		completeRegistration: complete,
 	};
 
-	beforeEach(async () => {
-		alert.present.mockClear();
-		alert.onDidDismiss.mockClear();
-		alertController.create.mockClear();
-		toast.present.mockClear();
-		toastController.create.mockClear();
-		toastController.dismiss.mockClear();
+	beforeEach(() => {
+		vi.resetAllMocks();
+		slots.readMany.mockReturnValue(of([]));
+		userRegistration.next(undefined);
 		childCount.next(0);
 		dateTimeSlot.next(undefined);
 		registrationComplete.next(false);
 		registrationSubmitted.next(false);
-		preregistrationService.setDraftAppointment.mockReset();
-		preregistrationService.setDraftAppointment.mockResolvedValue({
-			data: true,
-		});
-		preregistrationService.completeRegistration.mockReset();
-		preregistrationService.saveDraftChild.mockClear();
-		preregistrationService.saveDraftChild.mockResolvedValue({ data: true });
-		alert.present.mockResolvedValue(undefined);
+		choose.mockResolvedValue({ data: true });
+		save.mockResolvedValue({ data: true });
 		alert.onDidDismiss.mockResolvedValue({ role: 'cancel' });
-		alertController.create.mockResolvedValue(alert);
+		alerts.create.mockResolvedValue(alert);
 		toast.present.mockResolvedValue(undefined);
-		toastController.create.mockResolvedValue(toast);
-		toastController.dismiss.mockResolvedValue(false);
+		toasts.create.mockResolvedValue(toast);
+		toasts.dismiss.mockResolvedValue(false);
 		TestBed.configureTestingModule({
-			imports: [OverviewPage],
 			providers: [
-				{ provide: CustomerAuthService, useValue: { currentUser$: of(null) } },
-				{
-					provide: CustomerAppStateService,
-					useValue: {
-						waitingListSettings$: of({
-							joiningEnabled: false,
-							emailSendingEnabled: false,
-						}),
-					},
-				},
-				provideFirestoreMock(),
+				OverviewPage,
 				provideAuthMock(),
+				provideFirestoreMock(),
 				provideFunctionsMock(),
 				provideStorageMock(),
 				provideActivatedRouteMock(),
 				provideTranslateServiceMock(),
-				provideAnalyticsMock(),
+
 				provideRouter([]),
-				{ provide: AlertController, useValue: alertController },
-				{ provide: ToastController, useValue: toastController },
-				{
-					provide: AnalyticsWrapper,
-					useValue: {
-						logEvent: vi.fn().mockName('AnalyticsWrapper.logEvent'),
-						logEventWithParams: vi
-							.fn()
-							.mockName('AnalyticsWrapper.logEventWithParams'),
-					},
-				},
-				{
-					provide: PreRegistrationService,
-					useValue: preregistrationService,
-				},
+				{ provide: AlertController, useValue: alerts },
+				{ provide: ToastController, useValue: toasts },
+				{ provide: AnalyticsWrapper, useValue: analytics },
+				{ provide: PreRegistrationService, useValue: draft },
 				{
 					provide: FireRepoLite,
-					useValue: {
-						collection: (): {
-							readMany: () => Observable<DateTimeSlot[]>;
-						} => ({
-							readMany: () => of([]),
-						}),
-					},
+					useValue: { collection: (): typeof slots => slots },
 				},
 				{ provide: PROGRAM_YEAR, useValue: 2025 },
 			],
-		}).compileComponents();
-		fixture = TestBed.createComponent(OverviewPage);
-		component = fixture.componentInstance;
-		await fixture.whenStable();
+		});
+		component = TestBed.inject(OverviewPage);
+		TestBed.tick();
 	});
 
+	it('distinguishes a failed schedule read from no openings and retries in chronological order', () => {
+		slots.readMany.mockReturnValueOnce(
+			throwError(() => new Error('offline')),
+		);
+		component.retrySchedule();
+		expect(component.scheduleError()).toBe(true);
+		expect(component.availableSlots()).toBeUndefined();
+		const times = fc.uniqueArray(fc.nat(86_400_000), { maxLength: 10 });
+		fc.assert(
+			fc.property(times, (offsets) => {
+				const appointments = offsets.map((ms) => ({
+					...slot,
+					id: String(ms),
+					dateTime: new Date(slot.dateTime.valueOf() + ms),
+				}));
+				slots.readMany.mockReturnValueOnce(of(appointments));
+				component.retrySchedule();
+				expect(component.scheduleError()).toBe(false);
+				expect(component.availableSlots()?.map((s) => s.id)).toEqual(
+					[...offsets].sort((a, b) => a - b).map(String),
+				);
+			}),
+			{ seed: 20261213, numRuns: 12, examples: [[[]], [[10, 2, 0]]] },
+		);
+	});
 	it.each([
 		['en', en],
 		['es', es],
 	] as const)(
-		'preserves the draft and opens selection with the real %s recovery text',
+		'preserves the draft after an appointment conflict and reports the %s recovery message',
 		async (_language, catalog) => {
 			childCount.next(1);
-			dateTimeSlot.next({
-				id: 'slot-1',
-				dateTime: new Date('2025-12-10T18:00:00.000Z'),
-			} as DateTimeSlot);
-			await fixture.whenStable();
+			dateTimeSlot.next(slot);
+			TestBed.tick();
 			const translate = TestBed.inject(TranslateService);
 			vi.mocked(translate.instant).mockImplementation((key) =>
 				key === 'OVERVIEW.APPOINTMENT_REVIEW_REQUIRED'
 					? catalog.OVERVIEW.APPOINTMENT_REVIEW_REQUIRED
 					: 'translated',
 			);
-			preregistrationService.completeRegistration.mockRejectedValue({
+			complete.mockRejectedValue({
 				details: { reason: 'appointment-review-required' },
 			});
 			await component.submitRegistration();
-			expect(toastController.create).toHaveBeenLastCalledWith(
+			expect(toasts.create).toHaveBeenLastCalledWith(
 				expect.objectContaining({
 					message: catalog.OVERVIEW.APPOINTMENT_REVIEW_REQUIRED,
 					color: 'danger',
@@ -177,65 +164,84 @@ describe('OverviewPage', () => {
 			expect(childCount.value).toBe(1);
 			expect(dateTimeSlot.value?.id).toBe('slot-1');
 			expect(component.reviewing()).toBe(false);
-			const schedule = fixture.debugElement.query(
-				By.directive(ScheduleCardComponent),
-			).componentInstance as ScheduleCardComponent;
-			expect(schedule.expanded()).toBe(true);
+			expect(component.isSaving()).toBe(false);
 		},
 	);
 
-	it('retains the completion ID after an uncertain response and converges on a later committed snapshot', async () => {
-		const router = TestBed.inject(Router);
-		const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
-		preregistrationService.completeRegistration.mockRejectedValue(
-			new Error('Response lost'),
-		);
-		await component.submitRegistration();
-		await component.submitRegistration();
-		expect(
-			preregistrationService.completeRegistration.mock.calls[1][0]
-				.mutationId,
-		).toBe(
-			preregistrationService.completeRegistration.mock.calls[0][0]
-				.mutationId,
-		);
-		registrationSubmitted.next(true);
-		await fixture.whenStable();
-		expect(navigate).toHaveBeenCalledWith([
-			'/pre-registration/confirmation',
-		]);
-		registrationSubmitted.next(false);
-		userRegistration.next(undefined);
-		await fixture.whenStable();
-		await component.submitRegistration();
-		expect(
-			preregistrationService.completeRegistration.mock.calls[2][0]
-				.mutationId,
-		).not.toBe(
-			preregistrationService.completeRegistration.mock.calls[0][0]
-				.mutationId,
+	it('reuses a completion ID until a committed snapshot or identity change', async () => {
+		const navigate = vi
+			.spyOn(TestBed.inject(Router), 'navigate')
+			.mockResolvedValue(true);
+		complete.mockRejectedValue(new Error('Response lost'));
+		const submit = async (): Promise<string> => {
+			complete.mockClear();
+			await component.submitRegistration();
+			expect(complete).toHaveBeenCalledOnce();
+			return complete.mock.calls[0][0].mutationId;
+		};
+		await fc.assert(
+			fc.asyncProperty(
+				fc.uuid(),
+				fc.integer({ min: 1, max: 4 }),
+				fc.boolean(),
+				async (uid, retries, committed) => {
+					navigate.mockClear();
+					const emailAddress = uid + '@example.com';
+					userRegistration.next({
+						uid,
+						emailAddress,
+						qrCodeStoragePath: '',
+					});
+					expect(component.emailAddress()).toBe(emailAddress);
+					TestBed.tick();
+					const id = await submit();
+					expect(id).toEqual(expect.any(String));
+					for (let i = 0; i < retries; i++)
+						expect(await submit()).toBe(id);
+					expect(navigate).not.toHaveBeenCalled();
+					if (committed) {
+						registrationSubmitted.next(true);
+						TestBed.tick();
+						expect(navigate).toHaveBeenCalledWith([
+							'/pre-registration/confirmation',
+						]);
+						registrationSubmitted.next(false);
+					} else {
+						userRegistration.next(undefined);
+						expect(component.emailAddress()).toBe('');
+						TestBed.tick();
+						userRegistration.next({
+							uid: 'next-' + uid,
+						} as Registration);
+					}
+					TestBed.tick();
+					expect(await submit()).not.toBe(id);
+				},
+			),
+			{
+				seed: 20261213,
+				numRuns: 8,
+				examples: [
+					['first', 1, true],
+					['second', 1, false],
+				],
+			},
 		);
 	});
 
-	it('exits review when the tab resumes and requires fresh server validation to review again', async () => {
+	it('requires fresh server validation after returning to the registration', async () => {
 		childCount.next(1);
-		dateTimeSlot.next({
-			id: 'slot-1',
-			dateTime: new Date('2025-12-10T18:00:00.000Z'),
-		} as DateTimeSlot);
+		dateTimeSlot.next(slot);
 		await component.startReview();
 		expect(component.reviewing()).toBe(true);
-		expect(TestBed.inject(AnalyticsWrapper).logEvent).toHaveBeenCalledWith('workspace_review_started');
-		window.dispatchEvent(new Event('online'));
-		expect(TestBed.inject(AnalyticsWrapper).logEvent).toHaveBeenCalledWith('workspace_review_resumed');
+		expect(analytics.logEvent).toHaveBeenCalledWith(
+			'workspace_review_started',
+		);
+		component.ionViewWillEnter();
 		expect(component.reviewing()).toBe(false);
 		await component.startReview();
-		expect(
-			preregistrationService.setDraftAppointment,
-		).toHaveBeenCalledTimes(2);
-		expect(
-			preregistrationService.setDraftAppointment,
-		).toHaveBeenLastCalledWith(
+		expect(choose).toHaveBeenCalledTimes(2);
+		expect(choose).toHaveBeenLastCalledWith(
 			expect.objectContaining({
 				slotId: 'slot-1',
 				reviewedDateTime: '2025-12-10T18:00:00.000Z',
@@ -243,195 +249,152 @@ describe('OverviewPage', () => {
 		);
 	});
 
-	it('clears a pending completion identity when the authenticated registration changes', async () => {
-		userRegistration.next({ uid: 'first-user' } as Registration);
-		await fixture.whenStable();
-		preregistrationService.completeRegistration.mockRejectedValue(
-			new Error('Response lost'),
-		);
-		await component.submitRegistration();
-		userRegistration.next(undefined);
-		await fixture.whenStable();
-		userRegistration.next({ uid: 'second-user' } as Registration);
-		await fixture.whenStable();
-		await component.submitRegistration();
-		expect(
-			preregistrationService.completeRegistration.mock.calls[1][0]
-				.mutationId,
-		).not.toBe(
-			preregistrationService.completeRegistration.mock.calls[0][0]
-				.mutationId,
-		);
-	});
-
-	it('asks about another child after a new child is saved and collapses on No', async () => {
-		await component.saveChild({
-			isNew: true,
-			child: {
-				id: 123,
-				firstName: 'Taylor',
-				lastName: 'Snow',
-				dateOfBirth: new Date('2020-01-02T00:00:00.000Z'),
-				ageGroup: '3-5' as never,
-				toyType: 'girls' as never,
-				programYearAdded: 2025,
-				enabled: true,
-			},
-		});
-
-		expect(TestBed.inject(TranslateService).instant).toHaveBeenCalledWith(
-			'OVERVIEW.CHILD_SAVED',
-		);
-		expect(alertController.create).toHaveBeenCalled();
-		expect(toastController.create).toHaveBeenCalledWith(
-			expect.objectContaining({
-				message: 'translated',
-				color: 'success',
-			}),
-		);
-		expect(toast.present).toHaveBeenCalled();
-		expect(alert.present).toHaveBeenCalled();
-		expect(alert.onDidDismiss).toHaveBeenCalled();
-		expect(TestBed.inject(AnalyticsWrapper).logEventWithParams).toHaveBeenCalledWith('workspace_child_saved', { action: 'added' });
-		const childrenCard = fixture.debugElement.query(
-			By.directive(ChildrenCardComponent),
-		).componentInstance as ChildrenCardComponent;
-		expect(childrenCard.editorOpen()).toBe(false);
-	});
-
-	it('presents action failures as danger toasts', async () => {
-		preregistrationService.saveDraftChild.mockRejectedValue(
-			new Error('Unable to save child.'),
-		);
-
-		await component.saveChild({
-			isNew: false,
-			child: {
-				id: 456,
-				firstName: 'Jamie',
-				lastName: 'Frost',
-				dateOfBirth: new Date('2021-02-03T00:00:00.000Z'),
-				ageGroup: '3-5' as never,
-				toyType: 'boys' as never,
-				programYearAdded: 2025,
-				enabled: true,
-			},
-		});
-
-		expect(toastController.create).toHaveBeenCalledWith(
-			expect.objectContaining({
-				message: 'Unable to save child.',
-				color: 'danger',
-			}),
-		);
-		expect(alertController.create).not.toHaveBeenCalled();
-	});
-
-	it('validates child age against the configured program year', async () => {
-		vi.useFakeTimers();
+	it('validates children against the configured year and prompts only after a successful addition', async () => {
+		vi.useFakeTimers({ toFake: ['Date'] });
 		vi.setSystemTime(new Date(2040, 0, 1));
-		try {
-			await component.saveChild({
-				isNew: false,
-				child: {
-					id: 789,
-					firstName: 'Robin',
-					lastName: 'Snow',
-					dateOfBirth: new Date(2014, 0, 1),
-					ageGroup: '9-11' as never,
-					toyType: 'girls' as never,
-					programYearAdded: 2025,
-					enabled: true,
-				},
-			});
 
-			expect(
-				preregistrationService.saveDraftChild,
-			).toHaveBeenCalledOnce();
+		try {
+			const years = fc.integer({ min: 2014, max: 2022 });
+			await fc.assert(
+				fc.asyncProperty(
+					years,
+					fc.boolean(),
+					fc.boolean(),
+					fc.boolean(),
+					async (year, isNew, another, failed) => {
+						vi.clearAllMocks();
+						const child = {
+							id: year,
+							firstName: 'Taylor',
+							lastName: 'Snow',
+							dateOfBirth: new Date(year, 0, 1),
+							toyType: ToyType.girl,
+							enabled: true,
+							programYearAdded: 2025,
+						};
+						alert.onDidDismiss.mockResolvedValue({
+							role: another ? 'confirm' : 'cancel',
+						});
+						if (failed)
+							save.mockRejectedValueOnce(
+								new Error('Unable to save child.'),
+							);
+						await component.saveChild({ isNew, child });
+						expect(save).toHaveBeenCalledOnce();
+						expect(
+							TestBed.inject(TranslateService).instant,
+						).toHaveBeenCalledWith('OVERVIEW.CHILD_SAVED');
+						expect(toasts.create).toHaveBeenCalledWith(
+							expect.objectContaining({
+								message: failed
+									? 'Unable to save child.'
+									: 'translated',
+								color: failed ? 'danger' : 'success',
+							}),
+						);
+						expect(toast.present).toHaveBeenCalled();
+						const prompted = Number(isNew && !failed);
+						expect(alerts.create).toHaveBeenCalledTimes(prompted);
+						expect(alert.present).toHaveBeenCalledTimes(prompted);
+						expect(alert.onDidDismiss).toHaveBeenCalledTimes(
+							prompted,
+						);
+						if (!failed) {
+							expect(
+								analytics.logEventWithParams,
+							).toHaveBeenCalledWith('workspace_child_saved', {
+								action: isNew ? 'added' : 'edited',
+							});
+							expect(save).toHaveBeenCalledWith({
+								mutationId: expect.any(String),
+								child: expect.objectContaining({
+									id: year,
+									programYearAdded: 2025,
+								}),
+							});
+						}
+					},
+				),
+				{
+					seed: 20261213,
+					numRuns: 12,
+					examples: [
+						[2020, true, false, false],
+						[2021, false, false, true],
+						[2014, false, false, false],
+						[2020, true, true, false],
+					],
+				},
+			);
 		} finally {
 			vi.useRealTimers();
 		}
 	});
 
-	it('collapses completed steps while registration is being reviewed', async () => {
-		const childrenCard = fixture.debugElement.query(
-			By.directive(ChildrenCardComponent),
-		).componentInstance as ChildrenCardComponent;
-		const scheduleCard = fixture.debugElement.query(
-			By.directive(ScheduleCardComponent),
-		).componentInstance as ScheduleCardComponent;
-		childrenCard.editorOpen.set(true);
-		scheduleCard.expanded.set(true);
-
-		dateTimeSlot.next({
-			id: 'slot-1',
-			dateTime: new Date('2025-12-10T18:00:00.000Z'),
-		} as DateTimeSlot);
-		await component.startReview();
-		await fixture.whenStable();
-
-		expect(component.reviewing()).toBe(true);
-		expect(childrenCard.editorOpen()).toBe(false);
-		expect(scheduleCard.expanded()).toBe(false);
-		expect(
-			fixture.nativeElement.querySelector(
-				'app-children-card ion-card-content',
-			),
-		).toBeNull();
-		expect(
-			fixture.nativeElement.querySelector(
-				'app-schedule-card ion-card-content',
-			),
-		).toBeNull();
-
-		component.makeChanges();
-		await fixture.whenStable();
-
-		expect(component.reviewing()).toBe(false);
-		expect(
-			fixture.nativeElement.querySelector(
-				'app-children-card ion-card-content',
-			),
-		).not.toBeNull();
-		expect(
-			fixture.nativeElement.querySelector(
-				'app-schedule-card ion-card-content',
-			),
-		).not.toBeNull();
-	});
-
-	it('draws attention to the final step and opens review when selected', async (): Promise<void> => {
-		childCount.next(1);
-		dateTimeSlot.next({
-			id: 'slot-1',
+	it('only requests deletion for a child with an ID', async () => {
+		const child = {
+			firstName: 'Taylor',
+			lastName: 'Snow',
+			dateOfBirth: new Date(2020, 0, 1),
 			enabled: true,
-			dateTime: new Date('2025-12-10T18:00:00.000Z'),
-		} as DateTimeSlot);
-		await fixture.whenStable();
-
-		const nudge = fixture.nativeElement.querySelector(
-			'.completion-nudge',
-		) as HTMLElement;
-		const action = fixture.nativeElement.querySelector(
-			'#reviewAndSubmitButton',
-		) as HTMLIonButtonElement;
-		expect(nudge).toBeTruthy();
-		expect(action).toBeTruthy();
-
-		action.click();
-		await fixture.whenStable();
-
-		const submitCard = fixture.debugElement.query(
-			By.directive(SubmitCardComponent),
-		).componentInstance as SubmitCardComponent;
-		expect(component.reviewing()).toBe(true);
-		expect(submitCard.expanded()).toBe(true);
-		expect(
-			fixture.nativeElement.querySelector('.completion-nudge'),
-		).toBeNull();
+		};
+		await component.deleteChild(child);
+		expect(remove).not.toHaveBeenCalled();
+		expect(toasts.create).toHaveBeenCalledWith(
+			expect.objectContaining({ color: 'danger' }),
+		);
+		await component.deleteChild({ ...child, id: 7 });
+		expect(remove).toHaveBeenCalledWith({
+			childId: 7,
+			mutationId: expect.any(String),
+		});
+		expect(analytics.logEvent).toHaveBeenCalledWith(
+			'workspace_child_removed',
+		);
+	});
+	it('requires a valid child and appointment to review an unsubmitted draft', () => {
+		fc.assert(
+			fc.property(
+				fc.nat(10),
+				fc.boolean(),
+				fc.boolean(),
+				(count, scheduled, submitted) => {
+					childCount.next(count);
+					dateTimeSlot.next(scheduled ? slot : undefined);
+					registrationSubmitted.next(submitted);
+					expect(component.canChooseDateTime()).toBe(count > 0);
+					expect(component.canSubmit()).toBe(
+						count > 0 && scheduled && !submitted,
+					);
+				},
+			),
+			{
+				seed: 20261213,
+				numRuns: 20,
+				examples: [
+					[0, true, false],
+					[1, true, false],
+					[1, false, false],
+					[2, true, true],
+				],
+			},
+		);
 	});
 
-	it('keeps the overview email editor open after partial success and closes it after a successful retry', async () => {
+	it('keeps review closed after failed validation and supports editing again after success', async () => {
+		childCount.next(1);
+		dateTimeSlot.next(slot);
+		choose.mockRejectedValueOnce(new Error('Unavailable'));
+		await component.startReview();
+		expect(component.reviewing()).toBe(false);
+		expect(component.isSaving()).toBe(false);
+		await component.startReview();
+		expect(component.reviewing()).toBe(true);
+		component.makeChanges();
+		expect(component.reviewing()).toBe(false);
+	});
+
+	it('reports a partial email change and retries with the same credentials', async () => {
 		const auth = TestBed.inject(AuthService);
 		const change = vi.spyOn(auth, 'changeEmailAddress');
 		change
@@ -441,67 +404,87 @@ describe('OverviewPage', () => {
 				),
 			)
 			.mockResolvedValue(undefined);
-		fixture.detectChanges();
-		const card = fixture.debugElement.query(
-			By.directive(SubmitCardComponent),
-		).componentInstance as SubmitCardComponent;
-		const complete = vi.spyOn(card, 'completeEmailUpdate');
+
 		const request = {
 			emailAddress: 'next@example.com',
 			password: 'current-secret',
 		};
 		await component.updateEmailAddress(request);
-		expect(complete).not.toHaveBeenCalled();
-		expect(toastController.create).toHaveBeenLastCalledWith(
+		expect(change).toHaveBeenCalledWith(
+			request.password,
+			request.emailAddress,
+		);
+		expect(toasts.create).toHaveBeenLastCalledWith(
 			expect.objectContaining({
 				color: 'danger',
 				message: expect.stringContaining('Save the same email again'),
 			}),
 		);
 		await component.updateEmailAddress(request);
-		expect(complete).toHaveBeenCalledOnce();
+		expect(change).toHaveBeenCalledTimes(2);
+		expect(change).toHaveBeenLastCalledWith(
+			request.password,
+			request.emailAddress,
+		);
+		expect(analytics.logEvent).toHaveBeenCalledWith(
+			'workspace_email_updated',
+		);
 	});
 
-	it('saves an enabled appointment and rejects unavailable selections', async (): Promise<void> => {
-		preregistrationService.setDraftAppointment.mockResolvedValue({
-			data: true,
-		});
-
-		await component.chooseDateTime({
-			id: 'slot-1',
-			dateTime: new Date('2026-12-20T18:00:00.000Z'),
-			enabled: true,
-		} as DateTimeSlot);
-		await component.chooseDateTime({
-			id: 'slot-2',
-			enabled: false,
-		} as DateTimeSlot);
+	it('writes only an enabled appointment with an ID and the reviewed instant', async () => {
 		await component.chooseDateTime();
-
-		expect(preregistrationService.setDraftAppointment).toHaveBeenCalledWith(
-			expect.objectContaining({ slotId: 'slot-1' }),
-		);
-		expect(toastController.create).toHaveBeenCalledWith(
-			expect.objectContaining({
-				message: 'translated',
-				color: 'success',
-			}),
-		);
-		expect(toastController.create).toHaveBeenCalledWith(
-			expect.objectContaining({
-				message: 'translated',
-				color: 'danger',
-			}),
-		);
-		expect(TestBed.inject(TranslateService).instant).toHaveBeenCalledWith(
-			'OVERVIEW.APPOINTMENT_UNAVAILABLE',
+		expect(choose).not.toHaveBeenCalled();
+		await fc.assert(
+			fc.asyncProperty(
+				fc.option(fc.uuid(), { nil: undefined }),
+				fc.boolean(),
+				async (id, enabled) => {
+					vi.clearAllMocks();
+					await component.chooseDateTime({ ...slot, id, enabled });
+					if (id && enabled) {
+						expect(choose).toHaveBeenCalledExactlyOnceWith({
+							slotId: id,
+							mutationId: expect.any(String),
+							reviewedDateTime: slot.dateTime.toISOString(),
+						});
+						expect(toasts.create).toHaveBeenCalledWith(
+							expect.objectContaining({
+								message: 'translated',
+								color: 'success',
+							}),
+						);
+					} else {
+						expect(choose).not.toHaveBeenCalled();
+						expect(toasts.create).toHaveBeenCalledWith(
+							expect.objectContaining({
+								message: 'translated',
+								color: 'danger',
+							}),
+						);
+						expect(
+							TestBed.inject(TranslateService).instant,
+						).toHaveBeenCalledWith(
+							'OVERVIEW.APPOINTMENT_UNAVAILABLE',
+						);
+					}
+				},
+			),
+			{
+				seed: 20261213,
+				numRuns: 10,
+				examples: [
+					['slot-1', true],
+					['slot-2', false],
+					[undefined, true],
+				],
+			},
 		);
 	});
 
 	it('navigates after a successful submission and keeps the workspace open on failure', async (): Promise<void> => {
 		const router = TestBed.inject(Router);
 		const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
-		preregistrationService.completeRegistration.mockResolvedValue({
+		complete.mockResolvedValue({
 			data: true,
 		});
 
@@ -515,11 +498,11 @@ describe('OverviewPage', () => {
 			'/pre-registration/confirmation',
 		]);
 		registrationComplete.next(false);
-		preregistrationService.completeRegistration.mockResolvedValue({
+		complete.mockResolvedValue({
 			data: false,
 		});
 		await component.submitRegistration();
-		expect(toastController.create).toHaveBeenLastCalledWith(
+		expect(toasts.create).toHaveBeenLastCalledWith(
 			expect.objectContaining({ color: 'danger' }),
 		);
 	});

@@ -1,29 +1,10 @@
 # Santa's Workshop Functional Requirements
 
-## Purpose
+Use these requirements to define customer self-service, staff operations, communications and shared controls. Derive acceptance cases from observable service behavior. Leave layout and implementation choices to the application guides.
 
-This document defines the functional requirements for Santa's Workshop. It describes what the service must do for customers, staff, and managers, without tying those requirements to a specific interface, platform, or implementation approach.
+[Business outcomes](BUSINESS_REQUIREMENTS.md) · [Quality constraints](NON_FUNCTIONAL_REQUIREMENTS.md) · [Acceptance scenarios](../testing/integrated-test-suite.md)
 
-## Audience
-
-- Product and business analysts
-- Engineers and architects designing the replacement system
-- QA teams deriving scenarios and acceptance criteria
-- Operations and support teams validating critical workflows
-
-## Scope
-
-In scope:
-
-- Customer registration and self-service behavior
-- Staff check-in, support, intake, and reporting behavior
-- Shared controls, communications, lookup, and seasonal-operating capabilities required by both experiences
-
-Out of scope:
-
-- Visual design and layout details
-- Specific implementation structure
-- Purely non-functional quality targets unless they directly shape workflow behavior
+[IDs](#conventions) · [Shared](#shared-functional-requirements) · [Customer](#customer-functional-requirements) · [Staff](#staff-and-operations-functional-requirements) · [Exceptions](#alternate-exception-and-operational-requirements)
 
 ## Conventions
 

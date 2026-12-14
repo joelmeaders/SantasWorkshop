@@ -2,7 +2,7 @@
 
 The customer application uses standalone Angular and Ionic, Firebase Auth,
 Firestore, Cloud Functions, and Firebase Storage. Shared services are in
-`santashop-core`; record contracts are in `santashop-models`.
+[core](../../santashop-core/README.md). See [shared models](../../santashop-models/src/index.ts) for record contracts. Trace a journey from the [route definitions](../../santashop-app/src/app/app.routes.ts) through [backend mutations](../function-call-map.md#customer-mutations-and-configuration), then run the [customer checks](../../santashop-app/README.md).
 
 ## Routes and workflow
 
@@ -44,7 +44,7 @@ records use the shared model directly without a profile-version field.
 Templated email references a published template by `templateKey`. Published
 revisions define SES template names and placeholder mappings. Missing keys or
 unpublished templates fail explicitly. QR placeholders use `qrCodeUrl`. Cancellation selects a published localized template when available, with a
-localized plain-text fallback. Test sink mode records simulated receipts without SES delivery.
+localized plain-text fallback. Isolated load-test mode records simulated receipts without SES delivery.
 The email trigger runs on queue-document creation; rewriting an existing queue
 document does not create another trigger event. SES acceptance does not prove
 recipient delivery.

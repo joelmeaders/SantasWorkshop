@@ -9,6 +9,7 @@ import { RegistrationIncompleteGuard } from '../../core/guards/registration-inco
 import { CheckinService } from '../../core/services/checkin.service';
 import { EmailChangeRecoveryService } from '../../core/services/email-change-recovery.service';
 import { PreRegistrationService } from '../../core/services/pre-registration.service';
+import { RegistrationSession } from '../../core/services/registration-session';
 import { QrCodeService } from '../../core/services/qrcode.service';
 import { CUSTOMER_APP_CONFIG } from '../../core/tokens/customer-runtime.token';
 import { ProfilePageService } from './profile/profile.page.service';
@@ -27,6 +28,7 @@ export const FULL_FIRESTORE_ROUTE_PROVIDERS: Provider[] = [
 	provideShopperAccessWatch(),
 	FirestoreWrapper,
 	FireRepoLite,
+	RegistrationSession,
 	PreRegistrationService,
 	QrCodeService,
 	CheckinService,

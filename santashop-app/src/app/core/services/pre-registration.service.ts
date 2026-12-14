@@ -1,6 +1,6 @@
 import { DestroyRef, Injectable, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { AlertController } from '@ionic/angular/standalone';
+import { RegistrationSession } from './registration-session';
 import { TranslateService } from '@ngx-translate/core';
 import {
 	BehaviorSubject, Observable, catchError, combineLatest, defer, distinctUntilChanged, exhaustMap, filter,
@@ -8,7 +8,7 @@ import {
 } from 'rxjs';
 import { DateTimeSlot, Registration, Child, COLLECTION_SCHEMA, reviewedAppointment } from '@santashop/models';
 import {
-	AuthService, AnalyticsWrapper, FireRepoLite, FunctionsWrapper,
+	AnalyticsWrapper, FireRepoLite, FunctionsWrapper,
 	HttpsCallableResult, dateToCalendarString, timestampDateFix,
 } from '@santashop/core';
 import { QrCodeService } from './qrcode.service';
@@ -44,34 +44,18 @@ function hasBooking(record: Registration): boolean {
 @Injectable({ providedIn: 'root' })
 export class PreRegistrationService {
 	private readonly fireRepo = inject(FireRepoLite);
-	private readonly authService = inject(AuthService);
+	private readonly session = inject(RegistrationSession);
 	private readonly qrCodeService = inject(QrCodeService);
 	private readonly afFunctions = inject(FunctionsWrapper);
 	private readonly analytics = inject(AnalyticsWrapper);
-	private readonly alertController = inject(AlertController);
 	private readonly translate = inject(TranslateService);
 	private readonly destroyRef = inject(DestroyRef);
-	private hasReportedUnavailableRegistration = false;
-	private activeUnavailableAlert?: Awaited<ReturnType<AlertController['create']>>;
-	private registrationUid?: string;
-	private registrationVersion = 0;
-	private cancellationIntent?: { mutationId: string; version: number; ticket: Ticket };
+	private unavailableNoticeKey?: string;
+	private cancellationIntent?: { mutationId: string; key: string; ticket: Ticket };
 	private readonly acknowledgedCancellation$ = new BehaviorSubject<Ticket | undefined>(undefined);
 
-	private readonly serverState$ = this.authService.currentUser$.pipe(
-		map((user) => user?.uid),
-		distinctUntilChanged(),
-		switchMap((uid) => {
-			if (uid !== this.registrationUid) {
-				this.registrationUid = uid;
-				this.registrationVersion++;
-				this.cancellationIntent = undefined;
-				void this.activeUnavailableAlert?.dismiss();
-				this.activeUnavailableAlert = undefined;
-				this.hasReportedUnavailableRegistration = false;
-			}
-			return uid ? this.readRegistration(uid) : of<RegistrationState>({ loading: false });
-		}),
+	private readonly serverState$ = this.session.uid$.pipe(
+		switchMap(uid => uid ? this.readRegistration(uid) : of<RegistrationState>({ loading: false })),
 		takeUntilDestroyed(this.destroyRef),
 		shareReplay({ bufferSize: 1, refCount: true }),
 	);
@@ -171,16 +155,16 @@ export class PreRegistrationService {
 	public async undoRegistration(mutationId: string, recovering = false): Promise<HttpsCallableResult<true>> {
 		// Subscribing may synchronously establish the initial identity.
 		const state = firstValueFrom(this.resolved$);
-		const version = this.registrationVersion;
+		const key = this.session.key;
 		const { registration } = await state;
-		if (!this.isCurrent(version)) throw new Error('Account changed before cancellation.');
+		if (!this.session.isCurrent(key)) throw new Error('Account changed before cancellation.');
 		if (!recovering) {
 			const ticket = submittedTicket(registration);
-			if (ticket) this.cancellationIntent = { mutationId, version, ticket };
+			if (ticket) this.cancellationIntent = { mutationId, key, ticket };
 		}
 		const intent = this.cancellationIntent;
 		const result = await this.afFunctions.undoRegistration({ mutationId });
-		if (result.data === true && intent?.mutationId === mutationId && this.isCurrent(intent.version)) {
+		if (result.data === true && intent?.mutationId === mutationId && this.session.isCurrent(intent.key)) {
 			this.acknowledgedCancellation$.next(intent.ticket);
 		}
 		return result;
@@ -198,31 +182,22 @@ export class PreRegistrationService {
 		return hasBooking(registration) && !registration.registrationSubmittedOn;
 	}
 
-	public get currentIdentityKey(): string | undefined {
-		return `${this.registrationVersion}:${this.registrationUid ?? ''}`;
-	}
-
-	private isCurrent(version: number): boolean {
-		return version === this.registrationVersion && !this.destroyRef.destroyed;
+	public get currentIdentityKey(): string {
+		return this.session.key;
 	}
 
 	private async reportUnavailableRegistration(reason: 'missing' | 'unreadable'): Promise<void> {
-		if (this.hasReportedUnavailableRegistration) return;
-		this.hasReportedUnavailableRegistration = true;
+		const key = this.session.key;
+		if (this.unavailableNoticeKey === key) return;
+		this.unavailableNoticeKey = key;
 		this.analytics.logEventWithParams('registration_record_unavailable', { reason });
-
-		const version = this.registrationVersion;
 		const text = await firstValueFrom(this.translate.get([
 			'REGISTRATION_UNAVAILABLE.TITLE', 'REGISTRATION_UNAVAILABLE.MESSAGE', 'COMMON.OK',
 		]));
-		if (!this.isCurrent(version)) return;
-		const alert = await this.alertController.create({
+		await this.session.showNotice(key, {
 			header: text['REGISTRATION_UNAVAILABLE.TITLE'],
 			message: text['REGISTRATION_UNAVAILABLE.MESSAGE'],
 			buttons: [text['COMMON.OK']],
 		});
-		if (!this.isCurrent(version)) return;
-		this.activeUnavailableAlert = alert;
-		await alert.present();
 	}
 }

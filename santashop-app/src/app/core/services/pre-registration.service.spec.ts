@@ -104,6 +104,7 @@ describe('PreRegistrationService', () => {
 		);
 		createAlert.mockResolvedValue({
 			present,
+			onDidDismiss: vi.fn().mockResolvedValue({}),
 			dismiss: vi.fn().mockResolvedValue(true),
 		});
 		TestBed.configureTestingModule({
@@ -463,6 +464,48 @@ describe('PreRegistrationService', () => {
 		expect(functions.undoRegistration).not.toHaveBeenCalled();
 	});
 
+	it('stops a cancellation if the last read resolves just as another shopper signs in', async () => {
+		auth.next(identity('first'));
+		const cancellation = service.undoRegistration('last-read-cancel');
+		snapshot.next(registration('first'));
+		expect(snapshot.observed).toBe(false);
+		auth.next(identity('second'));
+		await expect(cancellation).rejects.toThrow('Account changed');
+		expect(functions.undoRegistration).not.toHaveBeenCalled();
+	});
+
+	it('discards an old notice after the last view closes and the same customer signs back in', async () => {
+		const pending = deferred<unknown>();
+		createAlert.mockReturnValueOnce(pending.promise);
+		observe(service.userRegistration$);
+		auth.next(identity('first'));
+		snapshot.next(undefined);
+		await vi.waitFor(() => expect(createAlert).toHaveBeenCalledOnce());
+		subscriptions.unsubscribe();
+		auth.next(null);
+		auth.next(identity('first'));
+		pending.resolve({ present, dismiss: vi.fn(), remove: vi.fn(), onDidDismiss: vi.fn() });
+		await pending.promise;
+		expect(present).not.toHaveBeenCalled();
+		subscriptions = new Subscription();
+		observe(service.userRegistration$);
+		snapshot.next(undefined);
+		await vi.waitFor(() => expect(present).toHaveBeenCalledOnce());
+	});
+
+	it('closes an open missing-registration notice even after the last view unsubscribes', async () => {
+		const closed = deferred<void>();
+		const dismiss = vi.fn().mockImplementation(() => closed.resolve());
+		createAlert.mockResolvedValueOnce({ present, dismiss, onDidDismiss: () => closed.promise });
+		observe(service.userRegistration$);
+		auth.next(identity('first'));
+		snapshot.next(undefined);
+		await vi.waitFor(() => expect(present).toHaveBeenCalledOnce());
+		subscriptions.unsubscribe();
+		auth.next(identity('second'));
+		expect(dismiss).toHaveBeenCalledOnce();
+	});
+
 	it('ignores an old cancellation response after the signed-in identity changes', async () => {
 		const completed = observe(service.registrationCompleteResolved$);
 		auth.next(identity('first'));
@@ -614,7 +657,7 @@ describe('PreRegistrationService', () => {
 		snapshot.next(undefined);
 		await vi.waitFor(() => expect(createAlert).toHaveBeenCalledOnce());
 		auth.next(null);
-		alert.resolve({ present, dismiss: vi.fn().mockResolvedValue(true) });
+		alert.resolve({ present, dismiss: vi.fn().mockResolvedValue(true), remove: vi.fn() });
 		await Promise.resolve();
 		expect(present).not.toHaveBeenCalled();
 	});

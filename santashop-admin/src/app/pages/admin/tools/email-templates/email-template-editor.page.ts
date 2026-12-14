@@ -4,7 +4,7 @@ import {
 import { NonNullableFormBuilder, ReactiveFormsModule, UntypedFormArray, UntypedFormGroup, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import {
-	EMAIL_TEMPLATE_DELIVERY_PROFILES as DELIVERY_PROFILES, EMAIL_TEMPLATE_RUNTIME_FIELDS as RUNTIME_FIELDS,
+	AWS_TEMPLATE_NAME_PATTERN, TEMPLATE_KEY_PATTERN, EMAIL_TEMPLATE_DELIVERY_PROFILES as DELIVERY_PROFILES, EMAIL_TEMPLATE_RUNTIME_FIELDS as RUNTIME_FIELDS,
 	type EmailTemplateContent, type EmailTemplateDetail, type EmailTemplateDeliveryProfile,
 	type EmailTemplateFieldDefinition, type EmailTemplateRevision, type EmailTemplateSummary,
 	type SaveEmailTemplateRevisionRequest,
@@ -22,6 +22,7 @@ import { HeaderComponent } from '../../../../shared/components/header/header.com
 import { AdminLanguageService } from '../../../../shared/preferences/admin-language.service';
 import { adminMessage, confirmAdminAction, withAdminLoading } from '../../../../shared/preferences/admin-overlays';
 import { AdminTextPipe } from '../../../../shared/preferences/admin-text.pipe';
+import { deliveryProfileLabels } from './email-template-status';
 import { EmailTemplateService } from './email-template.service';
 import { EmailTemplateCodeEditorComponent } from './email-template-code-editor.component';
 import { mergeTemplateFieldDefinitions, renderEmailTemplatePreview } from './email-template-editor.helpers';
@@ -54,12 +55,9 @@ export class EmailTemplateEditorPage implements AfterViewInit {
 	public readonly subjectPlaceholder =
 		"Here's your ticket for {{eventName}}!";
 	public readonly firstNameExample = '{{firstName}}';
-	public readonly deliveryProfileOptions = [
-		{ label: 'Waiting list capacity', value: DELIVERY_PROFILES.waitingListCapacity },
-		{ label: 'Registration confirmation', value: DELIVERY_PROFILES.registrationConfirmation },
-		{ label: 'Event reminder', value: DELIVERY_PROFILES.eventReminder },
-		{ label: 'Registration cancellation', value: DELIVERY_PROFILES.registrationCancellation },
-	];
+	public readonly deliveryProfileOptions = Object.values(DELIVERY_PROFILES).map((value) => ({
+		label: deliveryProfileLabels[value], value,
+	}));
 	protected readonly metadataFields = [
 		{ name: 'displayName', label: 'Display name', placeholder: 'Registration Confirmation' },
 		{ name: 'awsTemplateName', label: 'AWS SES template name', placeholder: 'dscs-registration-confirmation-v1' },
@@ -89,11 +87,11 @@ export class EmailTemplateEditorPage implements AfterViewInit {
 		textPart: '',
 		seasonalReviewRequired: false,
 		seasonalDetailsReviewed: false,
-		key: ['', [Validators.required, Validators.pattern(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)]],
+		key: ['', [Validators.required, Validators.pattern(TEMPLATE_KEY_PATTERN)]],
 		deliveryProfile: [DELIVERY_PROFILES.registrationConfirmation, Validators.required],
 		displayName: ['', Validators.required],
 		description: '',
-		awsTemplateName: ['', [Validators.required, Validators.pattern(/^[A-Za-z0-9_-]{1,64}$/)]],
+		awsTemplateName: ['', [Validators.required, Validators.pattern(AWS_TEMPLATE_NAME_PATTERN)]],
 		subjectPart: ['', Validators.required],
 		notes: '',
 		fieldMappings: this.fieldMappings,
@@ -130,19 +128,11 @@ export class EmailTemplateEditorPage implements AfterViewInit {
 	}
 
 	public onDeliveryProfileChanged(): void {
-		const allowedFields = this.availableRuntimeFields();
-		const firstAllowedField = allowedFields[0] ?? 'firstName';
-		const normalizedFields = this.fieldDefinitions().map((field) => ({
+		const allowed = this.availableRuntimeFields();
+		this.setFieldMappings(this.fieldDefinitions().map((field) => ({
 			...field,
-			mapping: this.normalizeFieldMapping(
-				field.mapping,
-				field.name,
-				allowedFields,
-				firstAllowedField,
-			),
-		}));
-
-		this.setFieldMappings(normalizedFields);
+			mapping: [field.mapping, field.name].find((name) => allowed.includes(name)) ?? allowed[0] ?? 'firstName',
+		})));
 		this.refreshPreview();
 	}
 
@@ -455,23 +445,6 @@ export class EmailTemplateEditorPage implements AfterViewInit {
 
 	private fieldDefinitions(): EmailTemplateFieldDefinition[] {
 		return this.fieldMappings.getRawValue() as EmailTemplateFieldDefinition[];
-	}
-
-	private normalizeFieldMapping(
-		mapping: string,
-		fieldName: string,
-		allowedFields: readonly string[],
-		fallbackField: string,
-	): string {
-		if (allowedFields.includes(mapping)) {
-			return mapping;
-		}
-
-		if (allowedFields.includes(fieldName)) {
-			return fieldName;
-		}
-
-		return fallbackField;
 	}
 
 	private reconcileFieldMappings(): void {

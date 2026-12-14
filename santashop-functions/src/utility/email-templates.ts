@@ -1,22 +1,11 @@
 import {
-	customerLanguageOrEnglish,
-	isCustomerLanguage,
-	type CustomerLanguage,
-} from '@santashop/models';
-import type {
-	EmailTemplateDeliveryProfile,
-	EmailTemplateFieldDefinition,
-	EmailTemplateRevision,
-	EmailTemplateSummary,
-} from '@santashop/models';
-import {
-	COLLECTION_SCHEMA,
-	getTemplateValue, interpolateTemplate, isSafeFieldPath, setTemplateValue, templateFieldNames, templateSamples,
-	EMAIL_TEMPLATE_DELIVERY_PROFILES,
-	EMAIL_TEMPLATE_RUNTIME_FIELDS,
+	AWS_TEMPLATE_NAME_PATTERN, COLLECTION_SCHEMA, EMAIL_TEMPLATE_RUNTIME_FIELDS, TEMPLATE_KEY_PATTERN,
+	customerLanguageOrEnglish, getTemplateValue, interpolateTemplate, isCustomerLanguage, isEmailTemplateDeliveryProfile,
+	isSafeFieldPath, newestPublicationFirst, setTemplateValue, templateFieldNames, templateSamples,
+	type CustomerLanguage, type EmailTemplateDeliveryProfile, type EmailTemplateFieldDefinition,
+	type EmailTemplateRevision, type EmailTemplateSummary,
 } from '@santashop/models';
 import admin from '../firebase-admin';
-import { normalizeDateTime, type DateTimeValue } from './date-time-format';
 import { CallableValidationError, requireArray, requireOptionalTrimmedString } from './callable-validation';
 
 export interface EmailTemplateReferenceLike {
@@ -41,13 +30,9 @@ export interface ResolvedPublishedEmailTemplate {
 	fallbackReason?: string;
 }
 
-const TEMPLATE_KEY_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-const AWS_TEMPLATE_NAME_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 const EMAIL_TEMPLATE_STORAGE_ROOT = 'emailTemplates';
 
-const DELIVERY_PROFILE_VALUES = new Set<string>(
-	Object.values(EMAIL_TEMPLATE_DELIVERY_PROFILES),
-);
+export { isEmailTemplateDeliveryProfile };
 
 export const getEmailTemplateDocPath = (key: string): string =>
 	`${COLLECTION_SCHEMA.emailTemplates}/${key}`;
@@ -77,10 +62,6 @@ export const normalizeEmailTemplateKey = (value: string): string => {
 
 	return normalized;
 };
-
-export const isEmailTemplateDeliveryProfile = (
-	value: string,
-): value is EmailTemplateDeliveryProfile => DELIVERY_PROFILE_VALUES.has(value);
 
 export const normalizeEmailTemplateDeliveryProfile = (
 	value: unknown,
@@ -282,15 +263,7 @@ export const listEmailTemplateSummariesByDeliveryProfile = async (
 
 	return templates
 		.filter((template) => template.deliveryProfile === deliveryProfile)
-		.sort((left, right) => {
-			const leftTime = normalizeDateTime(
-				(left.publishedOn || left.updatedOn) as DateTimeValue,
-			).getTime();
-			const rightTime = normalizeDateTime(
-				(right.publishedOn || right.updatedOn) as DateTimeValue,
-			).getTime();
-			return rightTime - leftTime || left.key.localeCompare(right.key);
-		});
+		.sort(newestPublicationFirst);
 };
 
 export const listEmailTemplateRevisions = async (

@@ -1,7 +1,6 @@
-import { currentDeliveryTemplateKeys } from './email-template-status';
+import { currentDeliveryTemplateKeys, deliveryProfileLabels } from './email-template-status';
 import { AdminTextPipe } from '../../../../shared/preferences/admin-text.pipe';
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
-import { computed, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import {
 	IonBadge,
@@ -63,7 +62,12 @@ export class EmailTemplatesPage {
 	}
 
 	public async ionViewWillEnter(): Promise<void> {
-		await this.loadTemplates();
+		this.isLoading.set(true);
+		try {
+			this.templates.set(await this.emailTemplateService.listEmailTemplates());
+		} finally {
+			this.isLoading.set(false);
+		}
 	}
 
 	public async openTemplate(key: string): Promise<void> {
@@ -75,23 +79,6 @@ export class EmailTemplatesPage {
 	}
 
 	public deliveryProfileLabel(template: EmailTemplateSummary): string {
-		if (template.deliveryProfile === 'waiting-list-capacity')
-			return 'Waiting list capacity';
-		if (template.deliveryProfile === 'registration-cancellation')
-			return 'Registration cancellation';
-		return template.deliveryProfile === 'event-reminder'
-			? 'Event reminder'
-			: 'Registration confirmation';
-	}
-
-	private async loadTemplates(): Promise<void> {
-		this.isLoading.set(true);
-		try {
-			const templates =
-				await this.emailTemplateService.listEmailTemplates();
-			this.templates.set(templates);
-		} finally {
-			this.isLoading.set(false);
-		}
+		return deliveryProfileLabels[template.deliveryProfile] ?? deliveryProfileLabels['registration-confirmation'];
 	}
 }

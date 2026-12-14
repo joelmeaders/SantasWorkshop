@@ -20,18 +20,7 @@ import { HelpPage } from '../../../features/pre-registration/help/help.page';
 	templateUrl: './public-menu.component.html',
 	styleUrls: ['./public-menu.component.scss'],
 	changeDetection: ChangeDetectionStrategy.OnPush,
-	imports: [
-		IonContent,
-		IonList,
-		IonItem,
-		IonLabel,
-		LanguageToggleComponent,
-		TranslateModule,
-		IonContent,
-		IonList,
-		IonItem,
-		IonLabel,
-	],
+	imports: [IonContent, IonList, IonItem, IonLabel, LanguageToggleComponent, TranslateModule],
 })
 export class PublicMenuComponent {
 	private readonly authService = inject(AuthService);

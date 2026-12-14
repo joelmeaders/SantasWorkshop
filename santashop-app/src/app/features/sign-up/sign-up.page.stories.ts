@@ -48,16 +48,17 @@ export const RegistrationOpen: Story = {
 		const legal = canvasElement.querySelector(
 			'#legalCheckbox',
 		) as HTMLIonCheckboxElement;
+		expect(legal).toHaveAccessibleName(/Terms and Conditions.*Privacy Policy/i);
 		await userEvent.click(legal);
 		await waitFor(() => expect(legal).toBeChecked());
 		expect(canvasElement.querySelector('#submitButton')).toBeDisabled();
 		const input = canvasElement.querySelector(
 			'#password input',
 		) as HTMLInputElement;
-		await userEvent.type(input, ' winter-pass-2026 ');
 		const content = canvasElement.querySelector('ion-content');
 		if (!content) throw new Error('Missing signup content');
 		const { scrollTop } = await content.getScrollElement();
+		await userEvent.type(input, ' winter-pass-2026 ');
 		const language = canvas.getByRole('switch', {
 			name: /switch language/i,
 		});
@@ -66,6 +67,10 @@ export const RegistrationOpen: Story = {
 			['Show password', 'Hide password'],
 		]) {
 			await userEvent.click(language);
+			await waitFor(() => expect(legal).toHaveAccessibleName(show === 'Mostrar contraseña'
+				? /Términos y Condiciones.*Política de Privacidad/i
+				: /Terms and Conditions.*Privacy Policy/i));
+			expect(legal).toBeChecked();
 			await userEvent.click(
 				await canvas.findByRole('button', { name: show }),
 			);
@@ -77,12 +82,13 @@ export const RegistrationOpen: Story = {
 			);
 		}
 		expect(canvasElement.querySelector('#password2')).toBeNull();
-		await content.scrollToPoint(0, scrollTop, 0);
 		await userEvent.clear(input);
 		input.blur();
 		await waitFor(() =>
 			expect(canvas.getByText(/this field is required/i)).toBeVisible(),
 		);
+		// The required message changes the scrollable height. Restore the original viewport after it renders.
+		await content.scrollToPoint(0, scrollTop, 0);
 		input.focus();
 	},
 };

@@ -1,4 +1,3 @@
-@let delay = signup() ? 500 : undefined;
 @for (field of names; track field.key) {
 	@let control = controls()[field.key];
 	<ion-item>
@@ -6,7 +5,6 @@
 			[label]="field.label | translate" [autocomplete]="field.autocomplete"
 			[formControlName]="field.key" [attr.formControlName]="field.key"
 			[attr.id]="signup() ? field.key : null" [autofocus]="signup() && $first"
-			[debounce]="delay"
 			[errorText]="control | niceFormError | translate: (control.errors?.['minlength'] ?? control.errors?.['maxlength'])"
 		/>
 	</ion-item>
@@ -16,7 +14,6 @@
 	<ion-input type="text" fill="outline" labelPlacement="floating" formControlName="zipCode"
 		[label]="'SIGNUP.ZIP_CODE' | translate" inputmode="numeric" autocomplete="postal-code"
 		[attr.id]="signup() ? 'zipCode' : null" maxlength="5" [minlength]="signup() ? 5 : null"
-		[debounce]="delay"
 		[errorText]="zip | niceFormError | translate: (zip.errors?.['minlength'] ?? zip.errors?.['maxlength'])"
 	/>
 </ion-item>

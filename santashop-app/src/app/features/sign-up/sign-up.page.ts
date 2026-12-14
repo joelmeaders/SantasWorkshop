@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectorRef, ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import {
 	ModalController, IonContent, IonGrid, IonRow, IonCol, IonButton, IonIcon, IonLabel, IonCard,
@@ -49,6 +49,7 @@ export class SignUpPage {
 	private readonly appStateService = inject(AppStateService);
 
 	public readonly form = this.viewService.form;
+	protected readonly submitting = signal(false);
 
 	public readonly createAccountEnabled = toSignal(
 		this.appStateService.createAccountEnabled$,
@@ -64,8 +65,23 @@ export class SignUpPage {
 	}
 
 	public async onCreateAccount(): Promise<void> {
-		if (await this.userConfirmedEmail())
+		const email = this.form.controls.emailAddress.value;
+		if (!email || this.submitting() || !this.createAccountEnabled()) return;
+		this.submitting.set(true);
+		try {
+			const confirmed = await this.dialogs.confirm({
+				header: 'SIGNUP.CONFIRM_EMAIL', message: 'SIGNUP.CONFIRM_EMAIL_MSG', subHeader: email,
+				cancel: 'COMMON.GO_BACK', confirm: 'COMMON.YES', emphasize: 'confirm',
+			});
+			this.analytics.logEventWithParams('email_confirmation_dialog', {
+				outcome: confirmed ? 'confirmed' : 'dismissed',
+			});
+			if (!confirmed || !this.createAccountEnabled() || email !== this.form.controls.emailAddress.value) return;
+			this.analytics.logEvent('confirmed_email');
 			await this.viewService.onboardUser();
+		} finally {
+			this.submitting.set(false);
+		}
 	}
 
 	public async showReferralModal(): Promise<void> {
@@ -95,35 +111,12 @@ export class SignUpPage {
 		return value;
 	}
 
-	private async userConfirmedEmail(): Promise<boolean> {
-		const emailAddress = this.form.controls.emailAddress.value;
-
-		if (!emailAddress) return false;
-
-		const confirmed = await this.dialogs.confirm({
-			header: 'SIGNUP.CONFIRM_EMAIL', message: 'SIGNUP.CONFIRM_EMAIL_MSG', subHeader: emailAddress,
-			cancel: 'COMMON.GO_BACK', confirm: 'COMMON.YES', emphasize: 'confirm',
-		});
-		this.analytics.logEventWithParams('email_confirmation_dialog', {
-			outcome: confirmed ? 'confirmed' : 'dismissed',
-		});
-		if (confirmed) this.analytics.logEvent('confirmed_email');
-		return confirmed;
-	}
-
-	public async showPrivacyPolicyModal(): Promise<void> {
-		this.analytics.logEvent('viewed_privacypolicy');
+	public async showLegalDocument(document: 'privacy' | 'terms'): Promise<void> {
+		const privacy = document === 'privacy';
+		this.analytics.logEvent(privacy ? 'viewed_privacypolicy' : 'viewed_termsofservice');
 		const modal = await this.modalController.create({
-			component: PrivacyPolicyModalComponent,
+			component: privacy ? PrivacyPolicyModalComponent : TermsOfServiceModalComponent,
 		});
-		return modal.present();
-	}
-
-	public async showTermsConditionsModal(): Promise<void> {
-		this.analytics.logEvent('viewed_termsofservice');
-		const modal = await this.modalController.create({
-			component: TermsOfServiceModalComponent,
-		});
-		return modal.present();
+		await modal.present();
 	}
 }

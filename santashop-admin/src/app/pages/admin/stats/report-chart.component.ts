@@ -50,7 +50,7 @@ export class ReportChartComponent {
 
 	public readonly description = computed(() => {
 		const { labels, datasets } = this.chartData();
-		const format = new Intl.NumberFormat(this.language.locale());
+		const format = this.language.numberFormat();
 		const summary = datasets.map(({ label, data }) => {
 			const values = data.map((value, i) => {
 				const key = labels?.[i];

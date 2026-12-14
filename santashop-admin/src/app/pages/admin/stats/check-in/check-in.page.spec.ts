@@ -48,6 +48,20 @@ describe('CheckInPage', () => {
 		expect(component.checkInState().status).toBe('empty');
 	});
 
+	it('does not display an impossible check-in date as attendance on another day', () => {
+		collection.read.mockReturnValue(of({
+			lastUpdated: new Date('2026-03-05T13:00:00Z'),
+			dateTimeCount: [{
+				dateKey: '2026-02-30', date: 30, hour: 11,
+				customerCount: 2, childCount: 3, pregisteredCount: 1, modifiedCount: 1,
+			}],
+		} as CheckInAggregatedStats));
+		component.refresh();
+		expect(component.checkInsByDayHour()[0].datasets[0].label).toBe('Unavailable');
+		expect(component.totalCustomers()).toBe(2);
+		expect(component.attendanceRows()[0][0]).toBe('2026-02-30');
+	});
+
 	it('keeps local September and legacy December attendance separate in charts, rows and totals', () => {
 		const lastUpdated = new Date('2026-12-10T18:00:00Z');
 		const count = fc.integer({ min: 1, max: 99 });

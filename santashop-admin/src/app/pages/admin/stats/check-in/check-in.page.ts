@@ -1,8 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, signal, viewChild } from '@angular/core';
-import { reportDate, ReportCell, ReportLabel } from '../../../../shared/helpers/report-export';
+import { reportLabel, reportDate, type ReportCell } from '../../../../shared/helpers/report-export';
 import { AnnualReport, reportImports } from '../annual-report';
 import { chartHour, chartTotal, reportColors } from '../report-chart';
-import { groupByDay, CheckInAggregatedStats, CheckInDateTimeCount } from '@santashop/models';
+import { calendarDateKey, groupByDay, CheckInAggregatedStats, CheckInDateTimeCount } from '@santashop/models';
 import { IonButton, IonIcon, IonSpinner, IonText, IonTitle, IonToolbar } from '@ionic/angular/standalone';
 import { ChartConfiguration } from 'chart.js';
 import { addIcons } from 'ionicons';
@@ -39,33 +39,14 @@ export class CheckInPage extends AnnualReport {
 	public readonly hasLegacyDateBuckets = computed(() =>
 		this.dateTimeStats().some((entry) => !entry.dateKey),
 	);
-	public readonly attendanceColumns: ReportLabel[] = [
-		{ label: 'Day', description: 'Check-in date in Denver time.' },
-		{
-			label: 'Hour',
-			description: 'Start of the check-in hour, in Denver time.',
-		},
-		{
-			label: 'Shoppers',
-			description: 'Shoppers checked in during this hour.',
-		},
-		{
-			label: 'Children',
-			description: 'Children included with these shoppers.',
-		},
-		{
-			label: 'Registered ahead',
-			description: 'Checked-in shoppers who registered before arriving.',
-		},
-		{
-			label: 'Registered on site',
-			description: 'Checked-in shoppers who registered at the shop.',
-		},
-		{
-			label: 'Changed at check-in',
-			description:
-				'Registrations marked as edited during check-in, before the on-site adjustment.',
-		},
+	public readonly attendanceColumns = [
+		reportLabel('Day', 'Check-in date in Denver time.', 'calendar-date'),
+		reportLabel('Hour', 'Start of the check-in hour, in Denver time.'),
+		reportLabel('Shoppers', 'Shoppers checked in during this hour.'),
+		reportLabel('Children', 'Children included with these shoppers.'),
+		reportLabel('Registered ahead', 'Checked-in shoppers who registered before arriving.'),
+		reportLabel('Registered on site', 'Checked-in shoppers who registered at the shop.'),
+		reportLabel('Changed at check-in', 'Registrations marked as edited during check-in, before the on-site adjustment.'),
 	];
 	public readonly attendanceRows = computed<ReportCell[][]>(() =>
 		this.dateTimeStats()
@@ -89,8 +70,7 @@ export class CheckInPage extends AnnualReport {
 		this.total('modifiedCount'),
 	]);
 	public readonly exportContext = computed<ReportCell[][]>(() => [
-		['Year', this.year],
-		['Updated at (UTC)', this.checkinLastUpdated()?.toISOString()],
+		...this.reportContext(this.checkinLastUpdated()),
 		[
 			'Date notes',
 			this.hasLegacyDateBuckets()
@@ -133,7 +113,7 @@ export class CheckInPage extends AnnualReport {
 		return Array.from(days, ([date, entries]) => ({
 			datasets: [{
 				...this.colorSettings,
-				label: this.formatDateKey(date),
+				label: this.language.calendarDate(date),
 				data: entries.map((entry) => entry[view]),
 				dataSeriesLabels: entries.map(({ hour }) => chartHour(hour)),
 			}],
@@ -152,25 +132,9 @@ export class CheckInPage extends AnnualReport {
 	}
 
 	private getDateKey(entry: CheckInDateTimeCount): string {
-		const dateKey = entry.dateKey;
-		if (
-			dateKey &&
-			/^\d{4}-(0[1-9]|1[0-2])-([0-2]\d|3[01])$/.test(dateKey)
-		) {
-			return dateKey;
-		}
-
-		return `${this.year}-12-${entry.date.toString().padStart(2, '0')}`;
-	}
-
-	private formatDateKey(dateKey: string): string {
-		const [year, month, day] = dateKey.split('-').map(Number);
-		return new Intl.DateTimeFormat(this.language.locale(), {
-			month: 'short',
-			day: 'numeric',
-			year: 'numeric',
-			timeZone: 'UTC',
-		}).format(new Date(Date.UTC(year, month - 1, day)));
+		return entry.dateKey && /^\d{4}-\d{2}-\d{2}$/.test(entry.dateKey)
+			? entry.dateKey
+			: calendarDateKey({ year: this.year, month: 12, day: entry.date });
 	}
 
 	public switchView(): void {

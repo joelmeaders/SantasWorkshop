@@ -128,10 +128,9 @@
 					</p>
 					}
 					<admin-report-table
-						caption="{{ 'Attendance by hour' | adminText }}"
+						caption="Attendance by hour"
 						[columns]="attendanceColumns"
 						[rows]="attendanceRows()"
-						[columnFormats]="{ '0': 'calendar-date' }"
 						[totals]="attendanceTotals()"
 						[filename]="'attendance-by-hour-' + year"
 						[exportContext]="exportContext()"

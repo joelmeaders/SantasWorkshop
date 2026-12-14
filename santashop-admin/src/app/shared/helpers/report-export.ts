@@ -2,7 +2,12 @@ import { downloadText } from './download';
 
 export interface ReportLabel {
 	label: string;
-	description: string;
+	description?: string;
+	format?: 'calendar-date' | 'utc-date-time' | 'percent';
+}
+
+export function reportLabel(label: string, description: string, format?: ReportLabel['format']): ReportLabel {
+	return { label, description, format };
 }
 
 export type ReportCell = string | number | null | undefined | ReportLabel;

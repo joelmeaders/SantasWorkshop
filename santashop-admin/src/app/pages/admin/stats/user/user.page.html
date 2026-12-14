@@ -56,7 +56,7 @@
 			</p>
 			}
 			@for (group of breakdowns; track group.file) {
-				<admin-report-table [caption]="group.caption | adminText"
+				<admin-report-table [caption]="group.caption"
 					[columns]="group.columns" [rows]="group.data.rows()" [totals]="group.data.total()"
 					[filename]="group.file + year" [exportContext]="exportContext()" />
 			}
@@ -74,10 +74,9 @@
 				'Unavailable') | adminText} }}
 			</p>
 			<admin-report-table
-				caption="{{ 'Shopper profiles by day' | adminText }}"
+				caption="Shopper profiles by day"
 				[columns]="signupColumns"
 				[rows]="signupRows()"
-				[columnFormats]="{ '0': 'calendar-date' }"
 				[filename]="'profile-creation-days-' + year"
 				[exportContext]="signupExportContext()"
 			/>

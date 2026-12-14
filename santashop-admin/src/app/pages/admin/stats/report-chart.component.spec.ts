@@ -9,22 +9,13 @@ import { AdminLanguageService } from '../../../shared/preferences/admin-language
 import { AdminThemeService } from '../../../shared/preferences/admin-theme.service';
 
 describe('Admin report chart presentation', () => {
-	const language = signal<'en' | 'es'>('en');
 	const dark = signal(false);
 	beforeEach(() => {
-		language.set('en');
 		dark.set(false);
-		TestBed.configureTestingModule({ providers: [
-			{ provide: AdminLanguageService, useValue: {
-				language,
-				locale: (): string => language() === 'es' ? 'es-US' : 'en-US',
-				text: (value: string): string => language() === 'es' && value === 'Used' ? 'Usados' : value,
-			} },
-			{ provide: AdminThemeService, useValue: { dark } },
-		] });
+		TestBed.configureTestingModule({ providers: [{ provide: AdminThemeService, useValue: { dark } }] });
 	});
 
-	it('translates chart labels without changing source data or real zeros', () => {
+	it('translates chart labels without changing source data or real zeros', async () => {
 		const chart = createComponentWithoutTemplate(ReportChartComponent);
 		const source: ChartData<'doughnut'> = { labels: ['Used'], datasets: [{ label: 'Used', data: [0, 1200] }] };
 		const original = structuredClone(source);
@@ -32,7 +23,7 @@ describe('Admin report chart presentation', () => {
 		chart.setInput('heading', 'Capacity');
 		const english = chart.instance.chartData();
 		expect(chart.instance.description()).toContain('Used 0');
-		language.set('es');
+		await TestBed.inject(AdminLanguageService).setLanguage('es');
 		const spanish = chart.instance.chartData();
 		expect(chart.instance.description()).toContain('Usados 0');
 		expect(spanish.labels).toEqual(['Usados']);
@@ -42,7 +33,7 @@ describe('Admin report chart presentation', () => {
 		expect(source).toEqual(original);
 	});
 
-	it('keeps empty chart labels from overlapping and applies theme changes without animation', () => {
+	it('keeps empty chart labels from overlapping and applies theme changes without animation', async () => {
 		const chart = createComponentWithoutTemplate(ReportChartComponent);
 		const source: ChartOptions<'doughnut'> = { plugins: { legend: { display: false } } };
 		chart.setInput('options', source);
@@ -54,7 +45,7 @@ describe('Admin report chart presentation', () => {
 		expect(display({ ...context, dataIndex: 1 })).toBe(true);
 		expect(light.animation).toBe(false);
 		dark.set(true);
-		language.set('es');
+		await TestBed.inject(AdminLanguageService).setLanguage('es');
 		const changed = chart.instance.chartOptions();
 		expect(changed.locale).toBe('es-US');
 		expect(changed.color).not.toBe(light.color);

@@ -18,11 +18,12 @@ describe('ReportTableComponent', () => {
 	});
 	it('applies calendar, UTC and percentage formats only to matching values', () => {
 		const fixture = createComponentWithoutTemplate(ReportTableComponent);
-		fixture.setInput('columnFormats', {
-			1: 'calendar-date',
-			2: 'utc-date-time',
-			3: 'percent',
-		});
+		fixture.setInput('columns', [
+			'Reference',
+			{ label: 'Day', format: 'calendar-date' },
+			{ label: 'Updated', format: 'utc-date-time' },
+			{ label: 'Rate', format: 'percent' },
+		]);
 		const table = fixture.instance;
 		expect(table.displayCell('2026-12-08', 1)).toBe('Dec 8, 2026');
 		expect(table.displayCell('2026-12-08T00:15:00Z', 2)).toBe(
@@ -39,5 +40,9 @@ describe('ReportTableComponent', () => {
 		expect(table.displayCell(label, 1)).toBe(label.label);
 		expect(table.description(label)).toBe(label.description);
 		expect(table.description(0)).toBeUndefined();
+
+		fixture.setInput('columns', [{ label: 'Rate', format: 'percent' }, 'Reference']);
+		expect(table.displayCell('12%', 0)).toBe('12.0%');
+		expect(table.displayCell('2026-12-08', 1)).toBe('2026-12-08');
 	});
 });

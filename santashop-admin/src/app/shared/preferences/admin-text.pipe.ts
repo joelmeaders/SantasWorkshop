@@ -11,7 +11,7 @@ export class AdminTextPipe implements PipeTransform {
 		if (value == null) return '';
 		if (typeof value === 'function') return value();
 		if (typeof value === 'number')
-			return new Intl.NumberFormat(this.language.locale()).format(value);
+			return this.language.numberFormat().format(value);
 		return this.language.text(value, params);
 	}
 }

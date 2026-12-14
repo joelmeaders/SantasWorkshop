@@ -9,6 +9,7 @@ import { HeaderComponent } from '../../../shared/components/header/header.compon
 import { ReportFreshnessComponent } from '../../../shared/components/report-freshness/report-freshness.component';
 import { ReportTableComponent } from '../../../shared/components/report-table/report-table.component';
 import { getShopSchedule, getStatsCollection } from '../../../shared/helpers';
+import { reportDate, type ReportCell } from '../../../shared/helpers/report-export';
 import { RefreshableReport } from '../../../shared/helpers/refreshable-read';
 import { AdminLanguageService } from '../../../shared/preferences/admin-language.service';
 import { AdminTextPipe } from '../../../shared/preferences/admin-text.pipe';
@@ -55,6 +56,14 @@ export abstract class AnnualReport extends RefreshableReport {
 
 	protected statsForYear<T>(name: string): Observable<T | undefined> {
 		return getStatsCollection<T>(this.httpService).read(name + '-' + this.year);
+	}
+
+	protected reportContext(updatedAt: unknown, source?: string): ReportCell[][] {
+		return [
+			['Year', this.year],
+			...(source ? [['Source', source]] : []),
+			['Updated at (UTC)', reportDate(updatedAt)?.toISOString()],
+		];
 	}
 
 	public selectYear(year: number): void {

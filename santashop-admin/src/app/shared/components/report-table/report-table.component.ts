@@ -109,16 +109,12 @@ export class ReportTableComponent {
 	private readonly language = inject(AdminLanguageService);
 	private readonly formats = computed(() => {
 		const locale = this.language.locale();
-		const utc = { dateStyle: 'medium', timeZone: 'UTC' } as const;
 		return {
-			date: new Intl.DateTimeFormat(locale, utc),
-			timestamp: new Intl.DateTimeFormat(locale, { ...utc, timeStyle: 'short' }),
+			timestamp: new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC', timeStyle: 'short' }),
 			percent: new Intl.NumberFormat(locale, { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 }),
-			number: new Intl.NumberFormat(locale),
 		};
 	});
 
-	public readonly columnFormats = input<Record<number, 'calendar-date' | 'utc-date-time' | 'percent'>>({});
 	public readonly caption = input.required<string>();
 	public readonly columns = input.required<readonly (string | ReportLabel)[]>();
 	public readonly rows = input.required<ReportRows>();
@@ -132,18 +128,21 @@ export class ReportTableComponent {
 	public displayCell(cell: ReportCell, column: number): string {
 		const value = this.cellValue(cell);
 		if (value == null) return this.language.text('Unavailable');
-		if (typeof value === 'number') return this.formats().number.format(value);
-		const format = this.columnFormats()[column];
+		if (typeof value === 'number') return this.language.numberFormat().format(value);
+		const header = this.columns()[column];
+		const format = typeof header === 'object' ? header.format : undefined;
 		if (format === 'percent' && /^\d+(\.\d+)?%$/.test(value)) {
 			return this.formats().percent.format(Number.parseFloat(value) / 100);
 		}
-		if ((format === 'calendar-date' && /^\d{4}-\d{2}-\d{2}$/.test(value)) ||
-			(format === 'utc-date-time' && /^\d{4}-.*Z$/.test(value))) {
+		if (format === 'calendar-date' && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+			return this.language.calendarDate(value);
+		}
+		if (format === 'utc-date-time' && /^\d{4}-.*Z$/.test(value)) {
 			const date = new Date(value);
 			if (!Number.isFinite(date.valueOf()) || date.toISOString().slice(0, 10) !== value.slice(0, 10)) {
 				return this.language.text('Unavailable');
 			}
-			return format === 'calendar-date' ? this.formats().date.format(date) : this.formats().timestamp.format(date) + ' UTC';
+			return this.formats().timestamp.format(date) + ' UTC';
 		}
 		return this.language.text(value);
 	}

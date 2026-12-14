@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed } from '@angular/core';
-import { reportDate, ReportCell, ReportLabel } from '../../../../shared/helpers/report-export';
+import { reportLabel, reportDate, type ReportCell } from '../../../../shared/helpers/report-export';
 import { AnnualReport, reportImports } from '../annual-report';
 import { chartHour, chartTotal, reportColors, reportLabels, sortByCount, totalCount } from '../report-chart';
 import { IonTitle } from '@ionic/angular/standalone';
@@ -36,141 +36,56 @@ export class RegistrationPage extends AnnualReport {
 			: of<DateTimeSlot[]>([]),
 	}));
 
-	public readonly operational = computed(
-		() => this.state().data?.registration?.operational,
-	);
+	public readonly operational = computed(() => this.state().data?.registration?.operational);
+	public readonly outcomeColumns = ['Status', { label: 'Total or rate', format: 'percent' as const }];
 	public readonly outcomeRows = computed<ReportCell[][]>(() => {
 		const data = this.operational();
 		if (!data) return [];
-		const rows: [string, string, ReportCell][] = [
-			[
-				'All registrations',
-				'All saved registrations for this year, including unfinished and canceled registrations.',
-				data.registrationRecords,
-			],
-			[
-				'Completed',
-				'Submitted registrations that have not been canceled.',
-				data.submittedRegistrations,
-			],
-			[
-				'Not finished',
-				'Registrations that have not been submitted or canceled.',
-				data.draftRegistrations,
-			],
-			[
-				'Canceled',
-				'Registrations currently marked as canceled.',
-				data.cancelledRegistrations,
-			],
-			[
-				'Times canceled',
-				'Every saved cancellation, including repeat cancellations of the same registration.',
-				data.recordedCancellationEvents,
-			],
-			[
-				'Checked in',
-				'Completed registrations with a recorded check-in.',
-				data.checkedInRegistrations,
-			],
-			[
-				'Completion rate',
-				'Completed registrations as a share of all saved registrations.',
-				this.formatRate(data.completionRate),
-			],
-			[
-				'Past appointments',
-				'Completed, uncanceled appointments before the report update day (Denver time).',
-				data.pastAppointmentRegistrations,
-			],
-			[
-				'Attended',
-				'Past appointments with a recorded check-in.',
-				data.attendedPastAppointments,
-			],
-			[
-				'No check-in recorded',
-				'Past appointments without a recorded check-in. This does not confirm a no-show.',
-				data.unconfirmedPastAppointments,
-			],
-			[
-				'Check-in status missing',
-				'Past appointments whose older records do not include a check-in status.',
-				data.attendanceStatusUnavailable,
-			],
-			[
-				'Attendance rate',
-				'Past appointments with a check-in, divided by all past appointments.',
-				this.formatRate(data.attendanceRate),
-			],
-			[
-				'Appointment missing',
-				'Completed registrations without a valid appointment in this year.',
-				data.missingAppointmentRegistrations,
-			],
-			[
-				'Submission date needs review',
-				'Registrations with an unreadable submission date or a date after this report update.',
-				data.invalidSubmissionDates,
-			],
+		return [
+			[reportLabel('All registrations',
+				'All saved registrations for this year, including unfinished and canceled registrations.'), data.registrationRecords],
+			[reportLabel('Completed', 'Submitted registrations that have not been canceled.'), data.submittedRegistrations],
+			[reportLabel('Not finished',
+				'Registrations that have not been submitted or canceled.'), data.draftRegistrations],
+			[reportLabel('Canceled', 'Registrations currently marked as canceled.'), data.cancelledRegistrations],
+			[reportLabel('Times canceled',
+				'Every saved cancellation, including repeat cancellations of the same registration.'), data.recordedCancellationEvents],
+			[reportLabel('Checked in', 'Completed registrations with a recorded check-in.'), data.checkedInRegistrations],
+			[reportLabel('Completion rate',
+				'Completed registrations as a share of all saved registrations.'), this.formatRate(data.completionRate)],
+			[reportLabel('Past appointments',
+				'Completed, uncanceled appointments before the report update day (Denver time).'), data.pastAppointmentRegistrations],
+			[reportLabel('Attended', 'Past appointments with a recorded check-in.'), data.attendedPastAppointments],
+			[reportLabel('No check-in recorded',
+				'Past appointments without a recorded check-in. This does not confirm a no-show.'), data.unconfirmedPastAppointments],
+			[reportLabel('Check-in status missing',
+				'Past appointments whose older records do not include a check-in status.'), data.attendanceStatusUnavailable],
+			[reportLabel('Attendance rate',
+				'Past appointments with a check-in, divided by all past appointments.'), this.formatRate(data.attendanceRate)],
+			[reportLabel('Appointment missing',
+				'Completed registrations without a valid appointment in this year.'), data.missingAppointmentRegistrations],
+			[reportLabel('Submission date needs review',
+				'Registrations with an unreadable submission date or a date after this report update.'), data.invalidSubmissionDates],
 		];
-		return rows.map(([label, description, value]) => [
-			{ label, description },
-			value,
-		]);
 	});
-	public readonly appointmentColumns: ReportLabel[] = [
-		{
-			label: 'Appointment',
-			description: 'Scheduled date and time in Denver.',
-		},
-		{
-			label: 'Registrations',
-			description: 'Registrations booked for this appointment.',
-		},
+	public readonly appointmentColumns = [
+		reportLabel('Appointment', 'Scheduled date and time in Denver.'),
+		reportLabel('Registrations', 'Registrations booked for this appointment.'),
 	];
-	public readonly zipColumns: ReportLabel[] = [
-		{
-			label: 'ZIP code',
-			description: 'Home ZIP code from the registration.',
-		},
-		{
-			label: 'Shoppers',
-			description: 'Completed registrations with this ZIP code.',
-		},
-		{
-			label: 'Children',
-			description: 'Children included in those registrations.',
-		},
+	public readonly zipColumns = [
+		reportLabel('ZIP code', 'Home ZIP code from the registration.'),
+		reportLabel('Shoppers', 'Completed registrations with this ZIP code.'),
+		reportLabel('Children', 'Children included in those registrations.'),
 	];
-	public readonly snapshotColumns: ReportLabel[] = [
-		{
-			label: 'Day',
-			description: 'Day this report was saved, in Denver time.',
-		},
-		{
-			label: 'Report updated',
-			description: 'Time the totals were calculated (UTC).',
-		},
-		{
-			label: 'All registrations',
-			description: 'All registrations saved that day.',
-		},
-		{ label: 'Completed', description: 'Submitted and not canceled.' },
-		{
-			label: 'Not finished',
-			description: 'Not yet submitted or canceled.',
-		},
-		{ label: 'Canceled', description: 'Marked as canceled that day.' },
-		{
-			label: 'Checked in',
-			description: 'Completed registrations with a check-in.',
-		},
-		{
-			label: 'Completion rate',
-			description:
-				'Completed registrations divided by all registrations.',
-		},
+	public readonly snapshotColumns = [
+		reportLabel('Day', 'Day this report was saved, in Denver time.', 'calendar-date'),
+		reportLabel('Report updated', 'Time the totals were calculated (UTC).', 'utc-date-time'),
+		reportLabel('All registrations', 'All registrations saved that day.'),
+		reportLabel('Completed', 'Submitted and not canceled.'),
+		reportLabel('Not finished', 'Not yet submitted or canceled.'),
+		reportLabel('Canceled', 'Marked as canceled that day.'),
+		reportLabel('Checked in', 'Completed registrations with a check-in.'),
+		reportLabel('Completion rate', 'Completed registrations divided by all registrations.', 'percent'),
 	];
 	public readonly snapshotRows = computed<ReportCell[][]>(() =>
 		[...(this.state().data?.registration?.dailySnapshots ?? [])]
@@ -206,17 +121,14 @@ export class RegistrationPage extends AnnualReport {
 	public readonly appointmentDisplayRows = computed(() => this.appointments(this.language.locale()));
 	public readonly appointmentTotals = computed(() => ['Total', totalCount(this.familiesBySlots())]);
 
-	private exportContext(schedule?: ScheduleStats): ReportCell[][] {
-		const source = schedule ?? this.state().data?.registration;
-		return [
-			['Year', this.year],
-			['Source', schedule ? 'Saved appointment totals' : 'Nightly registration report'],
-			['Updated at (UTC)', reportDate(source?.calculatedAt)?.toISOString()],
-		];
-	}
-
-	public readonly registrationExportContext = computed(() => this.exportContext());
-	public readonly appointmentExportContext = computed(() => this.exportContext(this.state().data?.schedule));
+	public readonly registrationExportContext = computed(() =>
+		this.reportContext(this.state().data?.registration?.calculatedAt, 'Nightly registration report'),
+	);
+	public readonly appointmentExportContext = computed(() => {
+		const schedule = this.state().data?.schedule;
+		return schedule ? this.reportContext(schedule.calculatedAt, 'Saved appointment totals')
+			: this.registrationExportContext();
+	});
 
 	private formatRate(value: number | undefined): string | undefined {
 		return value !== undefined && Number.isFinite(value) ? (value * 100).toFixed(1) + '%' : undefined;
@@ -358,7 +270,7 @@ export class RegistrationPage extends AnnualReport {
 				formatter: (value, ctx) => {
 					const label = ctx.chart.data.labels?.[ctx.dataIndex];
 					const text = Array.isArray(label) ? label.join(' ') : typeof label === 'string' ? label : '';
-					const count = typeof value === 'number' ? new Intl.NumberFormat(this.language.locale()).format(value) : '';
+					const count = typeof value === 'number' ? this.language.numberFormat().format(value) : '';
 					return `${count} ${text}`;
 				},
 			},

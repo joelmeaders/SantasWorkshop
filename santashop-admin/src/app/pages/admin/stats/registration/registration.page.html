@@ -158,7 +158,7 @@
 				<ion-col size="12">
 					<h2>{{ 'Report details' | adminText }}</h2>
 					<admin-report-table
-						caption="{{ 'Appointments' | adminText }}"
+						caption="Appointments"
 						[columns]="appointmentColumns"
 						[rows]="appointmentRows()"
 						[displayRows]="appointmentDisplayRows()"
@@ -171,7 +171,7 @@
 			<ion-row
 				><ion-col size="12">
 					<admin-report-table
-						caption="{{ 'Registration ZIP codes' | adminText }}"
+						caption="Registration ZIP codes"
 						[columns]="zipColumns"
 						[rows]="zipRows()"
 						[totals]="zipTotals()"
@@ -188,12 +188,9 @@
 						information." | adminText }}
 					</p>
 					<admin-report-table
-						caption="{{
-									'Registration progress' | adminText
-								}}"
-						[columns]="['Status', 'Total or rate']"
+						caption="Registration progress"
+						[columns]="outcomeColumns"
 						[rows]="outcomeRows()"
-						[columnFormats]="{ '1': 'percent' }"
 						[filename]="'registration-outcomes-' + year"
 						[exportContext]="registrationExportContext()"
 					/>
@@ -210,16 +207,9 @@
 						when registrations are removed.' | adminText }}
 					</p>
 					<admin-report-table
-						caption="{{
-									'Daily registration totals' | adminText
-								}}"
+						caption="Daily registration totals"
 						[columns]="snapshotColumns"
 						[rows]="snapshotRows()"
-						[columnFormats]="{
-									'0': 'calendar-date',
-									'1': 'utc-date-time',
-									'7': 'percent',
-								}"
 						[filename]="'registration-snapshots-' + year"
 						[exportContext]="registrationExportContext()"
 					/>

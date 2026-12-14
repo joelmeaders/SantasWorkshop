@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, type Signal } from '@angular/core';
-import { reportDate, ReportCell, ReportLabel } from '../../../../shared/helpers/report-export';
+import { reportLabel, type ReportCell } from '../../../../shared/helpers/report-export';
 import { AnnualReport, reportImports } from '../annual-report';
 import { reportLabels, sortByCount, totalCount } from '../report-chart';
 import { IonToolbar } from '@ionic/angular/standalone';
@@ -23,35 +23,17 @@ export class UserPage extends AnnualReport {
 	public readonly state = this.load(() => this.statsForYear<UserStats>('user'));
 	public readonly userRecord = computed(() => this.state().data);
 
-	public readonly referralColumns: ReportLabel[] = [
-		{
-			label: 'How they heard about us',
-			description: 'The source each shopper chose when signing up.',
-		},
-		{
-			label: 'Shoppers',
-			description: 'Shopper profiles with this answer.',
-		},
+	public readonly referralColumns = [
+		reportLabel('How they heard about us', 'The source each shopper chose when signing up.'),
+		reportLabel('Shoppers', 'Shopper profiles with this answer.'),
 	];
-	public readonly zipColumns: ReportLabel[] = [
-		{
-			label: 'ZIP code',
-			description: 'Home ZIP code from the shopper profile.',
-		},
-		{
-			label: 'Shoppers',
-			description: 'Shopper profiles with this ZIP code.',
-		},
+	public readonly zipColumns = [
+		reportLabel('ZIP code', 'Home ZIP code from the shopper profile.'),
+		reportLabel('Shoppers', 'Shopper profiles with this ZIP code.'),
 	];
-	public readonly signupColumns: ReportLabel[] = [
-		{
-			label: 'Profile created',
-			description: 'Day the shopper profile was created, in Denver time.',
-		},
-		{
-			label: 'Shoppers',
-			description: 'Highest saved count for this profile creation day.',
-		},
+	public readonly signupColumns = [
+		reportLabel('Profile created', 'Day the shopper profile was created, in Denver time.', 'calendar-date'),
+		reportLabel('Shoppers', 'Highest saved count for this profile creation day.'),
 	];
 	private ranking<T extends { count: number }>(
 		source: () => T[] | undefined, label: (row: T) => string,
@@ -79,11 +61,7 @@ export class UserPage extends AnnualReport {
 			.map((entry) => [entry.dateKey, entry.count]),
 	);
 	public readonly exportContext = computed<ReportCell[][]>(() => [
-		['Year', this.year],
-		[
-			'Updated at (UTC)',
-			reportDate(this.userRecord()?.calculatedAt)?.toISOString(),
-		],
+		...this.reportContext(this.userRecord()?.calculatedAt),
 		[
 			'Includes',
 			this.userRecord()?.population === 'all-users'
@@ -92,11 +70,7 @@ export class UserPage extends AnnualReport {
 		],
 	]);
 	public readonly signupExportContext = computed<ReportCell[][]>(() => [
-		['Year', this.year],
-		[
-			'Updated at (UTC)',
-			reportDate(this.userRecord()?.calculatedAt)?.toISOString(),
-		],
+		...this.reportContext(this.userRecord()?.calculatedAt),
 		[
 			'Includes',
 			'Highest saved shopper count for each profile creation day, including profiles later removed',
@@ -143,7 +117,7 @@ export class UserPage extends AnnualReport {
 					...reportLabels,
 					formatter: (_, ctx): string => {
 						const value = ctx.dataset.data[0];
-						const count = typeof value === 'number' ? new Intl.NumberFormat(this.language.locale()).format(value) : '';
+						const count = typeof value === 'number' ? this.language.numberFormat().format(value) : '';
 						const suffix = showShoppers ? ` ${this.language.text('Shoppers')}` : '';
 						return `${count}${suffix} - ${ctx.dataset.label}`;
 					},

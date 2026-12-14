@@ -1,4 +1,5 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
+import { parseCalendarDate } from '@santashop/models';
 import { TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import {
@@ -12,6 +13,11 @@ export type AdminLanguage = 'en' | 'es';
 export class AdminLanguageService {
 	private readonly translate = inject(TranslateService);
 	public readonly language = signal<AdminLanguage>('en');
+	public readonly locale = computed(() => this.language() === 'es' ? 'es-US' : 'en-US');
+	public readonly numberFormat = computed(() => new Intl.NumberFormat(this.locale()));
+	private readonly calendar = computed(() => new Intl.DateTimeFormat(this.locale(), {
+		dateStyle: 'medium', timeZone: 'UTC',
+	}));
 	public readonly changing = signal(false);
 	public readonly loadFailed = signal(false);
 	private sequence = 0;
@@ -73,7 +79,8 @@ export class AdminLanguageService {
 		return this.sources.get(value) ?? value;
 	}
 
-	public locale(): string {
-		return this.language() === 'es' ? 'es-US' : 'en-US';
+	public calendarDate(key: string): string {
+		const date = parseCalendarDate(key);
+		return date ? this.calendar().format(date) : this.text('Unavailable');
 	}
 }

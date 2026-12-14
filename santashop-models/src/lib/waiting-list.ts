@@ -1,3 +1,5 @@
+import type { PublishSettingsRequest, VersionedSettings } from './public-parameters-config';
+
 export const WAITING_LIST_REMOTE_CONFIG_KEY = 'santashop_waiting_list';
 
 export interface WaitingListSettings {
@@ -68,16 +70,8 @@ export interface SetWaitingListMembershipRequest {
 	source?: WaitingListSource;
 }
 
-export interface WaitingListSettingsResponse {
-	settings: WaitingListSettings;
-	etag: string;
-	version: string;
-}
-
-export interface PublishWaitingListSettingsRequest {
-	settings: WaitingListSettings;
-	expectedEtag: string;
-}
+export type WaitingListSettingsResponse = VersionedSettings<WaitingListSettings>;
+export type PublishWaitingListSettingsRequest = PublishSettingsRequest<WaitingListSettings>;
 
 export interface WaitingListEmailPreview {
 	language: 'en' | 'es';

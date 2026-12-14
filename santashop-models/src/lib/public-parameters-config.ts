@@ -7,16 +7,19 @@ export const PUBLIC_PARAMETERS_RETRY_DELAYS_MS = [
 	10_000, 30_000, 60_000, 300_000,
 ] as const;
 
-export interface PublicParametersSettingsResponse {
-	settings: PublicParameters;
+export interface VersionedSettings<T> {
+	settings: T;
 	etag: string;
 	version: string;
 }
 
-export interface PublishPublicParametersRequest {
-	settings: PublicParameters;
+export interface PublishSettingsRequest<T> {
+	settings: T;
 	expectedEtag: string;
 }
+
+export type PublicParametersSettingsResponse = VersionedSettings<PublicParameters>;
+export type PublishPublicParametersRequest = PublishSettingsRequest<PublicParameters>;
 
 export interface PublicParametersStatus {
 	source: 'defaults' | 'remote' | 'local';

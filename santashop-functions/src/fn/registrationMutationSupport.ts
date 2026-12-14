@@ -14,12 +14,13 @@ export interface MutationReceipt {
 	completedOn: Date;
 }
 
-export const requireObject = (value: unknown): Record<string, unknown> => {
+export const requireObject = (value: unknown, keys?: readonly string[]): Record<string, unknown> => {
 	if (typeof value !== 'object' || value === null || Array.isArray(value)) {
 		throw new HttpsError('invalid-argument', 'Request data must be an object.');
 	}
-
-	return value as Record<string, unknown>;
+	const data = value as Record<string, unknown>;
+	if (keys) requireOnlyKeys(data, keys);
+	return data;
 };
 
 export const requireOnlyKeys = (

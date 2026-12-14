@@ -1,47 +1,24 @@
-import { SocialLinksComponent } from '../shared/social-links.component';
-import {
-	ChangeDetectionStrategy,
-	Component,
-	inject,
-	signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { config } from '../../config';
-
-import { LanguageToggleComponent } from '../shared/components/language-toggle/language-toggle.component';
+import { ReactiveFormsModule, FormControl, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import {
+	IonContent, IonGrid, IonRow, IonCol, IonButton, IonIcon, IonNote, IonSpinner, IonCard,
+	IonCardContent, IonCardHeader, IonCardTitle, IonInput,
+} from '@ionic/angular/standalone';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import {
-	IonContent,
-	IonGrid,
-	IonRow,
-	IonCol,
-	IonButton,
-	IonIcon,
-	IonNote,
-	IonSpinner,
-	IonCard,
-	IonCardContent,
-	IonCardHeader,
-	IonCardTitle,
-	IonInput,
-	LoadingController,
-} from '@ionic/angular/standalone';
+	AnalyticsWrapper, AppStateService, AuthService, ErrorHandlerService, newAuthForm, trackAnalyticsOperation,
+} from '@santashop/core/customer';
+import type { Auth } from '@santashop/models';
 import { addIcons } from 'ionicons';
 import { arrowBackSharp } from 'ionicons/icons';
-import {
-	AppStateService,
-	AnalyticsWrapper,
-	trackAnalyticsOperation,
-	AuthService,
-	ErrorHandlerService,
-	newAuthForm,
-} from '@santashop/core/customer';
-import { ReactiveFormsModule, FormControl, Validators } from '@angular/forms';
-import { Auth } from '@santashop/models';
-import { map } from 'rxjs/operators';
-
+import { map } from 'rxjs';
+import { config } from '../../config';
+import { LanguageToggleComponent } from '../shared/components/language-toggle/language-toggle.component';
+import { CustomerDialogs } from '../shared/customer-dialogs';
 import { PasswordToggleDirective } from '../shared/password-toggle.directive';
+import { SocialLinksComponent } from '../shared/social-links.component';
 
 @Component({
 	selector: 'app-home',
@@ -49,25 +26,9 @@ import { PasswordToggleDirective } from '../shared/password-toggle.directive';
 	styleUrls: ['home.page.scss'],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	imports: [
-		SocialLinksComponent,
-		PasswordToggleDirective,
-		IonContent,
-		IonGrid,
-		IonRow,
-		IonCol,
-		IonButton,
-		IonIcon,
-		IonNote,
-		IonSpinner,
-		IonCard,
-		IonCardContent,
-		IonCardHeader,
-		IonCardTitle,
-		IonInput,
-		LanguageToggleComponent,
-		RouterLink,
-		ReactiveFormsModule,
-		TranslateModule,
+		SocialLinksComponent, PasswordToggleDirective, LanguageToggleComponent, RouterLink, ReactiveFormsModule,
+		TranslateModule, IonContent, IonGrid, IonRow, IonCol, IonButton, IonIcon, IonNote, IonSpinner, IonCard,
+		IonCardContent, IonCardHeader, IonCardTitle, IonInput,
 	],
 })
 export class HomePage {
@@ -75,7 +36,7 @@ export class HomePage {
 	private readonly analytics = inject(AnalyticsWrapper);
 	private readonly authService = inject(AuthService);
 	private readonly errorHandler = inject(ErrorHandlerService);
-	private readonly loadingController = inject(LoadingController);
+	private readonly dialogs = inject(CustomerDialogs);
 	private readonly route = inject(ActivatedRoute);
 	private readonly router = inject(Router);
 	private readonly translate = inject(TranslateService);
@@ -107,30 +68,19 @@ export class HomePage {
 	public async onSignIn(): Promise<void> {
 		if (this.signInForm.invalid) return;
 
-		const loader = await this.loadingController.create({
-			message: 'Signing in...',
-		});
-		await loader.present();
-
-		try {
-			await trackAnalyticsOperation(this.analytics, 'sign_in', () => this.authService.login(this.signInForm.getRawValue() as Auth));
-			const requestedUrl = this.route.snapshot.queryParamMap.get('returnUrl');
-			const returnUrl = requestedUrl?.startsWith('/pre-registration/')
-				? requestedUrl
-				: '/pre-registration/overview';
-			await this.router.navigateByUrl(returnUrl);
-		} catch {
-			await this.errorHandler.handleError(
-				{
-					code: 'auth/sign-in-failed',
-					message: 'Authentication failed',
+		await this.dialogs.whileLoading('Signing in...', async () => {
+			try {
+				const credentials = this.signInForm.getRawValue() as Auth;
+				await trackAnalyticsOperation(this.analytics, 'sign_in', () => this.authService.login(credentials));
+				const url = this.route.snapshot.queryParamMap.get('returnUrl');
+				await this.router.navigateByUrl(url?.startsWith('/pre-registration/') ? url : '/pre-registration/overview');
+			} catch {
+				await this.errorHandler.handleError({
+					code: 'auth/sign-in-failed', message: 'Authentication failed',
 					details: this.translate.instant('SIGNIN.INVALID_CREDENTIALS'),
-				},
-				this.translate.instant('SIGNIN.UNABLE_TO_SIGN_IN'),
-			);
-		} finally {
-			await loader.dismiss().catch(() => false);
-		}
+				}, this.translate.instant('SIGNIN.UNABLE_TO_SIGN_IN'));
+			}
+		});
 	}
 
 	public async resetPassword(): Promise<void> {

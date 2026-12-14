@@ -4,7 +4,6 @@ import { Router } from '@angular/router';
 import {
 	ErrorHandlerService, AuthService, FireRepoLite, AnalyticsWrapper, trackAnalyticsOperation, FunctionsWrapper, newAuthForm,
 } from '@santashop/core';
-import { LoadingController } from '@ionic/angular/standalone';
 import { COLLECTION_SCHEMA, User, ChangeUserInfo, IError } from '@santashop/models';
 import {
 	BehaviorSubject, combineLatest, Subject, of, defer, catchError, startWith, map, shareReplay, switchMap, takeUntil,
@@ -23,7 +22,6 @@ export class ProfilePageService implements OnDestroy {
 	private readonly functions = inject(FunctionsWrapper);
 	private readonly errorHandler = inject(ErrorHandlerService);
 	private readonly dialogs = inject(CustomerDialogs);
-	private readonly loadingController = inject(LoadingController);
 	private readonly router = inject(Router);
 	private readonly analytics = inject(AnalyticsWrapper);
 
@@ -87,26 +85,20 @@ export class ProfilePageService implements OnDestroy {
 		const newInfo = this.profileForm.value as ChangeUserInfo;
 		const version = this.profileVersion;
 
-		const loader = await this.loadingController.create({ message: 'Updating account...' });
-		await loader.present();
-		try {
-			await trackAnalyticsOperation(this.analytics, 'profile_update', () =>
-				this.functions.changeAccountInformation(newInfo),
-			);
-			this.analytics.logEvent('profile_update_info');
-			await this.authService.refreshCurrentUser();
-			if (version !== this.profileVersion) return;
-			this.profileUpdates$.next({
-				...this.profileUpdates$.value,
-				...newInfo,
-				zipCode: newInfo.zipCode,
-			});
-			this.router.navigate(['/pre-registration/profile']);
-		} catch (error) {
-			await this.errorHandler.handleError(error as IError);
-		} finally {
-			await loader.dismiss().catch(() => false);
-		}
+		await this.dialogs.whileLoading('Updating account...', async () => {
+			try {
+				await trackAnalyticsOperation(this.analytics, 'profile_update', () =>
+					this.functions.changeAccountInformation(newInfo),
+				);
+				this.analytics.logEvent('profile_update_info');
+				await this.authService.refreshCurrentUser();
+				if (version !== this.profileVersion) return;
+				this.profileUpdates$.next({ ...this.profileUpdates$.value, ...newInfo });
+				void this.router.navigate(['/pre-registration/profile']);
+			} catch (error) {
+				await this.errorHandler.handleError(error as IError);
+			}
+		});
 	}
 
 	public async changeEmailAddress(): Promise<void> {

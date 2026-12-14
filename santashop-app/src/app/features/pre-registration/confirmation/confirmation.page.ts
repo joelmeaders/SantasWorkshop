@@ -5,7 +5,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { AnalyticsWrapper, trackAnalyticsOperation, ErrorHandlerService, AppStateService, TimeSlotPipe } from '@santashop/core';
 import {
-	LoadingController, ModalController, IonContent, IonGrid, IonRow, IonCol, IonCard, IonText, IonButton, IonItem,
+	ModalController, IonContent, IonGrid, IonRow, IonCol, IonCard, IonText, IonButton, IonItem,
 } from '@ionic/angular/standalone';
 import { CustomerDialogs } from '../../../shared/customer-dialogs';
 import { requiresAppointmentReview, sameAppointment } from '../appointment-availability';
@@ -36,7 +36,6 @@ export class ConfirmationPage {
 	private appointmentIntent?: { mutationId: string; slot: DateTimeSlot };
 
 	public readonly viewService = inject(PreRegistrationService);
-	private readonly loadingController = inject(LoadingController);
 	private readonly destroyRef = inject(DestroyRef);
 	private readonly dialogs = inject(CustomerDialogs);
 	private readonly modalController = inject(ModalController);
@@ -166,23 +165,20 @@ export class ConfirmationPage {
 		onSuccess: () => Promise<void>,
 	): Promise<void> {
 		const changing = operation === 'appointment_change';
-		const loader = await this.loadingController.create({
-			message: this.translateService.instant(changing
-				? 'CONFIRMATION.UPDATING_REGISTRATION' : 'CONFIRMATION.CANCELLING_REGISTRATION'),
+		const message = this.translateService.instant(changing
+			? 'CONFIRMATION.UPDATING_REGISTRATION' : 'CONFIRMATION.CANCELLING_REGISTRATION');
+		await this.dialogs.whileLoading(message, async () => {
+			try {
+				if (!this.isCurrentIdentity(uid)) return;
+				await trackAnalyticsOperation(this.analytics, operation, mutate);
+				if (this.isCurrentIdentity(uid)) await onSuccess();
+			} catch (error) {
+				const problem = changing && requiresAppointmentReview(error)
+					? { message: this.translateService.instant('OVERVIEW.APPOINTMENT_REVIEW_REQUIRED') }
+					: error;
+				await this.errorHandler.handleError(problem as IError);
+			}
 		});
-		await loader.present();
-		try {
-			if (!this.isCurrentIdentity(uid)) return;
-			await trackAnalyticsOperation(this.analytics, operation, mutate);
-			if (this.isCurrentIdentity(uid)) await onSuccess();
-		} catch (error) {
-			const problem = changing && requiresAppointmentReview(error)
-				? { message: this.translateService.instant('OVERVIEW.APPOINTMENT_REVIEW_REQUIRED') }
-				: error;
-			await this.errorHandler.handleError(problem as IError);
-		} finally {
-			await loader.dismiss().catch(() => false);
-		}
 	}
 
 	private isCurrentIdentity(identity: string | undefined): boolean {

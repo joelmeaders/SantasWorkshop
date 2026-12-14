@@ -9,7 +9,6 @@ import {
 import { ReactiveFormsModule } from '@angular/forms';
 import type { Child, DateTimeSlot } from '@santashop/models';
 import {
-	dateToCalendarString,
 	NiceFormErrorPipe,
 	TimeSlotPipe,
 } from '@santashop/core';
@@ -30,12 +29,8 @@ import {
 	IonList,
 } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
-import {
-	checkmarkCircleOutline,
-	manOutline,
-	womanOutline,
-	happyOutline,
-} from 'ionicons/icons';
+import { checkmarkCircleOutline } from 'ionicons/icons';
+import { RegistrationChildrenComponent } from '../../registration-children.component';
 import { changeEmailForm } from '../../profile/profile.form';
 
 export interface EmailUpdateRequest {
@@ -51,7 +46,7 @@ export interface EmailUpdateRequest {
 	imports: [
 		ReactiveFormsModule,
 		NiceFormErrorPipe,
-		LocalizedDatePipe,
+		RegistrationChildrenComponent, LocalizedDatePipe,
 		TimeSlotPipe,
 		TranslateModule,
 		IonBadge,
@@ -69,7 +64,6 @@ export interface EmailUpdateRequest {
 	],
 })
 export class SubmitCardComponent {
-	public readonly calendarDate = dateToCalendarString;
 	public readonly children = input<Child[]>([]);
 	public readonly dateTimeSlot = input<DateTimeSlot | null | undefined>();
 	public readonly emailAddress = input('');
@@ -84,12 +78,7 @@ export class SubmitCardComponent {
 	public readonly changeEmailForm = changeEmailForm();
 
 	constructor() {
-		addIcons({
-			checkmarkCircleOutline,
-			manOutline,
-			womanOutline,
-			happyOutline,
-		});
+		addIcons({ checkmarkCircleOutline });
 		effect(() => {
 			if (
 				typeof window !== 'undefined' &&

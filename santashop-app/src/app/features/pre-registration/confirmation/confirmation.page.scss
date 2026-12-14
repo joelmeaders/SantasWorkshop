@@ -93,21 +93,6 @@
 	width: 100%;
 }
 
-.children-ticket-list {
-	background: rgba(229, 169, 47, 0.08);
-	border: 1px solid rgba(229, 169, 47, 0.26);
-	border-radius: var(--santa-radius-md);
-	margin: 1rem clamp(1rem, 4vw, 2rem);
-	padding: 0.75rem;
-	text-align: start;
-}
-
-.children-ticket-list ion-item {
-	--border-radius: var(--santa-radius-sm);
-	border-radius: var(--santa-radius-sm);
-	margin-block: 0.35rem;
-}
-
 .event-information {
 	background: linear-gradient(135deg, rgba(23, 100, 71, 0.08), rgba(255, 255, 255, 0.7));
 	border-top: 0.35rem solid var(--santa-evergreen);
@@ -151,8 +136,7 @@
 		flex: 1 1 100%;
 	}
 
-	.ticket-detail,
-	.children-ticket-list {
+	.ticket-detail {
 		margin-inline: 0.75rem;
 	}
 }

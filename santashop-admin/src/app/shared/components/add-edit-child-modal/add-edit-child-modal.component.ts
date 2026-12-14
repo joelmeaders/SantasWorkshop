@@ -6,7 +6,7 @@ import {
 	AlertController, ModalController, IonHeader, IonToolbar, IonTitle, IonButton, IonContent,
 	IonListHeader, IonNote, IonItemDivider, IonLabel, IonItem, IonInput, IonRadioGroup, IonRadio,
 } from '@ionic/angular/standalone';
-import { Child, AgeGroup, ToyType } from '@santashop/models';
+import { Child, AgeGroup, ToyType, childAgeGroup } from '@santashop/models';
 import {
 	yyyymmddToLocalDate, getAgeFromDate, MAX_BIRTHDATE, MIN_BIRTHDATE, PROGRAM_YEAR, dateToCalendarString,
 } from '@santashop/core/admin/firestore';
@@ -78,55 +78,24 @@ export class AddEditChildModalComponent implements OnInit {
 		});
 	}
 
-	public setInfant(value: boolean): void {
-		if (!this.form) return;
-		this.isInfant.set(value);
+	public async birthdaySelected(event?: { detail?: { value?: string | null } }): Promise<void> {
+		const value = event?.detail?.value;
+		if (!value?.startsWith('2')) return;
 
-		const toyTypeControl = this.form.controls['toyType'];
-		const ageGroupControl = this.form.controls['ageGroup'];
-
-		if (value) {
-			toyTypeControl.setValue(ToyType.infant);
-			ageGroupControl.setValue(AgeGroup.age02);
-		}
-	}
-
-	public async birthdaySelected(event?: {
-		detail?: { value?: string | null };
-	}): Promise<void> {
-		if (!this.form) return;
-
-		const yyyymmdd = event?.detail?.value;
-
-		if (!yyyymmdd) return;
-		if (yyyymmdd[0]?.toString() !== '2') return;
-
-		const dateOfBirth = yyyymmddToLocalDate(yyyymmdd);
-		const ageInYears = getAgeFromDate(
-			dateOfBirth,
-			MAX_BIRTHDATE(this.programYear),
-		);
-		let ageGroup: AgeGroup | undefined;
-		const wasInfant = this.isInfant();
-
-		if (ageInYears >= 0 && ageInYears < 3) {
-			this.setInfant(true);
-			return;
-		} else if (ageInYears >= 3 && ageInYears < 6) {
-			ageGroup = AgeGroup.age35;
-		} else if (ageInYears >= 6 && ageInYears < 9) {
-			ageGroup = AgeGroup.age68;
-		} else if (ageInYears >= 9 && ageInYears < 12) {
-			ageGroup = AgeGroup.age911;
-		} else {
+		const age = getAgeFromDate(yyyymmddToLocalDate(value), MAX_BIRTHDATE(this.programYear));
+		const group = childAgeGroup(age);
+		const controls = this.form.controls;
+		if (!group) {
 			await this.childTooOldAlert();
-			this.form.controls['dateOfBirth'].setValue(undefined);
+			controls['dateOfBirth'].setValue(undefined);
 			return;
 		}
 
-		this.form.controls['ageGroup'].setValue(ageGroup);
-		this.isInfant.set(false);
-		if (wasInfant) this.form.controls['toyType'].setValue(undefined);
+		const infant = group === AgeGroup.age02;
+		if (infant) controls['toyType'].setValue(ToyType.infant);
+		else if (this.isInfant()) controls['toyType'].setValue(undefined);
+		controls['ageGroup'].setValue(group);
+		this.isInfant.set(infant);
 	}
 
 	private async childTooOldAlert(): Promise<void> {

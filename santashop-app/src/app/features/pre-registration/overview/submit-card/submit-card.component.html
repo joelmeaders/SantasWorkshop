@@ -36,48 +36,7 @@
 			</div>
 		} @else {
 			<p>{{ 'SUBMIT.CONFIRM_ADDED_CHILDREN' | translate }}</p>
-			<ion-list
-				class="submission-children-list"
-				[attr.aria-label]="'OVERVIEW.CHILDREN_TO_SUBMIT' | translate"
-			>
-				@for (child of children(); track child.id) {
-					<ion-item lines="none">
-						@if (child.toyType === 'boys') {
-							<ion-icon
-								name="man-outline"
-								slot="start"
-								aria-hidden="true"
-							/>
-						}
-						@if (child.toyType === 'girls') {
-							<ion-icon
-								name="woman-outline"
-								slot="start"
-								aria-hidden="true"
-							/>
-						}
-						@if (child.toyType === 'infants') {
-							<ion-icon
-								name="happy-outline"
-								slot="start"
-								aria-hidden="true"
-							/>
-						}
-						<ion-label
-							><strong
-								>{{ child.firstName }}
-								{{ child.lastName }}</strong
-							>
-							<p>
-								{{
-									(child.dateOfBirth ? calendarDate(child.dateOfBirth) : undefined)
-										| localizedDate: 'longDate'
-								}}
-							</p></ion-label
-						>
-					</ion-item>
-				}
-			</ion-list>
+			<app-registration-children mode="review" [children]="children()" />
 			@if (slot) {
 				<p>{{ 'SUBMIT.CONFIRM_DATE_TIME' | translate }}</p>
 				<ion-item lines="none"

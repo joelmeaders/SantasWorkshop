@@ -17,75 +17,8 @@
 				{{ 'OVERVIEW.CHILD_GUIDANCE' | translate }}
 			</p>
 			@if (childCount()) {
-				<ion-list
-					class="children-list"
-					[attr.aria-label]="
-						'OVERVIEW.REGISTERED_CHILDREN' | translate
-					"
-				>
-					@for (
-						child of children();
-						track child.id;
-						let isLast = $last
-					) {
-						<ion-item
-							[attr.data-child-id]="child.id"
-							[button]="true"
-							[detail]="true"
-							[lines]="isLast ? 'none' : 'full'"
-							(click)="editChild(child)"
-							[disabled]="busy()"
-						>
-							@if (child.toyType === 'boys') {
-								<ion-icon
-									name="man-outline"
-									slot="start"
-									aria-hidden="true"
-								/>
-							}
-							@if (child.toyType === 'girls') {
-								<ion-icon
-									name="woman-outline"
-									slot="start"
-									aria-hidden="true"
-								/>
-							}
-							@if (child.toyType === 'infants') {
-								<ion-icon
-									name="happy-outline"
-									slot="start"
-									aria-hidden="true"
-								/>
-							}
-							@if (!child.toyType) {
-								<ion-icon
-									name="alert-circle"
-									color="danger"
-									slot="start"
-									aria-hidden="true"
-								/>
-							}
-							<ion-label class="ion-text-wrap">
-								<h2>
-									{{ child.firstName }} {{ child.lastName }}
-								</h2>
-								<p>
-									{{
-										(child.dateOfBirth
-											? calendarDate(child.dateOfBirth)
-											: undefined
-										) | localizedDate: 'longDate'
-									}}
-								</p>
-								@if (!child.toyType) {
-									<ion-note color="danger">{{
-										'CHILDREN.INVALID_TOYTYPE' | translate
-									}}</ion-note>
-								}
-							</ion-label>
-						</ion-item>
-					}
-				</ion-list>
+				<app-registration-children mode="edit" [children]="children()" [busy]="busy()"
+					(edit)="editChild($event)" />
 			}
 
 			@if (!editorOpen()) {

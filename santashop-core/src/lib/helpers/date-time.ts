@@ -54,16 +54,4 @@ export const yyyymmddToLocalDate = (isoString: string): Date => {
 	return new Date(year, month - 1, day);
 };
 
-export const getAgeFromDate = (birthday: Date, fromDate: Date): number => {
-	const today = fromDate;
-	let thisYear = 0;
-
-	const monthCheck = today.getMonth() < birthday.getMonth();
-	const noTimeForThis =
-		today.getMonth() === birthday.getMonth() &&
-		today.getDate() < birthday.getDate();
-
-	if (monthCheck || noTimeForThis) thisYear = 1;
-
-	return today.getFullYear() - birthday.getFullYear() - thisYear;
-};
+export { ageOn as getAgeFromDate } from '@santashop/models';

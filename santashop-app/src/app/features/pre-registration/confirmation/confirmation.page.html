@@ -150,68 +150,7 @@
 								</div>
 							</ion-item>
 
-
-
-							<ion-list class="children-ticket-list">
-								<ion-item lines="none">
-									<p>
-										<ion-text color="xmasred">
-											<strong
-												>{{ "CHILDREN.YOUR_CHILDREN" |
-												translate }}</strong
-											>
-										</ion-text>
-										<br />
-									</p>
-								</ion-item>
-								@if ( children(); as children
-								) { @for (child of children; track child) {
-								<ion-item
-									[class]="{
-											'infant-style':
-												child.toyType === 'infants',
-											'boys-style':
-												child.toyType === 'boys',
-											'girls-style':
-												child.toyType === 'girls'
-										}"
-									lines="none"
-								>
-									@if (child.toyType === 'boys') {
-									<ion-icon
-										name="man-outline"
-										size="large"
-										slot="start"
-										aria-hidden="true"
-									/>
-									} @if (child.toyType === 'girls') {
-									<ion-icon
-										name="woman-outline"
-										size="large"
-										slot="start"
-										aria-hidden="true"
-									/>
-									} @if (child.toyType === 'infants') {
-									<ion-icon
-										name="happy-outline"
-										size="large"
-										slot="start"
-										aria-hidden="true"
-									/>
-									}
-									<ion-card-header>
-										<ion-card-title>
-											{{ child.firstName }} {{
-											child.lastName }}
-										</ion-card-title>
-										<ion-card-subtitle>
-											{{ (child.dateOfBirth ? calendarDate(child.dateOfBirth) : undefined) |
-											localizedDate: 'longDate' }}
-										</ion-card-subtitle>
-									</ion-card-header>
-								</ion-item>
-								} }
-							</ion-list>
+							<app-registration-children mode="ticket" [children]="children()" />
 
 							<section
 								#eventInformation

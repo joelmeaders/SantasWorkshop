@@ -1,6 +1,6 @@
 import { HttpsError } from 'firebase-functions/v2/https';
 import type { Child, DateTimeSlot, PublicParameters, Registration } from '../models';
-import { AgeGroup, ToyType } from '../models';
+import { AgeGroup, ToyType, childAgeGroup } from '../models';
 import {
 	PROGRAM_YEAR,
 	SHOP_TIME_ZONE,
@@ -206,23 +206,12 @@ const requireBirthDate = (value: unknown): Date => {
 	return normalizedDate;
 };
 
+// Birth dates are normalized to UTC calendar days. Everyone has had their
+// birthday by the program's December 31 cutoff.
 const ageGroupFor = (birthDate: Date): AgeGroup => {
-	const asOf = toUtcCalendarDate(PROGRAM_YEAR, 12, 31) as Date;
-	let age = asOf.getUTCFullYear() - birthDate.getUTCFullYear();
-	if (
-		asOf.getUTCMonth() < birthDate.getUTCMonth() ||
-		(asOf.getUTCMonth() === birthDate.getUTCMonth() &&
-			asOf.getUTCDate() < birthDate.getUTCDate())
-	) {
-		age -= 1;
-	}
-	if (age < 0 || age >= 12) {
-		throw new HttpsError('invalid-argument', 'Child is not within the eligible age range.');
-	}
-	if (age < 3) return AgeGroup.age02;
-	if (age < 6) return AgeGroup.age35;
-	if (age < 9) return AgeGroup.age68;
-	return AgeGroup.age911;
+	const group = childAgeGroup(PROGRAM_YEAR - birthDate.getUTCFullYear());
+	if (!group) throw new HttpsError('invalid-argument', 'Child is not within the eligible age range.');
+	return group;
 };
 
 const requireToyType = (value: unknown, ageGroup: AgeGroup): ToyType => {

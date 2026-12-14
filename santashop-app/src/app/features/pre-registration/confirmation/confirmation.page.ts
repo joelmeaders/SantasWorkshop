@@ -15,7 +15,6 @@ import {
 	trackAnalyticsOperation,
 	ErrorHandlerService,
 	AppStateService,
-	dateToCalendarString,
 	TimeSlotPipe,
 } from '@santashop/core';
 import {
@@ -30,18 +29,12 @@ import {
 	IonText,
 	IonButton,
 	IonItem,
-	IonList,
-	IonIcon,
-	IonCardHeader,
-	IonCardTitle,
-	IonCardSubtitle,
 } from '@ionic/angular/standalone';
 import { IError, DateTimeSlot } from '@santashop/models';
 import { TranslateService, TranslateModule } from '@ngx-translate/core';
 import { PreRegistrationService } from '../../../core';
 import { LocalizedDatePipe } from '../../../shared/pipes/localized-date.pipe';
-import { addIcons } from 'ionicons';
-import { manOutline, womanOutline, happyOutline } from 'ionicons/icons';
+import { RegistrationChildrenComponent } from '../registration-children.component';
 import { ChangeDatetimeModalComponent } from './change-datetime-modal/change-datetime-modal.component';
 import { DateTimeSlotsService } from './date-time-slots.service';
 import { firstValueFrom } from 'rxjs';
@@ -53,7 +46,7 @@ import { firstValueFrom } from 'rxjs';
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	providers: [DateTimeSlotsService],
 	imports: [
-		LocalizedDatePipe,
+		RegistrationChildrenComponent, LocalizedDatePipe,
 		TranslateModule,
 		IonContent,
 		IonGrid,
@@ -63,11 +56,6 @@ import { firstValueFrom } from 'rxjs';
 		IonText,
 		IonButton,
 		IonItem,
-		IonList,
-		IonIcon,
-		IonCardHeader,
-		IonCardTitle,
-		IonCardSubtitle,
 		TimeSlotPipe,
 	],
 })
@@ -85,7 +73,6 @@ export class ConfirmationPage {
 		}
 	}
 
-	public readonly calendarDate = dateToCalendarString;
 	public readonly viewService = inject(PreRegistrationService);
 	private readonly loadingController = inject(LoadingController);
 	private readonly destroyRef = inject(DestroyRef);
@@ -128,10 +115,6 @@ export class ConfirmationPage {
 	public readonly allowCancelRegistration = computed(
 		() => this.allowCancel() && this.hasCheckedIn() === false,
 	);
-
-	constructor() {
-		addIcons({ manOutline, womanOutline, happyOutline });
-	}
 
 	public get encodedEventAddress(): string {
 		return encodeURIComponent(

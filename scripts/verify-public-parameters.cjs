@@ -1,5 +1,4 @@
-const fs = require('node:fs');
-const path = require('node:path');
+const { verifyJsonFiles } = require('./verify-functions-input.cjs');
 const {
 	PUBLIC_PARAMETERS_REMOTE_CONFIG_KEY, jsonParameter, jsonDefault, parsePublicParametersJson,
 } = require('../santashop-models/src/lib/remote-config.ts');
@@ -22,19 +21,8 @@ const verifyPublicParameters = (input) => {
 module.exports = { findManagedParameter, verifyPublicParameters };
 
 if (require.main === module) {
-	try {
-		if (!process.argv[2])
-			throw new Error(
-				'Usage: node scripts/verify-public-parameters.cjs <remote-config-template.json>',
-			);
-		const result = verifyPublicParameters(
-			JSON.parse(fs.readFileSync(path.resolve(process.argv[2]), 'utf8')),
-		);
-		console.log(
-			`Verified complete Remote Config public settings (version ${result.version || 'candidate'}).`,
-		);
-	} catch (error) {
-		console.error(error instanceof Error ? error.message : String(error));
-		process.exitCode = 1;
-	}
+	verifyJsonFiles(['remote-config-template'], (template) => {
+		const { version } = verifyPublicParameters(template);
+		return `Verified complete Remote Config public settings (version ${version || 'candidate'}).`;
+	});
 }

@@ -184,6 +184,34 @@ describe('Functions managed deployment resources', () => {
 		});
 	});
 
+	it('rejects duplicate names even when the total number of jobs or queues is correct', () => {
+		const jobs = validInput();
+		jobs.schedulerJobs[1] = jobs.schedulerJobs[0];
+		expect(() => resources.verifyManagedResources(jobs)).toThrow('Cloud Scheduler jobs');
+		const queues = validInput();
+		queues.taskQueues[1] = queues.taskQueues[0];
+		expect(() => resources.verifyManagedResources(queues)).toThrow('Cloud Tasks queues');
+	});
+
+	it('ignores unrelated jobs and queues without overlooking unexpected Firebase jobs', () => {
+		const input = validInput();
+		input.schedulerJobs.push({ name: 'manual-schedule' });
+		input.taskQueues.push({ name: 'other-queue' });
+		expect(resources.verifyManagedResources(input)).toEqual({
+			schedulerJobs: 6, taskQueues: 2, eventarcTriggers: 3,
+		});
+	});
+
+	it.each([
+		['maximum attempts', { retryConfig: { maxAttempts: 3 } }],
+		['maximum concurrent dispatches', { rateLimits: { maxConcurrentDispatches: 2, maxDispatchesPerSecond: 1 } }],
+		['maximum dispatches per second', { rateLimits: { maxConcurrentDispatches: 1, maxDispatchesPerSecond: 2 } }],
+	] as const)('enforces the waiting list worker %s', (problem, change) => {
+		const input = validInput();
+		input.taskQueues[0] = { ...(input.taskQueues[0] as object), ...change };
+		expect(() => resources.verifyManagedResources(input)).toThrow(problem);
+	});
+
 	it('rejects a missing Firebase-managed task queue', () => {
 		const input = validInput();
 		input.taskQueues = [];

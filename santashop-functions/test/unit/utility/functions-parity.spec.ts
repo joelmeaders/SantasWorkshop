@@ -46,6 +46,12 @@ describe('Functions deployment parity', () => {
 		).toEqual({ missing: ['missing'], unexpected: ['retired'] });
 	});
 
+	it('rejects a second deployed function with the same id', () => {
+		const source = 'export const current = onCall({}, handler);';
+		const actual = [{ id: 'current', region: 'us-central1' }, { id: 'current', region: 'us-east1' }];
+		expect(() => parity.verifyFunctionsParity(source, actual)).toThrow('Unexpected: current');
+	});
+
 	it('passes only when production exports and live functions match', () => {
 		const source = 'export const current = onCall({}, handler);';
 		expect(

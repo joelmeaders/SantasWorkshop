@@ -1,80 +1,31 @@
-import { AdminLanguageService } from '../../../../shared/preferences/admin-language.service';
-import { createAdminAlert } from '../../../../shared/preferences/admin-overlays';
-import { AdminTextPipe } from '../../../../shared/preferences/admin-text.pipe';
-import { ChangeDetectorRef } from '@angular/core';
 import {
-	MAX_TEMPLATE_FILE_BYTES,
-	parseTemplatePackage,
-	serializeTemplatePackage,
-	validateTemplateHtml,
-} from './email-template-transfer';
-import {
-	AfterViewInit,
-	ChangeDetectionStrategy,
-	Component,
-	ElementRef,
-	ViewChild,
-	inject,
-	signal,
+	AfterViewInit, ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, ViewChild, inject, signal,
 } from '@angular/core';
-import {
-	ReactiveFormsModule,
-	UntypedFormArray,
-	UntypedFormControl,
-	UntypedFormGroup,
-	Validators,
-} from '@angular/forms';
+import { NonNullableFormBuilder, ReactiveFormsModule, UntypedFormArray, UntypedFormGroup, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
-import type {
-	EmailTemplateDetail,
-	EmailTemplateDeliveryProfile,
-	EmailTemplateFieldDefinition,
-	EmailTemplateRevision,
-	EmailTemplateSummary,
-	SaveEmailTemplateRevisionRequest,
-	SendTestEmailTemplateRequest,
+import {
+	EMAIL_TEMPLATE_DELIVERY_PROFILES as DELIVERY_PROFILES, EMAIL_TEMPLATE_RUNTIME_FIELDS as RUNTIME_FIELDS,
+	type EmailTemplateContent, type EmailTemplateDetail, type EmailTemplateDeliveryProfile,
+	type EmailTemplateFieldDefinition, type EmailTemplateRevision, type EmailTemplateSummary,
+	type SaveEmailTemplateRevisionRequest,
 } from '@santashop/models';
 import {
-	EMAIL_TEMPLATE_DELIVERY_PROFILES as DELIVERY_PROFILES,
-	EMAIL_TEMPLATE_RUNTIME_FIELDS as RUNTIME_FIELDS,
-} from '@santashop/models';
-import {
-	AlertController,
-	IonCheckbox,
-	IonBadge,
-	IonButton,
-	IonCard,
-	IonCardContent,
-	IonCardHeader,
-	IonCardTitle,
-	IonContent,
-	IonIcon,
-	IonInput,
-	IonItem,
-	IonLabel,
-	IonList,
-	IonNote,
-	IonSelect,
-	IonSelectOption,
-	IonTextarea,
+	AlertController, IonCheckbox, IonBadge, IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle,
+	IonContent, IonIcon, IonInput, IonItem, IonLabel, IonList, IonNote, IonSelect, IonSelectOption, IonTextarea,
 	LoadingController,
 } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
 import {
-	cloudUploadOutline,
-	documentTextOutline,
-	mailOutline,
-	refreshOutline,
-	saveOutline,
-	trashOutline,
+	cloudUploadOutline, documentTextOutline, mailOutline, refreshOutline, saveOutline, trashOutline,
 } from 'ionicons/icons';
 import { HeaderComponent } from '../../../../shared/components/header/header.component';
+import { AdminLanguageService } from '../../../../shared/preferences/admin-language.service';
+import { createAdminAlert } from '../../../../shared/preferences/admin-overlays';
+import { AdminTextPipe } from '../../../../shared/preferences/admin-text.pipe';
 import { EmailTemplateService } from './email-template.service';
 import { EmailTemplateCodeEditorComponent } from './email-template-code-editor.component';
-import {
-	mergeTemplateFieldDefinitions,
-	renderEmailTemplatePreview,
-} from './email-template-editor.helpers';
+import { mergeTemplateFieldDefinitions, renderEmailTemplatePreview } from './email-template-editor.helpers';
+import { MAX_TEMPLATE_FILE_BYTES, parseTemplatePackage, serializeTemplatePackage, validateTemplateHtml } from './email-template-transfer';
 
 @Component({
 	selector: 'admin-email-template-editor',
@@ -82,27 +33,9 @@ import {
 	styleUrls: ['./email-template-editor.page.scss'],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	imports: [
-		AdminTextPipe,
-		HeaderComponent,
-		ReactiveFormsModule,
-		EmailTemplateCodeEditorComponent,
-		IonCheckbox,
-		IonBadge,
-		IonButton,
-		IonCard,
-		IonCardContent,
-		IonCardHeader,
-		IonCardTitle,
-		IonContent,
-		IonIcon,
-		IonInput,
-		IonItem,
-		IonLabel,
-		IonList,
-		IonNote,
-		IonSelect,
-		IonSelectOption,
-		IonTextarea,
+		AdminTextPipe, HeaderComponent, ReactiveFormsModule, EmailTemplateCodeEditorComponent,
+		IonCheckbox, IonBadge, IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonContent,
+		IonIcon, IonInput, IonItem, IonLabel, IonList, IonNote, IonSelect, IonSelectOption, IonTextarea,
 	],
 })
 export class EmailTemplateEditorPage implements AfterViewInit {
@@ -121,143 +54,66 @@ export class EmailTemplateEditorPage implements AfterViewInit {
 	public readonly subjectPlaceholder =
 		"Here's your ticket for {{eventName}}!";
 	public readonly firstNameExample = '{{firstName}}';
-	public readonly deliveryProfileOptions: readonly {
-		label: string;
-		value: EmailTemplateDeliveryProfile;
-	}[] = [
-		{
-			label: 'Waiting list capacity',
-			value: DELIVERY_PROFILES.waitingListCapacity,
-		},
-		{
-			label: 'Registration confirmation',
-			value: DELIVERY_PROFILES.registrationConfirmation,
-		},
-		{
-			label: 'Event reminder',
-			value: DELIVERY_PROFILES.eventReminder,
-		},
-		{
-			label: 'Registration cancellation',
-			value: DELIVERY_PROFILES.registrationCancellation,
-		},
+	public readonly deliveryProfileOptions = [
+		{ label: 'Waiting list capacity', value: DELIVERY_PROFILES.waitingListCapacity },
+		{ label: 'Registration confirmation', value: DELIVERY_PROFILES.registrationConfirmation },
+		{ label: 'Event reminder', value: DELIVERY_PROFILES.eventReminder },
+		{ label: 'Registration cancellation', value: DELIVERY_PROFILES.registrationCancellation },
 	];
-	public readonly starterOptions = [
-		'waiting-list-capacity',
-		'registration-confirmation',
-		'event-reminder',
-		'registration-cancellation',
-	].flatMap((profile) =>
+	protected readonly metadataFields = [
+		{ name: 'displayName', label: 'Display name', placeholder: 'Registration Confirmation' },
+		{ name: 'awsTemplateName', label: 'AWS SES template name', placeholder: 'dscs-registration-confirmation-v1' },
+	];
+	public readonly starterOptions = this.deliveryProfileOptions.flatMap(({ value }) =>
 		['en', 'es'].map((language) => ({
-			key: profile + '-2026-' + language,
-			label:
-				profile.replaceAll('-', ' ') +
-				' · ' +
-				(language === 'es' ? 'Español' : 'English'),
+			key: value + '-2026-' + language,
+			label: value.replaceAll('-', ' ') + ' · ' + (language === 'es' ? 'Español' : 'English'),
 		})),
 	);
-	private importedDraft?: SaveEmailTemplateRevisionRequest;
 	private reviewedContent?: string;
 	private savedContent?: string;
 	public readonly html = signal('');
 	public previewHtml = '';
 	public readonly revisions = signal<EmailTemplateRevision[]>([]);
-	public readonly currentTemplate = signal<EmailTemplateSummary | undefined>(
-		undefined,
-	);
+	public readonly currentTemplate = signal<EmailTemplateSummary | undefined>(undefined);
 	public readonly selectedRevisionId = signal<string | undefined>(undefined);
 	public readonly isCreateMode = signal(true);
-	public readonly testEmailForm = new UntypedFormGroup({
-		recipientEmail: new UntypedFormControl('', {
-			nonNullable: true,
-			validators: [Validators.required, Validators.email],
-		}),
-	});
 
-	public readonly form = new UntypedFormGroup({
-		language: new UntypedFormControl('en', {
-			nonNullable: true,
-			validators: [Validators.required],
-		}),
-		textPart: new UntypedFormControl('', { nonNullable: true }),
-		seasonalReviewRequired: new UntypedFormControl(false, {
-			nonNullable: true,
-		}),
-		seasonalDetailsReviewed: new UntypedFormControl(false, {
-			nonNullable: true,
-		}),
-		key: new UntypedFormControl('', {
-			nonNullable: true,
-			validators: [
-				Validators.required,
-				Validators.pattern(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
-			],
-		}),
-		deliveryProfile: new UntypedFormControl(
-			DELIVERY_PROFILES.registrationConfirmation,
-			{
-				nonNullable: true,
-				validators: [Validators.required],
-			},
-		),
-		displayName: new UntypedFormControl('', {
-			nonNullable: true,
-			validators: [Validators.required],
-		}),
-		description: new UntypedFormControl('', { nonNullable: true }),
-		awsTemplateName: new UntypedFormControl('', {
-			nonNullable: true,
-			validators: [
-				Validators.required,
-				Validators.pattern(/^[A-Za-z0-9_-]{1,64}$/),
-			],
-		}),
-		subjectPart: new UntypedFormControl('', {
-			nonNullable: true,
-			validators: [Validators.required],
-		}),
-		notes: new UntypedFormControl('', { nonNullable: true }),
-		fieldMappings: new UntypedFormArray([]),
+	private readonly builder = inject(NonNullableFormBuilder);
+	public readonly testEmailForm = this.builder.group({
+		recipientEmail: ['', [Validators.required, Validators.email]],
+	});
+	public readonly fieldMappings = new UntypedFormArray([]);
+	public readonly form: UntypedFormGroup = this.builder.group({
+		language: ['en', Validators.required],
+		textPart: '',
+		seasonalReviewRequired: false,
+		seasonalDetailsReviewed: false,
+		key: ['', [Validators.required, Validators.pattern(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)]],
+		deliveryProfile: [DELIVERY_PROFILES.registrationConfirmation, Validators.required],
+		displayName: ['', Validators.required],
+		description: '',
+		awsTemplateName: ['', [Validators.required, Validators.pattern(/^[A-Za-z0-9_-]{1,64}$/)]],
+		subjectPart: ['', Validators.required],
+		notes: '',
+		fieldMappings: this.fieldMappings,
 	});
 
 	constructor() {
-		addIcons({
-			cloudUploadOutline,
-			documentTextOutline,
-			mailOutline,
-			refreshOutline,
-			saveOutline,
-			trashOutline,
-		});
+		addIcons({ cloudUploadOutline, documentTextOutline, mailOutline, refreshOutline, saveOutline, trashOutline });
 	}
 
 	public async ionViewWillEnter(): Promise<void> {
-		const incoming =
-			this.router.getCurrentNavigation()?.extras.state?.[
-				'emailTemplateDraft'
-			] ?? window.history.state?.['emailTemplateDraft'];
-		if (incoming) {
-			this.importedDraft = parseTemplatePackage(
-				serializeTemplatePackage(incoming),
-			);
-			window.history.replaceState(
-				{ ...window.history.state, emailTemplateDraft: undefined },
-				'',
-			);
-		}
-		if (this.importedDraft) {
-			const draft = this.importedDraft;
-			this.importedDraft = undefined;
-			this.applyImportedDraft(draft);
-		} else await this.loadTemplate();
+		const incoming = this.router.getCurrentNavigation()?.extras.state?.['emailTemplateDraft'] ??
+			window.history.state?.['emailTemplateDraft'];
+		if (!incoming) return this.loadTemplate();
+		const draft = parseTemplatePackage(serializeTemplatePackage(incoming));
+		window.history.replaceState({ ...window.history.state, emailTemplateDraft: undefined }, '');
+		this.applyImportedDraft(draft);
 	}
 
 	public ngAfterViewInit(): void {
 		this.syncPreviewFrame();
-	}
-
-	public get fieldMappings(): UntypedFormArray {
-		return this.form.controls['fieldMappings'] as UntypedFormArray;
 	}
 
 	public revisionBadgeColor(revision: EmailTemplateRevision): string {
@@ -290,6 +146,11 @@ export class EmailTemplateEditorPage implements AfterViewInit {
 		this.refreshPreview();
 	}
 
+	protected mappingChanged(): void {
+		this.invalidateReview();
+		this.refreshPreview();
+	}
+
 	public onSubjectChanged(): void {
 		this.invalidateReview();
 		this.reconcileFieldMappings();
@@ -297,33 +158,12 @@ export class EmailTemplateEditorPage implements AfterViewInit {
 
 	public async loadRevision(revision: EmailTemplateRevision): Promise<void> {
 		const key = this.form.controls['key'].value;
-		if (!key) {
-			return;
-		}
-
-		await this.presentLoading('Loading revision…');
-		try {
-			const result =
-				await this.emailTemplateService.getEmailTemplateRevision({
-					key,
-					revisionId: revision.id,
-				});
+		if (!key) return;
+		await this.run('Loading revision…', 'Could not load that revision.', async () => {
+			const result = await this.emailTemplateService.getEmailTemplateRevision({ key, revisionId: revision.id });
 			this.selectedRevisionId.set(result.revision.id);
-			this.form.controls['subjectPart'].setValue(
-				result.revision.subjectPart,
-			);
-			this.form.controls['notes'].setValue(result.revision.notes ?? '');
-			this.setFieldMappings(result.revision.fieldMappings);
-			this.html.set(result.html);
-			this.applyRevisionExtras(result.revision);
-			this.reconcileFieldMappings();
-			this.refreshPreview();
-			this.savedContent = this.draftSignature();
-		} catch (error) {
-			await this.showError(error, 'Could not load that revision.');
-		} finally {
-			await this.dismissLoading();
-		}
+			this.applyContent(result.revision, result.html, result.revision.notes);
+		});
 	}
 
 	public onHtmlChange(html: string): void {
@@ -334,155 +174,63 @@ export class EmailTemplateEditorPage implements AfterViewInit {
 	}
 
 	public refreshPreview(): void {
-		this.previewHtml = renderEmailTemplatePreview(
-			this.html(),
-			this.fieldDefinitions(),
-		);
+		this.previewHtml = renderEmailTemplatePreview(this.html(), this.fieldDefinitions());
 		this.syncPreviewFrame();
 	}
 
 	public async sendTestEmail(): Promise<void> {
-		const recipientEmail =
-			this.testEmailForm.controls['recipientEmail'].value;
-		if (
-			!recipientEmail ||
-			!this.testEmailForm.valid ||
-			!this.html().trim()
-		) {
+		const recipientEmail = this.testEmailForm.controls.recipientEmail.value;
+		if (!recipientEmail || !this.testEmailForm.valid || !this.html().trim()) {
 			this.testEmailForm.markAllAsTouched();
-			await this.showMessage(
-				'Validation',
-				'Enter a valid recipient email and make sure the template has HTML before sending a test email.',
-			);
-			return;
+			return this.showMessage('Validation',
+				'Enter a valid recipient email and make sure the template has HTML before sending a test email.');
 		}
-
-		await this.presentLoading('Sending test email…');
-		try {
-			const payload: SendTestEmailTemplateRequest = {
-				recipientEmail,
-				deliveryProfile: this.form.controls['deliveryProfile'].value,
-				language: this.form.controls['language'].value,
-				textPart: this.form.controls['textPart'].value,
-				seasonalReviewRequired:
-					this.form.controls['seasonalReviewRequired'].value,
-				seasonalDetailsReviewed:
-					this.form.controls['seasonalDetailsReviewed'].value &&
-					this.reviewedContent === this.contentSignature(),
-				subjectPart: this.form.controls['subjectPart'].value,
-				html: this.html(),
-				fieldMappings: this.fieldDefinitions(),
-			};
-
-			const result =
-				await this.emailTemplateService.sendTestEmailTemplate(payload);
-			await this.showMessage('Test email sent', () =>
-				this.language.text(
-					'A rendered draft email was sent to {{v0}}.',
-					{
-						v0: result.recipientEmail,
-					},
-				),
-			);
-		} catch (error) {
-			await this.showError(error, 'Could not send a test email.');
-		} finally {
-			await this.dismissLoading();
-		}
+		await this.run('Sending test email…', 'Could not send a test email.', async () => {
+			const result = await this.emailTemplateService.sendTestEmailTemplate({ recipientEmail, ...this.content() });
+			await this.showMessage('Test email sent', () => this.language.text(
+				'A rendered draft email was sent to {{v0}}.', { v0: result.recipientEmail },
+			));
+		});
 	}
 
 	public async saveRevision(): Promise<void> {
 		if (!this.form.valid || !this.html().trim()) {
 			this.form.markAllAsTouched();
-			await this.showMessage(
-				'Validation',
-				'Complete the required fields and add HTML before saving.',
-			);
-			return;
+			return this.showMessage('Validation', 'Complete the required fields and add HTML before saving.');
 		}
-
-		await this.presentLoading('Saving revision…');
-		try {
-			const payload = this.buildSavePayload();
-			const result =
-				await this.emailTemplateService.saveEmailTemplateRevision(
-					payload,
-				);
-			this.currentTemplate.set(result.template);
-			this.selectedRevisionId.set(result.revision.id);
-			this.form.controls['notes'].setValue('');
-			this.revisions.set([
-				result.revision,
-				...this.revisions().filter(
-					(revision) => revision.id !== result.revision.id,
-				),
-			]);
+		await this.run('Saving revision…', 'Could not save this revision.', async () => {
+			const { template, revision, html } = await this.emailTemplateService.saveEmailTemplateRevision(this.buildSavePayload());
 			this.applyTemplateDetail({
-				template: result.template,
-				revisions: this.revisions(),
-				currentHtml: result.html,
+				template, currentHtml: html,
+				revisions: [revision, ...this.revisions().filter((row) => row.id !== revision.id)],
 			});
-			this.isCreateMode.set(false);
-			await this.showMessage('Saved', () =>
-				this.language.text('Revision r{{v0}} saved.', {
-					v0: result.revision.revisionNumber,
-				}),
-			);
+			await this.showMessage('Saved', () => this.language.text('Revision r{{v0}} saved.', { v0: revision.revisionNumber }));
 			if (!this.route.snapshot.paramMap.get('key')) {
-				await this.router.navigate(
-					['/admin/email-templates', result.template.key],
-					{
-						replaceUrl: true,
-					},
-				);
+				await this.router.navigate(['/admin/email-templates', template.key], { replaceUrl: true });
 			}
-		} catch (error) {
-			await this.showError(error, 'Could not save this revision.');
-		} finally {
-			await this.dismissLoading();
-		}
+		});
 	}
 
 	public async publishTemplate(): Promise<void> {
 		if (this.hasUnsavedContent()) {
-			await this.showMessage(
-				'Save this draft first',
-				'Save a revision before publishing these changes.',
-			);
-			return;
+			return this.showMessage('Save this draft first', 'Save a revision before publishing these changes.');
 		}
-		const key = this.form.controls['key'].value;
+		const { key, deliveryProfile, language } = this.form.getRawValue();
 		const revisionId = this.selectedRevisionId();
-		const profileLabel = this.deliveryProfileOptions.find(
-			(option) =>
-				option.value === this.form.controls['deliveryProfile'].value,
-		)?.label;
-		if (!key || !revisionId || !profileLabel) {
-			return;
-		}
+		const profile = this.deliveryProfileOptions.find((option) => option.value === deliveryProfile)?.label;
+		if (!key || !revisionId || !profile) return;
 
-		const language =
-			this.form.controls['language'].value === 'es'
-				? 'Spanish'
-				: 'English';
-		const fallbackNotice =
-			language === 'English' &&
-			this.form.controls['deliveryProfile'].value !== 'waiting-list-capacity'
-				? ' Spanish messages also use this template when no Spanish template is published.'
-				: '';
+		const locale = language === 'es' ? 'Spanish' : 'English';
+		const fallbackNotice = locale === 'English' && deliveryProfile !== DELIVERY_PROFILES.waitingListCapacity
+			? ' Spanish messages also use this template when no Spanish template is published.' : '';
 		const confirmation = await createAdminAlert(this.alerts, () => ({
 			header: 'Publish and activate template?',
 			subHeader: this.language.text('{{v0}} · {{v1}}', {
-				v0: this.language.text(profileLabel),
-				v1: this.language.text(language),
+				v0: this.language.text(profile), v1: this.language.text(locale),
 			}),
 			message: this.language.text(
 				'Publishing makes this template active for all {{v0}} messages in {{v1}}. It replaces the template currently used for those messages.{{v2}}',
-				{
-					v0: this.language.text(profileLabel.toLowerCase()),
-					v1: this.language.text(language),
-					v2: this.language.text(fallbackNotice),
-				},
+				{ v0: this.language.text(profile.toLowerCase()), v1: this.language.text(locale), v2: this.language.text(fallbackNotice) },
 			),
 			buttons: [
 				{ text: 'Cancel', role: 'cancel' },
@@ -490,41 +238,17 @@ export class EmailTemplateEditorPage implements AfterViewInit {
 			],
 		}));
 		await confirmation.present();
-		const confirmationResult = await confirmation.onDidDismiss();
-		if (confirmationResult.role !== 'confirm') {
-			return;
-		}
+		if ((await confirmation.onDidDismiss()).role !== 'confirm') return;
 
-		await this.presentLoading('Publishing to AWS SES…');
-		try {
-			const result = await this.emailTemplateService.publishEmailTemplate(
-				{
-					key,
-					revisionId,
-				},
-			);
-			this.currentTemplate.set(result.template);
-			this.revisions.set(
-				this.revisions().map((revision) =>
-					revision.id === result.revision.id
-						? result.revision
-						: revision,
-				),
-			);
-			await this.showMessage('Published', () =>
-				this.language.text(
-					'{{v0}} is now published to AWS SES as {{v1}}.',
-					{
-						v0: result.template.displayName,
-						v1: result.template.awsTemplateName,
-					},
-				),
-			);
-		} catch (error) {
-			await this.showError(error, 'Publish failed.');
-		} finally {
-			await this.dismissLoading();
-		}
+		await this.run('Publishing to AWS SES…', 'Publish failed.', async () => {
+			const { template, revision } = await this.emailTemplateService.publishEmailTemplate({ key, revisionId });
+			this.currentTemplate.set(template);
+			this.revisions.update((rows) => rows.map((row) => row.id === revision.id ? revision : row));
+			await this.showMessage('Published', () => this.language.text(
+				'{{v0}} is now published to AWS SES as {{v1}}.',
+				{ v0: template.displayName, v1: template.awsTemplateName },
+			));
+		});
 	}
 
 	public async deleteTemplate(): Promise<void> {
@@ -571,84 +295,64 @@ export class EmailTemplateEditorPage implements AfterViewInit {
 	private async loadTemplate(): Promise<void> {
 		const key = this.route.snapshot.paramMap.get('key');
 		if (!key) {
-			this.isCreateMode.set(true);
-			this.currentTemplate.set(undefined);
-			this.revisions.set([]);
-			this.selectedRevisionId.set(undefined);
-			this.form.controls['key'].enable();
-			this.form.controls['language'].enable();
-			this.form.controls['deliveryProfile'].enable();
-			this.form.controls['awsTemplateName'].enable();
-			this.form.reset({
-				key: '',
-				language: 'en',
-				textPart: '',
-				seasonalReviewRequired: false,
-				seasonalDetailsReviewed: false,
-				deliveryProfile: DELIVERY_PROFILES.registrationConfirmation,
-				displayName: '',
-				description: '',
-				awsTemplateName: '',
-				subjectPart: '',
-				notes: '',
-			});
-			this.testEmailForm.reset({ recipientEmail: '' });
+			this.beginDraft();
+			this.form.reset();
+			this.testEmailForm.reset();
 			this.html.set('');
-			this.setFieldMappings([]);
+			this.fieldMappings.clear();
 			this.refreshPreview();
 			return;
 		}
-
-		await this.presentLoading('Loading template…');
-		try {
-			const detail =
-				await this.emailTemplateService.getEmailTemplate(key);
-			this.applyTemplateDetail(detail);
-			this.isCreateMode.set(false);
-		} catch (error) {
-			await this.showError(error, 'Could not load that template.');
-		} finally {
-			await this.dismissLoading();
-		}
+		await this.run('Loading template…', 'Could not load that template.', async () => {
+			this.applyTemplateDetail(await this.emailTemplateService.getEmailTemplate(key));
+		});
 	}
 
-	private applyTemplateDetail(detail: EmailTemplateDetail): void {
-		this.currentTemplate.set(detail.template);
-		this.revisions.set(detail.revisions);
-		this.selectedRevisionId.set(detail.template.currentRevisionId);
-		this.form.controls['key'].setValue(detail.template.key);
-		this.form.controls['key'].disable();
-		this.form.controls['language'].setValue(
-			detail.template.language ?? 'en',
-		);
-		this.form.controls['language'].disable();
-		this.form.controls['deliveryProfile'].disable();
-		this.form.controls['awsTemplateName'].disable();
-		this.form.controls['deliveryProfile'].setValue(
-			detail.template.deliveryProfile,
-		);
-		this.form.controls['displayName'].setValue(detail.template.displayName);
-		this.form.controls['description'].setValue(
-			detail.template.description ?? '',
-		);
-		this.form.controls['awsTemplateName'].setValue(
-			detail.template.awsTemplateName,
-		);
-		this.form.controls['subjectPart'].setValue(detail.template.subjectPart);
-		this.form.controls['notes'].setValue('');
-		this.testEmailForm.reset({ recipientEmail: '' });
-		this.html.set(detail.currentHtml ?? '');
-		this.setFieldMappings(detail.template.fieldMappings);
-		this.applyRevisionExtras(detail.template);
+	private beginDraft(): void {
+		this.isCreateMode.set(true);
+		this.currentTemplate.set(undefined);
+		this.revisions.set([]);
+		this.selectedRevisionId.set(undefined);
+		this.savedContent = undefined;
+		this.reviewedContent = undefined;
+		this.form.enable();
+	}
+
+	private applyTemplateDetail({ template, revisions, currentHtml }: EmailTemplateDetail): void {
+		this.currentTemplate.set(template);
+		this.revisions.set(revisions);
+		this.selectedRevisionId.set(template.currentRevisionId);
+		this.form.patchValue({
+			key: template.key, language: template.language ?? 'en', deliveryProfile: template.deliveryProfile,
+			awsTemplateName: template.awsTemplateName, displayName: template.displayName,
+			description: template.description ?? '',
+		});
+		for (const key of ['key', 'language', 'deliveryProfile', 'awsTemplateName']) {
+			this.form.controls[key].disable();
+		}
+		this.testEmailForm.reset();
+		this.applyContent(template, currentHtml ?? '');
+		this.isCreateMode.set(false);
+	}
+
+	private applyContent(content: EmailTemplateContent, html: string, notes = ''): void {
+		this.form.patchValue({
+			notes, subjectPart: content.subjectPart, textPart: content.textPart ?? '',
+			seasonalReviewRequired: content.seasonalReviewRequired ?? false,
+			seasonalDetailsReviewed: content.seasonalDetailsReviewed ?? false,
+		});
+		this.html.set(html);
+		this.setFieldMappings(content.fieldMappings);
+		this.reviewedContent = content.seasonalDetailsReviewed ? this.contentSignature() : undefined;
 		this.reconcileFieldMappings();
 		this.refreshPreview();
 		this.savedContent = this.draftSignature();
 	}
 
 	public onTextChanged(): void {
-		this.invalidateReview();
-		this.reconcileFieldMappings();
+		this.onSubjectChanged();
 	}
+
 	public confirmSeasonalReview(confirmed: boolean): void {
 		this.form.controls['seasonalDetailsReviewed'].setValue(confirmed);
 		this.reviewedContent = confirmed ? this.contentSignature() : undefined;
@@ -670,20 +374,6 @@ export class EmailTemplateEditorPage implements AfterViewInit {
 	public invalidateReview(): void {
 		this.form.controls['seasonalDetailsReviewed'].setValue(false);
 		this.reviewedContent = undefined;
-	}
-	private applyRevisionExtras(
-		revision: EmailTemplateSummary | EmailTemplateRevision,
-	): void {
-		this.form.controls['textPart'].setValue(revision.textPart ?? '');
-		this.form.controls['seasonalReviewRequired'].setValue(
-			revision.seasonalReviewRequired ?? false,
-		);
-		this.form.controls['seasonalDetailsReviewed'].setValue(
-			revision.seasonalDetailsReviewed ?? false,
-		);
-		this.reviewedContent = revision.seasonalDetailsReviewed
-			? this.contentSignature()
-			: undefined;
 	}
 	public async importFile(event: Event): Promise<void> {
 		const input = event.target as HTMLInputElement;
@@ -753,11 +443,7 @@ export class EmailTemplateEditorPage implements AfterViewInit {
 		} else this.applyImportedDraft(draft);
 	}
 	private applyImportedDraft(draft: SaveEmailTemplateRevisionRequest): void {
-		this.currentTemplate.set(undefined);
-		this.revisions.set([]);
-		this.selectedRevisionId.set(undefined);
-		this.isCreateMode.set(true);
-		this.form.enable();
+		this.beginDraft();
 		this.form.patchValue({ ...draft, seasonalDetailsReviewed: false });
 		this.html.set(draft.html);
 		this.setFieldMappings(draft.fieldMappings);
@@ -793,26 +479,19 @@ export class EmailTemplateEditorPage implements AfterViewInit {
 		}
 	}
 
-	private buildSavePayload(): SaveEmailTemplateRevisionRequest {
+	private content(): EmailTemplateContent & { html: string } {
+		const { language, textPart, seasonalReviewRequired, seasonalDetailsReviewed, deliveryProfile, subjectPart } =
+			this.form.getRawValue();
 		return {
-			key: this.form.controls['key'].value,
-			createOnly: this.isCreateMode(),
-			language: this.form.controls['language'].value,
-			textPart: this.form.controls['textPart'].value,
-			seasonalReviewRequired:
-				this.form.controls['seasonalReviewRequired'].value,
-			seasonalDetailsReviewed:
-				this.form.controls['seasonalDetailsReviewed'].value &&
-				this.reviewedContent === this.contentSignature(),
-			deliveryProfile: this.form.controls['deliveryProfile'].value,
-			displayName: this.form.controls['displayName'].value,
-			description: this.form.controls['description'].value,
-			awsTemplateName: this.form.controls['awsTemplateName'].value,
-			subjectPart: this.form.controls['subjectPart'].value,
-			html: this.html(),
-			fieldMappings: this.fieldDefinitions(),
-			notes: this.form.controls['notes'].value,
+			language, textPart, seasonalReviewRequired, deliveryProfile, subjectPart,
+			seasonalDetailsReviewed: seasonalDetailsReviewed && this.reviewedContent === this.contentSignature(),
+			html: this.html(), fieldMappings: this.fieldDefinitions(),
 		};
+	}
+
+	private buildSavePayload(): SaveEmailTemplateRevisionRequest {
+		const { key, displayName, description, awsTemplateName, notes } = this.form.getRawValue();
+		return { key, displayName, description, awsTemplateName, notes, createOnly: this.isCreateMode(), ...this.content() };
 	}
 
 	private fieldDefinitions(): EmailTemplateFieldDefinition[] {
@@ -846,30 +525,20 @@ export class EmailTemplateEditorPage implements AfterViewInit {
 	}
 
 	private setFieldMappings(fields: EmailTemplateFieldDefinition[]): void {
-		while (this.fieldMappings.length > 0) {
-			this.fieldMappings.removeAt(0);
+		this.fieldMappings.clear();
+		for (const { name, mapping, sampleValue, description } of fields) {
+			this.fieldMappings.push(this.builder.group({ name, mapping, sampleValue, description: description ?? '' }));
 		}
+	}
 
-		for (const field of fields) {
-			this.fieldMappings.push(
-				new UntypedFormGroup({
-					name: new UntypedFormControl(field.name, {
-						nonNullable: true,
-					}),
-					mapping: new UntypedFormControl(field.mapping, {
-						nonNullable: true,
-					}),
-					sampleValue: new UntypedFormControl(field.sampleValue, {
-						nonNullable: true,
-					}),
-					description: new UntypedFormControl(
-						field.description ?? '',
-						{
-							nonNullable: true,
-						},
-					),
-				}),
-			);
+	private async run(message: string, failure: string, work: () => Promise<void>): Promise<void> {
+		await this.presentLoading(message);
+		try {
+			await work();
+		} catch (error) {
+			await this.showError(error, failure);
+		} finally {
+			await this.dismissLoading();
 		}
 	}
 

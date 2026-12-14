@@ -11,6 +11,7 @@ import type {
 } from '@santashop/models';
 import {
 	COLLECTION_SCHEMA,
+	getTemplateValue, interpolateTemplate, isSafeFieldPath, setTemplateValue, templateFieldNames, templateSamples,
 	EMAIL_TEMPLATE_DELIVERY_PROFILES,
 	EMAIL_TEMPLATE_RUNTIME_FIELDS,
 } from '@santashop/models';
@@ -43,24 +44,6 @@ export interface ResolvedPublishedEmailTemplate {
 const TEMPLATE_KEY_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const AWS_TEMPLATE_NAME_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 const EMAIL_TEMPLATE_STORAGE_ROOT = 'emailTemplates';
-
-const FIELD_PATH_PATTERN = /^[a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_]+)*$/;
-const HANDLEBARS_FIELD_PATTERN = new RegExp(
-	String.raw`^{{\s*(${FIELD_PATH_PATTERN.source.slice(1, -1)})\s*}}$`,
-);
-const HANDLEBARS_TOKEN_PATTERN =
-	/{{\s*([a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_]+)*)\s*}}/g;
-const UNSUPPORTED_HANDLEBARS_SYNTAX_MESSAGE =
-	'Only plain Handlebars placeholders like {{field}} are supported.';
-const UNSAFE_FIELD_SEGMENTS = new Set([
-	'__proto__',
-	'constructor',
-	'prototype',
-]);
-
-const isSafeFieldPath = (value: string): boolean =>
-	FIELD_PATH_PATTERN.test(value) &&
-	value.split('.').every((segment) => !UNSAFE_FIELD_SEGMENTS.has(segment));
 
 const DELIVERY_PROFILE_VALUES = new Set<string>(
 	Object.values(EMAIL_TEMPLATE_DELIVERY_PROFILES),
@@ -213,127 +196,17 @@ export const normalizeEmailTemplateFieldDefinitions = (
 	return Array.from(deduped.values());
 };
 
-const validateHandlebarsContent = (content: string): void => {
-	if (typeof content !== 'string') {
-		throw new CallableValidationError('Template content must be a string.');
+export function extractHandlebarsFieldNames(...contents: string[]): string[] {
+	try {
+		return templateFieldNames(contents, 'strict');
+	} catch (error) {
+		throw new CallableValidationError(error instanceof Error ? error.message : String(error));
 	}
+}
 
-	let cursor = 0;
-	while (cursor < content.length) {
-		const openIndex = content.indexOf('{{', cursor);
-		const closeBeforeOpen = content.indexOf('}}', cursor);
-		if (
-			closeBeforeOpen >= 0 &&
-			(openIndex < 0 || closeBeforeOpen < openIndex)
-		) {
-			throw new CallableValidationError(
-				UNSUPPORTED_HANDLEBARS_SYNTAX_MESSAGE,
-			);
-		}
-		if (openIndex < 0) {
-			return;
-		}
-
-		const closeIndex = content.indexOf('}}', openIndex + 2);
-		if (closeIndex < 0) {
-			throw new CallableValidationError(
-				UNSUPPORTED_HANDLEBARS_SYNTAX_MESSAGE,
-			);
-		}
-
-		const token = content.slice(openIndex, closeIndex + 2);
-		const fieldName = token.match(HANDLEBARS_FIELD_PATTERN)?.[1];
-		if (
-			!fieldName ||
-			!isSafeFieldPath(fieldName) ||
-			content[closeIndex + 2] === '}'
-		) {
-			throw new CallableValidationError(
-				UNSUPPORTED_HANDLEBARS_SYNTAX_MESSAGE,
-			);
-		}
-
-		cursor = closeIndex + 2;
-		if (content.indexOf('}}', cursor) === cursor) {
-			throw new CallableValidationError(
-				UNSUPPORTED_HANDLEBARS_SYNTAX_MESSAGE,
-			);
-		}
-	}
-};
-
-export const validateHandlebarsSyntax = (...contents: string[]): void => {
-	for (const content of contents) {
-		validateHandlebarsContent(content);
-	}
-};
-
-export const extractHandlebarsFieldNames = (
-	...contents: string[]
-): string[] => {
-	validateHandlebarsSyntax(...contents);
-	const matches = new Set<string>();
-
-	for (const content of contents) {
-		for (const token of content.matchAll(HANDLEBARS_TOKEN_PATTERN)) {
-			const fieldName = token[1];
-			if (fieldName) matches.add(fieldName);
-		}
-	}
-
-	return Array.from(matches.values());
-};
-
-const getValueAtPath = (
-	target: Record<string, unknown>,
-	path: string,
-): unknown => {
-	if (!isSafeFieldPath(path)) return undefined;
-	const parts = path.split('.');
-	let current: unknown = target;
-
-	for (const part of parts) {
-		if (
-			!current ||
-			typeof current !== 'object' ||
-			Array.isArray(current) ||
-			!Object.prototype.hasOwnProperty.call(current, part)
-		) {
-			return undefined;
-		}
-
-		current = (current as Record<string, unknown>)[part];
-	}
-
-	return current;
-};
-
-const setValueAtPath = (
-	target: Record<string, unknown>,
-	path: string,
-	value: string,
-): void => {
-	if (!isSafeFieldPath(path)) return;
-	const parts = path.split('.');
-	let current: Record<string, unknown> = target;
-
-	for (let index = 0; index < parts.length; index += 1) {
-		const part = parts[index];
-		if (index === parts.length - 1) {
-			current[part] = value;
-			return;
-		}
-
-		const next = Object.prototype.hasOwnProperty.call(current, part)
-			? current[part]
-			: undefined;
-		if (!next || typeof next !== 'object' || Array.isArray(next)) {
-			current[part] = {};
-		}
-
-		current = current[part] as Record<string, unknown>;
-	}
-};
+export function validateHandlebarsSyntax(...contents: string[]): void {
+	extractHandlebarsFieldNames(...contents);
+}
 
 export const buildEmailTemplateDataFromMappings = (
 	fieldMappings: EmailTemplateFieldDefinition[],
@@ -343,42 +216,27 @@ export const buildEmailTemplateDataFromMappings = (
 
 	for (const field of fieldMappings) {
 		const mappingPath = field.mapping.trim() || field.name;
-		const resolved = getValueAtPath(runtimeData, mappingPath);
+		const resolved = getTemplateValue(runtimeData, mappingPath);
 		if (typeof resolved !== 'string') {
 			continue;
 		}
 
-		setValueAtPath(result, field.name, resolved);
+		setTemplateValue(result, field.name, resolved);
 	}
 
 	return result;
 };
 
-export const buildDirectTemplateDataFromFieldDefinitions = (
-	fieldMappings: EmailTemplateFieldDefinition[],
-): Record<string, unknown> => {
-	const result: Record<string, unknown> = {};
+export const buildDirectTemplateDataFromFieldDefinitions = templateSamples;
 
-	for (const field of fieldMappings) {
-		setValueAtPath(result, field.name, field.sampleValue);
-	}
-
-	return result;
-};
-
-export const renderTemplateWithFieldValues = (
+export function renderTemplateWithFieldValues(
 	template: string,
 	fieldMappings: EmailTemplateFieldDefinition[],
-): string => {
+): string {
 	validateHandlebarsSyntax(template);
-	const templateData =
-		buildDirectTemplateDataFromFieldDefinitions(fieldMappings);
-
-	return template.replace(HANDLEBARS_TOKEN_PATTERN, (_token: string, fieldName: string) => {
-		const resolvedValue = getValueAtPath(templateData, fieldName);
-		return typeof resolvedValue === 'string' ? resolvedValue : '';
-	});
-};
+	return interpolateTemplate(template, templateSamples(fieldMappings),
+		(value) => typeof value === 'string' ? value : '');
+}
 
 export const validateEmailTemplateFieldMappings = (
 	deliveryProfile: EmailTemplateDeliveryProfile,
@@ -392,7 +250,6 @@ export const validateEmailTemplateFieldMappings = (
 		);
 	}
 
-	validateHandlebarsSyntax(subjectPart, html);
 	const placeholders = extractHandlebarsFieldNames(subjectPart, html);
 	const allowedRuntimeFields = new Set(
 		EMAIL_TEMPLATE_RUNTIME_FIELDS[deliveryProfile],

@@ -59,18 +59,21 @@ export interface EmailTemplateFieldDefinition {
 	description?: string;
 }
 
-export interface EmailTemplateSummary {
+export interface EmailTemplateContent {
 	language?: CustomerLanguage;
 	textPart?: string;
 	seasonalReviewRequired?: boolean;
 	seasonalDetailsReviewed?: boolean;
-	key: string;
 	deliveryProfile: EmailTemplateDeliveryProfile;
+	subjectPart: string;
+	fieldMappings: EmailTemplateFieldDefinition[];
+}
+
+export interface EmailTemplateSummary extends EmailTemplateContent {
+	key: string;
 	displayName: string;
 	description?: string;
-	subjectPart: string;
 	awsTemplateName: string;
-	fieldMappings: EmailTemplateFieldDefinition[];
 	currentRevisionId?: string;
 	currentRevisionNumber?: number;
 	publishedRevisionId?: string;
@@ -80,19 +83,12 @@ export interface EmailTemplateSummary {
 	updatedOn: Date;
 }
 
-export interface EmailTemplateRevision {
-	language?: CustomerLanguage;
-	textPart?: string;
-	seasonalReviewRequired?: boolean;
-	seasonalDetailsReviewed?: boolean;
+export interface EmailTemplateRevision extends EmailTemplateContent {
 	id: string;
 	templateKey: string;
-	deliveryProfile: EmailTemplateDeliveryProfile;
 	revisionNumber: number;
-	subjectPart: string;
 	htmlStoragePath: string;
 	htmlFileName: string;
-	fieldMappings: EmailTemplateFieldDefinition[];
 	notes?: string;
 	createdOn: Date;
 	createdByUid?: string;
@@ -121,28 +117,17 @@ export interface GetEmailTemplateRevisionResponse {
 	html: string;
 }
 
-export interface SaveEmailTemplateRevisionRequest {
+export interface SaveEmailTemplateRevisionRequest extends EmailTemplateContent {
 	createOnly?: boolean;
-	language?: CustomerLanguage;
-	textPart?: string;
-	seasonalReviewRequired?: boolean;
-	seasonalDetailsReviewed?: boolean;
 	key: string;
-	deliveryProfile: EmailTemplateDeliveryProfile;
 	displayName: string;
 	description?: string;
 	awsTemplateName: string;
-	subjectPart: string;
 	html: string;
-	fieldMappings: EmailTemplateFieldDefinition[];
 	notes?: string;
 }
 
-export interface SaveEmailTemplateRevisionResponse {
-	template: EmailTemplateSummary;
-	revision: EmailTemplateRevision;
-	html: string;
-}
+export type SaveEmailTemplateRevisionResponse = GetEmailTemplateRevisionResponse;
 
 export interface DeleteEmailTemplateRequest {
 	key: string;
@@ -159,16 +144,9 @@ export interface PublishEmailTemplateResponse {
 	renderedHtml: string;
 }
 
-export interface SendTestEmailTemplateRequest {
-	language?: CustomerLanguage;
-	textPart?: string;
-	seasonalReviewRequired?: boolean;
-	seasonalDetailsReviewed?: boolean;
+export interface SendTestEmailTemplateRequest extends EmailTemplateContent {
 	recipientEmail: string;
-	deliveryProfile: EmailTemplateDeliveryProfile;
-	subjectPart: string;
 	html: string;
-	fieldMappings: EmailTemplateFieldDefinition[];
 }
 
 export interface SendTestEmailTemplateResponse {

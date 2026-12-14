@@ -6,6 +6,7 @@ export * from './lib/child';
 export * from './lib/date-time-slot-count';
 export * from './lib/date-time-slot';
 export * from './lib/email-template';
+export * from './lib/email-template-fields';
 export * from './lib/error';
 export * from './lib/event-date-time';
 export * from './lib/global-alert';

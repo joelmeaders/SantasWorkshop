@@ -1,11 +1,8 @@
 import { createHash } from 'node:crypto';
 import type { OnSiteRegistrationRequest } from '@santashop/models';
-import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
-import { CheckIn, CheckInAggregatedStats, COLLECTION_SCHEMA } from '../models';
-import {
-	calculateRegistrationStats,
-	isRegistrationComplete,
-} from '../utility/registrations';
+import { HttpsError, type CallableRequest, type FunctionsErrorCode } from 'firebase-functions/v2/https';
+import { COLLECTION_SCHEMA } from '../models';
+import { isRegistrationComplete } from '../utility/registrations';
 import admin from '../firebase-admin';
 import { getErrorMessage, getErrorStatus } from '../utility/errors';
 import { createFunctionLogger } from '../utility/observability';
@@ -15,13 +12,18 @@ import {
 	requireZipCodeValue,
 	withCallableValidation,
 } from '../utility/callable-validation';
-import { addCheckInToAggregatedStats } from '../utility/checkin-stats';
+import { aggregateCheckIn, buildCheckIn } from '../utility/checkin-stats';
 import {
 	requireCanonicalChildren,
 	requireMutationId,
 } from './registrationMutationSupport';
 
 const log = createFunctionLogger('onSiteRegistration');
+const errorCodes: FunctionsErrorCode[] = [
+	'cancelled', 'unknown', 'invalid-argument', 'deadline-exceeded', 'not-found', 'already-exists',
+	'permission-denied', 'resource-exhausted', 'failed-precondition', 'aborted', 'out-of-range',
+	'unimplemented', 'internal', 'unavailable', 'data-loss', 'unauthenticated',
+];
 
 export default async function onSiteRegistration(
 	request: CallableRequest<OnSiteRegistrationRequest>,
@@ -43,9 +45,8 @@ export default async function onSiteRegistration(
 	const mutationId = requireMutationId(inputMutationId);
 	if (!request.auth?.uid)
 		throw new HttpsError('unauthenticated', 'Sign in again.');
-	const receiptRef = admin
-		.firestore()
-		.doc(`users/${request.auth.uid}/onSiteRegistrations/${mutationId}`);
+	const db = admin.firestore();
+	const receiptRef = db.doc(`users/${request.auth.uid}/onSiteRegistrations/${mutationId}`);
 
 	if (!isRegistrationComplete(record)) {
 		log.warn('Attempted on-site registration with incomplete data', {
@@ -53,7 +54,6 @@ export default async function onSiteRegistration(
 		});
 		throw new HttpsError(
 			'failed-precondition',
-
 			'Incomplete registration. Cannot continue.',
 		);
 	}
@@ -76,16 +76,8 @@ export default async function onSiteRegistration(
 		)
 		.digest('hex');
 
-	const id = admin
-		.firestore()
-		.collection(COLLECTION_SCHEMA.onSiteRegistrations)
-		.doc().id;
-
-	// Registration
-	const registrationDocRef = admin
-		.firestore()
-		.doc(`${COLLECTION_SCHEMA.onSiteRegistrations}/${id}`);
-
+	const registrationDocRef = db.collection(COLLECTION_SCHEMA.onSiteRegistrations).doc();
+	const id = registrationDocRef.id;
 	const updatedRegistration = {
 		...canonicalRecord,
 		uid: id,
@@ -96,25 +88,12 @@ export default async function onSiteRegistration(
 		programYear: PROGRAM_YEAR,
 	};
 
-	// Check In
-	const checkinDocRef = admin
-		.firestore()
-		.doc(`${COLLECTION_SCHEMA.checkins}/${id}`);
-
-	const checkin = {
-		checkInDateTime: new Date(),
-		customerId: record.uid,
-		inStats: true,
-		registrationCode: 'onsite',
-		stats: calculateRegistrationStats(canonicalRecord, true),
-	} as CheckIn;
-
-	const statsDocRef = admin
-		.firestore()
-		.doc(`${COLLECTION_SCHEMA.stats}/${getStatsDocumentId('checkin')}`);
+	const checkinDocRef = db.doc(`${COLLECTION_SCHEMA.checkins}/${id}`);
+	const checkin = buildCheckIn(canonicalRecord, true, 'onsite');
+	const statsDocRef = db.doc(`${COLLECTION_SCHEMA.stats}/${getStatsDocumentId('checkin')}`);
 
 	try {
-		return await admin.firestore().runTransaction(async (transaction) => {
+		return await db.runTransaction(async (transaction) => {
 			const receipt = await transaction.get(receiptRef);
 			if (receipt.exists) {
 				const stored = receipt.data()!;
@@ -128,28 +107,20 @@ export default async function onSiteRegistration(
 			const statsDocument = await transaction.get(statsDocRef);
 			transaction.create(registrationDocRef, updatedRegistration);
 			transaction.create(checkinDocRef, checkin);
-			transaction.set(
-				statsDocRef,
-				addCheckInToAggregatedStats(
-					statsDocument.exists
-						? (statsDocument.data() as CheckInAggregatedStats)
-						: undefined,
-					checkin,
-				),
-				{ merge: false },
-			);
+			transaction.set(statsDocRef, aggregateCheckIn(statsDocument, checkin), { merge: false });
 			transaction.create(receiptRef, {
 				fingerprint,
-				childCount: checkin.stats!.children,
+				childCount: checkin.stats.children,
 				registrationId: id,
 				completedOn: new Date(),
 			});
-			return checkin.stats!.children;
+			return checkin.stats.children;
 		});
 	} catch (error) {
 		if (error instanceof HttpsError) throw error;
+		const status = getErrorStatus(error);
 		throw new HttpsError(
-			getErrorStatus(error) ?? 'internal',
+			errorCodes.find((code) => code === status) ?? 'internal',
 			getErrorMessage(error),
 			error,
 		);

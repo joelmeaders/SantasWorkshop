@@ -31,7 +31,7 @@ export const isPartialRegistrationComplete = (
 };
 
 export const calculateRegistrationStats = (
-	registration: Registration,
+	registration: Pick<Registration, 'children' | 'qrcode' | 'zipCode'>,
 	isEdit: boolean,
 ): CheckInStats => {
 	const children = registration.children ?? [];

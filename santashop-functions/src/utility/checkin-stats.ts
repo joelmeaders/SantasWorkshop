@@ -1,9 +1,32 @@
+import type { DocumentSnapshot } from 'firebase-admin/firestore';
+import { calculateRegistrationStats } from './registrations';
 import type {
 	CheckIn,
+	CheckInStats,
+	Registration,
 	CheckInAggregatedStats,
 	CheckInDateTimeCount,
 } from '../models';
 import { SHOP_TIME_ZONE } from './runtime-config';
+
+export function buildCheckIn(
+	record: Partial<Registration>,
+	modified: boolean,
+	registrationCode = record.qrcode,
+): CheckIn & { stats: CheckInStats } {
+	return {
+		checkInDateTime: new Date(),
+		customerId: record.uid,
+		inStats: true,
+		registrationCode,
+		stats: calculateRegistrationStats(record, modified),
+	};
+}
+
+export function aggregateCheckIn(snapshot: DocumentSnapshot, checkIn: CheckIn): CheckInAggregatedStats {
+	const current = snapshot.exists ? snapshot.data() as CheckInAggregatedStats : undefined;
+	return addCheckInToAggregatedStats(current, checkIn);
+}
 
 export const addCheckInToAggregatedStats = (
 	current: CheckInAggregatedStats | undefined,

@@ -103,7 +103,7 @@ const requireName = (value: unknown, label: string, maxLength: number): string =
 	return normalized;
 };
 
-const requireChildId = (value: unknown): number => {
+export const requireChildId = (value: unknown): number => {
 	if (!Number.isSafeInteger(value) || (value as number) < 0) {
 		throw new HttpsError('invalid-argument', 'Child ID must be a non-negative integer.');
 	}
@@ -145,65 +145,25 @@ const toEventCalendarDate = (date: Date): Date | undefined => {
 	return toUtcCalendarDate(year, month, day);
 };
 
-const isUtcMidnight = (date: Date): boolean =>
-	date.getUTCHours() === 0 &&
-	date.getUTCMinutes() === 0 &&
-	date.getUTCSeconds() === 0 &&
-	date.getUTCMilliseconds() === 0;
+function birthCalendarDate(value: unknown): Date | undefined {
+	const dateOnly = typeof value === 'string' && DATE_ONLY_PATTERN.exec(value);
+	if (dateOnly) return toUtcCalendarDate(Number(dateOnly[1]), Number(dateOnly[2]), Number(dateOnly[3]));
+
+	const instant = appointmentInstant(value);
+	if (!Number.isFinite(instant)) return undefined;
+	const date = new Date(instant);
+	// Midnight UTC is already a calendar date. Other instants use the shop's local day.
+	return instant % 86_400_000 === 0 ? date : toEventCalendarDate(date);
+}
 
 const requireBirthDate = (value: unknown): Date => {
-	let normalizedDate: Date | undefined;
-	const dateOnlyMatch =
-		typeof value === 'string' ? DATE_ONLY_PATTERN.exec(value) : undefined;
-	if (dateOnlyMatch) {
-		normalizedDate = toUtcCalendarDate(
-			Number(dateOnlyMatch[1]),
-			Number(dateOnlyMatch[2]),
-			Number(dateOnlyMatch[3]),
-		);
-		if (!normalizedDate) {
-			throw new HttpsError(
-				'invalid-argument',
-				'Date of birth must be a valid date.',
-			);
-		}
-	}
-
-	if (!normalizedDate) {
-		const timestampLike =
-			typeof value === 'object' &&
-			value !== null &&
-			'toDate' in value &&
-			typeof value.toDate === 'function';
-		const date = value instanceof Date
-			? value
-			: typeof value === 'string'
-				? new Date(value)
-				: timestampLike
-					? value.toDate()
-					: undefined;
-		if (!(date instanceof Date) || Number.isNaN(date.valueOf())) {
-			throw new HttpsError('invalid-argument', 'Date of birth must be a valid date.');
-		}
-		normalizedDate = isUtcMidnight(date)
-			? toUtcCalendarDate(
-					date.getUTCFullYear(),
-					date.getUTCMonth() + 1,
-					date.getUTCDate(),
-				)
-			: toEventCalendarDate(date);
-	}
-	if (!normalizedDate) {
-		throw new HttpsError('invalid-argument', 'Date of birth must be a valid date.');
-	}
-
-	const earliest = toUtcCalendarDate(PROGRAM_YEAR - 11, 1, 1);
-	const latest = toUtcCalendarDate(PROGRAM_YEAR, 12, 31);
-	if (!earliest || !latest || normalizedDate < earliest || normalizedDate > latest) {
+	const date = birthCalendarDate(value);
+	if (!date) throw new HttpsError('invalid-argument', 'Date of birth must be a valid date.');
+	const year = date.getUTCFullYear();
+	if (year < PROGRAM_YEAR - 11 || year > PROGRAM_YEAR) {
 		throw new HttpsError('invalid-argument', 'Child is not within the eligible age range.');
 	}
-
-	return normalizedDate;
+	return date;
 };
 
 // Birth dates are normalized to UTC calendar days. Everyone has had their
@@ -264,6 +224,21 @@ export const requireCanonicalChildren = (children: Child[] | undefined): Child[]
 		toyType: child.toyType,
 	}));
 };
+
+export function requireSlotId(value: unknown): string {
+	if (typeof value !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(value)) {
+		throw new HttpsError('invalid-argument', 'Slot ID is invalid.');
+	}
+	return value;
+}
+
+export function appointmentSelection(registration: Registration, slot: DateTimeSlot): Partial<Registration> {
+	const { waitingList } = registration;
+	return {
+		dateTimeSlot: { id: slot.id, dateTime: slot.dateTime },
+		...(waitingList?.active ? { waitingList: { ...waitingList, active: false } } : {}),
+	};
+}
 
 export const requireEnabledCurrentSlot = (
 	slot: DateTimeSlot | undefined,
@@ -327,10 +302,8 @@ export const requireReviewedAppointment = (
 	reviewed: unknown,
 	current: unknown,
 ): void => {
-	if (
-		!Number.isFinite(appointmentInstant(reviewed)) ||
-		appointmentInstant(reviewed) !== appointmentInstant(current)
-	) {
+	const expected = appointmentInstant(reviewed);
+	if (!Number.isFinite(expected) || expected !== appointmentInstant(current)) {
 		throw new HttpsError(
 			'failed-precondition',
 			'Please review the current appointment details.',

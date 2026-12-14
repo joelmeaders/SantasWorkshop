@@ -91,4 +91,20 @@ describe('reconcileAppointmentCounters handler', () => {
 			backgroundMock.getDocRef('dateTimeSlots/slot-55').update,
 		).toHaveBeenCalledTimes(1);
 	});
+
+	it('counts the actual slot document when a copied slot carries a stale id', async () => {
+		const { scheduledDateTimeSlotCounters } = await loadTriggerScheduledHandlers(backgroundMock);
+		backgroundMock.setCollectionDocs('dateTimeSlots', [{
+			id: 'current', data: {
+				id: 'original', programYear: 2025, dateTime: new Date('2025-12-10T18:00:00.000Z'),
+				maxSlots: 10, slotsReserved: 0, enabled: false,
+			},
+		}]);
+		backgroundMock.setCollectionCount('registrations', 2);
+		await scheduledDateTimeSlotCounters();
+		expect(backgroundMock.getDocRef('dateTimeSlots/current').update).toHaveBeenCalledWith({
+			slotsReserved: 2, lastUpdated: expect.any(Date),
+		});
+		expect(backgroundMock.getDocRef('dateTimeSlots/original').update).not.toHaveBeenCalled();
+	});
 });

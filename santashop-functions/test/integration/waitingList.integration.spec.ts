@@ -159,6 +159,26 @@ describe.sequential('waiting list transactions and campaigns', () => {
 		}
 	});
 
+	it('finds capacity beyond a full page of equal appointment times before recording consent', async () => {
+		const db = getFirestore();
+		const batch = db.batch();
+		for (let index = 0; index <= 50; index++) {
+			batch.set(db.doc('dateTimeSlots/slot-' + String(index).padStart(2, '0')), {
+				programYear: 2025, dateTime: new Date('2025-12-10T18:00:00Z'),
+				enabled: true, maxSlots: 1, slotsReserved: index === 50 ? 0 : 1,
+			});
+		}
+		await batch.commit();
+		await expect(getWaitingListState(createCallableRequest({}, { uid }))).resolves.toMatchObject({
+			canJoin: false, reason: 'capacity-available',
+		});
+		await expect(join()).rejects.toMatchObject({ details: { reason: 'capacity-available' } });
+		expect(await membership()).toBeUndefined();
+		await db.doc('dateTimeSlots/slot-50').update({ slotsReserved: 1 });
+		await join();
+		expect(await membership()).toMatchObject({ active: true });
+	});
+
 	it('counts only bookable current-year capacity and allows joining during maintenance', async () => {
 		const slot = {
 			programYear: 2025,

@@ -23,6 +23,7 @@ import {
 	type StartOwnerOperationResponse,
 } from '../models';
 import admin from '../firebase-admin';
+import { queryPages } from '../utility/query-pages';
 import {
 	requireOwner,
 	requireRecentAuthentication,
@@ -163,16 +164,12 @@ const buildCounts = async (
 export const assertRecentMarketingExport = async (
 	now = new Date(),
 ): Promise<void> => {
-	let query = admin
-		.firestore()
-		.collection(COLLECTION_SCHEMA.ownerOperations)
+	const query = admin.firestore().collection(COLLECTION_SCHEMA.ownerOperations)
 		.where('operation', '==', 'export-marketing-emails')
-		.select('status', 'exportPath', 'completedAt', 'updatedAt')
-		.limit(EXPORT_CHECK_PAGE_SIZE);
+		.select('status', 'exportPath', 'completedAt', 'updatedAt');
 	const cutoff = now.getTime() - EXPORT_RETENTION_MS;
-	while (true) {
-		const snapshot = await query.get();
-		for (const doc of snapshot.docs) {
+	for await (const page of queryPages(query, EXPORT_CHECK_PAGE_SIZE)) {
+		for (const doc of page) {
 			const candidate = doc.data() as StoredOperation;
 			if (candidate.status !== 'succeeded' || !candidate.exportPath) continue;
 			const completed = toDate(candidate.completedAt ?? candidate.updatedAt).getTime();
@@ -180,8 +177,6 @@ export const assertRecentMarketingExport = async (
 			const [exists] = await admin.storage().bucket().file(candidate.exportPath).exists();
 			if (exists) return;
 		}
-		if (snapshot.docs.length < EXPORT_CHECK_PAGE_SIZE) break;
-		query = query.startAfter(snapshot.docs[snapshot.docs.length - 1]);
 	}
 	throw new HttpsError(
 		'failed-precondition',

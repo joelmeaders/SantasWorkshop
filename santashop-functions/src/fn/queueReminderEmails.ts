@@ -1,10 +1,6 @@
+import type { DocumentReference, Transaction } from 'firebase-admin/firestore';
 import admin from '../firebase-admin';
-import type { DocumentReference } from 'firebase-admin/firestore';
-import {
-	COLLECTION_SCHEMA,
-	EMAIL_TEMPLATE_KEYS,
-	type Registration,
-} from '../models';
+import { COLLECTION_SCHEMA, EMAIL_TEMPLATE_KEYS, type Registration } from '../models';
 import { appointmentEmail, qrReady } from '../utility/registration-documents';
 import { createFunctionLogger } from '../utility/observability';
 
@@ -15,161 +11,83 @@ interface ReminderQueueResult {
 	failed: number;
 }
 
-function shouldQueueReminderEmail(registration: Registration): boolean {
-	return Boolean(registration.registrationSubmittedOn && !registration.cancelledOn
-		&& !registration.eventReminderSentOn && !registration.eventReminderQueuedOn && qrReady(registration));
+function eligible(record: Registration): boolean {
+	return Boolean(record.registrationSubmittedOn && !record.cancelledOn
+		&& !record.eventReminderSentOn && !record.eventReminderQueuedOn && qrReady(record));
 }
 
-// Both preview and execution use durable event-reminder evidence. Old confirmation
-// flags are ambiguous, so they cannot consume the event-reminder allowance.
-export async function loadReminderCandidates(
-	programYear: number,
-): Promise<Registration[]> {
+// Preview and execution use durable event-reminder evidence. Legacy confirmation
+// flags cannot consume the event-reminder allowance.
+export async function loadReminderCandidates(programYear: number): Promise<Registration[]> {
 	const db = admin.firestore();
 	const [registrations, reminders] = await Promise.all([
-		db
-			.collection(COLLECTION_SCHEMA.registrations)
-			.where('programYear', '==', programYear)
-			.get(),
-		db
-			.collection(COLLECTION_SCHEMA.tmpRegistrationEmails)
-			.where('templateKey', '==', EMAIL_TEMPLATE_KEYS.eventReminder)
-			.get(),
+		db.collection(COLLECTION_SCHEMA.registrations).where('programYear', '==', programYear).get(),
+		db.collection(COLLECTION_SCHEMA.tmpRegistrationEmails).where('templateKey', '==', EMAIL_TEMPLATE_KEYS.eventReminder).get(),
 	]);
-	const previousRecipients = new Set(
-		reminders.docs.map((doc) => doc.data()['registrationUid'] ?? doc.id),
-	);
-	return registrations.docs
-		.map((doc) => doc.data() as Registration)
-		.filter(
-			(record) =>
-				shouldQueueReminderEmail(record) &&
-				!previousRecipients.has(record.uid),
-		);
+	const previous = new Set(reminders.docs.map((doc) => doc.data()['registrationUid'] ?? doc.id));
+	return registrations.docs.flatMap((doc) => {
+		const record = doc.data() as Registration;
+		if (record.uid && record.uid !== doc.id) return [];
+		return eligible(record) && !previous.has(doc.id) ? [record] : [];
+	});
 }
 
-export default async function queueReminderEmails(
-	programYear: number,
-): Promise<ReminderQueueResult> {
-	try {
-		const registrations = await loadReminderCandidates(programYear);
-
-		const result = await queueReminderEmailRecords(registrations);
-		log.info('Processed reminder email queue run', {
-			candidateCount: registrations.length,
-			successCount: result.success,
-			failedCount: result.failed,
-		});
-
-		return result;
-	} catch (err) {
-		log.error('Failed to queue reminder emails', undefined, err);
-		throw new Error(`Failed to queue reminder emails: ${err}`, {
-			cause: err,
-		});
-	}
+// Both the reservation and the failure marker must still belong to the same shopper and season.
+async function currentCandidate(
+	transaction: Transaction, ref: DocumentReference, programYear: number,
+): Promise<Registration | undefined> {
+	const record = (await transaction.get(ref)).data() as Registration | undefined;
+	return record?.uid === ref.id && record.programYear === programYear && eligible(record) ? record : undefined;
 }
 
-async function queueReminderEmailRecords(
-	registrations: Registration[],
-): Promise<ReminderQueueResult> {
+async function queueReminder(ref: DocumentReference, year: number): Promise<boolean> {
+	const db = admin.firestore();
+	const emailRef = db.collection(COLLECTION_SCHEMA.tmpRegistrationEmails).doc();
+	return db.runTransaction(async (transaction) => {
+		const record = await currentCandidate(transaction, ref, year);
+		if (!record) return false;
+		const slot = record.dateTimeSlot;
+		if (!slot?.dateTime) throw new Error('Registration appointment date/time is unavailable.');
+		const email = appointmentEmail(ref.id, record, { id: slot.id, dateTime: slot.dateTime }, new Date(), 'scheduled-reminder');
+		transaction.create(emailRef, email);
+		transaction.set(ref, { eventReminderQueuedOn: email.queuedOn, eventReminderFailedOn: false }, { merge: true });
+		return true;
+	});
+}
+
+async function recordFailure(ref: DocumentReference, year: number): Promise<void> {
+	await admin.firestore().runTransaction(async (transaction) => {
+		if (await currentCandidate(transaction, ref, year)) {
+			transaction.set(ref, { eventReminderFailedOn: new Date() }, { merge: true });
+		}
+	});
+}
+
+export default async function queueReminderEmails(programYear: number): Promise<ReminderQueueResult> {
+	const candidates = await loadReminderCandidates(programYear).catch((error: unknown) => {
+		log.error('Failed to queue reminder emails', undefined, error);
+		throw new Error(`Failed to queue reminder emails: ${error}`, { cause: error });
+	});
 	let success = 0;
 	let failed = 0;
-
-	for (const registration of registrations) {
-		const uid = registration.uid;
-
+	for (const { uid } of candidates) {
 		if (!uid) {
 			failed++;
 			continue;
 		}
-
+		const ref = admin.firestore().doc(`${COLLECTION_SCHEMA.registrations}/${uid}`);
 		try {
-			const db = admin.firestore();
-			const emailDocRef = db
-				.collection(COLLECTION_SCHEMA.tmpRegistrationEmails)
-				.doc();
-			const registrationDocRef = db.doc(
-				`${COLLECTION_SCHEMA.registrations}/${uid}`,
-			);
-
-			const wasQueued = await db.runTransaction(async (transaction) => {
-				const registrationSnapshot =
-					await transaction.get(registrationDocRef);
-				const currentRegistration = registrationSnapshot.data() as
-					Registration | undefined;
-
-				if (
-					!currentRegistration ||
-					!shouldQueueReminderEmail(currentRegistration)
-				) {
-					return false;
-				}
-				const dateTimeSlot = currentRegistration.dateTimeSlot?.dateTime;
-				if (!dateTimeSlot) {
-					throw new Error(
-						'Registration appointment date/time is unavailable.',
-					);
-				}
-				const emailDoc = appointmentEmail(
-					currentRegistration.uid ?? '', currentRegistration,
-					{ id: currentRegistration.dateTimeSlot?.id, dateTime: dateTimeSlot },
-					new Date(), 'scheduled-reminder',
-				);
-				transaction.create(emailDocRef, emailDoc);
-				transaction.set(
-					registrationDocRef,
-					{
-						eventReminderQueuedOn: emailDoc.queuedOn,
-						eventReminderFailedOn: false,
-					},
-					{ merge: true },
-				);
-
-				return true;
-			});
-
-			if (!wasQueued) {
-				continue;
-			}
-
-			success++;
-		} catch (err) {
-			const registrationDocRef = admin
-				.firestore()
-				.doc(`${COLLECTION_SCHEMA.registrations}/${uid}`);
-			await recordReminderQueueFailure(registrationDocRef).catch(
-				(failureWriteError: unknown) => {
-					log.error(
-						'Failed to record reminder queue failure',
-						{ uid },
-						failureWriteError,
-					);
-				},
-			);
-			log.error('Failed to queue reminder email', { uid }, err);
+			if (await queueReminder(ref, programYear)) success++;
+		} catch (error) {
 			failed++;
-			continue;
+			log.error('Failed to queue reminder email', { uid }, error);
+			await recordFailure(ref, programYear).catch((cause: unknown) => {
+				log.error('Failed to record reminder queue failure', { uid }, cause);
+			});
 		}
 	}
-
-	return { success, failed };
-}
-
-async function recordReminderQueueFailure(
-	registrationDocRef: DocumentReference,
-): Promise<void> {
-	await admin.firestore().runTransaction(async (transaction) => {
-		const registrationSnapshot = await transaction.get(registrationDocRef);
-		const registration = registrationSnapshot.data() as
-			Registration | undefined;
-		if (!registration || !shouldQueueReminderEmail(registration)) {
-			return;
-		}
-		transaction.set(
-			registrationDocRef,
-			{ eventReminderFailedOn: new Date() },
-			{ merge: true },
-		);
+	log.info('Processed reminder email queue run', {
+		candidateCount: candidates.length, successCount: success, failedCount: failed,
 	});
+	return { success, failed };
 }

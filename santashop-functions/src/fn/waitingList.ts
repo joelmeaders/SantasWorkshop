@@ -1,6 +1,7 @@
 import type { Transaction } from 'firebase-admin/firestore';
 import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import admin from '../firebase-admin';
+import { queryPages } from '../utility/query-pages';
 import {
 	COLLECTION_SCHEMA, WAITING_LIST_SOURCES, hasSlotCapacity, waitingListState, type DateTimeSlot, type Registration, type WaitingListSettings,
 	type WaitingListSource, type WaitingListState,
@@ -24,15 +25,11 @@ export async function hasWaitingListCapacity(now: Date, transaction?: Transactio
 		.where('programYear', '==', PROGRAM_YEAR)
 		.where('enabled', '==', true)
 		.where('dateTime', '>', now)
-		.orderBy('dateTime')
-		.limit(50);
-	let query = base;
-	for (;;) {
-		const page = transaction ? await transaction.get(query) : await query.get();
-		if (page.docs.some((doc) => hasSlotCapacity(doc.data() as DateTimeSlot))) return true;
-		if (page.size < 50) return false;
-		query = base.startAfter(page.docs[page.docs.length - 1]);
+		.orderBy('dateTime');
+	for await (const docs of queryPages(base, 50, transaction)) {
+		if (docs.some((doc) => hasSlotCapacity(doc.data() as DateTimeSlot))) return true;
 	}
+	return false;
 }
 
 async function membershipState(

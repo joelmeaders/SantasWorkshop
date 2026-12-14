@@ -34,7 +34,7 @@ export class ResendEmailPage {
 
 	public readonly form = new FormGroup({
 		recoverQueueId: new FormControl(''),
-		acknowledgeUncertainDelivery: new FormControl(false),
+		acknowledgeUncertainDelivery: new FormControl(false, { nonNullable: true }),
 		emailAddress: new FormControl<string | null>(null, Validators.email),
 	});
 

@@ -54,7 +54,7 @@ export abstract class StaffRegistration {
 			zipCode: new FormControl(null, [
 				Validators.required, Validators.minLength(5), Validators.maxLength(5), Validators.pattern(/^\d{5}$/),
 			]),
-			newsletter: new FormControl(false),
+			newsletter: new FormControl(false, { nonNullable: true }),
 			...(onsite ? { referral: this.referral } : {
 				referredBy: this.referral,
 				preferredLanguage: new FormControl('en', { nonNullable: true }),

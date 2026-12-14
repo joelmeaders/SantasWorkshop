@@ -60,7 +60,7 @@
 							[minlength]="field.min" [maxlength]="field.max"
 							[label]="onsite ? undefined : (field.label | adminText)"
 							[placeholder]="onsite ? undefined : (field.placeholder | adminText)"
-							[errorText]="onsite ? undefined : (field.error | adminText)"
+							[errorText]="onsite && !form.controls[field.key].dirty ? undefined : (field.error | adminText)"
 						>
 							@if (onsite) {
 								<span slot="label">{{ field.label | adminText }}
@@ -68,9 +68,6 @@
 								</span>
 							}
 						</ion-input>
-						@if (onsite && form.controls[field.key === 'firstName' ? 'firstName' : 'lastName'].dirty) {
-							<ion-note color="danger" slot="error">{{ field.error | adminText }}</ion-note>
-						}
 					</ion-item>
 				}
 				<ion-item>

@@ -1,27 +1,19 @@
+import {
+	createComponentWithoutTemplate,
+	type ComponentInputs,
+} from '../../../../../../../test-helpers/vitest';
 import * as fc from 'fast-check';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ComponentFixture, TestBed } from '@angular/core/testing';
-import {
-	provideTranslateServiceMock,
-	provideActivatedRouteMock,
-} from '../../../../../test-helpers';
+
 import { ChildrenCardComponent } from './children-card.component';
 
 describe('ChildrenCardComponent', () => {
 	let component: ChildrenCardComponent;
-	let fixture: ComponentFixture<ChildrenCardComponent>;
+	let fixture: ComponentInputs<ChildrenCardComponent>;
 
-	beforeEach(async () => {
-		await TestBed.configureTestingModule({
-			imports: [ChildrenCardComponent],
-			providers: [
-				provideTranslateServiceMock(),
-				provideActivatedRouteMock(),
-			],
-		}).compileComponents();
-		fixture = TestBed.createComponent(ChildrenCardComponent);
-		component = fixture.componentInstance;
-		await fixture.whenStable();
+	beforeEach(() => {
+		fixture = createComponentWithoutTemplate(ChildrenCardComponent);
+		component = fixture.instance;
 	});
 
 	it('derives eligibility and toy choices for any age at year end', () => {
@@ -31,7 +23,7 @@ describe('ChildrenCardComponent', () => {
 				fc.integer({ min: 2025, max: 2040 }),
 				fc.integer({ min: 0, max: 13 }),
 				(year, age) => {
-					fixture.componentRef.setInput('programYear', year);
+					fixture.setInput('programYear', year);
 					component.birthdaySelected(String(year - age) + '-12-31');
 					expect(component.hasSelectedAge()).toBe(age < 12);
 					expect(component.isInfant()).toBe(age < 3);
@@ -73,7 +65,7 @@ describe('ChildrenCardComponent', () => {
 
 	it('revalidates a saved twelve-year-old before allowing a name edit', () => {
 		const programYear = new Date().getFullYear() + 3;
-		fixture.componentRef.setInput('programYear', programYear);
+		fixture.setInput('programYear', programYear);
 		const savedChild = vi.fn();
 		component.saveRequested.subscribe(savedChild);
 		component.editChild({

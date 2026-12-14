@@ -6,6 +6,15 @@
 
 - Add authenticated shopper status reads and admin/owner status and audit callables for the shopper-access UI. Existing Firestore and Storage rules and registration permissions are unchanged.
 
+## [2026.10.37] - 2026-12-13
+
+### Changed
+
+- Raise the Functions unit test minimum for function coverage to 80% and add regression tests for registration review, shopper access, and waiting list settings.
+- Generate staff validation inputs, permission combinations, authentication ages, duplicate scan intervals, and shopper access transitions.
+- Replay registration receipts and check generated families across standard, edited, and on-site check-in. Exercise bilingual email delivery, reset throttling, public settings retries, and owner operation recovery across seasonal and backup deadlines.
+- Share fixtures for staff accounts, email template revisions, and scheduled statistics.
+
 ## [2026.10.36] - 2026-12-12
 
 ### Added

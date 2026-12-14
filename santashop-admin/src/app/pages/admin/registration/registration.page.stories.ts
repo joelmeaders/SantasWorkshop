@@ -26,6 +26,9 @@ const meta = {
 			'admin-registration',
 		);
 		await expect(canvas.getByText('Parent / Guardian')).toBeVisible();
+		for (const name of ['First Name', 'Last Name', 'Email', 'Zip Code']) {
+			expect(canvas.getByRole('textbox', { name })).toBeRequired();
+		}
 		await expect(
 			canvas.getByText('Add all children 11 years old or younger'),
 		).toBeVisible();

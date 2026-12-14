@@ -1,7 +1,7 @@
 import { signal } from '@angular/core';
 import { type Meta, type StoryObj } from '@storybook/angular-vite';
 import { applicationConfig } from '@storybook/angular-vite';
-import { expect, fn, within } from 'storybook/test';
+import { expect, fn, userEvent, within } from 'storybook/test';
 import {
 	AppUpdatePromptComponent,
 	AppUpdateService,
@@ -9,19 +9,11 @@ import {
 } from '@santashop/core/customer';
 import spanish from '../../../../assets/i18n/es.json';
 
-interface StoryUpdateService {
-	notice: ReturnType<typeof signal<AppUpdateNotice>>;
-	dismiss: ReturnType<typeof fn>;
-	reload: ReturnType<typeof fn>;
-}
-
-const createStoryUpdateService = (
-	initialNotice: Exclude<AppUpdateNotice, null>,
-): StoryUpdateService => ({
-	notice: signal<AppUpdateNotice>(initialNotice),
+const update = {
+	notice: signal<AppUpdateNotice>('ready'),
 	dismiss: fn(),
 	reload: fn(),
-});
+};
 
 const meta = {
 	title: 'Registration/Controls/App Update Prompt',
@@ -39,7 +31,7 @@ const meta = {
 			providers: [
 				{
 					provide: AppUpdateService,
-					useValue: createStoryUpdateService('ready'),
+					useValue: update,
 				},
 			],
 		}),
@@ -54,11 +46,27 @@ export const UpdateReady: Story = {
 		const canvas = within(canvasElement);
 		const prompt = canvas.getByRole('status');
 
+		expect(prompt).toHaveAttribute('aria-live', 'polite');
 		expect(prompt).toHaveTextContent(/information you have not saved/i);
-		expect(
-			canvas.getByRole('button', { name: /refresh page/i }),
-		).toBeVisible();
-		expect(canvas.getByRole('button', { name: /not now/i })).toBeVisible();
+		const later = canvas.getByRole('button', { name: /not now/i });
+		const refresh = canvas.getByRole('button', { name: /refresh page/i });
+		await userEvent.click(later);
+		expect(update.dismiss).toHaveBeenCalledOnce();
+		expect(update.reload).not.toHaveBeenCalled();
+		await userEvent.click(refresh);
+		expect(update.reload).toHaveBeenCalledOnce();
+		refresh.blur();
+		expect(update.dismiss).toHaveBeenCalledOnce();
+		try {
+			update.notice.set('failed');
+			expect(
+				await canvas.findByText(/you can keep using the site/i),
+			).toBeVisible();
+			expect(later).toBeEnabled();
+		} finally {
+			update.notice.set('ready');
+		}
+		await canvas.findByText(/information you have not saved/i);
 	},
 };
 
@@ -68,7 +76,7 @@ export const ReloadRequired: Story = {
 			providers: [
 				{
 					provide: AppUpdateService,
-					useValue: createStoryUpdateService('unrecoverable'),
+					useValue: { notice: signal('unrecoverable'), reload: fn() },
 				},
 			],
 		}),
@@ -79,7 +87,7 @@ export const ReloadRequired: Story = {
 		expect(canvas.getByRole('status')).toHaveTextContent(
 			/please refresh to continue/i,
 		);
-		expect(canvas.getAllByRole('button')).toHaveLength(1);
+		expect(canvas.getByRole('button')).toHaveAccessibleName('Refresh page');
 	},
 };
 

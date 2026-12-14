@@ -1,26 +1,25 @@
 import { AuthService } from '@santashop/core/admin';
 import { of } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { TestBed } from '@angular/core/testing';
 import { ConfirmationPage } from './confirmation.page';
-import { provideActivatedRouteMock } from '../../../../../test-helpers';
-import { provideRouter } from '@angular/router';
 import { CheckInContextService } from '../../../../shared/services/check-in-context.service';
 
 describe('ConfirmationPage', () => {
 	let component: ConfirmationPage;
-	let fixture: ComponentFixture<ConfirmationPage>;
 
-	beforeEach(async () => {
+	beforeEach(() => {
 		TestBed.configureTestingModule({
-			imports: [ConfirmationPage],
 			providers: [
-                { provide: AuthService, useValue: { currentUser$: of({ uid: 'staff-1' }) } },provideActivatedRouteMock(), provideRouter([])],
-		}).compileComponents();
+				ConfirmationPage,
+				{
+					provide: AuthService,
+					useValue: { currentUser$: of({ uid: 'staff-1' }) },
+				},
+			],
+		});
 
-		fixture = TestBed.createComponent(ConfirmationPage);
-		component = fixture.componentInstance;
-		await fixture.whenStable();
+		component = TestBed.inject(ConfirmationPage);
 	});
 
 	it('exposes the shared check-in state and clears it when leaving confirmation', () => {

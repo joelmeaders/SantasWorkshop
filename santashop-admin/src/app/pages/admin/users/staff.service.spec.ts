@@ -1,116 +1,191 @@
-import { AdminReadRepository } from '../../../shared/services/admin-read-repository.service';
 import { TestBed } from '@angular/core/testing';
-import { FunctionsWrapper } from '@santashop/core/admin/firestore';
-import type { CreateStaffUser, StaffAccount } from '@santashop/models';
-import { firstValueFrom, of, throwError } from 'rxjs';
+import { AlertController, ModalController } from '@ionic/angular/standalone';
+import { AuthService } from '@santashop/core/admin/firestore';
+import type {
+	CreateStaffUser,
+	StaffAccount,
+	StaffRole,
+} from '@santashop/models';
+import * as fc from 'fast-check';
+import { BehaviorSubject, of, throwError } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+	provideCallables,
+	provideLoadingControllerMock,
+} from '../../../../test-helpers';
+import { AdminReadRepository } from '../../../shared/services/admin-read-repository.service';
 import { StaffService } from './staff.service';
+import { UsersPage } from './users.page';
 
-describe('StaffService', () => {
-	const accounts = [
-		{
-			uid: 'staff-1',
-			displayName: 'Check-In Staff',
-			emailAddress: 'staff@example.com',
-			roles: ['checkin'],
-			disabled: false,
-		},
-	] as StaffAccount[];
-	const readMany = vi.fn().mockReturnValue(of(accounts));
-	const collection = vi.fn().mockReturnValue({ readMany });
-	const createStaff = vi.fn().mockResolvedValue({ data: 'staff-2' });
-	const updateStaff = vi.fn().mockResolvedValue({ data: undefined });
-	const deleteStaff = vi.fn().mockResolvedValue({ data: undefined });
-	const callableWrapper = vi.fn((name: string) => {
-		const callables: Record<string, ReturnType<typeof vi.fn>> = {
-			callableCreateStaffUser: createStaff,
-			callableUpdateStaffUser: updateStaff,
-			callableDeleteStaffUser: deleteStaff,
-		};
-		return callables[name];
-	});
-
+describe('Staff accounts', () => {
+	const staff: StaffAccount = {
+		uid: 'staff-1',
+		displayName: 'Team',
+		emailAddress: 'staff@example.com',
+		roles: ['checkin'],
+		disabled: false,
+		createdOn: new Date(0),
+		updatedOn: new Date(0),
+	};
+	const isOwner$ = new BehaviorSubject(false);
+	const readMany = vi.fn(),
+		collection = vi.fn().mockReturnValue({ readMany });
+	const create = vi.fn().mockResolvedValue({ data: 'staff-2' }),
+		update = vi.fn(),
+		remove = vi.fn();
+	const editor = vi.fn(),
+		alert = vi.fn();
+	let page: UsersPage;
 	beforeEach(() => {
-		readMany.mockReset().mockReturnValue(of(accounts));
-		collection.mockClear();
-		createStaff.mockClear();
-		updateStaff.mockClear();
-		deleteStaff.mockClear();
-		callableWrapper.mockClear();
+		vi.clearAllMocks();
+		isOwner$.next(false);
+		readMany.mockReturnValue(of([staff]));
+		const cancel = {
+			present: vi.fn(),
+			onDidDismiss: vi.fn().mockResolvedValue({ role: 'cancel' }),
+		};
+		editor.mockResolvedValue(cancel);
+		alert.mockResolvedValue(cancel);
 		TestBed.configureTestingModule({
 			providers: [
+				UsersPage,
+				provideLoadingControllerMock(),
+				{ provide: AuthService, useValue: { isOwner$ } },
 				{ provide: AdminReadRepository, useValue: { collection } },
-				{ provide: FunctionsWrapper, useValue: { callableWrapper } },
+				{ provide: AlertController, useValue: { create: alert } },
+				{ provide: ModalController, useValue: { create: editor } },
+				provideCallables({
+					callableCreateStaffUser: create,
+					callableUpdateStaffUser: update,
+					callableDeleteStaffUser: remove,
+				}),
 			],
 		});
+		page = TestBed.inject(UsersPage);
 	});
 
-	it('loads staff accounts from the protected staff collection', async () => {
-		const service = TestBed.inject(StaffService);
-
-		await expect(firstValueFrom(service.staffAccounts$)).resolves.toEqual(
-			accounts,
-		);
+	it('shares the protected account read and recovers on re-entry', () => {
+		expect(page.staffAccounts()).toEqual([staff]);
 		expect(collection).toHaveBeenCalledWith('staff');
-		expect(readMany).toHaveBeenCalledWith(expect.any(Array), 'uid');
+		expect(readMany).toHaveBeenCalledExactlyOnceWith(
+			expect.any(Array),
+			'uid',
+		);
+		readMany.mockReturnValueOnce(throwError(() => new Error('offline')));
+		page.refresh();
+		expect(page.staffState().status).toBe('error');
+		page.ionViewWillEnter();
+		expect(page.staffState()).toEqual({
+			status: 'ready',
+			accounts: [staff],
+		});
+		expect(readMany).toHaveBeenCalledTimes(3);
 	});
 
-	it('creates a staff user through the callable API', async () => {
-		const service = TestBed.inject(StaffService);
-		const request = {
-			emailAddress: 'new@example.com',
-			displayName: 'New Staff',
-			password: 'Password123!',
-			roles: ['checkin'],
-		} satisfies CreateStaffUser;
-
-		await expect(service.createStaffUser(request)).resolves.toBe('staff-2');
-		expect(createStaff).toHaveBeenCalledWith(request);
+	it('requires an owner for any administrator or registration reviewer, even with other roles', async () => {
+		const roles = fc.shuffledSubarray<StaffRole>([
+			'admin',
+			'registration-review',
+			'checkin',
+		]);
+		await fc.assert(
+			fc.asyncProperty(roles, fc.boolean(), async (roles, owner) => {
+				isOwner$.next(owner);
+				editor.mockClear();
+				await page.editUser({ ...staff, roles });
+				const allowed =
+					owner || roles.every((role) => role === 'checkin');
+				expect(editor).toHaveBeenCalledTimes(allowed ? 1 : 0);
+				expect(update).not.toHaveBeenCalled();
+			}),
+			{
+				seed: 20261213,
+				numRuns: 24,
+				examples: [
+					[['admin', 'checkin'], false],
+					[['registration-review'], false],
+					[['admin'], true],
+				],
+			},
+		);
 	});
 
-	it('updates a staff user through the callable API', async () => {
-		const service = TestBed.inject(StaffService);
-		const request = { uid: 'staff-1', disabled: true };
-
-		await service.updateStaffUser(request);
-		expect(updateStaff).toHaveBeenCalledWith(request);
-	});
-
-	it('deletes a staff user by uid through the callable API', async () => {
-		const service = TestBed.inject(StaffService);
-
-		await service.deleteStaffUser('staff-1');
-		expect(deleteStaff).toHaveBeenCalledWith({ uid: 'staff-1' });
-	});
-
-	it('reloads after successful mutations and explicit refresh, sharing requests across consumers', async () => {
-		const service = TestBed.inject(StaffService);
-		const subscription = service.staffAccounts$.subscribe();
-		const stateSubscription = service.state$.subscribe();
-		expect(readMany).toHaveBeenCalledTimes(1);
-		await service.createStaffUser({
+	it('routes confirmed changes to the matching callable, refreshing only after success', async () => {
+		const data: CreateStaffUser = {
 			displayName: 'New',
 			emailAddress: 'new@example.com',
-			password: 'Password123!',
 			roles: ['checkin'],
+			password: 'Password123!',
+		};
+		await expect(
+			TestBed.inject(StaffService).createStaffUser(data),
+		).resolves.toBe('staff-2');
+		const edit = { uid: staff.uid, disabled: true };
+		const reply = (role: string, data?: unknown): object => ({
+			present: vi.fn(),
+			onDidDismiss: vi.fn().mockResolvedValue({ role, data }),
 		});
-		await service.updateStaffUser({ uid: 'staff-1', disabled: true });
-		await service.deleteStaffUser('staff-1');
-		service.refresh();
+		editor
+			.mockResolvedValueOnce(reply('create', data))
+			.mockResolvedValueOnce(reply('update', edit));
+		await page.addUser();
+		await page.editUser(staff);
+		expect(create).toHaveBeenCalledTimes(2);
+		expect(create).toHaveBeenCalledWith(data);
+		expect(update).toHaveBeenCalledExactlyOnceWith(edit);
+		await page.deleteUser(staff);
+		expect(remove).not.toHaveBeenCalled();
+		alert.mockResolvedValueOnce(reply('destructive'));
+		await page.deleteUser(staff);
+		expect(remove).toHaveBeenCalledExactlyOnceWith({ uid: staff.uid });
 		expect(readMany).toHaveBeenCalledTimes(5);
-		subscription.unsubscribe();
-		stateSubscription.unsubscribe();
+		remove.mockRejectedValueOnce({ details: 'Access revoked' });
+		alert.mockResolvedValueOnce(reply('destructive'));
+		await page.deleteUser(staff);
+		expect(alert).toHaveBeenLastCalledWith(
+			expect.objectContaining({ message: 'Access revoked' }),
+		);
+		expect(readMany).toHaveBeenCalledTimes(5);
 	});
 
-	it('recovers from a failed read when refreshed', () => {
-		readMany.mockReturnValueOnce(throwError(() => new Error('offline')));
-		const service = TestBed.inject(StaffService);
-		const states: string[] = [];
-		const subscription = service.state$.subscribe((state) =>
-			states.push(state.status),
+	it('updates only the selected password after confirmation and the minimum length check', async () => {
+		await fc.assert(
+			fc.asyncProperty(
+				fc.string({ maxLength: 16 }),
+				fc.boolean(),
+				async (password, confirmed) => {
+					update.mockClear();
+					alert.mockImplementationOnce(({ buttons }) => ({
+						present: vi.fn(),
+						onDidDismiss: vi.fn(() => {
+							const valid = buttons
+								.find(
+									(b: { role: string }) =>
+										b.role === 'confirm',
+								)
+								.handler({ password });
+							expect(valid).toBe(password.length >= 8);
+							return { role: confirmed ? 'confirm' : 'cancel' };
+						}),
+					}));
+					await page.resetPassword(staff);
+					if (confirmed && password.length >= 8)
+						expect(update).toHaveBeenCalledExactlyOnceWith({
+							uid: staff.uid,
+							newPassword: password,
+						});
+					else expect(update).not.toHaveBeenCalled();
+				},
+			),
+			{
+				seed: 20261213,
+				numRuns: 16,
+				examples: [
+					['1234567', true],
+					['12345678', true],
+					['12345678', false],
+				],
+			},
 		);
-		service.refresh();
-		expect(states).toEqual(['loading', 'error', 'loading', 'ready']);
-		subscription.unsubscribe();
 	});
 });

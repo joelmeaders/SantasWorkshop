@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as fc from 'fast-check';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createBackgroundAdminMock } from '../../helpers/firebase-admin-background.mock';
 import { createCallableRequest } from '../../helpers/callable-context';
 import {
@@ -7,23 +8,28 @@ import {
 } from '../helpers/trigger-scheduled.unit-helper';
 
 describe('bilingual email delivery', () => {
-	let db: ReturnType<typeof createBackgroundAdminMock>;
-	beforeEach(() => {
-		db = createBackgroundAdminMock();
-		vi.stubEnv(
-			'SANTASHOP_PASSWORD_RESET_CONTINUE_URL',
-			'https://test.denversantaclausshop.org/?mode=sign-in',
-		);
-	});
+	const testRoot = 'https://test.denversantaclausshop.org/';
+	const cancellation = 'registration-cancellation';
+	const message = 'tmp_registrationemails/message';
 	afterEach(() => vi.unstubAllEnvs());
 
-	const prepare = (
+	async function deliver(
 		profile: string,
 		language: string,
-		available: string[] = [language],
-	): void => {
+		available: string[],
+		day = 12,
+		root = testRoot,
+	): Promise<ReturnType<typeof createBackgroundAdminMock>> {
+		const db = createBackgroundAdminMock();
+		vi.stubEnv(
+			'SANTASHOP_PASSWORD_RESET_CONTINUE_URL',
+			root + '?mode=sign-in',
+		);
 		const now = new Date('2026-11-01T12:00:00Z');
-		db.setDocSnapshot('users/family', { preferredLanguage: language });
+		db.setDocSnapshot(
+			'users/family',
+			language ? { preferredLanguage: language } : {},
+		);
 		db.setDocSnapshot('registrations/family', {
 			uid: 'family',
 			firstName: 'María',
@@ -40,7 +46,7 @@ describe('bilingual email delivery', () => {
 				? { cancelledOn: now, cancellationLogId: 'cancel-1' }
 				: {}),
 		});
-		db.setDocSnapshot('tmp_registrationemails/message', {
+		db.setDocSnapshot(message, {
 			registrationUid: 'family',
 			name: 'María',
 			email: 'family@example.com',
@@ -49,9 +55,11 @@ describe('bilingual email delivery', () => {
 			templateKey: profile,
 			deliveryRequestedOn: now,
 			formattedDateTime: 'Legacy appointment text',
-			appointmentDateTime: new Date('2026-12-12T18:00:00Z'),
-			queueSource: profile,
-			cancellationLogId: 'cancel-1',
+			...(language && {
+				appointmentDateTime: new Date(Date.UTC(2026, 11, day, 18)),
+				queueSource: profile,
+				cancellationLogId: 'cancel-1',
+			}),
 		});
 		db.setCollectionDocs(
 			'emailTemplates',
@@ -77,169 +85,106 @@ describe('bilingual email delivery', () => {
 					fieldMappings: [{ name: 'guest', mapping: 'firstName' }],
 				},
 			);
-	};
 
-	it.each(
-		[
+		const { sendNewRegistrationEmails } =
+			await loadTriggerScheduledHandlers(db);
+		sesSendMock.mockResolvedValue({ MessageId: 'accepted' });
+		await sendNewRegistrationEmails({
+			id: 'message',
+			data: () => ({}),
+		} as never);
+		return db;
+	}
+	it('uses the published revision and localizes the appointment in the delivered language', async () => {
+		const profiles = [
 			'registration-confirmation',
 			'event-reminder',
-			'registration-cancellation',
-		].flatMap((profile) =>
-			['en', 'es'].map((language) => [profile, language]),
-		),
-	)('sends %s in profile language %s', async (profile, language) => {
-		prepare(profile, language);
-		const { sendNewRegistrationEmails } =
-			await loadTriggerScheduledHandlers(db);
-		sesSendMock.mockResolvedValue({ MessageId: 'accepted' });
-		await sendNewRegistrationEmails({
-			id: 'message',
-			data: (): object => ({}),
-		} as never);
-		expect(sesSendMock).toHaveBeenCalledOnce();
-		const command = sesSendMock.mock.calls[0][0].input;
-		expect(command.Template).toBe(profile + '-' + language);
-		const data = JSON.parse(command.TemplateData);
-		expect(data.registrationUrl).toBe(
-			'https://test.denversantaclausshop.org/',
+			cancellation,
+		];
+		const check = fc.asyncProperty(
+			fc.constantFrom(...profiles),
+			fc.constantFrom('en', 'es'),
+			fc.boolean(),
+			fc.integer({ min: 10, max: 28 }),
+			async (profile, language, published, day) => {
+				const locale = published ? language : 'en';
+				const db = await deliver(profile, language, [locale], day);
+				expect(sesSendMock).toHaveBeenCalledOnce();
+				const { Template, TemplateData } =
+					sesSendMock.mock.calls[0][0].input;
+				expect(Template).toBe(profile + '-' + locale);
+				const data = JSON.parse(TemplateData);
+				expect(data).toMatchObject({
+					registrationUrl: testRoot,
+					guest: 'María',
+				});
+				expect(data.dateTime).toContain(
+					locale === 'es' ? 'diciembre' : 'December',
+				);
+				expect(data.dateTime).toContain(String(day));
+				expect(data.dateTime).toContain('11:00');
+				if (profile === cancellation) {
+					expect(data).not.toHaveProperty('code');
+					expect(data).not.toHaveProperty('qrCodeUrl');
+				}
+				expect(db.getDocRef(message).update).toHaveBeenCalledWith(
+					expect.objectContaining({
+						requestedLanguage: language,
+						deliveredLanguage: locale,
+						selectedRevisionId: 'published',
+						languageFallbackReason:
+							locale === language ? false : expect.any(String),
+					}),
+				);
+			},
 		);
-		expect(data.guest).toBe('María');
-		expect(data.dateTime).toContain(
-			language === 'es' ? 'diciembre' : 'December',
-		);
-		expect(data.dateTime).toContain('11:00');
-		if (profile === 'registration-cancellation') {
-			expect(data).not.toHaveProperty('code');
-			expect(data).not.toHaveProperty('qrCodeUrl');
-		}
-		expect(
-			db.getDocRef('tmp_registrationemails/message').update,
-		).toHaveBeenCalledWith(
-			expect.objectContaining({
-				requestedLanguage: language,
-				deliveredLanguage: language,
-				selectedRevisionId: 'published',
-				languageFallbackReason: false,
-			}),
-		);
-	});
-
-	it('defaults old profiles to English and preserves older queued appointment text', async () => {
-		prepare('registration-confirmation', 'en');
-		db.setDocSnapshot('users/family', {});
-		db.setDocSnapshot('tmp_registrationemails/message', {
-			registrationUid: 'family',
-			name: 'María',
-			email: 'family@example.com',
-			code: 'TICKET26',
-			qrCodeStoragePath: 'registrations/family/ticket.png',
-			templateKey: 'registration-confirmation',
-			formattedDateTime: 'Legacy appointment text',
-			deliveryRequestedOn: new Date('2026-11-01T12:00:00Z'),
+		await fc.assert(check, {
+			seed: 20261213,
+			numRuns: 14,
+			examples: profiles.flatMap(
+				(p): [string, string, boolean, number][] => [
+					[p, 'en', true, 12],
+					[p, 'es', true, 12],
+					[p, 'es', false, 12],
+				],
+			),
 		});
-		const { sendNewRegistrationEmails } =
-			await loadTriggerScheduledHandlers(db);
-		sesSendMock.mockResolvedValue({ MessageId: 'accepted' });
-		await sendNewRegistrationEmails({
-			id: 'message',
-			data: (): object => ({}),
-		} as never);
-		expect(sesSendMock.mock.calls[0][0].input.Template).toBe(
-			'registration-confirmation-en',
-		);
-		expect(
-			JSON.parse(sesSendMock.mock.calls[0][0].input.TemplateData)
-				.dateTime,
-		).toBe('Legacy appointment text');
 	});
-
-	it('falls back to English and uses English dates when Spanish is unpublished', async () => {
-		prepare('event-reminder', 'es', ['en']);
-		const { sendNewRegistrationEmails } =
-			await loadTriggerScheduledHandlers(db);
-		sesSendMock.mockResolvedValue({ MessageId: 'accepted' });
-		await sendNewRegistrationEmails({
-			id: 'message',
-			data: (): object => ({}),
-		} as never);
-		expect(sesSendMock.mock.calls[0][0].input.Template).toBe(
-			'event-reminder-en',
-		);
-		expect(
-			JSON.parse(sesSendMock.mock.calls[0][0].input.TemplateData)
-				.dateTime,
-		).toContain('December');
-		expect(
-			db.getDocRef('tmp_registrationemails/message').update,
-		).toHaveBeenCalledWith(
-			expect.objectContaining({
-				requestedLanguage: 'es',
-				deliveredLanguage: 'en',
-				languageFallbackReason: expect.any(String),
-			}),
+	it('defaults legacy profiles to English and preserves queued text', async () => {
+		await deliver('registration-confirmation', '', ['en']);
+		const { Template, TemplateData } = sesSendMock.mock.calls[0][0].input;
+		expect(Template).toBe('registration-confirmation-en');
+		expect(JSON.parse(TemplateData).dateTime).toBe(
+			'Legacy appointment text',
 		);
 	});
-
-	it('keeps a Spanish plain-text cancellation fallback without an active ticket', async () => {
-		prepare('registration-cancellation', 'es', []);
-		const { sendNewRegistrationEmails } =
-			await loadTriggerScheduledHandlers(db);
-		sesSendMock.mockResolvedValue({ MessageId: 'accepted' });
-		await sendNewRegistrationEmails({
-			id: 'message',
-			data: (): object => ({}),
-		} as never);
-		const command = sesSendMock.mock.calls[0][0].input;
-		expect(command.Message.Subject.Data).toContain('cancelada');
-		expect(command.Message.Body.Text.Data).toContain('diciembre');
-		expect(command.Message.Body.Text.Data).not.toContain('TICKET26');
-	});
-
-	it.each(
-		['en', 'es'].flatMap((language) => [
-			[language, 'https://test.denversantaclausshop.org/'],
-			[language, 'https://register.denversantaclausshop.org/'],
-		]),
-	)(
-		'adds a cancellation button and text link in %s for %s',
-		async (language, root) => {
-			vi.stubEnv(
-				'SANTASHOP_PASSWORD_RESET_CONTINUE_URL',
-				`${root}?mode=sign-in`,
-			);
-			prepare('registration-cancellation', language, []);
-			const { sendNewRegistrationEmails } =
-				await loadTriggerScheduledHandlers(db);
-			sesSendMock.mockResolvedValue({ MessageId: 'accepted' });
-			await sendNewRegistrationEmails({
-				id: 'message',
-				data: (): object => ({}),
-			} as never);
-			const body = sesSendMock.mock.calls[0][0].input.Message.Body;
-			expect(body.Html.Data).toContain(`href="${root}"`);
-			expect(body.Html.Data).toContain(
-				language === 'es' ? 'Inscribirme de nuevo' : 'Register again',
-			);
-			expect(body.Text.Data).toContain(root);
-			expect(body.Html.Data).not.toContain('TICKET26');
-			expect(body.Html.Data).not.toContain('<img');
+	it.each([testRoot, 'https://register.denversantaclausshop.org/'])(
+		'links cancellations back to %s without exposing a ticket',
+		async (root) => {
+			for (const language of ['en', 'es']) {
+				await deliver(cancellation, language, [], 12, root);
+				const { Subject, Body } =
+					sesSendMock.mock.calls[0][0].input.Message;
+				if (language === 'es') {
+					expect(Subject.Data).toContain('cancelada');
+					expect(Body.Text.Data).toContain('diciembre');
+				}
+				expect(Body.Html.Data).toContain(`href="${root}"`);
+				expect(Body.Html.Data).toContain(
+					language === 'es'
+						? 'Inscribirme de nuevo'
+						: 'Register again',
+				);
+				expect(Body.Text.Data).toContain(root);
+				expect(Body.Text.Data).not.toContain('TICKET26');
+				expect(Body.Html.Data).not.toMatch(/TICKET26|<img/);
+			}
 		},
 	);
-
 	it('records a missing template as failed without sending', async () => {
-		prepare('event-reminder', 'es', []);
-		const { sendNewRegistrationEmails } =
-			await loadTriggerScheduledHandlers(db);
-		await expect(
-			sendNewRegistrationEmails({
-				id: 'message',
-				data: (): object => ({}),
-			} as never),
-		).resolves.toBeUndefined();
+		const db = await deliver('event-reminder', 'es', []);
 		expect(sesSendMock).not.toHaveBeenCalled();
-		expect(
-			db.getDocRef('tmp_registrationemails/message').update,
-		).toHaveBeenCalledWith(
+		expect(db.getDocRef(message).update).toHaveBeenCalledWith(
 			expect.objectContaining({ deliveryState: 'failed' }),
 		);
 	});
@@ -251,8 +196,9 @@ describe('preferred language callable', () => {
 		db.setDocSnapshot('users/test-user-123', { firstName: 'María' });
 		vi.resetModules();
 		vi.doMock('firebase-admin', () => db.module);
-		const update = (await import('../../../src/fn/updatePreferredLanguage'))
-			.default;
+		const { default: update } = await vi.importActual<
+			typeof import('../../../src/fn/updatePreferredLanguage')
+		>('../../../src/fn/updatePreferredLanguage');
 		await update(
 			createCallableRequest({
 				preferredLanguage: 'es',

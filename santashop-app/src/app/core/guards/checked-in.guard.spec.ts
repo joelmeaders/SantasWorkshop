@@ -1,45 +1,35 @@
-import { TestBed } from '@angular/core/testing';
-import { firstValueFrom, of } from 'rxjs';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { Injector } from '@angular/core';
+import fc from 'fast-check';
+import { from, lastValueFrom, toArray } from 'rxjs';
+import { expect, it } from 'vitest';
 import { CheckinService } from '../services/checkin.service';
 import { CheckedInGuard } from './checked-in.guard';
 
-describe('CheckedInGuard', () => {
-	function setup(hasCheckIn: boolean): CheckedInGuard {
-		TestBed.configureTestingModule({
-			providers: [
-				{
-					provide: CheckinService,
-					useValue: { hasCheckIn$: of(hasCheckIn) },
-				},
-			],
-		});
-		return TestBed.inject(CheckedInGuard);
-	}
-
-	beforeEach(() => TestBed.resetTestingModule());
-
-	it('allows a customer who has not checked in', async () => {
-		const guard = setup(false);
-
-		await expect(
-			firstValueFrom(guard.canActivate({} as never, {} as never)),
-		).resolves.toBe(true);
-	});
-
-	it('blocks a customer after check-in', async () => {
-		const guard = setup(true);
-
-		await expect(
-			firstValueFrom(guard.canActivate({} as never, {} as never)),
-		).resolves.toBe(false);
-	});
-
-	it('applies the same check to child routes', async () => {
-		const guard = setup(true);
-
-		await expect(
-			firstValueFrom(guard.canActivateChild({} as never, {} as never)),
-		).resolves.toBe(false);
-	});
+it('denies parent and child access whenever the shopper is checked in', async () => {
+	await fc.assert(
+		fc.asyncProperty(
+			fc.array(fc.boolean(), { minLength: 1 }),
+			async (states) => {
+				const guard = Injector.create({
+					providers: [
+						CheckedInGuard,
+						{
+							provide: CheckinService,
+							useValue: { hasCheckIn$: from(states) },
+						},
+					],
+				}).get(CheckedInGuard);
+				for (const method of [
+					'canActivate',
+					'canActivateChild',
+				] as const) {
+					const decisions = guard[method]({} as never, {} as never);
+					expect(
+						await lastValueFrom(decisions.pipe(toArray())),
+					).toEqual(states.map((checked) => !checked));
+				}
+			},
+		),
+		{ seed: 20261213, numRuns: 20 },
+	);
 });

@@ -1,5 +1,8 @@
+import {
+	createComponentWithoutTemplate,
+	type ComponentInputs,
+} from '../../../../../../../test-helpers/vitest';
 import { TestBed } from '@angular/core/testing';
-import type { ComponentFixture } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { of, Subject, throwError } from 'rxjs';
 import {
@@ -48,7 +51,7 @@ const record: ReviewCaseRegistration = {
 describe('RegistrationReviewToolsComponent', () => {
 	const performAction =
 		vi.fn<NonNullable<RegistrationReviewReader['performAction']>>();
-	let fixture: ComponentFixture<RegistrationReviewToolsComponent>;
+	let fixture: ComponentInputs<RegistrationReviewToolsComponent>;
 	let component: RegistrationReviewToolsComponent;
 
 	beforeEach(() => {
@@ -62,28 +65,42 @@ describe('RegistrationReviewToolsComponent', () => {
 				},
 			],
 		});
-		fixture = TestBed.createComponent(RegistrationReviewToolsComponent);
-		fixture.componentRef.setInput('caseId', 'DEMO-CASE');
-		fixture.componentRef.setInput('record', record);
-		fixture.componentRef.setInput('claims', { owner: true });
-		fixture.detectChanges();
-		component = fixture.componentInstance;
+		fixture = createComponentWithoutTemplate(
+			RegistrationReviewToolsComponent,
+		);
+		fixture.setInput('caseId', 'DEMO-CASE');
+		fixture.setInput('record', record);
+		fixture.setInput('claims', { owner: true });
+
+		component = fixture.instance;
 	});
 
 	it('only lists server-authorized and revision-bound options in escalation order', () => {
-		expect(component.steps().map(({ action }) => action)).toEqual([
-			'contact',
-			'editChild',
-			'removeChild',
-			'cancel',
-			'blacklist',
+		expect(
+			component.registrationSteps().map(({ action }) => action),
+		).toEqual(['contact', 'cancel', 'blacklist']);
+		expect(
+			component.registrationRecovery().map(({ action }) => action),
+		).toEqual(['reinstate', 'unblacklist']);
+		expect(
+			component
+				.childActions()
+				.map(({ child, options }) => [
+					child.name,
+					options.map(({ action }) => action),
+				]),
+		).toEqual([
+			['Ari Fixture', ['editChild', 'removeChild']],
+			['Ren Fixture', ['restoreChild']],
 		]);
-		expect(component.recovery().map(({ action }) => action)).toEqual([
-			'restoreChild',
-			'reinstate',
-			'unblacklist',
-		]);
-		fixture.componentRef.setInput('claims', {
+		fixture.setInput('record', { ...record, email: '' });
+		expect(
+			component.steps().some(({ action }) => action === 'contact'),
+		).toBe(false);
+		fixture.setInput('record', { ...record, expectedRevision: undefined });
+		expect(component.steps()).toEqual([]);
+		fixture.setInput('record', record);
+		fixture.setInput('claims', {
 			roles: ['admin', 'registration-review'],
 		});
 		expect(component.steps().map(({ action }) => action)).toEqual(
@@ -92,7 +109,7 @@ describe('RegistrationReviewToolsComponent', () => {
 		expect(
 			component.recovery().some(({ action }) => action === 'unblacklist'),
 		).toBe(true);
-		fixture.componentRef.setInput('claims', { roles: ['admin'] });
+		fixture.setInput('claims', { roles: ['admin'] });
 		expect(component.steps()).toEqual([]);
 		expect(component.recovery()).toEqual([]);
 	});
@@ -107,12 +124,7 @@ describe('RegistrationReviewToolsComponent', () => {
 			.find(({ action }) => action === 'editChild');
 		if (!option) throw new Error('Missing synthetic child option.');
 		component.open(option);
-		fixture.detectChanges();
-		const dialog = (fixture.nativeElement as HTMLElement).querySelector(
-			'dialog',
-		);
-		expect(dialog?.querySelector('input[type=checkbox]')).toBeNull();
-		expect(dialog?.querySelectorAll('textarea')).toHaveLength(0);
+		expect(component.notify()).toBe(false);
 		expect(component.canConfirm()).toBe(false);
 		component.reason.set('correct-child-information');
 		component.notify.set(true);
@@ -166,14 +178,14 @@ describe('RegistrationReviewToolsComponent', () => {
 		component.open(option);
 		component.reason.set('verify-registration');
 		component.message.set('  Selected shopper only  ');
-		fixture.componentRef.setInput('record', {
+		fixture.setInput('record', {
 			...record,
 			expectedRevision: '11:0',
 		});
 		component.confirm(new Event('submit'));
 		expect(component.error()).toContain('Registration changed');
 		expect(performAction).not.toHaveBeenCalled();
-		fixture.componentRef.setInput('record', record);
+		fixture.setInput('record', record);
 		component.confirm(new Event('submit'));
 		expect(component.error()).toContain('not confirmed');
 		component.confirm(new Event('submit'));
@@ -187,7 +199,7 @@ describe('RegistrationReviewToolsComponent', () => {
 	});
 
 	it('lets a reviewer distinguish unverified sign-in from a completed unblock', () => {
-		fixture.componentRef.setInput('claims', {
+		fixture.setInput('claims', {
 			roles: ['admin', 'registration-review'],
 		});
 		const updated = vi.fn();

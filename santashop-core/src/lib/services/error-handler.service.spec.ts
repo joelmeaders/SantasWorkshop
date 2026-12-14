@@ -1,5 +1,5 @@
 import * as fc from 'fast-check';
-import { beforeEach, describe, expect, it, type Mocked, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { ErrorHandlerService } from './error-handler.service';
 import { AlertController, LoadingController } from '@ionic/angular/standalone';
@@ -7,128 +7,88 @@ import { AnalyticsWrapper } from './_analytics-wrapper';
 
 describe('ErrorHandlerService', () => {
 	let service: ErrorHandlerService;
-	let analyticsWrapper: Mocked<AnalyticsWrapper>;
-	let alertControllerService: Mocked<AlertController>;
-	let loadingControllerService: Mocked<LoadingController>;
-
+	const log = vi.fn();
+	const getTop = vi.fn();
+	const create = vi.fn();
 	beforeEach(() => {
+		vi.resetAllMocks();
 		TestBed.configureTestingModule({
-			teardown: { destroyAfterEach: false },
 			providers: [
 				{
 					provide: AnalyticsWrapper,
-					useValue: {
-						logEvent: vi
-							.fn()
-							.mockName('AnalyticsWrapperSpy.logEvent'),
-						logErrorEvent: vi
-							.fn()
-							.mockName('AnalyticsWrapperSpy.logErrorEvent'),
-					},
+					useValue: { logEvent: vi.fn(), logErrorEvent: log },
 				},
-				{
-					provide: AlertController,
-					useValue: {
-						create: vi.fn().mockName('AlertControllerSpy.create'),
-					},
-				},
-				{
-					provide: LoadingController,
-					useValue: {
-						getTop: vi
-							.fn()
-							.mockName('LoadingControllerSpy.getTop')
-							.mockResolvedValue(undefined),
-					},
-				},
+				{ provide: AlertController, useValue: { create } },
+				{ provide: LoadingController, useValue: { getTop } },
 			],
 		});
-
 		service = TestBed.inject(ErrorHandlerService);
-		analyticsWrapper = TestBed.inject(
-			AnalyticsWrapper,
-		) as Mocked<AnalyticsWrapper>;
-		alertControllerService = TestBed.inject(
-			AlertController,
-		) as Mocked<AlertController>;
-		loadingControllerService = TestBed.inject(
-			LoadingController,
-		) as Mocked<LoadingController>;
 	});
 
-	it('handleError(): should dismiss an active loading overlay before presenting the alert', async () => {
-		const dismiss = vi.fn().mockResolvedValue(true);
-		const present = vi.fn().mockResolvedValue(undefined);
-		loadingControllerService.getTop.mockResolvedValue({
-			dismiss,
-		} as unknown as HTMLIonLoadingElement);
-		alertControllerService.create.mockResolvedValue({
-			present,
-			onDidDismiss: vi.fn().mockResolvedValue({ role: 'ok' }),
-		} as unknown as HTMLIonAlertElement);
-
-		await service.handleError({
+	it('respects alert visibility even if overlay dismissal or analytics fails', async () => {
+		const error = {
 			code: 'auth/invalid-credential',
 			message: 'Invalid credentials',
 			details: 'Please check your email address and password.',
-		});
-
-		expect(dismiss).toHaveBeenCalledOnce();
-		expect(alertControllerService.create).toHaveBeenCalledOnce();
-		expect(analyticsWrapper.logErrorEvent).toHaveBeenCalledWith(
-			'auth/invalid-credential',
-			'Invalid credentials',
-		);
-		expect(present).toHaveBeenCalledOnce();
-		expect(dismiss.mock.invocationCallOrder[0]).toBeLessThan(
-			present.mock.invocationCallOrder[0],
-		);
-	});
-
-	it('handleError(): should still present the alert when loading dismissal fails', async () => {
-		const present = vi.fn().mockResolvedValue(undefined);
-		loadingControllerService.getTop.mockResolvedValue({
-			dismiss: vi.fn().mockRejectedValue(new Error('already dismissed')),
-		} as unknown as HTMLIonLoadingElement);
-		alertControllerService.create.mockResolvedValue({
-			present,
-			onDidDismiss: vi.fn().mockResolvedValue({ role: 'ok' }),
-		} as unknown as HTMLIonAlertElement);
-
-		await service.handleError({
-			code: 'unknown',
-			message: 'Unknown error',
-			details: 'Please try again.',
-		});
-
-		expect(present).toHaveBeenCalledOnce();
-	});
-
-	it('can log without displaying an alert and tolerates analytics failures', async (): Promise<void> => {
-		const present = vi.fn();
-		analyticsWrapper.logErrorEvent.mockImplementation(() => {
-			throw new Error('analytics unavailable');
-		});
-		alertControllerService.create.mockResolvedValue({
-			present,
-			onDidDismiss: vi.fn(),
-		} as unknown as HTMLIonAlertElement);
-
-		await expect(
-			service.handleError(
-				{ code: 'hidden', message: 'No dialog', details: 'details' },
-				'Background error',
-				false,
+		};
+		await fc.assert(
+			fc.asyncProperty(
+				fc.boolean(),
+				fc.boolean(),
+				fc.boolean(),
+				async (show, overlayFails, analyticsFails) => {
+					const present = vi.fn();
+					const dismiss = vi.fn();
+					if (overlayFails)
+						dismiss.mockRejectedValue(
+							new Error('already dismissed'),
+						);
+					else dismiss.mockResolvedValue(true);
+					getTop.mockResolvedValue({
+						dismiss,
+					});
+					create.mockClear().mockResolvedValue({
+						present,
+						onDidDismiss: vi.fn(),
+					});
+					log.mockClear();
+					if (analyticsFails)
+						log.mockImplementationOnce(() => {
+							throw new Error('analytics unavailable');
+						});
+					await expect(
+						service.handleError(error, undefined, show),
+					).resolves.toBeUndefined();
+					expect(dismiss).toHaveBeenCalledOnce();
+					expect(log).toHaveBeenCalledExactlyOnceWith(
+						error.code,
+						error.message,
+					);
+					expect(present).toHaveBeenCalledTimes(show ? 1 : 0);
+					if (show) {
+						expect(create).toHaveBeenCalledExactlyOnceWith(
+							expect.objectContaining({ message: error.details }),
+						);
+						expect(dismiss).toHaveBeenCalledBefore(present);
+					}
+				},
 			),
-		).resolves.toBeUndefined();
-		expect(present).not.toHaveBeenCalled();
+			{
+				seed: 20261213,
+				numRuns: 16,
+				examples: [
+					[true, false, false],
+					[true, true, false],
+					[false, false, true],
+				],
+			},
+		);
 	});
-
 	it('shows the retry guidance for registration submission failures', async (): Promise<void> => {
 		const present = vi.fn().mockResolvedValue(undefined);
-		alertControllerService.create.mockResolvedValue({
+		create.mockResolvedValue({
 			present,
-		} as unknown as HTMLIonAlertElement);
+		});
 
 		await service.completeRegistrationException({
 			code: 'functions/internal',
@@ -136,7 +96,7 @@ describe('ErrorHandlerService', () => {
 			details: 'details',
 		});
 
-		expect(alertControllerService.create).toHaveBeenCalledWith(
+		expect(create).toHaveBeenCalledWith(
 			expect.objectContaining({ header: 'Please try submitting again.' }),
 		);
 		expect(present).toHaveBeenCalledOnce();
@@ -174,15 +134,15 @@ describe('ErrorHandlerService', () => {
 					message: 'An unexpected error occurred. Please try again.',
 				})),
 		);
-		alertControllerService.create.mockResolvedValue({
+		create.mockResolvedValue({
 			present: vi.fn().mockResolvedValue(undefined),
 			onDidDismiss: vi.fn().mockResolvedValue({}),
-		} as unknown as HTMLIonAlertElement);
+		});
 		await fc.assert(
 			fc.asyncProperty(errorCase, async ({ error, message }) => {
-				alertControllerService.create.mockClear();
+				create.mockClear();
 				await service.handleError(error);
-				const options = alertControllerService.create.mock.calls[0][0];
+				const options = create.mock.calls[0][0];
 				expect(options?.message).toBe(message);
 				expect(options?.subHeader ?? '').not.toContain('undefined');
 			}),

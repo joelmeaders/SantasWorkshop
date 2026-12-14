@@ -1,5 +1,10 @@
-import { type Meta, type StoryObj } from '@storybook/angular-vite';
-import { expect, waitFor, within } from 'storybook/test';
+import {
+	applicationConfig,
+	type Meta,
+	type StoryObj,
+} from '@storybook/angular-vite';
+import { AlertController } from '@ionic/angular/standalone';
+import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { getDebugNode, type DebugElement } from '@angular/core';
 import type { SaveEmailTemplateRevisionResponse } from '@santashop/models';
 import {
@@ -53,12 +58,46 @@ const meta = {
 				revision: { ...revision, id: 'revision-4', revisionNumber: 4 },
 				html: component.html(),
 			});
-		const saveButton = canvas.getByText(
-			'Save Revision',
-		) as HTMLIonButtonElement;
-		await waitFor(() => expect(saveButton.disabled).toBe(false));
-		await component.saveRevision();
-		await expect(await canvas.findByText('Revision r4')).toBeVisible();
+		const dismiss = async (name: string, action: string): Promise<void> => {
+			const prompt = await within(
+				canvasElement.ownerDocument.body,
+			).findByRole('alertdialog', { name });
+			await userEvent.click(
+				within(prompt).getByRole('button', { name: action }),
+			);
+			await waitFor(() => expect(prompt).not.toBeInTheDocument());
+		};
+		const saveButton = canvas.getByText('Save Revision');
+		await waitFor(() => expect(saveButton).toBeEnabled());
+		await userEvent.click(saveButton);
+		await dismiss('Saved', 'OK');
+		expect(await canvas.findByText('Revision r4')).toBeVisible();
+		const source = canvasElement.querySelector<HTMLElement>(
+			'admin-email-template-code-editor',
+		);
+		const upload =
+			canvasElement.querySelector<HTMLInputElement>('#templateImport');
+		if (!source || !upload)
+			throw new Error('Missing template editor or file input');
+		const editor = within(source).getByRole('textbox');
+		const draft = '<p>Imported {{firstName}}: {{dateTime}}</p>';
+		const file = new File([draft], 'replacement.html', {
+			type: 'text/html',
+		});
+		for (const action of ['Keep editing', 'Replace draft']) {
+			await userEvent.upload(upload, file);
+			await dismiss('Replace editor draft?', action);
+			expect(upload).toHaveValue('');
+			await waitFor(() =>
+				expect(editor).toHaveTextContent(
+					action === 'Keep editing' ? 'Hello {{firstName}}' : draft,
+				),
+			);
+			expect(
+				canvas.getByDisplayValue('event-reminder-2026-en'),
+			).toBeVisible();
+		}
+		expect(service.publishEmailTemplate).not.toHaveBeenCalled();
 		await component.ionViewWillEnter();
 		await waitFor(() =>
 			expect(canvas.queryByText('Revision r4')).not.toBeInTheDocument(),
@@ -70,7 +109,9 @@ const meta = {
 export default meta;
 type Story = StoryObj<EmailTemplateEditorPage>;
 
-export const PublishedReminder: Story = {};
+export const PublishedReminder: Story = {
+	decorators: [applicationConfig({ providers: [AlertController] })],
+};
 
 export const NewTemplate: Story = {
 	decorators: adminStoryDecorators({ routeParams: {} }),

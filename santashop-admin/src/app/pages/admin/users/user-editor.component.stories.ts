@@ -1,5 +1,7 @@
+import { getDebugNode } from '@angular/core';
+import { AdminLanguageService } from '../../../shared/preferences/admin-language.service';
 import { type Meta, type StoryObj } from '@storybook/angular-vite';
-import { expect, userEvent, within } from 'storybook/test';
+import { expect, userEvent, waitFor, within } from 'storybook/test';
 import {
 	adminStoryDecorators,
 	demoStaffAccounts,
@@ -22,9 +24,9 @@ const meta = {
 	play: async ({ canvasElement }): Promise<void> => {
 		const canvas = within(canvasElement);
 		await expect(canvas.getByText('New User')).toBeVisible();
-		await expect(canvas.getByText('Create user').closest('ion-button')).toHaveAttribute(
-			'disabled',
-		);
+		await expect(
+			canvas.getByText('Create user').closest('ion-button'),
+		).toHaveAttribute('disabled');
 		await userEvent.click(canvas.getByText('Cancel'));
 	},
 } satisfies Meta<UserEditorComponent>;
@@ -40,10 +42,44 @@ export const EditAdministrator: Story = {
 		const canvas = within(canvasElement);
 		await expect(canvas.getByText('Edit User')).toBeVisible();
 		await expect(
-			canvas.getByText('Email addresses cannot be changed after creation.'),
+			canvas.getByText(
+				'Email addresses cannot be changed after creation.',
+			),
 		).toBeVisible();
-		await expect(canvas.getByText('Save changes').closest('ion-button')).not.toHaveAttribute(
-			'disabled',
-		);
+		await expect(
+			canvas.getByText('Save changes').closest('ion-button'),
+		).not.toHaveAttribute('disabled');
+		const roles = canvasElement.querySelector('ion-select');
+		if (!roles) throw new Error('Missing role selection');
+		const language =
+			getDebugNode(roles)?.injector.get(AdminLanguageService);
+		if (!language) throw new Error('Missing staff language provider');
+		await userEvent.click(roles);
+		const dialog = await within(
+			canvasElement.ownerDocument.body,
+		).findByRole('alertdialog', { name: 'Roles' });
+		const choices = within(dialog);
+		try {
+			const admin = await choices.findByRole('checkbox', {
+				name: 'Administrator',
+				checked: true,
+			});
+			await userEvent.click(admin);
+			await waitFor(() => expect(admin).not.toBeChecked());
+			await language.setLanguage('es');
+			expect(
+				await choices.findByRole('checkbox', {
+					name: 'Administrador',
+					checked: false,
+				}),
+			).toBeVisible();
+			await userEvent.click(choices.getByText('Cancelar'));
+			await waitFor(() => expect(dialog).not.toBeInTheDocument());
+			expect(roles.value).toContain('admin');
+		} finally {
+			await dialog.closest('ion-alert')?.dismiss();
+			await language.setLanguage('en');
+		}
+		await userEvent.click(await canvas.findByText('Cancel'));
 	},
 };

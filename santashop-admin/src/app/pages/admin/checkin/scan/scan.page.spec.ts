@@ -1,11 +1,18 @@
 import * as fc from 'fast-check';
 import { AuthService } from '@santashop/core/admin';
 import { of } from 'rxjs';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import {
+	afterEach,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	type Mocked,
+	vi,
+} from 'vitest';
+import { TestBed } from '@angular/core/testing';
 import { ScanPage } from './scan.page';
 import {
-	provideFirestoreWrapperMock,
 	provideAlertControllerMock,
 	createScannerServiceMock,
 	requireDefined,
@@ -14,67 +21,61 @@ import { provideRouter } from '@angular/router';
 import { ScannerService } from './scanner.service';
 import { RegistrationScanService } from '../../../../shared/services/registration-scan.service';
 import { AnalyticsWrapper } from '@santashop/core/admin/firestore';
-import { firstValueFrom, Subject } from 'rxjs';
+import { firstValueFrom } from 'rxjs';
 import { CheckInContextService } from '../../../../shared/services/check-in-context.service';
 import { Router } from '@angular/router';
 import { AlertController } from '@ionic/angular/standalone';
-import { Component, input, output } from '@angular/core';
-import { ZXingScannerModule } from '@zxing/ngx-scanner';
-import { By } from '@angular/platform-browser';
-import { AdminLanguageService } from '../../../../shared/preferences/admin-language.service';
-
-@Component({
-	// The stub must match the scanner library element.
-	// eslint-disable-next-line @angular-eslint/component-selector
-	selector: 'zxing-scanner',
-	template: '',
-	standalone: true,
-})
-class ZXingScannerStubComponent {
-	public readonly formats = input<readonly unknown[]>([]);
-	public readonly device = input<MediaDeviceInfo>();
-	public readonly autostart = input(false);
-	public readonly enable = input(false);
-	public readonly delayBetweenScanSuccess = input(0);
-	public readonly camerasFound = output<MediaDeviceInfo[]>();
-	public readonly deviceChange = output<MediaDeviceInfo>();
-	public readonly permissionResponse = output<boolean>();
-	public readonly scanSuccess = output<string>();
-	public readonly scanError = output<Error>();
-
-	public readonly askForPermission = vi.fn().mockResolvedValue(true);
-	public readonly updateVideoInputDevices = vi.fn().mockResolvedValue([]);
-	public readonly scanStop = vi.fn();
-}
-
-interface ScanPageInternals {
-	scanResult: Subject<
-		{ code: string; inputMethod: 'camera' | 'manual' } | undefined
-	>;
-	submitCameraScan: (code: string) => void;
+class TestScanPage extends ScanPage {
+	public readonly scanCode = this.submitCameraScan;
 }
 
 describe('ScanPage', () => {
-	let component: ScanPage;
-	let fixture: ComponentFixture<ScanPage>;
+	let component: TestScanPage;
 	const resolve = vi.fn();
 	const logEventWithParams = vi.fn();
+	let scanner: ScannerService;
 
-	beforeEach(async () => {
+	const alerts = (): Mocked<AlertController>['create'] =>
+		vi.mocked(TestBed.inject(AlertController).create);
+	function actionHandler(
+		role: string,
+	): (value?: Record<string, string>) => unknown {
+		const options = requireDefined(alerts().mock.calls.at(-1)?.[0]);
+		const action = options.buttons?.find(
+			(b) => typeof b !== 'string' && b.role === role,
+		);
+		if (!action || typeof action === 'string' || !action.handler)
+			throw new Error('Missing ' + role + ' action');
+		return action.handler;
+	}
+	async function scan(
+		code: string,
+		input: 'manual' | 'camera',
+	): Promise<void> {
+		component.ionViewWillLeave();
+
+		component.ionViewWillEnter();
+		if (input === 'camera') {
+			component.scanCode(code);
+		} else {
+			component.enterCodeManually();
+			await alerts().mock.results.at(-1)?.value;
+
+			expect(actionHandler('ok')({ 0: code })).toBe(true);
+		}
+		await Promise.resolve();
+	}
+	beforeEach(() => {
 		resolve.mockReset();
 		logEventWithParams.mockReset();
-		TestBed.overrideComponent(ScanPage, {
-			remove: { imports: [ZXingScannerModule] },
-			add: { imports: [ZXingScannerStubComponent] },
-		});
+
 		TestBed.configureTestingModule({
-			imports: [ScanPage],
 			providers: [
 				{
 					provide: AuthService,
 					useValue: { currentUser$: of({ uid: 'staff-1' }) },
 				},
-				provideFirestoreWrapperMock(),
+
 				provideAlertControllerMock(),
 				{
 					provide: ScannerService,
@@ -90,11 +91,9 @@ describe('ScanPage', () => {
 				},
 				provideRouter([]),
 			],
-		}).compileComponents();
-
-		fixture = TestBed.createComponent(ScanPage);
-		component = fixture.componentInstance;
-		await fixture.whenStable();
+		});
+		component = TestBed.runInInjectionContext(() => new TestScanPage());
+		scanner = TestBed.inject(ScannerService);
 	});
 
 	afterEach(() => component.ionViewWillLeave());
@@ -114,7 +113,6 @@ describe('ScanPage', () => {
 	});
 
 	it('forwards camera events to the scanner service while it is inactive', () => {
-		const scanner = fixture.debugElement.injector.get(ScannerService);
 		const cameras = [
 			{
 				deviceId: 'rear',
@@ -142,193 +140,110 @@ describe('ScanPage', () => {
 		expect(onHasPermission).toHaveBeenCalledWith(true);
 	});
 
-	it('starts subscriptions on entry and deterministically stops them on leave', async () => {
-		component.ionViewWillEnter();
-
-		expect(component.cameraEnabled()).toBe(false);
-
-		component.ionViewWillLeave();
-
-		expect(component.cameraEnabled()).toBe(false);
-	});
-
-	it('selects a camera only after permission and skips library autostart', async () => {
-		vi.spyOn(
-			fixture.debugElement.injector.get(ScannerService),
-			'selectInitialDevice',
-		);
-		component.enableCamera();
-		await fixture.whenStable();
-		const scanner = fixture.debugElement.query(
-			By.directive(ZXingScannerStubComponent),
-		).componentInstance as ZXingScannerStubComponent;
-		expect(scanner.autostart()).toBe(false);
-		expect(scanner.askForPermission).toHaveBeenCalledOnce();
-		expect(scanner.updateVideoInputDevices).toHaveBeenCalledOnce();
-		expect(
-			fixture.debugElement.injector.get(ScannerService)
-				.selectInitialDevice,
-		).toHaveBeenCalledOnce();
-	});
-
-	it('does not select a device after camera startup has been cancelled', async () => {
-		vi.spyOn(
-			fixture.debugElement.injector.get(ScannerService),
-			'selectInitialDevice',
-		);
-		component.enableCamera();
-		fixture.detectChanges();
-		component.disableScanner();
-		fixture.detectChanges();
-		await fixture.whenStable();
-		expect(
-			fixture.debugElement.injector.get(ScannerService)
-				.selectInitialDevice,
-		).not.toHaveBeenCalled();
-	});
-
-	it('keeps the active scanner instance when the staff language changes', async () => {
-		component.cameraEnabled.set(true);
-		fixture.detectChanges();
-		const scanner = fixture.debugElement.query(
-			By.directive(ZXingScannerStubComponent),
-		);
-		await TestBed.inject(AdminLanguageService).setLanguage('es');
-		fixture.detectChanges();
-		expect(
-			fixture.debugElement.query(By.directive(ZXingScannerStubComponent))
-				.componentInstance,
-		).toBe(scanner.componentInstance);
-		expect(component.cameraEnabled()).toBe(true);
-		expect(
-			(scanner.componentInstance as ZXingScannerStubComponent).scanStop,
-		).not.toHaveBeenCalled();
-	});
-
-	it('resolves an eligible code, preserves the input method, and opens review', async () => {
-		resolve.mockResolvedValue({
-			disposition: 'eligible',
-			registration: { uid: 'customer-1', qrcode: 'ABCDEFGH' },
-		});
+	it('routes both input methods by disposition and records the duplicate time category', async () => {
 		const context = TestBed.inject(CheckInContextService);
-		const setRegistration = vi.spyOn(context, 'setRegistration');
+		const review = vi.spyOn(context, 'setRegistration');
+		const block = vi.spyOn(context, 'setBlockedScan');
 		const navigate = vi
 			.spyOn(TestBed.inject(Router), 'navigate')
 			.mockResolvedValue(true);
-
-		component.ionViewWillEnter();
-		(component as unknown as ScanPageInternals).scanResult.next({
-			code: 'abcdefgh',
-			inputMethod: 'manual',
-		});
-		await fixture.whenStable();
-
-		expect(resolve).toHaveBeenCalledWith({
-			code: 'ABCDEFGH',
-			inputMethod: 'manual',
-		});
-		expect(setRegistration).toHaveBeenCalledWith(
-			expect.objectContaining({ uid: 'customer-1' }),
-			'manual',
-		);
-		expect(navigate).toHaveBeenCalledWith(['/admin/checkin/review']);
-		expect(logEventWithParams).toHaveBeenCalledWith(
-			'admin_registration_scan',
-			{
-				disposition: 'eligible',
-				time_category: 'not_applicable',
-			},
-		);
-		component.ionViewWillLeave();
-	});
-
-	it('preserves blocked scan detail and routes duplicate-risk codes to the safety screen', async () => {
-		const result = {
-			disposition: 'duplicate-risk' as const,
-			registration: { uid: 'customer-1' },
-			attempt: { inputMethod: 'camera' },
+		const categories: Record<string, string> = {
+			'duplicate-accidental': 'within_5_minutes',
+			'duplicate-risk': 'over_5_minutes',
 		};
-		resolve.mockResolvedValue(result);
-		const context = TestBed.inject(CheckInContextService);
-		const setBlockedScan = vi.spyOn(context, 'setBlockedScan');
-		const navigate = vi
-			.spyOn(TestBed.inject(Router), 'navigate')
-			.mockResolvedValue(true);
-
-		component.ionViewWillEnter();
-		(component as unknown as ScanPageInternals).scanResult.next({
-			code: 'ABCDEFGH',
-			inputMethod: 'camera',
-		});
-		await fixture.whenStable();
-
-		expect(setBlockedScan).toHaveBeenCalledWith(result, 'ABCDEFGH');
-		expect(navigate).toHaveBeenCalledWith([
-			'/admin/checkin/duplicate',
-			'customer-1',
-		]);
-		expect(logEventWithParams).toHaveBeenCalledWith(
-			'admin_registration_scan',
+		const outcomes = [
+			'eligible',
+			'duplicate-risk',
+			'duplicate-accidental',
+			'cancelled',
+			'incomplete',
+			'not-found',
+		];
+		const code = fc.stringMatching(/^[a-z0-9]{8}$/);
+		await fc.assert(
+			fc.asyncProperty(
+				code,
+				fc.constantFrom(...outcomes),
+				async (value, disposition) => {
+					for (const inputMethod of ['manual', 'camera'] as const) {
+						vi.clearAllMocks();
+						const uid = 'customer-1';
+						const qrcode = value.toUpperCase();
+						const missing =
+							disposition === 'not-found' ||
+							disposition === 'incomplete';
+						const result = missing
+							? { disposition, customerId: uid }
+							: {
+									disposition,
+									registration: { uid, qrcode },
+									attempt: { inputMethod },
+								};
+						resolve.mockResolvedValue(result);
+						await scan(value, inputMethod);
+						expect(resolve).toHaveBeenCalledExactlyOnceWith({
+							code: qrcode,
+							inputMethod,
+						});
+						expect(logEventWithParams).toHaveBeenCalledWith(
+							'admin_registration_scan',
+							{
+								disposition,
+								time_category:
+									categories[disposition] ?? 'not_applicable',
+							},
+						);
+						if (disposition === 'eligible') {
+							expect(review).toHaveBeenCalledWith(
+								{ uid, qrcode },
+								inputMethod,
+							);
+							expect(navigate).toHaveBeenCalledWith([
+								'/admin/checkin/review',
+							]);
+						} else if (!missing) {
+							expect(block).toHaveBeenCalledWith(result, qrcode);
+							expect(navigate).toHaveBeenCalledWith([
+								'/admin/checkin/duplicate',
+								uid,
+							]);
+						} else {
+							expect(navigate).not.toHaveBeenCalled();
+							const options = alerts().mock.calls.at(-1)?.[0];
+							if (disposition === 'incomplete')
+								expect(options).toMatchObject({
+									header: 'Registration is incomplete',
+									message:
+										'That registration is incomplete and cannot be checked in.',
+								});
+							else
+								expect(options?.message).toBe(
+									'That registration could not be found',
+								);
+							await actionHandler('search')();
+							expect(navigate).toHaveBeenCalledWith([
+								'admin/search',
+							]);
+						}
+					}
+				},
+			),
 			{
-				disposition: 'duplicate-risk',
-				time_category: 'over_5_minutes',
+				seed: 20261213,
+				numRuns: 14,
+				examples: outcomes.map(
+					(outcome) => ['abcdefgh', outcome] as [string, string],
+				),
 			},
 		);
-		component.ionViewWillLeave();
 	});
-
-	it('explains incomplete and unresolvable scan outcomes instead of navigating', async () => {
-		resolve.mockResolvedValue({
-			disposition: 'incomplete',
-			customerId: 'customer-1',
-		});
-		const alerts = TestBed.inject(AlertController);
-		const create = vi.spyOn(alerts, 'create');
-		const navigate = vi
-			.spyOn(TestBed.inject(Router), 'navigate')
-			.mockResolvedValue(true);
-
-		component.ionViewWillEnter();
-		(component as unknown as ScanPageInternals).scanResult.next({
-			code: 'ABCDEFGH',
-			inputMethod: 'camera',
-		});
-		await fixture.whenStable();
-
-		expect(create).toHaveBeenCalledWith(
-			expect.objectContaining({
-				header: 'Registration is incomplete',
-				message:
-					'That registration is incomplete and cannot be checked in.',
-			}),
-		);
-		expect(navigate).not.toHaveBeenCalled();
-		expect(logEventWithParams).toHaveBeenCalledWith(
-			'admin_registration_scan',
-			{
-				disposition: 'incomplete',
-				time_category: 'not_applicable',
-			},
-		);
-		component.ionViewWillLeave();
-	});
-
 	it('accepts exactly eight ASCII letters or digits, trimming and normalizing before resolution', async () => {
 		const alphabet =
 			'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-		const codes = fc
-			.oneof(
-				fc.array(fc.constantFrom(...alphabet), {
-					minLength: 8,
-					maxLength: 8,
-				}),
-				fc.array(fc.constantFrom(...alphabet, '!', ' ', 'Á'), {
-					minLength: 0,
-					maxLength: 12,
-				}),
-			)
-			.map((chars) => chars.join(''));
-		const alerts = TestBed.inject(AlertController);
+		const codes = fc.oneof(
+			fc.stringMatching(/^[A-Za-z0-9]{8}$/),
+			fc.string({ maxLength: 12 }),
+		);
 		const navigate = vi
 			.spyOn(TestBed.inject(Router), 'navigate')
 			.mockResolvedValue(true);
@@ -341,32 +256,18 @@ describe('ScanPage', () => {
 			fc.asyncProperty(codes, fc.boolean(), async (code, padded) => {
 				component.ionViewWillLeave();
 				component.ionViewWillEnter();
-				vi.mocked(alerts.create).mockClear();
-				resolve.mockClear();
-				navigate.mockClear();
+				vi.clearAllMocks();
 				component.enterCodeManually();
-				await fixture.whenStable();
-				const alert = await vi.mocked(alerts.create).mock.results[0]
-					.value;
-				const options = requireDefined(
-					requireDefined(vi.mocked(alerts.create).mock.calls[0])[0],
-				);
-				const ok = requireDefined(
-					options.buttons?.find(
-						(button) =>
-							typeof button !== 'string' && button.role === 'ok',
-					),
-				);
-				if (typeof ok === 'string')
-					throw new Error('Missing OK handler');
-				const submit = requireDefined(ok.handler);
+				await alerts().mock.results.at(-1)?.value;
+
+				const submit = actionHandler('ok');
 				const raw = padded ? ' ' + code + ' ' : code;
 				const trimmed = raw.trim();
 				const eligible =
 					trimmed.length === 8 &&
 					[...trimmed].every((char) => alphabet.includes(char));
 				expect(submit({ 0: raw })).toBe(eligible);
-				await fixture.whenStable();
+				await Promise.resolve();
 				if (eligible) {
 					expect(resolve).toHaveBeenCalledExactlyOnceWith({
 						code: trimmed.toUpperCase(),
@@ -376,9 +277,6 @@ describe('ScanPage', () => {
 						'/admin/checkin/review',
 					]);
 				} else {
-					expect(alert.message).toBe(
-						'Enter 8 letters or numbers, as shown below the QR image.',
-					);
 					expect(resolve).not.toHaveBeenCalled();
 					expect(navigate).not.toHaveBeenCalled();
 				}
@@ -405,67 +303,33 @@ describe('ScanPage', () => {
 
 	it('surfaces validation errors from the registration resolver', async () => {
 		resolve.mockRejectedValueOnce(new Error('Resolver unavailable'));
-		const alerts = TestBed.inject(AlertController);
-		component.ionViewWillEnter();
-		(component as unknown as ScanPageInternals).submitCameraScan(
-			'ABCDEFGH',
-		);
-		await fixture.whenStable();
-		expect(alerts.create).toHaveBeenCalledWith(
+		await scan('ABCDEFGH', 'camera');
+		expect(alerts()).toHaveBeenCalledWith(
 			expect.objectContaining({
 				header: 'Unable to validate code',
 				message: 'Resolver unavailable',
 			}),
 		);
-		component.ionViewWillLeave();
 	});
-
-	it('explains not-found scans and provides a search recovery action', async () => {
-		resolve.mockResolvedValue({
-			disposition: 'not-found',
-			customerId: 'missing',
-		});
-		const alerts = TestBed.inject(AlertController);
-		const navigate = vi
-			.spyOn(TestBed.inject(Router), 'navigate')
-			.mockResolvedValue(true);
-		component.ionViewWillEnter();
-		(component as unknown as ScanPageInternals).scanResult.next({
-			code: 'ZXCVBNM',
-			inputMethod: 'camera',
-		});
-		await fixture.whenStable();
-		const options = requireDefined(
-			vi.mocked(alerts.create).mock.calls.at(-1),
-		)[0] as {
-			message: string;
-			buttons: { role?: string; handler?: () => Promise<boolean> }[];
-		};
-		expect(options.message).toBe('That registration could not be found');
-		await requireDefined(
-			requireDefined(
-				options.buttons.find((button) => button.role === 'search'),
-			).handler,
-		)();
-		expect(navigate).toHaveBeenCalledWith(['admin/search']);
-		component.ionViewWillLeave();
-	});
-
-	it('forwards scanner errors, enables the camera, and resets subscriptions when starting over', async () => {
-		const scanner = fixture.debugElement.injector.get(ScannerService);
+	it('requires camera opt-in on every visit and stops forwarding errors while away', async () => {
 		const onScanError = vi
 			.spyOn(scanner, 'onScanError')
 			.mockResolvedValue(undefined);
 		component.ionViewWillEnter();
+		expect(component.cameraEnabled()).toBe(false);
 		component.enableCamera();
 		component.scanError.next(new Error('Camera unavailable'));
-		await fixture.whenStable();
+		await Promise.resolve();
 		expect(onScanError).toHaveBeenCalledWith(
 			expect.objectContaining({ message: 'Camera unavailable' }),
 		);
 		expect(component.cameraEnabled()).toBe(true);
 
 		component.ionViewWillLeave();
+		expect(component.cameraEnabled()).toBe(false);
+		component.scanError.next(new Error('after leaving'));
+		expect(onScanError).toHaveBeenCalledOnce();
+		component.ionViewWillEnter();
 		expect(component.cameraEnabled()).toBe(false);
 	});
 });

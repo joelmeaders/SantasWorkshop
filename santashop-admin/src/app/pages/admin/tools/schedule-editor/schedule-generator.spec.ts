@@ -117,22 +117,33 @@ describe('schedule-generator', () => {
 			},
 		);
 	});
-	it('rejects reversed hours', () => {
+	it('rejects incomplete dates and invalid schedule ranges before creating any slots', () => {
+		const base = {
+			programYear: 2026,
+			dates: [new Date(2026, 11, 12)],
+			capacity: 10,
+			startHour: 8,
+			endHour: 18,
+		};
 		fc.assert(
-			fc.property(fc.integer({ min: 1, max: 23 }), (startHour) => {
-				expect(() =>
-					createHourlyScheduleSlots({
-						programYear: 2025,
-						dates: [new Date(2025, 11, 12)],
-						capacity: 10,
-						startHour,
-						endHour: startHour - 1,
-					}),
-				).toThrowError(
-					'Start hour must be before or equal to end hour.',
+			fc.property(fc.integer({ min: 1, max: 23 }), (hour) => {
+				expect(() => parseLocalDateInput('2026-' + hour)).toThrow(
+					/Invalid date/,
 				);
+				for (const invalid of [
+					{ dates: [] },
+					{ programYear: 2026.5 },
+					{ capacity: -hour },
+					{ startHour: -hour },
+					{ endHour: 23 + hour },
+					{ startHour: hour, endHour: hour - 1 },
+				]) {
+					expect(() =>
+						createHourlyScheduleSlots({ ...base, ...invalid }),
+					).toThrow(TypeError);
+				}
 			}),
-			{ seed, numRuns: 25 },
+			{ seed, numRuns: 12 },
 		);
 	});
 });

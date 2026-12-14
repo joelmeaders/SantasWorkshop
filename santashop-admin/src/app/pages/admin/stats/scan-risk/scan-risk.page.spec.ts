@@ -1,80 +1,58 @@
-import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import * as fc from 'fast-check';
+import { TestBed } from '@angular/core/testing';
 import { of, throwError } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PROGRAM_YEAR } from '@santashop/core/admin/firestore';
 import { ScanRiskService } from '../../../../shared/services/scan-risk.service';
 import { ScanRiskPage } from './scan-risk.page';
-import { provideActivatedRouteMock } from '../../../../../test-helpers';
 
 describe('ScanRiskPage', () => {
 	let component: ScanRiskPage;
-	let fixture: ComponentFixture<ScanRiskPage>;
 	const summaries = vi.fn();
 
-	beforeEach(async () => {
+	beforeEach(() => {
 		summaries.mockReset();
 		summaries.mockReturnValue(of([]));
 		TestBed.configureTestingModule({
-			imports: [ScanRiskPage],
 			providers: [
+				ScanRiskPage,
 				{ provide: PROGRAM_YEAR, useValue: 2026 },
 				{ provide: ScanRiskService, useValue: { summaries } },
-				provideActivatedRouteMock(),
-				provideRouter([]),
 			],
-		}).compileComponents();
-		fixture = TestBed.createComponent(ScanRiskPage);
-		component = fixture.componentInstance;
-		await fixture.whenStable();
+		});
+		component = TestBed.inject(ScanRiskPage);
 	});
 
-	it('exposes a ready page of summaries and requests one extra record', async () => {
-		summaries.mockReturnValue(
-			of(
-				Array.from({ length: 21 }, (_, index) => ({
-					customerId: `customer-${index}`,
-					firstName: 'Santa',
-					lastName: 'Family',
-					latestRiskOn: new Date(),
-				})),
-			),
+	it('limits each page to twenty summaries and marks extra results', () => {
+		fc.assert(
+			fc.property(fc.nat(75), (count) => {
+				const rows = Array.from({ length: count }, (_, i) => ({
+					customerId: String(i),
+				}));
+				summaries.mockReturnValue(of(rows));
+				component.refresh();
+				expect(component.state()).toEqual({
+					status: 'ready',
+					summaries: rows.slice(0, 20),
+					hasMore: count > 20,
+				});
+				expect(summaries).toHaveBeenLastCalledWith(2026, 21);
+			}),
+			{ seed: 20261213, numRuns: 15, examples: [[0], [20], [21]] },
 		);
-		component.refresh();
-		await fixture.whenStable();
-		const state = component.state();
-		expect(state).toMatchObject({ status: 'ready', hasMore: true });
-		if (state.status === 'ready') expect(state.summaries).toHaveLength(20);
-		expect(summaries).toHaveBeenLastCalledWith(2026, 21);
 	});
-
-	it('increases the page size by twenty when more records are requested', async () => {
-		component.loadMore();
-		await fixture.whenStable();
-		expect(summaries).toHaveBeenLastCalledWith(2026, 41);
-	});
-
-	it('exposes an error state when the risk query fails', async () => {
-		summaries.mockReturnValue(throwError(() => new Error('unavailable')));
-		component.refresh();
-		await fixture.whenStable();
-		expect(component.state()).toEqual({ status: 'error' });
-	});
-
-	it('refreshes the current page size and retries failures through the visible button', async () => {
+	it('keeps the expanded page size when retrying a failed refresh', () => {
 		component.loadMore();
 		summaries.mockReturnValue(throwError(() => new Error('offline')));
 		component.refresh();
-		await fixture.whenStable();
-		expect(fixture.nativeElement.textContent).toContain(
-			'Risk records could not be loaded',
-		);
+		expect(component.state()).toEqual({ status: 'error' });
 		summaries.mockClear().mockReturnValue(of([]));
-		fixture.nativeElement.querySelector('ion-content ion-button').click();
-		await fixture.whenStable();
+		component.ionViewWillEnter();
 		expect(summaries).toHaveBeenCalledExactlyOnceWith(2026, 41);
-		expect(fixture.nativeElement.textContent).toContain(
-			'No suspicious scans this season',
-		);
+		expect(component.state()).toEqual({
+			status: 'ready',
+			summaries: [],
+			hasMore: false,
+		});
 	});
 });

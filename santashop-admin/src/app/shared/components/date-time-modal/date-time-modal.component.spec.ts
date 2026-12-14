@@ -1,45 +1,45 @@
 import { beforeEach, describe, expect, it, type Mocked, vi } from 'vitest';
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { TestBed } from '@angular/core/testing';
 import { AlertController, ModalController } from '@ionic/angular/standalone';
 import { BehaviorSubject } from 'rxjs';
 
 import { DateTimeModalComponent } from './date-time-modal.component';
-import { requireDefined, testHelpers } from '../../../../test-helpers';
+import {
+	requireDefined,
+	provideModalControllerMock,
+} from '../../../../test-helpers';
 import type { DateTimeSlot } from '@santashop/models';
 
 describe('DateTimeModalComponent', () => {
 	let component: DateTimeModalComponent;
-	let fixture: ComponentFixture<DateTimeModalComponent>;
+	const create = vi.fn();
 	const slots$ = new BehaviorSubject<DateTimeSlot[]>([]);
 
-	beforeEach(async () => {
+	beforeEach(() => {
+		create.mockReset();
+		slots$.next([]);
 		TestBed.configureTestingModule({
-			imports: [DateTimeModalComponent],
-			providers: [...testHelpers],
-		}).compileComponents();
-
-		fixture = TestBed.createComponent(DateTimeModalComponent);
-		fixture.componentRef.setInput('slots$', slots$);
-		component = fixture.componentInstance;
-		await fixture.whenStable();
+			providers: [
+				DateTimeModalComponent,
+				provideModalControllerMock(),
+				{ provide: AlertController, useValue: { create } },
+			],
+		});
+		component = TestBed.inject(DateTimeModalComponent);
+		component.slots$ = slots$;
+		TestBed.tick();
 	});
 
-	it('groups and displays slots using Denver time across UTC midnight', async () => {
+	it('groups appointments by Denver date across UTC midnight', () => {
 		const early = createSlot('early', '2026-12-20T23:00:00Z', 3, 0);
 		const late = createSlot('late', '2026-12-21T00:00:00Z', 3, 0);
 		slots$.next([early, late]);
-		await fixture.whenStable();
+
 		const days = component.availableDays();
 		expect(days).toEqual([Date.parse('2026-12-20T07:00:00Z')]);
 		expect(
 			component.availableSlotsByDay().get(requireDefined(days[0])),
 		).toEqual([early, late]);
-		expect(fixture.nativeElement.textContent).toContain(
-			'Sunday, December 20',
-		);
-		expect(fixture.nativeElement.textContent).toContain(
-			'5:00 PM – 6:00 PM',
-		);
 	});
 
 	it('filters available slots, reports capacity, and dismisses a new selection', async (): Promise<void> => {
@@ -66,7 +66,7 @@ describe('DateTimeModalComponent', () => {
 		expect(modal.dismiss).toHaveBeenCalledWith(open);
 	});
 
-	it('groups enabled choices by day and returns only the selected day slots', async () => {
+	it('groups only enabled choices by day', () => {
 		const first = createSlot('first', '2026-12-20T10:00:00', 3, 0);
 		const second = createSlot('second', '2026-12-20T11:00:00', 3, 2);
 		const nextDay = createSlot('next-day', '2026-12-21T10:00:00', 3, 0);
@@ -100,20 +100,21 @@ describe('DateTimeModalComponent', () => {
 			3,
 			0,
 		);
-		fixture.componentRef.setInput('currentSlot', current);
-		await fixture.whenStable();
+		component.currentSlot = current;
 		const modal = TestBed.inject(
 			ModalController,
 		) as Mocked<ModalController>;
-		const alerts = TestBed.inject(
-			AlertController,
-		) as Mocked<AlertController>;
-
-		alerts.create.mockResolvedValueOnce(createConfirmationAlert('cancel'));
+		create.mockImplementation(async () => ({
+			present: vi.fn(),
+			onDidDismiss: vi.fn().mockResolvedValue({ role: 'cancel' }),
+		}));
 		await component.selectDateTime(replacement);
 		expect(modal.dismiss).not.toHaveBeenCalled();
 
-		alerts.create.mockResolvedValueOnce(createConfirmationAlert('confirm'));
+		create.mockResolvedValueOnce({
+			present: vi.fn(),
+			onDidDismiss: vi.fn().mockResolvedValue({ role: 'confirm' }),
+		});
 		await component.selectDateTime(replacement);
 		expect(modal.dismiss).toHaveBeenCalledWith(replacement);
 	});
@@ -141,11 +142,4 @@ function createSlot(
 		maxSlots,
 		slotsReserved,
 	};
-}
-
-function createConfirmationAlert(role: string): HTMLIonAlertElement {
-	return {
-		present: vi.fn().mockResolvedValue(undefined),
-		onDidDismiss: vi.fn().mockResolvedValue({ role }),
-	} as unknown as HTMLIonAlertElement;
 }

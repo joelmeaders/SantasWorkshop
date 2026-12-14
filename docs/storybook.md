@@ -38,7 +38,7 @@ will still be covered. The live catalog replaces the committed second inventory.
 
 The browser tests render stories and execute their play functions. Accessibility violations fail the run. Automated accessibility checks cover machine-detectable issues. Also review keyboard navigation, focus order, zoom, and screen-reader announcements when changing interactive UI.
 
-These are isolated UI tests. Existing unit tests still cover service logic. Emulator E2E tests still cover integration with Firebase. Storybook does not verify deployed services or production workflows.
+Use Storybook for UI-only checks such as rendered text, keyboard interaction, and focus. Keep unit tests on TypeScript logic without reading or interacting with UI elements. Prefer property tests when a rule applies across a range of inputs. Use emulator E2E tests for complete journeys and integration with Firebase.
 
 ## Preparing for a signals migration
 
@@ -85,7 +85,7 @@ include the project name. Local visual runs default to one worker; use
 `STORYBOOK_WORKERS` to choose a different limit. Emulator E2E tests continue to
 use one worker because they share seeded Firebase data.
 
-Release metadata is fixture data in visual stories. The admin sign-in story fixes its displayed environment and version independently of generated application configuration. Do not update those fixture values for a normal release bump. Its page unit test verifies that the real application renders `config.version` and the configured environment. This preserves visual coverage of the version label without requiring new images for every release.
+The admin sign-in story checks the rendered environment and release label with fixed fixture values. Keep those values stable during release bumps. The page unit test checks that the TypeScript properties use the configured environment and `config.version`.
 
 Update images only after inspecting and accepting an intentional visual change:
 

@@ -1,26 +1,22 @@
 import fc from 'fast-check';
 import { beforeEach, describe, expect, it, type Mocked } from 'vitest';
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { TestBed } from '@angular/core/testing';
 import { ModalController } from '@ionic/angular/standalone';
 import { ReferralModalComponent } from './referral-modal.component';
 import { provideModalControllerMock } from '../../../../test-helpers';
 
 describe('ReferralModalComponent', () => {
 	let component: ReferralModalComponent;
-	let fixture: ComponentFixture<ReferralModalComponent>;
 
-	beforeEach(async () => {
+	beforeEach(() => {
 		TestBed.configureTestingModule({
-			imports: [ReferralModalComponent],
-			providers: [provideModalControllerMock()],
-		}).compileComponents();
+			providers: [ReferralModalComponent, provideModalControllerMock()],
+		});
 
-		fixture = TestBed.createComponent(ReferralModalComponent);
-		component = fixture.componentInstance;
-		await fixture.whenStable();
+		component = TestBed.inject(ReferralModalComponent);
 	});
 
-	it('filters the searchbar input case-insensitively and restores all referrals when blank', async () => {
+	it('matches referrals case-insensitively and restores all choices for an empty query', () => {
 		expect(component.allReferrals).toEqual(
 			expect.arrayContaining([
 				'Denver Human Services DHS',
@@ -28,21 +24,13 @@ describe('ReferralModalComponent', () => {
 				'Whiz Kids',
 			]),
 		);
-		const searchbar = fixture.nativeElement.querySelector(
-			'ion-searchbar',
-		) as HTMLElement;
-		await fc.assert(
-			fc.asyncProperty(
+		fc.assert(
+			fc.property(
 				fc.constantFrom(...component.allReferrals, '', 'xyz123'),
 				fc.boolean(),
-				async (name, useLowerCase) => {
+				(name, useLowerCase) => {
 					const query = useLowerCase ? name.toLowerCase() : name;
-					searchbar.dispatchEvent(
-						new CustomEvent('ionInput', {
-							detail: { value: query },
-						}),
-					);
-					await fixture.whenStable();
+					component.filter({ detail: { value: query } });
 					expect(component.referrals()).toEqual(
 						component.allReferrals.filter((referral) =>
 							referral
@@ -69,7 +57,6 @@ describe('ReferralModalComponent', () => {
 		) as Mocked<ModalController>;
 
 		await component.setValue('SNAP');
-		await fixture.whenStable();
 
 		expect(modal.dismiss).toHaveBeenCalledWith('SNAP');
 	});

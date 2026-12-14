@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createDefaultPublicParameters, PUBLIC_PARAMETERS_REMOTE_CONFIG_KEY } from '@santashop/models';
+import { createDefaultPublicParameters, PUBLIC_PARAMETERS_REMOTE_CONFIG_KEY, WAITING_LIST_REMOTE_CONFIG_KEY } from '@santashop/models';
 import * as firebaseRemoteConfig from 'firebase/remote-config';
 import { FIREBASE_APP } from '../tokens';
 import { PUBLIC_PARAMETERS_RUNTIME, provideRemoteConfigPublicParameters, type PublicParametersRuntime } from './remote-config-public-parameters.service';
@@ -39,6 +39,20 @@ describe('Remote Config SDK adapter', () => {
 		await expect(runtime.refresh()).resolves.toEqual(createDefaultPublicParameters());
 		expect(sdk.fetchAndActivate).toHaveBeenCalledWith(remote);
 		expect(sdk.getValue).toHaveBeenCalledWith(remote, PUBLIC_PARAMETERS_REMOTE_CONFIG_KEY);
+	});
+
+	it('enables waiting-list actions only from valid remote settings', async () => {
+		const disabled = { joiningEnabled: false, emailSendingEnabled: false };
+		expect(runtime.readWaitingList?.()).toEqual(disabled);
+		await runtime.initialize();
+		const enabled = { joiningEnabled: true, emailSendingEnabled: true };
+		sdk.getValue.mockReturnValueOnce(value(JSON.stringify(enabled)))
+			.mockReturnValueOnce(value(JSON.stringify(enabled), 'default'))
+			.mockReturnValueOnce(value('{broken'));
+		expect(runtime.readWaitingList?.()).toEqual(enabled);
+		expect(sdk.getValue).toHaveBeenLastCalledWith(remote, WAITING_LIST_REMOTE_CONFIG_KEY);
+		expect(runtime.readWaitingList?.()).toEqual(disabled);
+		expect(runtime.readWaitingList?.()).toEqual(disabled);
 	});
 
 	it('temporarily bypasses the SDK cache interval for forced scheduled fetches', async () => {

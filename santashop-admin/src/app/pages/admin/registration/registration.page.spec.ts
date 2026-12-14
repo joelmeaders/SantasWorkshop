@@ -1,15 +1,14 @@
+import { deferred } from '../../../../../../test-helpers/vitest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { TestBed } from '@angular/core/testing';
 import { RegistrationPage } from './registration.page';
-import { provideActivatedRouteMock } from '../../../../test-helpers';
-import { provideRouter, Router } from '@angular/router';
+import { Router } from '@angular/router';
 import { AlertController, ModalController } from '@ionic/angular/standalone';
 import { CheckInContextService } from '../../../shared/services/check-in-context.service';
 import { CheckInService } from '../../../shared/services/check-in.service';
 
 describe('RegistrationPage', () => {
 	let component: RegistrationPage;
-	let fixture: ComponentFixture<RegistrationPage>;
 	const onSiteRegistration = vi.fn();
 	const setCheckIn = vi.fn();
 	const reset = vi.fn();
@@ -24,21 +23,13 @@ describe('RegistrationPage', () => {
 	};
 	const createAlert = vi.fn().mockResolvedValue(alert);
 
-	beforeEach(async () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
 		onSiteRegistration.mockReset();
-		setCheckIn.mockReset();
-		reset.mockReset();
-		modal.present.mockClear();
-		modal.onDidDismiss.mockReset();
 		modal.onDidDismiss.mockResolvedValue({ data: undefined });
-		createModal.mockClear();
-		alert.present.mockClear();
-		alert.onDidDismiss.mockReset();
-		alert.onDidDismiss.mockResolvedValue(undefined);
-		createAlert.mockClear();
 		TestBed.configureTestingModule({
-			imports: [RegistrationPage],
 			providers: [
+				RegistrationPage,
 				{ provide: CheckInService, useValue: { onSiteRegistration } },
 				{
 					provide: CheckInContextService,
@@ -46,30 +37,10 @@ describe('RegistrationPage', () => {
 				},
 				{ provide: ModalController, useValue: { create: createModal } },
 				{ provide: AlertController, useValue: { create: createAlert } },
-				provideActivatedRouteMock(),
-				provideRouter([]),
 			],
-		}).compileComponents();
+		});
 
-		fixture = TestBed.createComponent(RegistrationPage);
-		component = fixture.componentInstance;
-		await fixture.whenStable();
-	});
-
-	it('provides programmatic labels for guardian fields', () => {
-		const inputs = fixture.nativeElement.querySelectorAll(
-			'form > ion-item ion-input',
-		) as NodeListOf<HTMLIonInputElement>;
-
-		expect(
-			[...inputs].map((input) =>
-				input.querySelector('[slot="label"]')?.textContent?.trim(),
-			),
-		).toEqual(['First Name', 'Last Name', 'Email', 'Zip Code']);
-		expect([...inputs].every((input) => input.required)).toBe(true);
-		expect(
-			[...inputs].every((input) => input.querySelector('.required-mark')),
-		).toBe(true);
+		component = TestBed.inject(RegistrationPage);
 	});
 
 	it('maintains children and records a referral selected through the modal', async () => {
@@ -80,12 +51,11 @@ describe('RegistrationPage', () => {
 		modal.onDidDismiss.mockResolvedValue({ data: 'School flyer' });
 
 		await component.chooseReferral();
-		await fixture.whenStable();
 
 		expect(component.children()).toMatchObject([
 			{ id: 2, firstName: 'Noah' },
 		]);
-		expect(fixture.nativeElement.textContent).toContain('Noah');
+
 		expect(component.form.controls['referral'].value).toBe('School flyer');
 		expect(component.chosenReferrer()).toBe('School flyer');
 	});
@@ -116,19 +86,14 @@ describe('RegistrationPage', () => {
 	});
 	it('retains the submission across lost responses and blocks concurrent clicks', async () => {
 		vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
-		let reject!: (error: Error) => void;
-		onSiteRegistration.mockImplementationOnce(
-			() =>
-				new Promise((_resolve, fail) => {
-					reject = fail;
-				}),
-		);
+		const response = deferred<number>();
+		onSiteRegistration.mockReturnValueOnce(response.promise);
 		const first = component.checkIn();
 		await component.checkIn();
 		expect(onSiteRegistration).toHaveBeenCalledTimes(1);
 		const original = onSiteRegistration.mock.calls[0][0];
 		expect(original.mutationId).toEqual(expect.any(String));
-		reject(new Error('Response lost'));
+		response.reject(new Error('Response lost'));
 		await first;
 		onSiteRegistration.mockResolvedValue(1);
 		await component.checkIn();
@@ -161,16 +126,10 @@ describe('RegistrationPage', () => {
 		expect(onSiteRegistration.mock.calls[1][0].mutationId).not.toBe(oldId);
 	});
 	it('keeps the successful submission locked until confirmation navigation finishes', async () => {
-		let finish!: (value: boolean) => void;
+		const navigation = deferred<boolean>();
 		const navigate = vi
 			.spyOn(TestBed.inject(Router), 'navigate')
-			.mockResolvedValue(true)
-			.mockImplementationOnce(
-				() =>
-					new Promise((resolve) => {
-						finish = resolve;
-					}),
-			);
+			.mockReturnValueOnce(navigation.promise);
 		onSiteRegistration.mockResolvedValue(1);
 		const first = component.checkIn();
 		await vi.waitFor(() => expect(navigate).toHaveBeenCalledOnce());
@@ -178,7 +137,7 @@ describe('RegistrationPage', () => {
 			await component.checkIn();
 			expect(onSiteRegistration).toHaveBeenCalledTimes(1);
 		} finally {
-			finish(true);
+			navigation.resolve(true);
 			await first;
 		}
 	});

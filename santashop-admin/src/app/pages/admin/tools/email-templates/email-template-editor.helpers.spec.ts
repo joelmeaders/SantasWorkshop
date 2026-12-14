@@ -1,182 +1,113 @@
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
-	extractHandlebarsFieldNames,
-	mergeTemplateFieldDefinitions,
-	renderEmailTemplatePreview,
+	extractHandlebarsFieldNames as fields,
+	mergeTemplateFieldDefinitions as merge,
+	renderEmailTemplatePreview as preview,
 } from './email-template-editor.helpers';
 
+const sample = (
+	name: string,
+	sampleValue: string,
+): { name: string; mapping: string; sampleValue: string } => ({
+	name,
+	mapping: name,
+	sampleValue,
+});
+const path = fc.stringMatching(/^[a-z]{1,8}(\.[a-z]{1,8}){0,2}$/);
+
 describe('email template editor helpers', () => {
-	it('extracts unique handlebars paths in encounter order', () => {
-		expect(
-			extractHandlebarsFieldNames(
-				'<p>{{ firstName }} {{recipient.firstName}} {{firstName}}</p>',
-			),
-		).toEqual(['firstName', 'recipient.firstName']);
-	});
-
-	it('merges detected fields, preserves configured values, and detects explicit QR placeholders', () => {
-		const result = mergeTemplateFieldDefinitions(
-			'<img alt="Guest QR code" src="{{qrCodeUrl}}"><p>{{recipient.firstName}}</p>',
-			'Welcome {{eventName}}',
-			[
-				{
-					name: 'eventName',
-					mapping: 'event.title',
-					sampleValue: 'Toy Drive',
-					description: 'The event title',
+	it('discovers unique fields in encounter order and ignores block syntax', () => {
+		fc.assert(
+			fc.property(
+				fc.array(path, { minLength: 1, maxLength: 10 }),
+				(names) => {
+					const tokens = names
+						.map((name) => '{{ ' + name + ' }}')
+						.join(' ');
+					expect(
+						fields('{{#if visible}}' + tokens + tokens + '{{/if}}'),
+					).toEqual([...new Set(names)]);
 				},
-			],
+			),
+			{
+				seed: 20261213,
+				examples: [
+					[['firstName', 'recipient.firstName', 'firstName']],
+					[['qrCodeUrl']],
+					[['code']],
+				],
+			},
 		);
-
-		expect(result).toEqual([
-			{
-				name: 'qrCodeUrl',
-				mapping: 'qrCodeUrl',
-				sampleValue: 'https://example.com/qr-code.png',
-			},
-			{
-				name: 'recipient.firstName',
-				mapping: 'recipient.firstName',
-				sampleValue: 'Sample First Name',
-			},
-			{
-				name: 'eventName',
-				mapping: 'event.title',
-				sampleValue: 'Toy Drive',
-				description: 'The event title',
-			},
+	});
+	it('merges subject and body placeholders without replacing configured values', () => {
+		const event = {
+			...sample('eventName', 'Toy Drive'),
+			mapping: 'event.title',
+			description: 'The event title',
+		};
+		const body =
+			'<img alt="Guest QR code" src="{{qrCodeUrl}}"><p>{{recipient.firstName}}</p>';
+		expect(merge(body, 'Welcome {{eventName}}', [event])).toEqual([
+			sample('qrCodeUrl', 'https://example.com/qr-code.png'),
+			sample('recipient.firstName', 'Sample First Name'),
+			event,
 		]);
 	});
-
-	it('renders nested mappings and uses a field sample when its mapping has no value', () => {
-		expect(
-			renderEmailTemplatePreview(
-				'<p>{{firstName}} / {{contact.lastName}}</p>',
-				[
-					{
-						name: 'recipient.firstName',
-						mapping: 'recipient.firstName',
-						sampleValue: 'Buddy',
-					},
-					{
-						name: 'firstName',
-						mapping: 'firstName',
-						sampleValue: 'Fallback',
-					},
-					{
-						name: 'contact.lastName',
-						mapping: 'contact.lastName',
-						sampleValue: 'Elf',
-					},
+	it('renders nested samples, raw text and empty QR values without compiling them', () => {
+		fc.assert(
+			fc.property(fc.string(), fc.string(), (first, last) => {
+				const values = [
+					sample('recipient.firstName', 'Buddy'),
+					sample('firstName', first),
+					sample('contact.lastName', last),
+					sample('qrCodeUrl', ''),
+				];
+				expect(
+					preview(
+						'<p>{{firstName}} / {{contact.lastName}}</p><img src="{{qrCodeUrl}}">',
+						values,
+					),
+				).toBe('<p>' + first + ' / ' + last + '</p><img src="">');
+			}),
+			{
+				seed: 20261213,
+				examples: [
+					['Fallback', 'Elf'],
+					['<Buddy & friends>', ''],
 				],
-			),
-		).toBe('<p>Fallback / Elf</p>');
-	});
-
-	it('renders plain fields without dynamic compilation', () => {
-		expect(
-			renderEmailTemplatePreview(
-				'<p>{{firstName}}</p><img src="{{qrCodeUrl}}">',
-				[
-					{
-						name: 'firstName',
-						mapping: 'firstName',
-						sampleValue: '<Buddy & friends>',
-					},
-					{
-						name: 'qrCodeUrl',
-						mapping: 'qrCodeUrl',
-						sampleValue: '',
-					},
-				],
-			),
-		).toBe('<p><Buddy & friends></p><img src="">');
-	});
-
-	it('does not treat helper syntax as plain fields', () => {
-		expect(
-			extractHandlebarsFieldNames(
-				'{{#if qrCodeUrl}}<img src="{{qrCodeUrl}}">{{/if}}',
-			),
-		).toEqual(['qrCodeUrl']);
-		expect(
-			extractHandlebarsFieldNames('{{#if firstName}}{{code}}{{/if}}'),
-		).toEqual(['code']);
-	});
-
-	it('rejects conditional blocks in the browser preview', () => {
-		expect(
-			renderEmailTemplatePreview(
-				'{{#if firstName}}{{#unless code}}Code pending{{else}}Code: {{code}}{{/unless}}{{else}}No name{{/if}}',
-				[
-					{
-						name: 'firstName',
-						mapping: 'firstName',
-						sampleValue: 'Buddy',
-					},
-					{
-						name: 'code',
-						mapping: 'code',
-						sampleValue: '',
-					},
-				],
-			),
-		).toContain(
-			'<pre>Only plain Handlebars placeholders like {{field}} are supported.</pre>',
+			},
 		);
 	});
-
-	it('rejects else-if branches and raw interpolation', () => {
-		expect(
-			renderEmailTemplatePreview(
-				'{{#if firstName}}Name{{else if code}}Code: {{& code}}{{else}}Empty{{/if}}',
-				[
-					{
-						name: 'firstName',
-						mapping: 'firstName',
-						sampleValue: '',
-					},
-					{
-						name: 'code',
-						mapping: 'code',
-						sampleValue: '<ABC>',
-					},
-				],
-			),
-		).toContain(
-			'<pre>Only plain Handlebars placeholders like {{field}} are supported.</pre>',
-		);
-	});
-
-	it('returns a safe error document when Handlebars cannot compile the draft', () => {
-		expect(renderEmailTemplatePreview('{{#if firstName}}', [])).toContain(
-			'<pre>',
-		);
-	});
-
-	it('reports unsupported helpers inside the preview document', () => {
-		expect(
-			renderEmailTemplatePreview(
-				'{{#each firstName}}{{this}}{{/each}}',
-				[],
-			),
-		).toContain(
-			'<pre>Only plain Handlebars placeholders like {{field}} are supported.</pre>',
-		);
-	});
-
-	it('rejects triple and raw interpolation syntax', () => {
-		expect(renderEmailTemplatePreview('{{{firstName}}}', [])).toContain(
-			'<pre>Only plain Handlebars placeholders like {{field}} are supported.</pre>',
-		);
-		expect(renderEmailTemplatePreview('{{& firstName}}', [])).toContain(
-			'<pre>Only plain Handlebars placeholders like {{field}} are supported.</pre>',
-		);
-		expect(renderEmailTemplatePreview('{{firstName}}}', [])).toContain(
-			'<pre>Only plain Handlebars placeholders like {{field}} are supported.</pre>',
-		);
-		expect(renderEmailTemplatePreview('}}', [])).toContain(
-			'<pre>Only plain Handlebars placeholders like {{field}} are supported.</pre>',
+	it('rejects blocks, raw interpolation and unmatched delimiters anywhere in a draft', () => {
+		const invalid = [
+			'{{#if firstName}}{{#unless code}}Code pending{{else}}Code: {{code}}{{/unless}}{{else}}No name{{/if}}',
+			'{{#if firstName}}Name{{else if code}}Code: {{& code}}{{else}}Empty{{/if}}',
+			'{{#if firstName}}',
+			'{{#each firstName}}{{this}}{{/each}}',
+			'{{{firstName}}}',
+			'{{& firstName}}',
+			'{{firstName}}}',
+			'}}',
+			'{{',
+			'{{firstName}}}}',
+			'{{recipient.constructor}}',
+		];
+		const error =
+			'<pre>Only plain Handlebars placeholders like {{field}} are supported.</pre>';
+		fc.assert(
+			fc.property(path, (name) => {
+				for (const token of invalid) {
+					const html = '<p>{{' + name + '}}</p>' + token;
+					expect(
+						preview(html, [
+							sample('firstName', 'Buddy'),
+							sample('code', '<ABC>'),
+						]),
+					).toContain(error);
+				}
+			}),
+			{ seed: 20261213, numRuns: 10 },
 		);
 	});
 });

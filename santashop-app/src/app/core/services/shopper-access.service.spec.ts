@@ -1,3 +1,4 @@
+import * as fc from 'fast-check';
 import { TestBed } from '@angular/core/testing';
 import { ModalController } from '@ionic/angular/standalone';
 import { AuthService, FunctionsWrapper } from '@santashop/core/customer';
@@ -20,37 +21,58 @@ describe('ShopperAccessService', () => {
 		TestBed.configureTestingModule({
 			providers: [
 				{ provide: AuthService, useValue: { currentUser$, logout } },
-				{ provide: FunctionsWrapper, useValue: { callableWrapper: (): typeof status => status } },
+				{
+					provide: FunctionsWrapper,
+					useValue: { callableWrapper: (): typeof status => status },
+				},
 				{ provide: ModalController, useValue: { create } },
 			],
 		});
 		service = TestBed.inject(ShopperAccessService);
 	});
 
-	it('lets an active shopper continue without a modal or sign-out', async (): Promise<void> => {
-		status.mockResolvedValue({ data: { disabled: false, hasActiveRegistration: false } });
-		await expect(service.verify('synthetic-shopper')).resolves.toBe(true);
-		expect(logout).not.toHaveBeenCalled();
-		expect(create).not.toHaveBeenCalled();
-	});
-
-	it('signs out a disabled shopper and supplies active-registration context to the notice', async (): Promise<void> => {
-		status.mockResolvedValue({ data: { disabled: true, hasActiveRegistration: true } });
-		await expect(service.verify('synthetic-shopper')).resolves.toBe(false);
-		expect(logout).toHaveBeenCalledWith(false);
-		expect(create).toHaveBeenCalledWith(expect.objectContaining({
-			componentProps: { hasActiveRegistration: true },
-		}));
-		expect(present).toHaveBeenCalledOnce();
-	});
-
-	it('does not show a late restriction result for a different current identity', async (): Promise<void> => {
-		status.mockImplementation(async () => {
-			currentUser$.next({ uid: 'different-shopper' });
-			return { data: { disabled: true, hasActiveRegistration: false } };
-		});
-		await expect(service.verify('synthetic-shopper')).resolves.toBe(false);
-		expect(logout).not.toHaveBeenCalled();
-		expect(create).not.toHaveBeenCalled();
+	it('restricts only the current disabled shopper and coalesces simultaneous notices', async () => {
+		const uid = 'synthetic-shopper';
+		await fc.assert(
+			fc.asyncProperty(
+				fc.boolean(),
+				fc.boolean(),
+				fc.boolean(),
+				async (disabled, hasActiveRegistration, sameUser) => {
+					vi.clearAllMocks();
+					currentUser$.next({ uid });
+					const data = { disabled, hasActiveRegistration };
+					status.mockImplementation(async () => {
+						if (!sameUser)
+							currentUser$.next({ uid: 'different-shopper' });
+						return { data };
+					});
+					expect(await service.verify(uid)).toBe(
+						sameUser && !disabled,
+					);
+					const restricted = sameUser && disabled;
+					if (restricted) {
+						expect(logout).toHaveBeenCalledWith(false);
+						expect(create).toHaveBeenCalledWith(
+							expect.objectContaining({
+								componentProps: { hasActiveRegistration },
+							}),
+						);
+					}
+					expect(present).toHaveBeenCalledTimes(Number(restricted));
+					const live = (): Promise<boolean> =>
+						service.handleLiveRestriction(uid, data);
+					expect(await Promise.all([live(), live()])).toEqual([
+						restricted,
+						restricted,
+					]);
+					for (const action of [logout, create, present])
+						expect(action).toHaveBeenCalledTimes(
+							restricted ? 2 : 0,
+						);
+				},
+			),
+			{ seed: 20261213, numRuns: 24 },
+		);
 	});
 });

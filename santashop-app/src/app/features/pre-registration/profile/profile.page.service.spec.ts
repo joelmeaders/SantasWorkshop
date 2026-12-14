@@ -1,3 +1,4 @@
+import * as fc from 'fast-check';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { AlertController, LoadingController } from '@ionic/angular/standalone';
@@ -26,7 +27,7 @@ describe('ProfilePageService', () => {
 		changePassword: vi.fn(),
 	};
 	const read = vi.fn();
-	const collection = vi.fn().mockReturnValue({ read });
+	const collection = vi.fn();
 	const functions = { changeAccountInformation: vi.fn() };
 	const errors = { handleError: vi.fn() };
 	const alert = { create: vi.fn() };
@@ -34,18 +35,21 @@ describe('ProfilePageService', () => {
 	const router = { navigate: vi.fn() };
 	const analytics = { logEvent: vi.fn() };
 
+	const profile = {
+		uid: 'customer-1',
+		firstName: 'Holly',
+		lastName: 'Jolly',
+		zipCode: '80202',
+	};
+	const present = vi.fn();
 	beforeEach(() => {
-		read.mockReset();
-		collection.mockClear();
-		functions.changeAccountInformation.mockReset();
-		errors.handleError.mockReset();
-		alert.create.mockReset();
-		loading.create.mockReset();
-		router.navigate.mockReset();
-		analytics.logEvent.mockReset();
-		auth.changeEmailAddress.mockReset();
-		auth.changePassword.mockReset();
-		auth.refreshCurrentUser.mockReset();
+		vi.resetAllMocks();
+		collection.mockReturnValue({ read });
+		read.mockReturnValue(of(profile));
+		alert.create.mockResolvedValue({
+			present,
+			onDidDismiss: vi.fn().mockResolvedValue({ role: 'ok' }),
+		});
 		auth.refreshCurrentUser.mockResolvedValue(null);
 		TestBed.configureTestingModule({
 			providers: [
@@ -59,9 +63,7 @@ describe('ProfilePageService', () => {
 				{ provide: Router, useValue: router },
 				{
 					provide: TranslateService,
-					useValue: {
-						instant: vi.fn().mockReturnValue('translated'),
-					},
+					useValue: { instant: (): string => 'translated' },
 				},
 				{ provide: AnalyticsWrapper, useValue: analytics },
 			],
@@ -69,72 +71,60 @@ describe('ProfilePageService', () => {
 	});
 
 	it('ignores signed-out auth emissions and loads the next authenticated profile', () => {
-		const profile = {
-			uid: 'customer-1',
-			firstName: 'Holly',
-			lastName: 'Jolly',
-			zipCode: '80202',
-		} as User;
-		read.mockReturnValue(of(profile));
-
 		const service = TestBed.inject(ProfilePageService);
 
 		expect(() => currentUser$.next(null)).not.toThrow();
 		expect(collection).not.toHaveBeenCalled();
 
-		currentUser$.next({ uid: 'customer-1' });
-
-		expect(read).toHaveBeenCalledWith('customer-1');
-		expect(service.profileForm.value).toMatchObject({
-			firstName: 'Holly',
-			lastName: 'Jolly',
-			zipCode: '80202',
+		currentUser$.next(profile);
+		expect(read).toHaveBeenCalledWith(profile.uid);
+		const { firstName, lastName, zipCode } = profile;
+		expect(service.profileForm.value).toEqual({
+			firstName,
+			lastName,
+			zipCode,
 		});
 	});
 
-	it('updates public profile, persists the local view, and always closes its loader', async (): Promise<void> => {
-		read.mockReturnValue(
-			of({
-				uid: 'customer-1',
-				firstName: 'Holly',
-				lastName: 'Jolly',
-				zipCode: '80202',
-			} as User),
-		);
-		const loader = {
-			present: vi.fn().mockResolvedValue(undefined),
-			dismiss: vi.fn().mockResolvedValue(undefined),
-		};
-		loading.create.mockResolvedValue(loader);
-		functions.changeAccountInformation.mockResolvedValue(undefined);
-		router.navigate.mockResolvedValue(true);
+	it('saves the profile as entered and closes the loader even on failure', async () => {
 		const service = TestBed.inject(ProfilePageService);
-		currentUser$.next({ uid: 'customer-1' });
-		service.profileForm.setValue({
-			firstName: 'Noel',
-			lastName: 'Bell',
-			zipCode: '80203',
+		currentUser$.next(profile);
+		const dismiss = vi.fn().mockResolvedValue(undefined);
+		loading.create.mockResolvedValue({ present, dismiss });
+		const save = functions.changeAccountInformation;
+		const name = fc.stringMatching(/^[A-Za-z]{2,25}$/);
+		const changes = fc.record({
+			firstName: name,
+			lastName: name,
+			zipCode: fc.stringMatching(/^[0-9]{5}$/),
 		});
-
-		await service.updatePublicProfile();
-
-		expect(functions.changeAccountInformation).toHaveBeenCalledWith({
-			firstName: 'Noel',
-			lastName: 'Bell',
-			zipCode: '80203',
-		});
-		expect(auth.refreshCurrentUser).toHaveBeenCalledOnce();
-		expect(analytics.logEvent).toHaveBeenCalledWith('profile_update_info');
-		expect(loader.dismiss).toHaveBeenCalledOnce();
-		expect(router.navigate).toHaveBeenCalledWith([
-			'/pre-registration/profile',
-		]);
+		await fc.assert(
+			fc.asyncProperty(changes, fc.boolean(), async (info, fail) => {
+				vi.clearAllMocks();
+				const error = new Error('offline');
+				if (fail) save.mockRejectedValueOnce(error);
+				service.profileForm.setValue(info);
+				await service.updatePublicProfile();
+				expect(save).toHaveBeenCalledExactlyOnceWith(info);
+				expect(dismiss).toHaveBeenCalledOnce();
+				if (fail) {
+					expect(errors.handleError).toHaveBeenCalledWith(error);
+					expect(router.navigate).not.toHaveBeenCalled();
+					return;
+				}
+				expect(auth.refreshCurrentUser).toHaveBeenCalledOnce();
+				expect(analytics.logEvent).toHaveBeenCalledWith(
+					'profile_update_info',
+				);
+				expect(router.navigate).toHaveBeenCalledWith([
+					'/pre-registration/profile',
+				]);
+			}),
+			{ seed: 20261213, numRuns: 14 },
+		);
 	});
 
 	it('presents the email and password completion confirmations', async (): Promise<void> => {
-		const present = vi.fn().mockResolvedValue(undefined);
-		const onDidDismiss = vi.fn().mockResolvedValue({ role: 'ok' });
-		alert.create.mockResolvedValue({ present, onDidDismiss });
 		const service = TestBed.inject(ProfilePageService);
 
 		await expect(service.emailChangedAlert()).resolves.toEqual({
@@ -148,60 +138,53 @@ describe('ProfilePageService', () => {
 		expect(present).toHaveBeenCalledTimes(2);
 	});
 
-	it('changes email and password, then returns to the account page', async (): Promise<void> => {
-		const present = vi.fn().mockResolvedValue(undefined);
-		alert.create.mockResolvedValue({
-			present,
-			onDidDismiss: vi.fn().mockResolvedValue({}),
-		});
-		auth.changeEmailAddress.mockResolvedValue(undefined);
-		auth.changePassword.mockResolvedValue(undefined);
-		router.navigate.mockResolvedValue(true);
+	it('accepts 8–40 characters for new and reauthentication passwords and sends them unchanged', async () => {
 		const service = TestBed.inject(ProfilePageService);
-		service.changeEmailForm.setValue({
-			emailAddress: 'new@example.com',
-			password: 'current-secret',
-		});
-		service.changePasswordForm.setValue({
-			oldPassword: 'old-secret',
-			newPassword: 'new-secret',
-		});
-
-		await service.changeEmailAddress();
-		await service.changePassword();
-
-		expect(auth.changeEmailAddress).toHaveBeenCalledWith(
-			'current-secret',
-			'new@example.com',
+		const emailAddress = 'new@example.com';
+		const oldPassword = 'previous-secret';
+		const email = service.changeEmailForm;
+		const passwordForm = service.changePasswordForm;
+		await fc.assert(
+			fc.asyncProperty(fc.string({ maxLength: 48 }), async (password) => {
+				vi.clearAllMocks();
+				email.reset({ emailAddress, password });
+				passwordForm.reset({ oldPassword, newPassword: password });
+				await service.changeEmailAddress();
+				await service.changePassword();
+				if (password.length < 8 || password.length > 40) {
+					expect(auth.changePassword).not.toHaveBeenCalled();
+					expect(auth.changeEmailAddress).not.toHaveBeenCalled();
+					expect(alert.create).not.toHaveBeenCalled();
+					expect(router.navigate).not.toHaveBeenCalled();
+					expect(email.controls.password.touched).toBe(true);
+					expect(passwordForm.controls.newPassword.touched).toBe(
+						true,
+					);
+					return;
+				}
+				expect(auth.changeEmailAddress).toHaveBeenCalledExactlyOnceWith(
+					password,
+					emailAddress,
+				);
+				expect(auth.changePassword).toHaveBeenCalledExactlyOnceWith(
+					oldPassword,
+					password,
+				);
+				expect(router.navigate.mock.calls).toEqual(
+					Array(2).fill([['/pre-registration/profile']]),
+				);
+				expect(present).toHaveBeenCalledTimes(2);
+				expect(passwordForm.controls.newPassword.value).toBeFalsy();
+			}),
+			{
+				seed: 20261213,
+				numRuns: 22,
+				examples: [0, 7, 8, 40, 41].map(
+					(n) => ['x'.repeat(n)] as [string],
+				),
+			},
 		);
-		expect(auth.changePassword).toHaveBeenCalledWith(
-			'old-secret',
-			'new-secret',
-		);
-		expect(router.navigate).toHaveBeenCalledTimes(2);
-		expect(
-			service.changePasswordForm.controls.newPassword.value,
-		).toBeFalsy();
-		service.ngOnDestroy();
 	});
-
-	it.each(['', 'short', 'x'.repeat(41)])(
-		'blocks password submission with invalid new password %s',
-		async (password) => {
-			const service = TestBed.inject(ProfilePageService);
-			service.changePasswordForm.setValue({
-				oldPassword: 'old-password',
-				newPassword: password,
-			});
-			await service.changePassword();
-			expect(auth.changePassword).not.toHaveBeenCalled();
-			expect(alert.create).not.toHaveBeenCalled();
-			expect(router.navigate).not.toHaveBeenCalled();
-			expect(
-				service.changePasswordForm.controls.newPassword.touched,
-			).toBe(true);
-		},
-	);
 
 	it('keeps the email editor available when an incomplete change needs a retry', async () => {
 		const service = TestBed.inject(ProfilePageService);
@@ -221,14 +204,6 @@ describe('ProfilePageService', () => {
 		expect(router.navigate).not.toHaveBeenCalled();
 	});
 
-	it('blocks an email change without a valid reauthentication password', async () => {
-		const service = TestBed.inject(ProfilePageService);
-		service.changeEmailForm.patchValue({ emailAddress: 'new@example.com' });
-		await service.changeEmailAddress();
-		expect(auth.changeEmailAddress).not.toHaveBeenCalled();
-		expect(router.navigate).not.toHaveBeenCalled();
-		expect(service.changeEmailForm.controls.password.touched).toBe(true);
-	});
 	it.each(['retry', 'sign-out', 'account-switch'])(
 		'restores the real shell and profile editor after token invalidation, then handles %s',
 		async (nextAction) => {
@@ -240,7 +215,7 @@ describe('ProfilePageService', () => {
 			const updated = {
 				...original,
 				email: 'after@example.test',
-			} as FirebaseUser;
+			};
 			let sdkUser: FirebaseUser | null = original;
 			const identities = new BehaviorSubject<FirebaseUser | null>(
 				original,
@@ -266,13 +241,10 @@ describe('ProfilePageService', () => {
 					return { user: sdkUser } as UserCredential;
 				},
 			};
-			const requests: unknown[] = [];
-			const callable = vi.fn(async (request: unknown) => {
-				requests.push(request);
-				if (requests.length === 1)
-					throw new Error('Lost committed response');
-				return { data: true };
-			});
+			const callable = vi
+				.fn()
+				.mockRejectedValueOnce(new Error('Lost committed response'))
+				.mockResolvedValue({ data: true });
 			const navigateByUrl = vi.fn().mockResolvedValue(true);
 			TestBed.overrideProvider(AuthWrapper, { useValue: wrapper });
 			TestBed.overrideProvider(AuthService, {
@@ -284,23 +256,13 @@ describe('ProfilePageService', () => {
 			TestBed.overrideProvider(Router, {
 				useValue: { navigate: router.navigate, navigateByUrl },
 			});
-			read.mockReturnValue(
-				of({
-					firstName: 'Family',
-					lastName: 'Account',
-					zipCode: '80202',
-				}),
-			);
-			alert.create.mockResolvedValue({
-				present: vi.fn(),
-				onDidDismiss: vi.fn().mockResolvedValue({}),
-			});
+
 			const shell = TestBed.runInInjectionContext(
 				() => new PreRegistrationPage(),
 			);
 			const service = TestBed.inject(ProfilePageService);
 			service.changeEmailForm.setValue({
-				emailAddress: updated.email!,
+				emailAddress: updated.email,
 				password: 'test-password',
 			});
 			await service.changeEmailAddress();
@@ -335,8 +297,8 @@ describe('ProfilePageService', () => {
 			}
 			service.changeEmailForm.controls.password.setValue('test-password');
 			await service.changeEmailAddress();
-			expect(requests).toHaveLength(2);
-			expect(requests[1]).toEqual(requests[0]);
+			expect(callable).toHaveBeenCalledTimes(2);
+			expect(callable.mock.calls[1]).toEqual(callable.mock.calls[0]);
 			sdkUser = null;
 			identities.next(null);
 			expect(shell.sessionActive()).toBe(false);

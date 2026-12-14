@@ -1,5 +1,7 @@
+import { getDebugNode } from '@angular/core';
+import { AuthService } from '@santashop/core';
 import { type Meta, type StoryObj } from '@storybook/angular-vite';
-import { expect, userEvent, within } from 'storybook/test';
+import { expect, fireEvent, userEvent, waitFor, within } from 'storybook/test';
 import { adminStoryDecorators } from '../../../../../.storybook/admin/admin-story.providers';
 import { SignInPage } from './sign-in.page';
 
@@ -26,11 +28,35 @@ const meta = {
 	},
 	play: async ({ canvasElement }): Promise<void> => {
 		const canvas = within(canvasElement);
-		const login = canvas.getByText('Login').closest('ion-button');
+		const login = canvas.getByText('Login');
 		await expect(canvas.getByText('Sign in')).toBeVisible();
-		await expect(canvas.getByText(/2026\.09\.0-beta\.2/)).toBeVisible();
+		const release = canvas.getByText(/@santashop\/admin_LOCAL/);
+		await expect(release).toBeVisible();
+		await expect(release).toHaveTextContent('2026.09.0-beta.2');
 		await expect(login).toHaveAttribute('disabled');
-		await userEvent.click(canvas.getByText('Sign in'));
+		const email = canvas.getByRole('textbox', { name: 'Email Address' });
+		const password = canvas.getByLabelText<HTMLInputElement>('Password', {
+			selector: 'input',
+		});
+		const auth = getDebugNode(login)?.injector.get(AuthService);
+		if (!auth) throw new Error('Missing sign-in provider');
+		await userEvent.type(password, 'staff-demo{Enter}');
+		expect(auth.login).not.toHaveBeenCalled();
+		await userEvent.type(email, 'staff@example.test');
+		await waitFor(() => expect(login).toBeEnabled());
+		await userEvent.click(password);
+		await fireEvent.keyDown(password, { key: 'Enter', isComposing: true });
+		expect(auth.login).not.toHaveBeenCalled();
+		await userEvent.keyboard('{Enter}');
+		await waitFor(() =>
+			expect(auth.login).toHaveBeenCalledWith({
+				emailAddress: 'staff@example.test',
+				password: 'staff-demo',
+			}),
+		);
+		expect(auth.login).toHaveBeenCalledOnce();
+		password.blur();
+		password.form?.reset();
 	},
 } satisfies Meta<typeof SignInPage>;
 

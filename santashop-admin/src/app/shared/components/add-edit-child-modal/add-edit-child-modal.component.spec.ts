@@ -1,6 +1,7 @@
 import * as fc from 'fast-check';
 import { beforeEach, describe, expect, it, type Mocked, vi } from 'vitest';
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ChangeDetectorRef } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 import { AlertController, ModalController } from '@ionic/angular/standalone';
 import { AgeGroup, ToyType, type Child } from '@santashop/models';
 import { PROGRAM_YEAR } from '@santashop/core/admin/firestore';
@@ -13,24 +14,30 @@ import {
 describe('AddEditChildModalComponent', () => {
 	const programYear = 2030;
 	let component: AddEditChildModalComponent;
-	let fixture: ComponentFixture<AddEditChildModalComponent>;
-
-	beforeEach(async () => {
+	function editorFor(child?: Child): AddEditChildModalComponent {
+		const editor = TestBed.runInInjectionContext(
+			() => new AddEditChildModalComponent(),
+		);
+		editor.child = child;
+		editor.ngOnInit();
+		return editor;
+	}
+	beforeEach(() => {
 		TestBed.configureTestingModule({
-			imports: [AddEditChildModalComponent],
 			providers: [
+				{
+					provide: ChangeDetectorRef,
+					useValue: { markForCheck: vi.fn() },
+				},
 				{ provide: PROGRAM_YEAR, useValue: programYear },
 				provideModalControllerMock(),
 				provideAlertControllerMock(),
 			],
-		}).compileComponents();
-
-		fixture = TestBed.createComponent(AddEditChildModalComponent);
-		component = fixture.componentInstance;
-		await fixture.whenStable();
+		});
+		component = editorFor();
 	});
 
-	it('uses configured-year bounds, not the machine year', () => {
+	it('derives the birth date window from the program year', () => {
 		expect(component.minBirthDate).toBe('2019-01-01');
 		expect(component.maxBirthDate).toBe('2030-12-31');
 	});
@@ -43,19 +50,7 @@ describe('AddEditChildModalComponent', () => {
 		expect(lastName.hasError('maxlength')).toBe(true);
 	});
 
-	it('provides programmatic labels for child fields', () => {
-		const inputs = fixture.nativeElement.querySelectorAll(
-			'ion-input',
-		) as NodeListOf<HTMLIonInputElement>;
-
-		expect([...inputs].map((input) => input.label)).toEqual([
-			'First Name',
-			'Last Name',
-			'Birth Date',
-		]);
-	});
-
-	it('initializes an Ionic component prop as an editable child', async () => {
+	it('restores the saved child for editing', () => {
 		const child = {
 			id: 17,
 			firstName: 'Kid',
@@ -65,12 +60,7 @@ describe('AddEditChildModalComponent', () => {
 			toyType: ToyType.girl,
 			enabled: true,
 		} satisfies Child;
-		const editFixture = TestBed.createComponent(AddEditChildModalComponent);
-		editFixture.componentRef.setInput('child', child);
-
-		await editFixture.whenStable();
-
-		const editComponent = editFixture.componentInstance;
+		const editComponent = editorFor(child);
 		expect(editComponent.form.controls['firstName'].value).toBe('Kid');
 		expect(editComponent.form.controls['lastName'].value).toBe('Tester');
 		expect(editComponent.form.controls['dateOfBirth'].value).toBe(
@@ -189,10 +179,6 @@ describe('AddEditChildModalComponent', () => {
 		const alerts = TestBed.inject(
 			AlertController,
 		) as Mocked<AlertController>;
-		alerts.create.mockResolvedValue({
-			present: vi.fn().mockResolvedValue(undefined),
-			onDidDismiss: vi.fn().mockResolvedValue(undefined),
-		} as unknown as HTMLIonAlertElement);
 
 		await component.birthdaySelected({
 			detail: { value: `${programYear - 12}-12-31` },
@@ -204,71 +190,49 @@ describe('AddEditChildModalComponent', () => {
 		expect(component.form.controls['dateOfBirth'].value).toBeUndefined();
 	});
 
-	it('preserves the local birthday when only the child name is edited', async () => {
+	it('preserves local and legacy UTC birthdays across name edits', async () => {
 		const year = programYear - 8;
-		const originalBirthday = new Date(year, 5, 15);
-		const editFixture = TestBed.createComponent(AddEditChildModalComponent);
-		editFixture.componentRef.setInput('child', {
-			id: 17,
-			firstName: 'Before',
-			lastName: 'Tester',
-			dateOfBirth: originalBirthday,
-			ageGroup: AgeGroup.age68,
-			toyType: ToyType.girl,
-			enabled: true,
-		} satisfies Child);
-		await editFixture.whenStable();
-		editFixture.componentInstance.form.controls['firstName'].setValue(
-			'After',
-		);
-
-		await editFixture.componentInstance.saveChild();
-
-		expect(TestBed.inject(ModalController).dismiss).toHaveBeenCalledWith(
-			expect.objectContaining({
-				firstName: 'After',
-				dateOfBirth: originalBirthday,
+		const dates = fc.integer({ min: 1, max: 365 });
+		const dismiss = vi.mocked(TestBed.inject(ModalController).dismiss);
+		await fc.assert(
+			fc.asyncProperty(dates, fc.boolean(), async (day, legacy) => {
+				const local = new Date(year, 0, day);
+				const utc = new Date(Date.UTC(year, 0, day));
+				const modal = editorFor({
+					id: 17,
+					firstName: 'Before',
+					lastName: 'Tester',
+					dateOfBirth: legacy ? utc : local,
+					ageGroup: AgeGroup.age68,
+					toyType: ToyType.girl,
+					enabled: true,
+				});
+				expect(modal.form.controls['dateOfBirth'].value).toBe(
+					utc.toISOString().slice(0, 10),
+				);
+				expect(modal.minBirthDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+				expect(modal.maxBirthDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+				modal.form.controls['firstName'].setValue('After');
+				dismiss.mockClear();
+				await modal.saveChild();
+				expect(dismiss).toHaveBeenCalledWith(
+					expect.objectContaining({
+						firstName: 'After',
+						dateOfBirth: local,
+					}),
+					'edit',
+				);
 			}),
-			'edit',
-		);
-		expect(editFixture.componentInstance.minBirthDate).toMatch(
-			/^\d{4}-\d{2}-\d{2}$/,
-		);
-		expect(editFixture.componentInstance.maxBirthDate).toMatch(
-			/^\d{4}-\d{2}-\d{2}$/,
+			{
+				seed: 20261213,
+				numRuns: 12,
+				examples: [
+					[166, true],
+					[166, false],
+				],
+			},
 		);
 	});
-
-	it('preserves a legacy UTC-midnight birthday when only the child name is edited', async () => {
-		const year = programYear - 8;
-		const legacyBirthday = new Date(Date.UTC(year, 5, 15));
-		const editFixture = TestBed.createComponent(AddEditChildModalComponent);
-		editFixture.componentRef.setInput('child', {
-			id: 17,
-			firstName: 'Before',
-			lastName: 'Tester',
-			dateOfBirth: legacyBirthday,
-			ageGroup: AgeGroup.age68,
-			toyType: ToyType.girl,
-			enabled: true,
-		} satisfies Child);
-		await editFixture.whenStable();
-
-		expect(
-			editFixture.componentInstance.form.controls['dateOfBirth'].value,
-		).toBe(`${year}-06-15`);
-		editFixture.componentInstance.form.controls['firstName'].setValue(
-			'After',
-		);
-
-		await editFixture.componentInstance.saveChild();
-
-		const savedChild = (
-			TestBed.inject(ModalController) as Mocked<ModalController>
-		).dismiss.mock.calls.at(-1)?.[0] as Child;
-		expect(savedChild.dateOfBirth).toEqual(new Date(year, 5, 15));
-	});
-
 	it('saves a form child as an add result and cancels without a child', async () => {
 		const modal = TestBed.inject(
 			ModalController,

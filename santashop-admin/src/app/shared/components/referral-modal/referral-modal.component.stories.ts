@@ -17,10 +17,19 @@ const meta = {
 	},
 	play: async ({ canvasElement }): Promise<void> => {
 		const canvas = within(canvasElement);
-		await expect(canvas.getByText('Denver Human Services DHS')).toBeVisible();
+		const search = canvas.getByRole('searchbox');
+		const agency = 'Denver Human Services DHS';
+		expect(canvas.getByText(agency)).toBeVisible();
+		await userEvent.type(search, 'wHiZ');
+		expect(canvas.queryByText(agency)).toBeNull();
+		expect(canvas.getByText('Whiz Kids')).toBeVisible();
+		await userEvent.clear(search);
+		expect(await canvas.findByText(agency)).toBeVisible();
 		await userEvent.click(canvas.getByText('Other', { exact: true }));
 		await expect(canvas.getByText('Choose Referring Agency')).toBeVisible();
-		await expect(canvas.getByText('Save').closest('ion-button')).toHaveAttribute('disabled');
+		await expect(
+			canvas.getByText('Save').closest('ion-button'),
+		).toHaveAttribute('disabled');
 	},
 } satisfies Meta<typeof ReferralModalComponent>;
 

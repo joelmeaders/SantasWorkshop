@@ -1,3 +1,4 @@
+import * as fc from 'fast-check';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { selectChanges } from './ui-targets.mjs';
@@ -11,23 +12,46 @@ const empty = {
 	tooling: false,
 	deploy: [],
 };
-const app = {
+const application = (target) => ({
 	...empty,
-	ui: ['app'],
-	e2e: ['app'],
-	storybook: ['app'],
-	deploy: ['app'],
-};
-const admin = {
-	...empty,
-	ui: ['admin'],
-	e2e: ['admin'],
-	storybook: ['admin'],
-	deploy: ['admin'],
-};
+	ui: [target],
+	e2e: [target],
+	storybook: [target],
+	deploy: [target],
+});
+const admin = application('admin');
+
+for (const target of ['app', 'admin']) {
+	test(
+		target +
+			' changes stay scoped with duplicate paths, docs and matching E2E changes',
+		() => {
+			const main = `santashop-${target}/src/main.ts`;
+			const readme = `santashop-${target}/README.md`;
+			const e2e =
+				target === 'app'
+					? 'santashop-e2e/tests/public/signup.spec.ts'
+					: 'santashop-e2e/tests/admin/checkin.spec.ts';
+			const extras = fc.array(
+				fc.constantFrom(main, readme, e2e, 'CHANGELOG.md'),
+			);
+			fc.assert(
+				fc.property(extras, (paths) => {
+					assert.deepEqual(
+						selectChanges([main, ...paths]),
+						application(target),
+					);
+				}),
+				{
+					seed: 20261213,
+					examples: [[[]], [[readme, 'CHANGELOG.md']], [[e2e]]],
+				},
+			);
+		},
+	);
+}
+
 for (const [name, paths, expected] of [
-	['app only', ['santashop-app/src/main.ts'], app],
-	['admin only', ['santashop-admin/src/main.ts'], admin],
 	[
 		'root tooling tests are selected without publishing application code',
 		['scripts/verify-admin-hosted-callables.test.mjs'],
@@ -72,23 +96,6 @@ for (const [name, paths, expected] of [
 			'santashop-admin/src/assets/email-templates/2026/registration-confirmation-2026-en.json',
 		],
 		{ ...admin, tooling: true },
-	],
-	[
-		'app plus README',
-		[
-			'santashop-app/src/main.ts',
-			'santashop-app/README.md',
-			'CHANGELOG.md',
-		],
-		app,
-	],
-	[
-		'admin and its E2E',
-		[
-			'santashop-admin/src/main.ts',
-			'santashop-e2e/tests/admin/checkin.spec.ts',
-		],
-		admin,
 	],
 	[
 		'app E2E only',

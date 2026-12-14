@@ -1,215 +1,179 @@
+import { createComponentWithoutTemplate } from '../../../../../../../test-helpers/vitest';
+import { TestBed } from '@angular/core/testing';
+import { CheckInTimingComponent } from './check-in-timing.component';
+import * as fc from 'fast-check';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
 import {
-	AdminReadRepository,
-	type AdminReadCollection,
-} from '../../../../shared/services/admin-read-repository.service';
-import { beforeEach, describe, expect, it, type Mocked } from 'vitest';
-import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { CheckInPage } from './check-in.page';
-import {
-	createFireRepoLiteMock,
-	provideFirestoreWrapperMock,
-	provideActivatedRouteMock,
-	provideProgramYearMock,
+	createStatsPage,
+	provideCallables,
+	type StatsPageFixture,
 } from '../../../../../test-helpers';
-import { provideRouter } from '@angular/router';
+import { CheckInPage } from './check-in.page';
 import { CheckInAggregatedStats } from '@santashop/models';
 import { of, Subject, throwError } from 'rxjs';
-
 describe('CheckInPage', () => {
 	let component: CheckInPage;
-	let fixture: ComponentFixture<CheckInPage>;
-	let statsCollection: Mocked<AdminReadCollection<CheckInAggregatedStats>>;
 
-	beforeEach(async () => {
-		TestBed.configureTestingModule({
-			imports: [CheckInPage],
-			providers: [
-				provideFirestoreWrapperMock(),
-				provideActivatedRouteMock(),
-				provideProgramYearMock(2026),
-				{
-					provide: AdminReadRepository,
-					useFactory: createFireRepoLiteMock,
-				},
-				provideRouter([]),
-			],
-		}).compileComponents();
-
-		fixture = TestBed.createComponent(CheckInPage);
-		component = fixture.componentInstance;
-		statsCollection = TestBed.inject(AdminReadRepository).collection(
-			'stats',
-		) as Mocked<AdminReadCollection<CheckInAggregatedStats>>;
-		await fixture.whenStable();
+	let collection: StatsPageFixture<
+		CheckInPage,
+		CheckInAggregatedStats
+	>['collection'];
+	beforeEach(() => {
+		({ component, collection } = createStatsPage<
+			CheckInPage,
+			CheckInAggregatedStats
+		>(CheckInPage));
 	});
 
-	it('keeps the empty state hidden while statistics are loading', async () => {
+	it('distinguishes a pending read from a completed, empty report', () => {
 		const pending = new Subject<CheckInAggregatedStats | undefined>();
-		statsCollection.read.mockReturnValue(pending);
+		collection.read.mockReturnValue(pending);
 
 		component.refresh();
-		await fixture.whenStable();
-
-		expect(
-			fixture.nativeElement.querySelector('[data-checkin-stats-loading]'),
-		).not.toBeNull();
-		expect(fixture.nativeElement.textContent).not.toContain(
-			'No check-ins have been recorded',
-		);
-
+		expect(component.checkInState().status).toBe('loading');
 		pending.next(undefined);
-		await fixture.whenStable();
-
-		expect(
-			fixture.nativeElement.querySelector('[data-checkin-stats-loading]'),
-		).toBeNull();
-		expect(fixture.nativeElement.textContent).toContain(
-			'No check-ins have been recorded',
-		);
+		expect(component.checkInState().status).toBe('empty');
+		expect(component.hasData()).toBe(false);
+		expect(component.attendanceRows()).toEqual([]);
 	});
 
-	it('renders a recoverable error state when statistics cannot load', async () => {
-		statsCollection.read.mockReturnValue(
-			throwError(() => new Error('offline')),
-		);
+	it('retries failed statistics on re-entry', () => {
+		collection.read.mockReturnValue(throwError(() => new Error('offline')));
 
 		component.refresh();
-		await fixture.whenStable();
-
-		expect(
-			fixture.nativeElement.querySelector('[role="alert"]'),
-		).not.toBeNull();
-		expect(fixture.nativeElement.textContent).toContain('Try Again');
+		expect(component.checkInState().status).toBe('error');
+		collection.read.mockReturnValue(of(undefined));
+		component.ionViewWillEnter();
+		expect(component.checkInState().status).toBe('empty');
 	});
 
-	it('maps check-in statistics into totals, timestamps, and daily charts', async () => {
-		statsCollection.read.mockReturnValue(
-			of({
-				lastUpdated: new Date('2026-12-10T18:00:00.000Z'),
-				dateTimeCount: [
-					{
-						date: 11,
-						hour: 13,
-						customerCount: 3,
-						childCount: 5,
-						pregisteredCount: 2,
-						modifiedCount: 1,
-					},
-					{
-						date: 10,
-						hour: 9,
-						customerCount: 2,
-						childCount: 1,
-						pregisteredCount: 1,
-						modifiedCount: 0,
-					},
-				],
-			} as CheckInAggregatedStats),
-		);
-		component.refresh();
-
-		await fixture.whenStable();
-		expect(component.hasData()).toBe(true);
-		expect(component.totalCustomers()).toBe(5);
-		expect(component.totalChildren()).toBe(6);
-		expect(component.totalPreregistered()).toBe(3);
-		expect(component.onSiteRegistrations()).toBe(2);
-		expect(component.totalModifiedRegistrations()).toBe(1);
-		expect(component.checkinLastUpdated()).toEqual(
-			new Date('2026-12-10T18:00:00.000Z'),
-		);
-		expect(component.attendanceRows()).toEqual([
-			['2026-12-10', '09:00', 2, 1, 1, 1, 0],
-			['2026-12-11', '13:00', 3, 5, 2, 1, 1],
-		]);
-		expect(component.attendanceTotals()).toEqual([
-			'Total',
-			'',
-			5,
-			6,
-			3,
-			2,
-			1,
-		]);
-		expect(component.exportContext()).toContainEqual([
-			'Date notes',
-			'Older reports use December when no month was saved',
-		]);
-		expect(component.checkInsByDayHour()).toMatchObject([
-			{
-				datasets: [
-					{
-						label: 'Dec 10, 2026',
-						data: [2],
-						dataSeriesLabels: ['9am'],
-					},
-				],
-			},
-			{
-				datasets: [
-					{
-						label: 'Dec 11, 2026',
-						data: [3],
-						dataSeriesLabels: ['1pm'],
-					},
-				],
-			},
-		]);
+	it('keeps local September and legacy December attendance separate in charts, rows and totals', () => {
+		const lastUpdated = new Date('2026-12-10T18:00:00Z');
+		const count = fc.integer({ min: 1, max: 99 });
+		const check = fc.property(count, count, fc.boolean(), (a, b, local) => {
+			const early = local ? '2026-09-05' : '2026-12-10';
+			const late = local ? '2026-12-05' : '2026-12-11';
+			// Newer reports count walk-ins among changes. Legacy reports can omit them.
+			const firstChanges = local ? a - 1 : 0;
+			const lastChanges = local ? b : 1;
+			const dateTimeCount = [
+				{
+					date: local ? 5 : 11,
+					hour: 13,
+					customerCount: b,
+					childCount: b + 2,
+					pregisteredCount: b - 1,
+					modifiedCount: lastChanges,
+				},
+				{
+					...(local ? { dateKey: early } : {}),
+					date: local ? 5 : 10,
+					hour: 9,
+					customerCount: a,
+					childCount: a - 1,
+					pregisteredCount: 1,
+					modifiedCount: firstChanges,
+				},
+			];
+			collection.read.mockReturnValue(
+				of({
+					lastUpdated,
+					dateTimeCount,
+				} as CheckInAggregatedStats),
+			);
+			component.refresh();
+			expect(component.hasData()).toBe(true);
+			expect(component.checkinLastUpdated()).toEqual(lastUpdated);
+			const total = a + b;
+			const totals = [total, total + 1, b, a];
+			expect([
+				component.totalCustomers(),
+				component.totalChildren(),
+				component.totalPreregistered(),
+				component.onSiteRegistrations(),
+			]).toEqual(totals);
+			expect(component.totalModifiedRegistrations()).toBeCloseTo(
+				local ? b - 1 : a - 1,
+			);
+			expect(component.attendanceRows()).toEqual([
+				[early, '09:00', a, a - 1, 1, a - 1, firstChanges],
+				[late, '13:00', b, b + 2, b - 1, 1, lastChanges],
+			]);
+			expect(component.attendanceTotals()).toEqual([
+				'Total',
+				'',
+				...totals,
+				firstChanges + lastChanges,
+			]);
+			expect(component.exportContext()).toContainEqual([
+				'Date notes',
+				'Older reports use December when no month was saved',
+			]);
+			const day = (label: string, n: number, hour: string) => ({
+				datasets: [{ label, data: [n], dataSeriesLabels: [hour] }],
+			});
+			expect(component.checkInsByDayHour()).toMatchObject([
+				day(local ? 'Sep 5, 2026' : 'Dec 10, 2026', a, '9am'),
+				day(local ? 'Dec 5, 2026' : 'Dec 11, 2026', b, '1pm'),
+			]);
+		});
+		fc.assert(check, {
+			seed: 20261213,
+			numRuns: 8,
+			examples: [
+				[2, 3, false],
+				[2, 1, true],
+			],
+		});
 	});
 
-	it('renders local date keys and keeps legacy December buckets separate', async () => {
-		statsCollection.read.mockReturnValue(
-			of({
-				lastUpdated: new Date('2026-09-05T23:14:00.000Z'),
-				dateTimeCount: [
-					{
-						dateKey: '2026-09-05',
-						date: 5,
-						hour: 17,
-						customerCount: 2,
-						childCount: 2,
-						pregisteredCount: 1,
-						modifiedCount: 0,
-					},
-					{
-						date: 5,
-						hour: 17,
-						customerCount: 1,
-						childCount: 1,
-						pregisteredCount: 1,
-						modifiedCount: 0,
-					},
-				],
-			} as CheckInAggregatedStats),
-		);
-		component.refresh();
-
-		await fixture.whenStable();
-		expect(component.checkInsByDayHour()).toMatchObject([
-			{
-				datasets: [
-					{
-						label: 'Sep 5, 2026',
-						data: [2],
-					},
-				],
-			},
-			{
-				datasets: [
-					{
-						label: 'Dec 5, 2026',
-						data: [1],
-					},
-				],
-			},
-		]);
-	});
-
-	it('switches chart views and safely totals mixed chart values', async () => {
+	it('switches chart views and safely totals mixed chart values', () => {
 		expect(component.viewButtonText()).toBe('Show children');
 		component.switchView();
 		expect(component.viewButtonText()).toBe('Show shoppers');
 		expect(component.addValues()).toBe(0);
 		expect(component.addValues([2, [3, 9], null, 4])).toBe(9);
 	});
+});
+
+it('waits for the selected year, coalesces timing reads and retains the sign of each daily average', async () => {
+	const timing = vi.fn().mockRejectedValueOnce(new Error('offline'));
+	TestBed.configureTestingModule({
+		providers: [provideCallables({ checkInTiming: timing })],
+	});
+	const fixture = createComponentWithoutTemplate(CheckInTimingComponent);
+	const report = fixture.instance;
+	fixture.setInput('year', null);
+	TestBed.tick();
+	expect(report.state()).toBe('idle');
+	expect(timing).not.toHaveBeenCalled();
+	fixture.setInput('year', 2026);
+	TestBed.tick();
+	await expect.poll(() => report.state()).toBe('error');
+	expect(timing).toHaveBeenCalledExactlyOnceWith({ year: 2026 });
+	await fc.assert(
+		fc.asyncProperty(fc.integer({ min: 1, max: 180 }), async (minutes) => {
+			const totals = { paired: 5, early: 2, onTime: 1, late: 2 };
+			const days = [-minutes, 0, minutes].map((meanMinutes, index) => ({
+				...totals,
+				date: '2026-12-1' + index,
+				meanMinutes,
+			}));
+			timing.mockClear().mockResolvedValue({ data: { days } });
+			await Promise.all([report.load(), report.load()]);
+			expect(timing).toHaveBeenCalledOnce();
+			expect(report.state()).toBe('ready');
+			expect(report.dayRows()).toEqual([
+				['2026-12-10', 5, 2, 1, 2, '-' + minutes],
+				['2026-12-11', 5, 2, 1, 2, '0'],
+				['2026-12-12', 5, 2, 1, 2, '+' + minutes],
+			]);
+		}),
+		{ seed: 20261213, numRuns: 12 },
+	);
+	timing.mockResolvedValue({ data: null });
+	await report.load();
+	expect(report.state()).toBe('empty');
+	expect(report.dayRows()).toEqual([]);
 });

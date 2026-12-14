@@ -1,11 +1,13 @@
-import { Provider } from '@angular/core';
+import { Provider, type Type } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute } from '@angular/router';
+import { AdminReadRepository, type AdminReadCollection } from './app/shared/services/admin-read-repository.service';
 import { AlertController, LoadingController, ModalController, PopoverController } from '@ionic/angular/standalone';
 import { of } from 'rxjs';
-import { vi } from 'vitest';
+import { vi, type Mock, type Mocked } from 'vitest';
 import {
 	FIREBASE_ANALYTICS, FIREBASE_AUTH, FIREBASE_FIRESTORE, FIREBASE_FUNCTIONS, FIREBASE_STORAGE,
-	FirestoreWrapper, FireRepoLite, PROGRAM_YEAR, PUBLIC_PARAMETERS_SOURCE,
+	FirestoreWrapper, FireRepoLite, FunctionsWrapper, PROGRAM_YEAR, PUBLIC_PARAMETERS_SOURCE,
 } from '@santashop/core/admin/firestore';
 
 import type { Analytics } from 'firebase/analytics';
@@ -86,6 +88,14 @@ export function provideFireRepoLiteMock(): Provider { return { provide: FireRepo
 
 export function createFunctionsMock(): Functions { return { httpsCallable: vi.fn() } as unknown as Functions; }
 export function provideFunctionsMock(): Provider { return { provide: FIREBASE_FUNCTIONS, useFactory: createFunctionsMock }; }
+
+export function provideCallables(endpoints: Record<string, Mock>): Provider {
+	return {
+		provide: FunctionsWrapper,
+		useValue: { callableWrapper: (name: string): Mock => endpoints[name] },
+	};
+}
+
 export function createStorageMock(): FirebaseStorage { return { app: vi.fn(), maxUploadRetryTime: 0 } as unknown as FirebaseStorage; }
 export function provideStorageMock(): Provider { return { provide: FIREBASE_STORAGE, useFactory: createStorageMock }; }
 export function createAnalyticsMock(): Analytics { return { logEvent: vi.fn(), setCurrentScreen: vi.fn(), setUserId: vi.fn() } as unknown as Analytics; }
@@ -150,3 +160,24 @@ export const testHelpers: Provider[] = [
 	provideAlertControllerMock(), provideLoadingControllerMock(), providePopoverControllerMock(),
 	provideActivatedRouteMock(), provideProgramYearMock(), providePublicParametersSourceMock(),
 ];
+
+export interface StatsPageFixture<Page, Stats> {
+	component: Page;
+	collection: Mocked<AdminReadCollection<Stats>>;
+}
+
+export function createStatsPage<Page, Stats>(
+	page: Type<Page>,
+	...providers: Provider[]
+): StatsPageFixture<Page, Stats> {
+	TestBed.configureTestingModule({
+		providers: [
+			page,
+			provideProgramYearMock(2026),
+			{ provide: AdminReadRepository, useFactory: createFireRepoLiteMock },
+			...providers,
+		],
+	});
+	const collection = vi.mocked(TestBed.inject(AdminReadRepository).collection<Stats>('stats'), true);
+	return { component: TestBed.inject(page), collection };
+}

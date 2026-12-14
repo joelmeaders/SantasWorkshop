@@ -1,43 +1,47 @@
-import { describe, expect, it } from 'vitest';
+import * as fc from 'fast-check';
+import { expect, it } from 'vitest';
 import { newAuthForm } from './sign-in.form';
 
-describe('newAuthForm', () => {
-	it('creates required email and password controls with length validation', () => {
-		const form = newAuthForm();
-
-		expect(form.controls.emailAddress.hasError('required')).toBe(true);
-		expect(form.controls.password.hasError('required')).toBe(true);
-
-		form.setValue({ emailAddress: 'bad', password: 'short' });
-		expect(form.controls.emailAddress.hasError('email')).toBe(true);
-		expect(form.controls.emailAddress.hasError('minlength')).toBe(true);
-		expect(form.controls.password.hasError('minlength')).toBe(true);
-
-		form.setValue({
-			emailAddress: `${'a'.repeat(243)}@example.test`,
-			password: 'a'.repeat(41),
-		});
-		expect(form.controls.emailAddress.hasError('maxlength')).toBe(true);
-		expect(form.controls.password.hasError('maxlength')).toBe(true);
-	});
-
-	it('accepts a valid email address up to the backend limit', () => {
-		const form = newAuthForm();
-		const emailAddress = `${'a'.repeat(64)}@${'b'.repeat(63)}.${'c'.repeat(63)}.${'d'.repeat(61)}`;
-
-		form.controls.emailAddress.setValue(emailAddress);
-
-		expect(emailAddress).toHaveLength(254);
-		expect(form.controls.emailAddress.valid).toBe(true);
-	});
-
-	it('accepts a valid email and password', () => {
-		const form = newAuthForm();
-		form.setValue({
-			emailAddress: 'customer@example.test',
-			password: 'good-password',
-		});
-
-		expect(form.valid).toBe(true);
-	});
+it('requires both credentials and rejects malformed short addresses', () => {
+	const { emailAddress, password } = newAuthForm().controls;
+	expect(emailAddress.hasError('required')).toBe(true);
+	expect(password.hasError('required')).toBe(true);
+	emailAddress.setValue('bad');
+	expect(emailAddress.hasError('email')).toBe(true);
+	expect(emailAddress.hasError('minlength')).toBe(true);
+});
+it('enforces email and password limits independently', () => {
+	fc.assert(
+		fc.property(
+			fc.integer({ min: 1, max: 63 }),
+			fc.integer({ min: 1, max: 60 }),
+			(suffix, length) => {
+				const form = newAuthForm();
+				const emailAddress = `${'a'.repeat(64)}@${'b'.repeat(63)}.${'c'.repeat(63)}.${'d'.repeat(suffix)}`;
+				form.setValue({ emailAddress, password: 'a'.repeat(length) });
+				expect(form.controls.emailAddress.hasError('maxlength')).toBe(
+					emailAddress.length > 254,
+				);
+				expect(form.controls.password.hasError('minlength')).toBe(
+					length < 8,
+				);
+				expect(form.controls.password.hasError('maxlength')).toBe(
+					length > 40,
+				);
+				expect(form.valid).toBe(
+					emailAddress.length <= 254 && length >= 8 && length <= 40,
+				);
+			},
+		),
+		{
+			seed: 20261213,
+			examples: [
+				[61, 8],
+				[61, 40],
+				[62, 40],
+				[10, 7],
+				[10, 41],
+			],
+		},
+	);
 });

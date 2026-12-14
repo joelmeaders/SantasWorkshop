@@ -1,3 +1,4 @@
+import * as fc from 'fast-check';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createBackgroundAdminMock } from '../../helpers/firebase-admin-background.mock';
 import { createCallableRequest } from '../../helpers/callable-context';
@@ -5,10 +6,35 @@ import { createCallableRequest } from '../../helpers/callable-context';
 describe('isolated test email delivery', () => {
 	let background: ReturnType<typeof createBackgroundAdminMock>;
 	const constructSes = vi.fn();
+	const enabled = vi.fn();
+	const queuePath = 'tmp_registrationemails/message';
+	const parentPath = 'registrations/parent';
+	const date = new Date('2025-12-01');
+	const parent = {
+		uid: 'parent',
+		qrcode: 'ABCD2345',
+		firstName: 'Parent',
+		emailAddress: 'parent@example.com',
+	};
+	const message = {
+		registrationUid: parent.uid,
+		code: parent.qrcode,
+		name: parent.firstName,
+		email: parent.emailAddress,
+		formattedDateTime: 'December 12',
+		deliveryState: 'queued',
+	};
+
+	const admin = { roles: ['admin'] };
+
+	class Command {
+		constructor(public readonly input: unknown) {}
+	}
 	beforeEach(() => {
 		vi.resetModules();
+		enabled.mockReset().mockResolvedValue(true);
 		vi.doMock('../../../src/utility/email-sending', () => ({
-			isEmailSendingEnabled: vi.fn().mockResolvedValue(true),
+			isEmailSendingEnabled: enabled,
 		}));
 		background = createBackgroundAdminMock();
 		vi.doMock('firebase-admin', () => background.module);
@@ -19,18 +45,10 @@ describe('isolated test email delivery', () => {
 					throw new Error('SES must never be constructed.');
 				}
 			},
-			SendEmailCommand: class {
-				constructor(public readonly input: unknown) {}
-			},
-			SendTemplatedEmailCommand: class {
-				constructor(public readonly input: unknown) {}
-			},
-			CreateTemplateCommand: class {
-				constructor(public readonly input: unknown) {}
-			},
-			UpdateTemplateCommand: class {
-				constructor(public readonly input: unknown) {}
-			},
+			SendEmailCommand: Command,
+			SendTemplatedEmailCommand: Command,
+			CreateTemplateCommand: Command,
+			UpdateTemplateCommand: Command,
 		}));
 		vi.stubEnv('SANTASHOP_EMAIL_TRANSPORT', 'sink');
 		vi.stubEnv('GCLOUD_PROJECT', 'santas-workshop-test');
@@ -45,7 +63,10 @@ describe('isolated test email delivery', () => {
 			vi.stubEnv(key, undefined);
 		constructSes.mockClear();
 	});
-	afterEach(() => vi.unstubAllEnvs());
+	afterEach(() => {
+		vi.unstubAllEnvs();
+		expect(constructSes).not.toHaveBeenCalled();
+	});
 
 	it('rejects production, conflicting project identity, credentials, and unknown modes', async () => {
 		const { isEmailSink } =
@@ -81,113 +102,153 @@ describe('isolated test email delivery', () => {
 		expect(JSON.stringify(write)).not.toMatch(
 			/reset-link|person@example.com|AcceptedOn|MessageId/,
 		);
-		expect(constructSes).not.toHaveBeenCalled();
 	});
 
-	it('finishes a queued cancellation as simulated and never constructs SES', async () => {
-		const cancelledOn = new Date('2025-12-01');
-		background.setDocSnapshot('registrations/parent', {
-			uid: 'parent',
-			qrcode: 'ABCD2345',
-			firstName: 'Parent',
-			emailAddress: 'parent@example.com',
-			cancelledOn,
-			cancellationLogId: 'cancel',
-		});
+	it('never delivers simulated or suppressed cancellations, even after sending is restored', async () => {
+		const { default: send } =
+			await import('../../../src/fn/sendRegistrationEmail');
 		const queued = {
-			registrationUid: 'parent',
+			...message,
 			queueSource: 'registration-cancellation',
 			cancellationLogId: 'cancel',
-			code: 'ABCD2345',
-			name: 'Parent',
-			email: 'parent@example.com',
-			formattedDateTime: 'December 12',
-			deliveryState: 'queued',
 		};
-		background.setDocSnapshot('tmp_registrationemails/message', queued);
-		const { default: send } =
-			await import('../../../src/fn/sendRegistrationEmail');
-		await send({ id: 'message', data: () => queued } as never, {
-			eventId: 'fixture-create',
-			eventTime: new Date().toISOString(),
+		background.setDocSnapshot(parentPath, {
+			...parent,
+			cancelledOn: date,
+			cancellationLogId: 'cancel',
 		});
-		expect(
-			background.getDocRef('tmp_registrationemails/message').update,
-		).toHaveBeenCalledWith(
-			expect.objectContaining({
-				deliveryState: 'simulated',
-				deliverySinkReceiptId: 'registration-message',
-			}),
-		);
-		expect(constructSes).not.toHaveBeenCalled();
-		expect(
-			background.getDocRef('registrations/parent').set,
-		).not.toHaveBeenCalled();
-	});
-
-	it('does not replay a simulated queue document after changing the transport', async () => {
-		background.setDocSnapshot('tmp_registrationemails/message', {
-			registrationUid: 'parent',
-			deliveryState: 'simulated',
-		});
-		vi.stubEnv('SANTASHOP_EMAIL_TRANSPORT', 'ses');
-		const { default: send } =
-			await import('../../../src/fn/sendRegistrationEmail');
-		await send({
-			id: 'message',
-			data: () => ({
-				registrationUid: 'parent',
-				deliveryState: 'simulated',
-			}),
-		} as never);
-		expect(constructSes).not.toHaveBeenCalled();
-		expect(
-			background.getDocRef('tmp_registrationemails/message').update,
-		).not.toHaveBeenCalled();
-	});
-
-	it('suppresses the direct password reset path', async () => {
-		vi.stubEnv('FUNCTIONS_EMULATOR', 'false');
-		background.getUserByEmail.mockResolvedValue({ uid: 'parent' });
-		background.generatePasswordResetLink.mockResolvedValue(
-			'https://example.com/reset?oobCode=secret',
-		);
-		background.setDocSnapshot('users/parent', { preferredLanguage: 'en' });
-		const { default: reset } =
-			await import('../../../src/fn/requestPasswordReset');
-		await expect(
-			reset(
-				createCallableRequest({ emailAddress: 'parent@example.com' }),
+		const snapshot = { id: 'message', data: () => queued } as never;
+		const queue = background.getDocRef(queuePath);
+		const modes = ['sink', 'disabled', 'disabled-after-render'];
+		const repeats = fc.integer({ min: 1, max: 5 });
+		await fc.assert(
+			fc.asyncProperty(
+				fc.constantFrom(...modes),
+				repeats,
+				async (mode, n) => {
+					const sink = mode === 'sink';
+					vi.stubEnv(
+						'SANTASHOP_EMAIL_TRANSPORT',
+						sink ? 'sink' : 'ses',
+					);
+					enabled.mockReset().mockResolvedValue(sink);
+					if (mode === 'disabled-after-render')
+						enabled.mockResolvedValueOnce(true);
+					background.setDocSnapshot(queuePath, queued);
+					queue.update.mockClear();
+					const event = {
+						eventId: 'fixture-create',
+						eventTime: new Date().toISOString(),
+					};
+					await send(snapshot, event);
+					if (mode === 'disabled-after-render')
+						expect(enabled).toHaveBeenCalledTimes(2);
+					const receipt = sink
+						? {
+								deliveryState: 'simulated',
+								deliverySinkReceiptId: 'registration-message',
+							}
+						: {
+								deliveryState: 'suppressed',
+								deliverySuppressionReason:
+									'email-sending-disabled',
+							};
+					expect(queue.update).toHaveBeenCalledWith(
+						expect.objectContaining(receipt),
+					);
+					vi.stubEnv('SANTASHOP_EMAIL_TRANSPORT', 'ses');
+					enabled.mockResolvedValue(true);
+					background.setDocSnapshot(queuePath, {
+						...queued,
+						...receipt,
+					});
+					queue.update.mockClear();
+					for (let i = 0; i < n; i++) await send(snapshot, event);
+					expect(queue.update).not.toHaveBeenCalled();
+					expect(queue.set).not.toHaveBeenCalled();
+					expect(
+						background.getDocRef(parentPath).set,
+					).not.toHaveBeenCalled();
+					expect(constructSes).not.toHaveBeenCalled();
+				},
 			),
-		).resolves.toEqual({ accepted: true });
-		expect(constructSes).not.toHaveBeenCalled();
+			{
+				seed: 20261213,
+				numRuns: 12,
+				examples: modes.map((mode) => [mode, 1] as [string, number]),
+			},
+		);
 	});
 
-	it('suppresses direct template test mail after rendering', async () => {
+	it.each([true, false])(
+		'acknowledges password resets without contacting SES (sink=%s)',
+		async (sink) => {
+			vi.stubEnv('FUNCTIONS_EMULATOR', 'false');
+			vi.stubEnv('SANTASHOP_EMAIL_TRANSPORT', sink ? 'sink' : 'ses');
+			enabled.mockResolvedValue(sink);
+			background.getUserByEmail.mockResolvedValue({ uid: parent.uid });
+			background.generatePasswordResetLink.mockResolvedValue(
+				'https://example.com/reset?oobCode=secret',
+			);
+			background.setDocSnapshot('users/parent', {
+				preferredLanguage: 'en',
+			});
+			const { default: reset } =
+				await import('../../../src/fn/requestPasswordReset');
+			await expect(
+				reset(
+					createCallableRequest({
+						emailAddress: parent.emailAddress,
+					}),
+				),
+			).resolves.toEqual({ accepted: true });
+			expect(enabled).toHaveBeenCalled();
+		},
+	);
+
+	it('renders a simulated preview and reports disabled mail to the administrator', async () => {
 		const { default: send } =
 			await import('../../../src/fn/callableSendTestEmailTemplate');
-		const result = await send(
-			createCallableRequest(
+		const draft = {
+			recipientEmail: parent.emailAddress,
+			deliveryProfile: 'registration-confirmation' as const,
+			subjectPart: 'Hello {{firstName}}',
+			html: '<p>{{firstName}}</p>',
+			fieldMappings: [
 				{
-					recipientEmail: 'parent@example.com',
-					deliveryProfile: 'registration-confirmation',
-					subjectPart: 'Hello {{firstName}}',
-					html: '<p>{{firstName}}</p>',
-					fieldMappings: [
-						{
-							name: 'firstName',
-							mapping: 'firstName',
-							sampleValue: 'Parent',
-						},
-					],
+					name: 'firstName',
+					mapping: 'firstName',
+					sampleValue: 'Parent',
 				},
-				{ roles: ['admin'] },
-			),
-		);
-		expect(result.renderedSubject).toBe('Hello Parent');
-		expect(constructSes).not.toHaveBeenCalled();
+			],
+		};
+		expect(
+			(await send(createCallableRequest(draft, admin))).renderedSubject,
+		).toBe('Hello Parent');
+		vi.stubEnv('SANTASHOP_EMAIL_TRANSPORT', 'ses');
+		enabled.mockResolvedValue(false);
+		const fields = [
+			...draft.fieldMappings,
+			{ name: 'eventName', mapping: 'eventName', sampleValue: 'Event' },
+			{
+				name: 'qrCodeUrl',
+				mapping: 'qrCodeUrl',
+				sampleValue: 'https://example.com/qr.png',
+			},
+		];
+		const preview = {
+			...draft,
+			fieldMappings: fields,
+			subjectPart: 'Ticket for {{eventName}}',
+			html: '<img src="{{qrCodeUrl}}"><p>{{firstName}}</p>',
+		};
+		await expect(
+			send(createCallableRequest(preview, admin)),
+		).rejects.toMatchObject({
+			code: 'failed-precondition',
+			message: 'Email sending is disabled. No email was sent.',
+		});
 	});
-
 	it('publishes a local revision without constructing an AWS template client', async () => {
 		const mappings = [
 			{ name: 'firstName', mapping: 'firstName', sampleValue: 'Parent' },
@@ -237,7 +298,6 @@ describe('isolated test email delivery', () => {
 			expect.objectContaining({ publishedRevisionId: 'rev-1' }),
 			{ merge: true },
 		);
-		expect(constructSes).not.toHaveBeenCalled();
 	});
 
 	it('renders the published confirmation revision before recording simulated completion', async () => {
@@ -263,28 +323,21 @@ describe('isolated test email delivery', () => {
 			'templates/rev-1.html',
 			'<p>Hello {{firstName}}</p>',
 		);
-		background.setDocSnapshot('registrations/parent', {
-			uid: 'parent',
-			qrcode: 'ABCD2345',
-			qrCodeStoragePath: 'registrations/parent/qr.png',
-			firstName: 'Parent',
-			emailAddress: 'parent@example.com',
-			registrationSubmittedOn: new Date('2025-12-01'),
-			reminderEmailQueuedOn: new Date('2025-12-01'),
+		const qrCodeStoragePath = 'registrations/parent/qr.png';
+		background.setDocSnapshot(parentPath, {
+			...parent,
+			qrCodeStoragePath,
+			registrationSubmittedOn: date,
+			reminderEmailQueuedOn: date,
 			dateTimeSlot: { id: 'slot' },
 		});
 		const queued = {
-			registrationUid: 'parent',
-			deliveryRequestedOn: new Date('2025-12-01'),
-			code: 'ABCD2345',
-			qrCodeStoragePath: 'registrations/parent/qr.png',
-			name: 'Parent',
-			email: 'parent@example.com',
-			formattedDateTime: 'December 12',
+			...message,
+			deliveryRequestedOn: date,
+			qrCodeStoragePath,
 			templateKey: 'confirmation',
-			deliveryState: 'queued',
 		};
-		background.setDocSnapshot('tmp_registrationemails/message', queued);
+		background.setDocSnapshot(queuePath, queued);
 		const { default: send } =
 			await import('../../../src/fn/sendRegistrationEmail');
 		await send({ id: 'message', data: () => queued } as never, {
@@ -294,9 +347,7 @@ describe('isolated test email delivery', () => {
 		expect(
 			background.getFileRef('templates/rev-1.html').download,
 		).toHaveBeenCalled();
-		expect(
-			background.getDocRef('tmp_registrationemails/message').update,
-		).toHaveBeenCalledWith(
+		expect(background.getDocRef(queuePath).update).toHaveBeenCalledWith(
 			expect.objectContaining({ deliveryState: 'simulated' }),
 		);
 		const { createHash } = await import('node:crypto');
@@ -314,6 +365,5 @@ describe('isolated test email delivery', () => {
 					.digest('hex'),
 			}),
 		);
-		expect(constructSes).not.toHaveBeenCalled();
 	});
 });

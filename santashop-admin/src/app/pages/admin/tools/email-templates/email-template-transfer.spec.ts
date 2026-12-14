@@ -66,27 +66,49 @@ describe('email template file transfer', () => {
 		expect(serialized).toContain('María');
 	});
 
-	it.each([
-		{ version: 2 },
-		{ format: 'ses' },
-		{ template: { ...draft, language: 'fr' } },
-		{ template: { ...draft, seasonalDetailsReviewed: 'yes' } },
-		{ template: { ...draft, html: '<p>{{#if name}}bad{{/if}}</p>' } },
-		{ template: { ...draft, fieldMappings: [] } },
-		{ template: { ...draft, deliveryProfile: '__proto__' } },
-	])('rejects invalid packages: %j', (override) => {
-		expect(() =>
-			parseTemplatePackage(
-				JSON.stringify({
-					format: 'santashop-email-template',
-					version: 1,
-					template: draft,
-					...override,
-				}),
-			),
-		).toThrow();
+	it('rejects broken package metadata and incomplete or duplicate field mappings', () => {
+		const envelope = {
+			format: 'santashop-email-template',
+			version: 1,
+			template: draft,
+		};
+		const invalid = [
+			{ version: 2 },
+			{ format: 'ses' },
+			...[
+				null,
+				[],
+				{ ...draft, language: 'fr' },
+				{ ...draft, seasonalDetailsReviewed: 'yes' },
+				{ ...draft, html: '<p>{{#if name}}bad{{/if}}</p>' },
+				{ ...draft, fieldMappings: [] },
+				{ ...draft, fieldMappings: {} },
+				{
+					...draft,
+					fieldMappings: [
+						...draft.fieldMappings,
+						...draft.fieldMappings,
+					],
+				},
+				{ ...draft, deliveryProfile: '__proto__' },
+				{ ...draft, key: ' ' },
+			].map((template) => ({ template })),
+		];
+		for (const change of invalid)
+			expect(() =>
+				parseTemplatePackage(
+					JSON.stringify({ ...envelope, ...change }),
+				),
+			).toThrow();
 	});
-
+	it('counts multibyte copy toward the shared HTML and text limit', () => {
+		const copy = 'á'.repeat(250000);
+		expect(() => validateTemplateHtml(copy)).not.toThrow();
+		expect(() => validateTemplateHtml(copy + 'a')).toThrow('500 KB');
+		expect(() =>
+			serializeTemplatePackage({ ...draft, textPart: copy }),
+		).toThrow('500 KB');
+	});
 	it('rejects oversized files and malformed or unsafe placeholders', () => {
 		expect(() =>
 			parseTemplatePackage(' '.repeat(MAX_TEMPLATE_FILE_BYTES + 1)),
@@ -103,6 +125,27 @@ describe('email template file transfer', () => {
 		).not.toThrow();
 	});
 
+	it('preserves descriptions and uses the placeholder name for unmapped fields', () => {
+		const field = {
+			name: 'firstName',
+			mapping: '',
+			description: 'Shopper name',
+			sampleValue: 'María',
+		};
+		const minimal = {
+			...draft,
+			language: undefined,
+			textPart: undefined,
+			fieldMappings: [field],
+		};
+		expect(
+			parseTemplatePackage(serializeTemplatePackage(minimal)),
+		).toMatchObject({
+			language: 'en',
+			textPart: '',
+			fieldMappings: [{ ...field, mapping: 'firstName' }],
+		});
+	});
 	it('does not permit QR fields in a cancellation template', () => {
 		expect(() =>
 			serializeTemplatePackage({

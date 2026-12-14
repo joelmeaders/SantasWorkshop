@@ -50,6 +50,7 @@ export const SocialLinks: Story = {
 			);
 			expect(button.href).toBe(href);
 			expect(button.target).toBe('_blank');
+			expect(button.rel).toBe('noopener noreferrer');
 		}
 	},
 };
@@ -58,31 +59,20 @@ export const SignIn: Story = {
 	play: async ({ canvasElement }) => {
 		const canvas = within(canvasElement);
 		expect(canvas.getByRole('heading', { name: /sign in/i })).toBeVisible();
-		const email = canvasElement.querySelector(
-			'#signInEmail',
-		) as HTMLIonInputElement;
-		const password = canvasElement.querySelector(
-			'#signInPassword',
-		) as HTMLIonInputElement;
-		email.value = 'jordan.garcia@example.com';
-		email.dispatchEvent(
-			new CustomEvent('ionInput', {
-				bubbles: true,
-				detail: { value: email.value },
-			}),
-		);
-		password.value = 'northpole2026';
-		password.dispatchEvent(
-			new CustomEvent('ionInput', {
-				bubbles: true,
-				detail: { value: password.value },
-			}),
-		);
-		const submit = canvasElement.querySelector(
-			'#signInButton',
-		) as HTMLIonButtonElement;
+		const logo = canvas.getByRole('img', { name: /santa claus/i });
+		expect(logo).toHaveAttribute('fetchpriority', 'high');
+		expect(logo).toHaveAttribute('width', '491');
+		expect(logo).toHaveAttribute('height', '482');
+		const email = canvas.getByRole('textbox', { name: 'Email' });
+		const password = canvas.getByLabelText(/^Password/, {
+			selector: 'input',
+		});
+		const submit = canvas.getByText('Sign In', { selector: 'ion-button' });
+		expect(submit).toBeDisabled();
+		await userEvent.type(email, 'jordan.garcia@example.com');
+		await userEvent.type(password, 'northpole2026');
 		await waitFor(() => expect(submit).toBeEnabled());
 		await userEvent.click(submit);
-		expect(email.value).toBe('jordan.garcia@example.com');
+		expect(email).toHaveValue('jordan.garcia@example.com');
 	},
 };

@@ -4,6 +4,15 @@ All notable changes to the main application will be documented in this file.
 
 ## [Unreleased]
 
+## [2026.12.1] - 2026-12-13
+
+### Changed
+
+- Check parent and child route decisions, identity changes, and simultaneous shopper restriction notices with generated inputs.
+- Exercise startup, signup, profile changes, password handling, registration recovery, and cancellation retries with generated inputs.
+- Check both appointment pickers against the same schedules for capacity, expired slots, and Denver day boundaries.
+- Test registration, waiting-list consent, and account state directly. Cover form controls, keyboard navigation, and help links in Storybook.
+
 ## [2026.12.0] - 2026-12-10
 
 ### Changed

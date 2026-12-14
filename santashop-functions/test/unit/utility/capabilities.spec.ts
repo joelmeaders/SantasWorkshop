@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import fc from 'fast-check';
+import { expect, it } from 'vitest';
 import type { CallableRequest } from 'firebase-functions/v2/https';
 import {
 	canCheckInToken,
@@ -17,56 +18,54 @@ const request = (
 		...(token ? { auth: { uid, token } } : {}),
 	}) as CallableRequest<unknown>;
 
-describe('capability hierarchy', () => {
-	 it('rejects a boolean admin flag without role claims', () => {
-		expect(isAdminToken({ admin: true })).toBe(false);
-		expect(canCheckInToken({ admin: true })).toBe(false);
-	 });
-	it('makes owner imply admin and check-in access', () => {
-		const token = { owner: true };
-
-		expect(isOwnerToken(token)).toBe(true);
-		expect(isAdminToken(token)).toBe(true);
-		expect(canCheckInToken(token)).toBe(true);
+it('grants only the capabilities implied by owner and role claims', () => {
+	const roles = fc.array(fc.constantFrom('admin', 'checkin', 'other', null), {
+		maxLength: 6,
 	});
-
-	it('keeps ordinary admin and check-in claims below owner', () => {
-		expect(isOwnerToken({ roles: ['admin', 'checkin'] })).toBe(false);
-		expect(isAdminToken({ roles: ['admin'] })).toBe(true);
-		expect(canCheckInToken({ roles: ['checkin'] })).toBe(true);
-		expect(isAdminToken({ roles: ['checkin'] })).toBe(false);
-	});
-
-	it('requires authentication and the immutable owner claim', () => {
-		expect(() => requireOwner(request())).toThrow(
-			expect.objectContaining({ code: 'unauthenticated' }),
-		);
-		expect(() => requireOwner(request({ roles: ['admin', 'checkin'] }))).toThrow(
-			expect.objectContaining({ code: 'permission-denied' }),
-		);
-		expect(requireOwner(request({ owner: true }))).toEqual({
-			uid: 'owner-1',
-			token: { owner: true },
-		});
-	});
-
-	it('requires authentication no older than five minutes', () => {
-		const now = new Date('2026-07-30T12:00:00.000Z');
-
-		expect(() =>
-			requireRecentAuthentication(
-				{ auth_time: now.getTime() / 1000 - 300 },
-				now,
-			),
-		).not.toThrow();
-		expect(() =>
-			requireRecentAuthentication(
-				{ auth_time: now.getTime() / 1000 - 301 },
-				now,
-			),
-		).toThrow(expect.objectContaining({ code: 'failed-precondition' }));
-		expect(() => requireRecentAuthentication({}, now)).toThrow(
-			expect.objectContaining({ code: 'failed-precondition' }),
-		);
-	});
+	fc.assert(
+		fc.property(fc.boolean(), roles, (owner, roles) => {
+			const token = { owner, roles, admin: true };
+			expect(isOwnerToken(token)).toBe(owner);
+			expect(isAdminToken(token)).toBe(owner || roles.includes('admin'));
+			expect(canCheckInToken(token)).toBe(
+				owner || roles.includes('admin') || roles.includes('checkin'),
+			);
+			if (owner)
+				expect(requireOwner(request(token))).toEqual({
+					uid: 'owner-1',
+					token,
+				});
+			else
+				expect(() => requireOwner(request(token))).toThrow(
+					expect.objectContaining({ code: 'permission-denied' }),
+				);
+		}),
+		{
+			seed: 20261213,
+			examples: [
+				[false, []],
+				[false, ['admin', 'checkin']],
+			],
+		},
+	);
+	expect(() => requireOwner(request())).toThrow(
+		expect.objectContaining({ code: 'unauthenticated' }),
+	);
+});
+it('accepts authentication ages from zero through five minutes inclusive', () => {
+	const now = new Date('2026-07-30T12:00:00Z');
+	fc.assert(
+		fc.property(fc.option(fc.integer({ min: -100, max: 600 })), (age) => {
+			const token =
+				age === null ? {} : { auth_time: now.getTime() / 1000 - age };
+			const verify = (): void => requireRecentAuthentication(token, now);
+			if (age !== null && age >= 0 && age <= 300)
+				expect(verify).not.toThrow();
+			else
+				expect(verify).toThrow(
+					expect.objectContaining({ code: 'failed-precondition' }),
+				);
+		}),
+		{ seed: 20261213, examples: [[null], [-1], [0], [300], [301]] },
+	);
 });

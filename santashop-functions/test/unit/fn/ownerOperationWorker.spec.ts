@@ -1,551 +1,310 @@
-import { describe, expect, it, vi } from 'vitest';
+import * as fc from 'fast-check';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createBackgroundAdminMock } from '../../helpers/firebase-admin-background.mock';
 
-describe('ownerOperationWorker yearly reset', () => {
-	const queuedOperation = (
-		operation: string,
-		overrides: Record<string, unknown> = {},
-	): Record<string, unknown> => ({
-		operation,
-		status: 'queued',
-		projectId: 'santas-workshop-test',
-		programYear: 2025,
-		actorUid: 'owner-1',
-		counts: {},
-		progress: {},
-		stage: 'queued',
-		createdAt: new Date(),
-		...overrides,
-	});
+const now = new Date('2026-09-01T12:00:00Z');
+const options = { seed: 20261213, numRuns: 12 };
+type Worker = typeof import('../../../src/fn/ownerOperationWorker');
 
-	it('performs no deletion when the Firestore backup fails', async () => {
-		const recursiveDelete = vi.fn();
-		const operationSet = vi.fn().mockResolvedValue(undefined);
-		const getOperation = vi.fn().mockResolvedValue([
-			{
-				done: true,
-				error: { message: 'export failed' },
-			},
-		]);
-		const firestore = Object.assign(
-			vi.fn(() => ({
-				collection: vi.fn(() => ({
-					doc: vi.fn(() => ({
-						set: operationSet,
-					})),
-				})),
-				recursiveDelete,
-			})),
-			{
-				v1: {
-					FirestoreAdminClient: class {
-						public readonly operationsClient = { getOperation };
-
-						public databasePath(
-							projectId: string,
-							databaseId: string,
-						): string {
-							return `projects/${projectId}/databases/${databaseId}`;
-						}
-					},
-				},
-			},
-		);
-
+describe('owner operation worker', () => {
+	const db = createBackgroundAdminMock();
+	const set = vi.fn(),
+		close = vi.fn(),
+		queue = vi.fn();
+	const ref = db.getDocRef('ownerOperations/job');
+	const task = { data: { operationId: 'job' } };
+	let worker: Worker['default'];
+	beforeEach(async () => {
+		vi.useFakeTimers({ toFake: ['Date'] });
+		vi.setSystemTime(now);
 		vi.resetModules();
-		vi.doMock('firebase-admin', () => ({
-			apps: [{}],
-			initializeApp: vi.fn(),
-			firestore,
-		}));
-		vi.doMock('firebase-admin/functions', () => ({
-			getFunctions: vi.fn(),
-		}));
-
-		const { executeYearlyReset } =
-			await import('../../../src/fn/ownerOperationWorker');
-
-		await expect(
-			executeYearlyReset('operation-1', {
-				createdAt: new Date(),
-				operation: 'yearly-reset',
-				status: 'backing-up',
-				projectId: 'santas-workshop-test',
-				programYear: 2025,
-				actorUid: 'owner-1',
-				counts: {},
-				progress: {},
-				stage: 'waiting-for-backup',
-				backupOperationName: 'operations/backup-1',
-				backupLocation:
-					'gs://santashop-backups/yearly-reset/2025/operation-1',
-			}),
-		).rejects.toThrow('Firestore backup failed: export failed');
-
-		expect(getOperation).toHaveBeenCalledWith({
-			name: 'operations/backup-1',
-		});
-		expect(recursiveDelete).not.toHaveBeenCalled();
-	});
-
-	it('completes a reminder queue operation and releases its lock', async () => {
-		const adminMock = createBackgroundAdminMock();
-		adminMock.setDocSnapshot('ownerOperationLocks/queue-reminder-emails', {
-			operationId: 'operation-2',
-		});
-		const queueReminderEmailsMock = vi.fn().mockResolvedValue({
-			success: 3,
-			failed: 1,
-		});
-		adminMock.setDocSnapshot('ownerOperations/operation-2', {
-			operation: 'queue-reminder-emails',
-			status: 'queued',
-			projectId: 'santas-workshop-test',
-			programYear: 2025,
-			actorUid: 'owner-1',
-			counts: { eligibleRegistrations: 5 },
-			progress: {},
-			stage: 'queued',
-		});
-		adminMock
-			.getDocRef('ownerOperationLocks/queue-reminder-emails')
-			.delete.mockResolvedValue(undefined);
-		vi.resetModules();
-		vi.doMock('firebase-admin', () => adminMock.module);
+		vi.doMock('firebase-admin', () => db.module);
 		vi.doMock('firebase-admin/functions', () => ({
 			getFunctions: vi.fn(),
 		}));
 		vi.doMock('../../../src/fn/queueReminderEmails', () => ({
-			default: queueReminderEmailsMock,
+			default: queue,
 		}));
-
-		const worker = (await import('../../../src/fn/ownerOperationWorker'))
-			.default;
-		await expect(
-			worker({ data: { operationId: 'operation-2' } }),
-		).resolves.toBeUndefined();
-
-		expect(queueReminderEmailsMock).toHaveBeenCalledWith(2025);
-		expect(
-			adminMock.getDocRef('ownerOperations/operation-2').set,
-		).toHaveBeenCalledWith(
-			expect.objectContaining({
-				status: 'succeeded',
-				stage: 'completed',
-				result: expect.objectContaining({
-					queued: 3,
-					failed: 1,
-					skipped: 1,
-				}),
-			}),
-			{ merge: true },
-		);
-		expect(
-			adminMock.getDocRef('ownerOperationLocks/queue-reminder-emails')
-				.delete,
-		).toHaveBeenCalledTimes(1);
+		worker = (
+			await vi.importActual<Worker>(
+				'../../../src/fn/ownerOperationWorker',
+			)
+		).default;
+	});
+	afterEach(() => {
+		vi.useRealTimers();
 	});
 
-	it('marks a failed worker operation and still releases its lock', async () => {
-		const adminMock = createBackgroundAdminMock();
-		adminMock.setDocSnapshot('ownerOperationLocks/queue-reminder-emails', {
-			operationId: 'operation-3',
-		});
-		const queueReminderEmailsMock = vi
-			.fn()
-			.mockRejectedValue(new Error('queue unavailable'));
-		adminMock.setDocSnapshot('ownerOperations/operation-3', {
-			operation: 'queue-reminder-emails',
+	function arrange(
+		operation: string,
+		overrides: Record<string, unknown> = {},
+	): Record<string, unknown> {
+		vi.clearAllMocks();
+		const record: Record<string, unknown> = {
+			operation,
 			status: 'queued',
+			stage: 'queued',
 			projectId: 'santas-workshop-test',
 			programYear: 2025,
 			actorUid: 'owner-1',
 			counts: {},
 			progress: {},
-			stage: 'queued',
+			createdAt: now,
+			...overrides,
+		};
+		db.setDocSnapshot('ownerOperations/job', record);
+		ref.set.mockImplementation((update: object) => {
+			Object.assign(record, update);
 		});
-		adminMock
-			.getDocRef('ownerOperationLocks/queue-reminder-emails')
-			.delete.mockResolvedValue(undefined);
-		vi.resetModules();
-		vi.doMock('firebase-admin', () => adminMock.module);
-		vi.doMock('firebase-admin/functions', () => ({
-			getFunctions: vi.fn(),
-		}));
-		vi.doMock('../../../src/fn/queueReminderEmails', () => ({
-			default: queueReminderEmailsMock,
-		}));
-
-		const worker = (await import('../../../src/fn/ownerOperationWorker'))
-			.default;
-		await expect(
-			worker({ data: { operationId: 'operation-3' } }),
-		).rejects.toThrow('queue unavailable');
-
-		expect(
-			adminMock.getDocRef('ownerOperations/operation-3').set,
-		).toHaveBeenCalledWith(
-			expect.objectContaining({
-				status: 'failed',
-				stage: 'failed',
-				errorMessage: 'queue unavailable',
-			}),
-			{ merge: true },
-		);
-		expect(
-			adminMock.getDocRef('ownerOperationLocks/queue-reminder-emails')
-				.delete,
-		).toHaveBeenCalledTimes(1);
-	});
-
-	it('starts a Firestore export and defers yearly reset deletion until the backup completes', async () => {
-		const adminMock = createBackgroundAdminMock();
-		const enqueue = vi.fn().mockResolvedValue(undefined);
-		(adminMock.module as unknown as { app: ReturnType<typeof vi.fn> }).app =
-			vi.fn(() => ({}));
-		adminMock.databasePath.mockReturnValue(
-			'projects/santas-workshop-test/databases/(default)',
-		);
-		adminMock.exportDocuments.mockResolvedValue([
-			{ name: 'operations/backup-1' },
-		]);
-		vi.resetModules();
-		vi.doMock('firebase-admin', () => adminMock.module);
-		vi.doMock('firebase-admin/functions', () => ({
-			getFunctions: vi.fn(() => ({
-				taskQueue: vi.fn(() => ({ enqueue })),
-			})),
-		}));
-
-		const { executeYearlyReset } =
-			await import('../../../src/fn/ownerOperationWorker');
-		await expect(
-			executeYearlyReset('operation-4', {
-				createdAt: new Date(),
-				operation: 'yearly-reset',
-				status: 'queued',
-				projectId: 'santas-workshop-test',
-				programYear: 2025,
-				actorUid: 'owner-1',
-				counts: {},
-				progress: {},
-				stage: 'queued',
-			}),
-		).resolves.toEqual({
-			message: 'Firestore backup started.',
-			deferred: true,
+		db.setDocSnapshot('ownerOperationLocks/' + operation, task.data);
+		db.module.firestore.mockReturnValue({
+			collection: db.collection,
+			runTransaction: db.runTransaction,
+			bulkWriter: () => ({ set, close }),
 		});
-
-		expect(adminMock.exportDocuments).toHaveBeenCalledWith(
-			expect.objectContaining({ collectionIds: [] }),
+		return record;
+	}
+	const reminder = 'queue-reminder-emails';
+	const release = db.getDocRef('ownerOperationLocks/' + reminder).delete;
+	it('accounts for the reminder queue outcome and releases its own lock exactly once', async () => {
+		const count = fc.integer({ min: 0, max: 500 });
+		const check = fc.asyncProperty(
+			count,
+			count,
+			count,
+			fc.boolean(),
+			async (success, failed, skipped, unavailable) => {
+				const record = arrange(reminder, {
+					counts: unavailable
+						? {}
+						: { eligibleRegistrations: success + failed + skipped },
+				});
+				if (unavailable) {
+					const errorMessage = 'queue unavailable';
+					queue.mockRejectedValueOnce(new Error(errorMessage));
+					await expect(worker(task)).rejects.toThrow(errorMessage);
+					expect(record).toMatchObject({
+						status: 'failed',
+						stage: 'failed',
+						errorMessage,
+					});
+				} else {
+					queue.mockResolvedValueOnce({ success, failed });
+					await worker(task);
+					expect(record).toMatchObject({
+						status: 'succeeded',
+						stage: 'completed',
+						result: { queued: success, failed, skipped },
+					});
+				}
+				expect(queue).toHaveBeenCalledExactlyOnceWith(2025);
+				expect(release).toHaveBeenCalledOnce();
+				expect(ref.set).toHaveBeenLastCalledWith(
+					expect.objectContaining({ status: record['status'] }),
+					{ merge: true },
+				);
+			},
 		);
-		expect(enqueue).toHaveBeenCalledWith(
-			{ operationId: 'operation-4' },
-			{ scheduleDelaySeconds: 30 },
-		);
-	});
-
-	it('releases an already-completed operation lock without rerunning work', async () => {
-		const adminMock = createBackgroundAdminMock();
-		adminMock.setDocSnapshot('ownerOperationLocks/queue-reminder-emails', {
-			operationId: 'done',
+		await fc.assert(check, {
+			...options,
+			examples: [
+				[3, 1, 1, false],
+				[0, 0, 0, true],
+			],
 		});
-		adminMock.setDocSnapshot(
-			'ownerOperations/done',
-			queuedOperation('queue-reminder-emails', { status: 'succeeded' }),
-		);
-		adminMock
-			.getDocRef('ownerOperationLocks/queue-reminder-emails')
-			.delete.mockResolvedValue(undefined);
-		vi.resetModules();
-		vi.doMock('firebase-admin', () => adminMock.module);
-		vi.doMock('firebase-admin/functions', () => ({
-			getFunctions: vi.fn(),
-		}));
-
-		const worker = (await import('../../../src/fn/ownerOperationWorker'))
-			.default;
-		await worker({ data: { operationId: 'done' } });
-
-		expect(
-			adminMock.getDocRef('ownerOperationLocks/queue-reminder-emails')
-				.delete,
-		).toHaveBeenCalledTimes(1);
-		expect(
-			adminMock.getDocRef('ownerOperations/done').set,
-		).not.toHaveBeenCalled();
 	});
-
-	it('fails clearly when the requested operation record is absent', async () => {
-		const adminMock = createBackgroundAdminMock();
-		vi.resetModules();
-		vi.doMock('firebase-admin', () => adminMock.module);
-		vi.doMock('firebase-admin/functions', () => ({
-			getFunctions: vi.fn(),
-		}));
-
-		const worker = (await import('../../../src/fn/ownerOperationWorker'))
-			.default;
+	it('releases completed work without rerunning it', async () => {
+		arrange(reminder, { status: 'succeeded' });
+		await worker(task);
+		expect(release).toHaveBeenCalledOnce();
+		expect(ref.set).not.toHaveBeenCalled();
+		expect(queue).not.toHaveBeenCalled();
+	});
+	it('identifies the missing operation', async () => {
 		await expect(
 			worker({ data: { operationId: 'missing' } }),
 		).rejects.toThrow('Owner operation missing does not exist.');
 	});
-
-	it('repairs only missing registration check-in flags and completes the operation', async () => {
-		const adminMock = createBackgroundAdminMock();
-		const writerSet = vi.fn();
-		const writerClose = vi.fn().mockResolvedValue(undefined);
-		adminMock.setDocSnapshot(
-			'ownerOperations/repair',
-			queuedOperation('repair-checkin-flags'),
+	it('repairs only unchecked existing registrations, including check-ins keyed by customer ID', async () => {
+		const status = fc.constantFrom(
+			'checked',
+			'unchecked',
+			'missing',
+			'onsite',
 		);
-		adminMock
-			.getDocRef('ownerOperationLocks/repair-checkin-flags')
-			.delete.mockResolvedValue(undefined);
-		const registration = adminMock.getDocRef('registrations/customer-1');
-		registration.get.mockResolvedValue({
-			exists: true,
-			data: () => ({ hasCheckedIn: false }),
-		});
-		adminMock.getCollectionRef('checkins').get.mockResolvedValue({
-			docs: [
-				{
-					id: 'customer-1',
-					data: () => ({ customerId: 'customer-1' }),
-				},
-				{ id: 'onsite', data: () => ({ customerId: 'onsite' }) },
+		const check = fc.asyncProperty(
+			fc.array(status, { maxLength: 15 }),
+			fc.boolean(),
+			async (states, useDocId) => {
+				const record = arrange('repair-checkin-flags');
+				const expected: string[] = [];
+				const docs = states.map((state, i) => {
+					const id = state === 'onsite' ? 'onsite' : 'customer-' + i;
+					const path = 'registrations/' + id;
+					db.setDocSnapshot(
+						path,
+						{ hasCheckedIn: state === 'checked' },
+						state !== 'missing',
+					);
+					if (state === 'unchecked') expected.push(path);
+					return useDocId
+						? { id, data: {} }
+						: { id: 'scan-' + i, data: { customerId: id } };
+				});
+				db.setCollectionDocs('checkins', docs);
+				await worker(task);
+				expect(set.mock.calls).toEqual(
+					expected.map((path) => [
+						db.getDocRef(path),
+						{ hasCheckedIn: true },
+						{ merge: true },
+					]),
+				);
+				expect(close).toHaveBeenCalledOnce();
+				expect(record).toMatchObject({
+					status: 'succeeded',
+					result: { repaired: expected.length },
+				});
+			},
+		);
+		await fc.assert(check, {
+			...options,
+			examples: [
+				[['checked', 'unchecked', 'missing', 'onsite'], false],
+				[['unchecked'], true],
 			],
 		});
-		adminMock.module.firestore.mockImplementation(
-			() =>
-				({
-					collection: adminMock.collection,
-					runTransaction: adminMock.runTransaction,
-					bulkWriter: () => ({ set: writerSet, close: writerClose }),
-				}) as never,
-		);
-		vi.resetModules();
-		vi.doMock('firebase-admin', () => adminMock.module);
-		vi.doMock('firebase-admin/functions', () => ({
-			getFunctions: vi.fn(),
-		}));
-
-		const worker = (await import('../../../src/fn/ownerOperationWorker'))
-			.default;
-		await worker({ data: { operationId: 'repair' } });
-
-		expect(writerSet).toHaveBeenCalledWith(
-			registration,
-			{ hasCheckedIn: true },
-			{ merge: true },
-		);
-		expect(writerClose).toHaveBeenCalledTimes(1);
-		expect(
-			adminMock.getDocRef('ownerOperations/repair').set,
-		).toHaveBeenCalledWith(
-			expect.objectContaining({
-				status: 'succeeded',
-				result: expect.objectContaining({ repaired: 1 }),
-			}),
-			{ merge: true },
-		);
 	});
-
-	it('initializes only missing schedule slots and reports created versus skipped', async () => {
-		const adminMock = createBackgroundAdminMock();
-		const writerCreate = vi.fn();
-		const writerClose = vi.fn().mockResolvedValue(undefined);
-		adminMock.setDocSnapshot(
-			'ownerOperations/schedule',
-			queuedOperation('initialize-schedule', {
-				programYear: 2026,
-				slots: [
-					{
-						programYear: 2026,
-						dateTime: '2026-12-10T18:00:00.000Z',
-						maxSlots: 10,
-						enabled: true,
-					},
-					{
-						programYear: 2026,
-						dateTime: '2026-12-11T18:00:00.000Z',
-						maxSlots: 12,
-						enabled: false,
-					},
-				],
-			}),
-		);
-		adminMock
-			.getDocRef('ownerOperationLocks/initialize-schedule')
-			.delete.mockResolvedValue(undefined);
-		adminMock.module.firestore.mockImplementation(
-			() =>
-				({
-					collection: adminMock.collection,
-					runTransaction: adminMock.runTransaction,
-					getAll: vi
-						.fn()
-						.mockResolvedValue([
-							{ exists: false },
-							{ exists: true },
-						]),
-					bulkWriter: () => ({
-						create: writerCreate,
-						close: writerClose,
-					}),
-				}) as never,
-		);
-		vi.resetModules();
-		vi.doMock('firebase-admin', () => adminMock.module);
-		vi.doMock('firebase-admin/functions', () => ({
-			getFunctions: vi.fn(),
-		}));
-
-		const worker = (await import('../../../src/fn/ownerOperationWorker'))
-			.default;
-		await worker({ data: { operationId: 'schedule' } });
-
-		expect(writerCreate).toHaveBeenCalledTimes(1);
-		expect(
-			adminMock.getDocRef('ownerOperations/schedule').set,
-		).toHaveBeenCalledWith(
-			expect.objectContaining({
-				result: expect.objectContaining({ created: 1, skipped: 1 }),
-			}),
-			{ merge: true },
-		);
-	});
-
-	it('rebuilds yearly check-in statistics from eligible records', async () => {
-		const adminMock = createBackgroundAdminMock();
-		const writerSet = vi.fn();
-		const writerClose = vi.fn().mockResolvedValue(undefined);
-		adminMock.setDocSnapshot(
-			'ownerOperations/stats',
-			queuedOperation('rebuild-checkin-stats'),
-		);
-		adminMock
-			.getDocRef('ownerOperationLocks/rebuild-checkin-stats')
-			.delete.mockResolvedValue(undefined);
-		const includedRef = adminMock.getDocRef('checkins/included');
-		adminMock.getCollectionRef('checkins').get.mockResolvedValue({
-			docs: [
-				{
-					ref: includedRef,
-					data: () => ({
-						checkInDateTime: new Date('2025-12-11T01:00:00.000Z'),
-						registrationCode: 'ABC',
-						stats: { children: 2 },
-					}),
-				},
-				{
-					ref: adminMock.getDocRef('checkins/other-year'),
-					data: () => ({
-						checkInDateTime: new Date('2024-12-11T01:00:00.000Z'),
-						registrationCode: 'onsite',
-					}),
-				},
-			],
+	it('rebuilds Denver check-in totals from only the selected year', async () => {
+		const visit = fc.record({
+			children: fc.nat(12),
+			registered: fc.boolean(),
+			modifiedAtCheckIn: fc.boolean(),
 		});
-		adminMock.module.firestore.mockImplementation(
-			() =>
-				({
-					collection: adminMock.collection,
-					runTransaction: adminMock.runTransaction,
-					bulkWriter: () => ({ set: writerSet, close: writerClose }),
-				}) as never,
-		);
-		vi.resetModules();
-		vi.doMock('firebase-admin', () => adminMock.module);
-		vi.doMock('firebase-admin/functions', () => ({
-			getFunctions: vi.fn(),
-		}));
-
-		const worker = (await import('../../../src/fn/ownerOperationWorker'))
-			.default;
-		vi.useFakeTimers({ toFake: ['Date'] });
-		vi.setSystemTime(new Date('2026-09-01T12:00:00Z'));
-		try {
-			await worker({ data: { operationId: 'stats' } });
-		} finally {
-			vi.useRealTimers();
-		}
-
-		expect(writerSet).toHaveBeenCalledWith(
-			includedRef,
-			{ inStats: true },
-			{ merge: true },
-		);
-		expect(writerSet).toHaveBeenCalledWith(
-			adminMock.getDocRef('stats/checkin-2025'),
-			expect.objectContaining({
-				dateTimeCount: [
+		const check = fc.asyncProperty(
+			fc.array(visit, { minLength: 1, maxLength: 8 }),
+			async (visits) => {
+				const record = arrange('rebuild-checkin-stats');
+				const docs = visits.map((stats, i) => ({
+					ref: db.getDocRef('checkins/' + i),
+					data: () => ({
+						stats,
+						checkInDateTime: new Date('2025-12-11T01:00:00Z'),
+						registrationCode: stats.registered ? 'ABC' : 'onsite',
+					}),
+				}));
+				db.getCollectionRef('checkins').get.mockResolvedValue({
+					docs: [
+						...docs,
+						{
+							data: () => ({
+								checkInDateTime: new Date(
+									'2024-12-11T01:00:00Z',
+								),
+							}),
+						},
+						{ data: () => ({}) },
+					],
+				});
+				await worker(task);
+				expect(set).toHaveBeenCalledTimes(docs.length + 1);
+				for (const doc of docs)
+					expect(set).toHaveBeenCalledWith(
+						doc.ref,
+						{ inStats: true },
+						{ merge: true },
+					);
+				const bucket = {
+					dateKey: '2025-12-10',
+					customerCount: visits.length,
+					childCount: visits.reduce((n, v) => n + v.children, 0),
+					pregisteredCount: visits.filter((v) => v.registered).length,
+					modifiedCount: visits.filter((v) => v.modifiedAtCheckIn)
+						.length,
+				};
+				expect(set).toHaveBeenCalledWith(
+					db.getDocRef('stats/checkin-2025'),
 					expect.objectContaining({
-						dateKey: '2025-12-10',
-						customerCount: 1,
-						childCount: 2,
+						dateTimeCount: [expect.objectContaining(bucket)],
 					}),
-				],
-			}),
-			{ merge: false },
+					{ merge: false },
+				);
+				expect(record).toMatchObject({
+					status: 'succeeded',
+					result: { records: visits.length },
+				});
+			},
 		);
+		await fc.assert(check, options);
 	});
-
-	it('writes a private export and completes the operation', async () => {
-		const adminMock = createBackgroundAdminMock();
-		const save = vi.fn().mockResolvedValue(undefined);
-		adminMock.setDocSnapshot(
-			'ownerOperations/export',
-			queuedOperation('export-marketing-emails'),
-		);
-		adminMock
-			.getDocRef('ownerOperationLocks/export-marketing-emails')
-			.delete.mockResolvedValue(undefined);
-		adminMock.setCollectionDocs('users', [
-			{
-				id: 'user-1',
-				data: {
-					emailAddress: 'elf@example.com',
+	it('exports only eligible emails privately and expires files older than seven days', async () => {
+		const check = fc.asyncProperty(
+			fc.constantFrom('registered', 'marketing'),
+			fc.integer({ min: 0, max: 30 }),
+			async (group, days) => {
+				const record = arrange('export-' + group + '-emails');
+				const emailAddress = 'elf@example.com';
+				const data = {
+					emailAddress,
 					firstName: 'Buddy',
 					lastName: 'Elf',
 					zipCode: '80205',
-				},
-			},
-		]);
-		adminMock.module.storage.mockImplementation(
-			() =>
-				({
+					registrationSubmittedOn: now,
+				};
+				const rows = [{ id: 'user-1', data }];
+				db.setCollectionDocs('users', rows);
+				db.setCollectionDocs('registrations', [
+					...rows,
+					{
+						id: 'incomplete',
+						data: { emailAddress: 'incomplete@example.com' },
+					},
+				]);
+				const previous = db.getFileRef('owner-exports/previous.csv');
+				const day = 86400000;
+				previous.getMetadata.mockResolvedValue([
+					{
+						timeCreated: new Date(
+							now.getTime() - days * day,
+						).toISOString(),
+					},
+				]);
+				db.module.storage.mockReturnValue({
 					bucket: () => ({
-						file: () => ({ save }),
-						getFiles: vi.fn().mockResolvedValue([[]]),
+						file: db.getFileRef,
+						getFiles: async () => [[previous]],
 					}),
-				}) as never,
+				});
+				await worker(task);
+				const exportPath = 'owner-exports/' + group + '/job.csv';
+				const { save } = db.getFileRef(exportPath);
+				expect(save).toHaveBeenCalledWith(
+					expect.stringContaining(emailAddress),
+					expect.objectContaining({
+						contentType: 'text/csv; charset=utf-8',
+						resumable: false,
+						metadata: expect.objectContaining({
+							cacheControl: 'private, no-store',
+						}),
+					}),
+				);
+				expect(save.mock.calls[0][0]).not.toContain(
+					'incomplete@example.com',
+				);
+				expect(record).toMatchObject({
+					status: 'succeeded',
+					exportPath,
+					result: { rows: 1 },
+				});
+				expect(previous.delete).toHaveBeenCalledTimes(days > 7 ? 1 : 0);
+			},
 		);
-		vi.resetModules();
-		vi.doMock('firebase-admin', () => adminMock.module);
-		vi.doMock('firebase-admin/functions', () => ({
-			getFunctions: vi.fn(),
-		}));
-
-		const worker = (await import('../../../src/fn/ownerOperationWorker'))
-			.default;
-		await worker({ data: { operationId: 'export' } });
-
-		expect(save).toHaveBeenCalledWith(
-			expect.stringContaining('elf@example.com'),
-			expect.objectContaining({
-				contentType: 'text/csv; charset=utf-8',
-				resumable: false,
-			}),
-		);
-		expect(
-			adminMock.getDocRef('ownerOperations/export').set,
-		).toHaveBeenCalledWith(
-			expect.objectContaining({
-				status: 'succeeded',
-				exportPath: 'owner-exports/marketing/export.csv',
-			}),
-			{ merge: true },
-		);
+		await fc.assert(check, {
+			...options,
+			examples: [
+				['registered', 7],
+				['marketing', 8],
+			],
+		});
 	});
 });

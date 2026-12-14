@@ -1,8 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { TestBed } from '@angular/core/testing';
 import { ResendEmailPage } from './resend-email.page';
-import { provideActivatedRouteMock } from '../../../../../test-helpers';
-import { provideRouter } from '@angular/router';
 import { AlertController, LoadingController } from '@ionic/angular/standalone';
 import { FunctionsWrapper } from '@santashop/core/admin/firestore';
 import { LookupService } from '../../../../shared/services/lookup.service';
@@ -10,7 +8,6 @@ import { of, throwError } from 'rxjs';
 
 describe('ResendEmailPage', () => {
 	let component: ResendEmailPage;
-	let fixture: ComponentFixture<ResendEmailPage>;
 	const getSearchIndexByEmailAddress$ = vi.fn();
 	const callable = vi.fn();
 	const callableWrapper = vi.fn().mockReturnValue(callable);
@@ -31,7 +28,7 @@ describe('ResendEmailPage', () => {
 		return alert;
 	});
 
-	beforeEach(async () => {
+	beforeEach(() => {
 		getSearchIndexByEmailAddress$.mockReset();
 		getSearchIndexByEmailAddress$.mockReturnValue(of(undefined));
 		callable.mockReset();
@@ -44,8 +41,8 @@ describe('ResendEmailPage', () => {
 		presentedAlerts.length = 0;
 		createAlert.mockClear();
 		TestBed.configureTestingModule({
-			imports: [ResendEmailPage],
 			providers: [
+				ResendEmailPage,
 				{
 					provide: LookupService,
 					useValue: { getSearchIndexByEmailAddress$ },
@@ -56,14 +53,10 @@ describe('ResendEmailPage', () => {
 					provide: LoadingController,
 					useValue: { create: createLoading, getTop, dismiss },
 				},
-				provideActivatedRouteMock(),
-				provideRouter([]),
 			],
-		}).compileComponents();
+		});
 
-		fixture = TestBed.createComponent(ResendEmailPage);
-		component = fixture.componentInstance;
-		await fixture.whenStable();
+		component = TestBed.inject(ResendEmailPage);
 	});
 
 	it('shows a not-found alert and does not send an email without a search index', async () => {

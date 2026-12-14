@@ -1,5 +1,5 @@
 import { type Meta, type StoryObj } from '@storybook/angular-vite';
-import { expect, userEvent, within } from 'storybook/test';
+import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 import { adminStoryDecorators } from '../../../../../../../.storybook/admin/admin-story.providers';
 import { EmailTemplateCodeEditorComponent } from './email-template-code-editor.component';
 
@@ -8,6 +8,7 @@ const meta = {
 	component: EmailTemplateCodeEditorComponent,
 	decorators: adminStoryDecorators(),
 	args: {
+		valueChange: fn(),
 		value: '<h1>Hello {{firstName}}</h1>\n<p>Your visit is {{dateTime}}.</p>',
 	},
 	parameters: {
@@ -18,12 +19,22 @@ const meta = {
 			},
 		},
 	},
-	play: async ({ canvasElement }): Promise<void> => {
+	play: async ({ args, canvasElement }): Promise<void> => {
 		const canvas = within(canvasElement);
 		const editor = await canvas.findByRole('textbox');
 		await expect(editor).toHaveTextContent('Hello {{firstName}}');
 		await userEvent.click(editor);
-		await userEvent.keyboard('{End}');
+		await userEvent.keyboard('{Control>}a{/Control}');
+		await userEvent.paste('<p>Edited</p>');
+		await waitFor(() =>
+			expect(args.valueChange).toHaveBeenCalledWith('<p>Edited</p>'),
+		);
+		expect(editor).toHaveTextContent('<p>Edited</p>');
+		await userEvent.keyboard('{Control>}z{/Control}');
+		await waitFor(() =>
+			expect(args.valueChange).toHaveBeenLastCalledWith(args.value),
+		);
+		await userEvent.keyboard('{Control>}{Home}{/Control}{End}');
 	},
 } satisfies Meta<EmailTemplateCodeEditorComponent>;
 

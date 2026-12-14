@@ -74,13 +74,33 @@ export const ScrollToLastOption: Story = {
 export const SearchAndSelect: Story = {
 	play: async ({ canvasElement }) => {
 		const canvas = within(canvasElement);
-		expect(canvas.getByRole('searchbox')).toBeVisible();
+		const search = canvas.getByRole('searchbox');
+		const denver = { name: 'Denver Health' };
+		expect(canvas.getByRole('button', denver)).toBeVisible();
+		await userEvent.type(search, 'whiz');
+		await waitFor(() =>
+			expect(canvas.queryByRole('button', denver)).toBeNull(),
+		);
+		await userEvent.click(
+			canvas.getByRole('button', { name: 'Whiz Kids' }),
+		);
+		expect(await canvas.findByText(/you selected/i)).toBeVisible();
+		expect(canvas.getByText('Whiz Kids')).toBeVisible();
+		await waitFor(() =>
+			expect(
+				canvasElement.querySelector('#saveReferralButton'),
+			).toBeEnabled(),
+		);
+		await userEvent.click(canvas.getByText('Reset'));
+		expect(await canvas.findByRole('button', denver)).toBeVisible();
 		const other = canvas.getByRole('button', { name: /^other/i });
 		await userEvent.click(other);
-		expect(canvas.getByText(/you selected/i)).toBeVisible();
-		expect(
-			canvasElement.querySelector('#saveReferralButton'),
-		).toBeDisabled();
+		expect(await canvas.findByText(/you selected/i)).toBeVisible();
+		await waitFor(() =>
+			expect(
+				canvasElement.querySelector('#saveReferralButton'),
+			).toBeDisabled(),
+		);
 	},
 };
 
@@ -92,9 +112,7 @@ export const ExistingOtherReferral: Story = {
 		expect(
 			canvasElement.querySelector('#saveReferralButton'),
 		).toBeEnabled();
-		await userEvent.click(
-			canvasElement.querySelector('#resetReferralButton') as HTMLElement,
-		);
-		expect(canvas.getByRole('searchbox')).toBeVisible();
+		await userEvent.click(canvas.getByText('Reset'));
+		expect(await canvas.findByRole('searchbox')).toBeVisible();
 	},
 };

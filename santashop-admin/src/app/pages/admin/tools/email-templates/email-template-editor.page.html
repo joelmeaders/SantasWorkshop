@@ -40,9 +40,9 @@
 						</ion-item>
 						<ion-item>
 							<ion-textarea labelPlacement="stacked" [label]="'Plain-text alternative' | adminText"
-								formControlName="textPart" autoGrow="true" (ionInput)="onTextChanged()" />
+								formControlName="textPart" autoGrow="true" />
 						</ion-item>
-						@if (form.controls['seasonalReviewRequired'].value) {
+						@if (form.controls.seasonalReviewRequired.value) {
 							<ion-note color="warning" class="seasonal-review-note">
 								{{ 'Review the venue, map, and opening details in this revision. Replace all draft notes before publishing. Editing content requires another review.' | adminText }}
 							</ion-note>
@@ -60,8 +60,7 @@
 							</ion-item>
 							<ion-item>
 								<ion-select labelPlacement="stacked" [okText]="ok" [cancelText]="cancel"
-									[label]="'Delivery profile' | adminText" formControlName="deliveryProfile"
-									(ionChange)="onDeliveryProfileChanged()">
+									[label]="'Delivery profile' | adminText" formControlName="deliveryProfile">
 									@for (option of deliveryProfileOptions; track option.value) {
 										<ion-select-option [value]="option.value">{{ option.label | adminText }}</ion-select-option>
 									}
@@ -76,7 +75,7 @@
 							}
 							<ion-item>
 								<ion-input labelPlacement="stacked" [label]="'Subject' | adminText" formControlName="subjectPart"
-									[placeholder]="subjectPlaceholder | adminText" (ionInput)="onSubjectChanged()" />
+									[placeholder]="subjectPlaceholder | adminText" />
 							</ion-item>
 							<ion-item>
 								<ion-textarea labelPlacement="stacked" [label]="'Description' | adminText" formControlName="description" autoGrow="true" />
@@ -171,14 +170,14 @@
 						</div>
 						<ion-list>
 							@for (group of fieldMappings.controls; track $index) {
-								<div [formGroup]="$any(group)" class="field-group">
+								<div [formGroup]="group" class="field-group">
 									<ion-item>
-										<ion-label><strong>{{ $any(group).controls['name'].value }}</strong></ion-label>
+										<ion-label><strong>{{ group.controls.name.value }}</strong></ion-label>
 										<ion-badge color="tertiary">{{ 'Handlebars' | adminText }}</ion-badge>
 									</ion-item>
 									<ion-item>
 										<ion-select labelPlacement="stacked" [okText]="ok" [cancelText]="cancel"
-											[label]="'Data mapping' | adminText" formControlName="mapping" (ionChange)="mappingChanged()">
+											[label]="'Data mapping' | adminText" formControlName="mapping">
 											@for (field of fields; track field) {
 												<ion-select-option [value]="field">{{ field }}</ion-select-option>
 											}
@@ -186,7 +185,7 @@
 									</ion-item>
 									<ion-item>
 										<ion-input labelPlacement="stacked" [label]="'Test / preview value' | adminText"
-											formControlName="sampleValue" (ionInput)="mappingChanged()" />
+											formControlName="sampleValue" />
 									</ion-item>
 								</div>
 							}
@@ -198,14 +197,14 @@
 			<ion-card>
 				<ion-card-header>
 					<ion-card-title>
-						{{ 'Live preview · {{v0}}' | adminText: {v0: form.controls['language'].value === 'es' ? 'Español' : 'English'} }}
+						{{ 'Live preview · {{v0}}' | adminText: {v0: form.controls.language.value === 'es' ? 'Español' : 'English'} }}
 					</ion-card-title>
 				</ion-card-header>
 				<ion-card-content>
-					<p><strong>{{ form.controls['subjectPart'].value }}</strong></p>
+					<p><strong>{{ form.controls.subjectPart.value }}</strong></p>
 					<details>
 						<summary>{{ 'Plain-text alternative' | adminText }}</summary>
-						<pre style="white-space: pre-wrap">{{ form.controls['textPart'].value }}</pre>
+						<pre style="white-space: pre-wrap">{{ form.controls.textPart.value }}</pre>
 					</details>
 					<iframe #previewFrame title="{{ 'Email template preview' | adminText }}" sandbox="" class="preview-frame"></iframe>
 				</ion-card-content>

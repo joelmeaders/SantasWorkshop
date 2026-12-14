@@ -150,7 +150,7 @@ describe('EmailTemplateEditorPage', () => {
 			revisionId: 'rev-1',
 		});
 		expect(component.selectedRevisionId()).toBe('rev-2');
-		expect(component.form.controls['subjectPart'].value).toBe(
+		expect(component.form.controls.subjectPart.value).toBe(
 			'Updated {{firstName}}',
 		);
 		expect(component.html()).toBe('<p>Updated {{firstName}}</p>');
@@ -158,12 +158,11 @@ describe('EmailTemplateEditorPage', () => {
 
 	it('normalizes field mappings to the selected delivery profile and refreshes preview HTML', async () => {
 		await component.ionViewWillEnter();
-		component.form.controls['deliveryProfile'].setValue('event-reminder');
 		requireDefined(component.fieldMappings.at(0).get('mapping')).setValue(
 			'unsupported.field',
 		);
 
-		component.onDeliveryProfileChanged();
+		component.form.controls.deliveryProfile.setValue('event-reminder');
 
 		expect(
 			requireDefined(component.fieldMappings.at(0).get('mapping')).value,
@@ -184,7 +183,7 @@ describe('EmailTemplateEditorPage', () => {
 			revision: { ...revision, id: 'rev-2', revisionNumber: 2 },
 			html,
 		});
-		component.form.controls['notes'].setValue('Updated copy');
+		component.form.controls.notes.setValue('Updated copy');
 
 		await component.saveRevision();
 
@@ -198,6 +197,51 @@ describe('EmailTemplateEditorPage', () => {
 		expect(component.currentTemplate()?.currentRevisionId).toBe('rev-2');
 		expect(component.revisions()[0].id).toBe('rev-2');
 		expect(component.revisions()[0].revisionNumber).toBe(2);
+	});
+
+	it('keeps a newer revision when an earlier read arrives late', async () => {
+		await component.ionViewWillEnter();
+		const earlier = deferred<{ template: typeof template; revision: typeof revision; html: string }>();
+		const next = { ...revision, id: 'rev-2', revisionNumber: 2 };
+		api.getEmailTemplateRevision.mockReturnValueOnce(earlier.promise)
+			.mockResolvedValueOnce({ template, revision: next, html: '<h1>New</h1>' });
+		const pending = component.loadRevision(revision);
+		await vi.waitFor(() => expect(api.getEmailTemplateRevision).toHaveBeenCalled());
+		await component.loadRevision(next);
+		earlier.resolve({ template, revision, html });
+		await pending;
+		expect(component.selectedRevisionId()).toBe('rev-2');
+		expect(component.html()).toBe('<h1>New</h1>');
+	});
+
+	it('does not publish after a draft changes during confirmation', async () => {
+		await component.ionViewWillEnter();
+		const decision = deferred<{ role: string }>();
+		const present = vi.fn();
+		vi.mocked(alerts.create, { partial: true }).mockResolvedValueOnce({
+			present, onDidDismiss: () => decision.promise,
+		});
+		const publish = component.publishTemplate();
+		await vi.waitFor(() => expect(present).toHaveBeenCalled());
+		component.onHtmlChange('<p>Changed while waiting</p>');
+		decision.resolve({ role: 'confirm' });
+		await publish;
+		expect(api.publishEmailTemplate).not.toHaveBeenCalled();
+		expect(component.hasUnsavedContent()).toBe(true);
+	});
+
+	it('does not reuse seasonal approval for a different delivery profile or language', async () => {
+		const route = TestBed.inject(ActivatedRoute);
+		route.snapshot = { ...route.snapshot, paramMap: convertToParamMap({}) } as ActivatedRoute['snapshot'];
+		await component.ionViewWillEnter();
+		const fields = component.form.controls;
+		fields['seasonalReviewRequired'].setValue(true);
+		component.confirmSeasonalReview(true);
+		fields['deliveryProfile'].setValue('event-reminder');
+		expect(fields['seasonalDetailsReviewed'].value).toBe(false);
+		component.confirmSeasonalReview(true);
+		fields['language'].setValue('es');
+		expect(fields['seasonalDetailsReviewed'].value).toBe(false);
 	});
 
 	it('publishes the selected revision and marks it as current', async () => {
@@ -276,7 +320,7 @@ describe('EmailTemplateEditorPage', () => {
 			.mockResolvedValue(true);
 		await component.ionViewWillEnter();
 		expect(component.isCreateMode()).toBe(true);
-		expect(component.form.controls['key'].enabled).toBe(true);
+		expect(component.form.controls.key.enabled).toBe(true);
 		expect(component.previewHtml).toBe('');
 		await component.loadRevision(revision);
 		await component.deleteTemplate();
@@ -409,18 +453,16 @@ describe('EmailTemplateEditorPage', () => {
 	});
 	it('invalidates seasonal review after content changes and blocks publication of unsaved edits', async () => {
 		await component.ionViewWillEnter();
-		component.form.controls['seasonalReviewRequired'].setValue(true);
-		for (const field of ['subjectPart', 'textPart', 'html']) {
+		component.form.controls.seasonalReviewRequired.setValue(true);
+		for (const field of ['subjectPart', 'textPart', 'html'] as const) {
 			component.confirmSeasonalReview(true);
 			if (field === 'html')
 				component.onHtmlChange('<p>Changed {{firstName}}</p>');
 			else {
 				component.form.controls[field].setValue('Edited {{firstName}}');
-				if (field === 'subjectPart') component.onSubjectChanged();
-				else component.onTextChanged();
 			}
 			expect(
-				component.form.controls['seasonalDetailsReviewed'].value,
+				component.form.controls.seasonalDetailsReviewed.value,
 			).toBe(false);
 		}
 		await component.publishTemplate();
@@ -434,7 +476,7 @@ describe('EmailTemplateEditorPage', () => {
 				const body = '<p>' + copy + ' {{firstName}}: {{dateTime}}</p>';
 				component.onHtmlChange(body);
 				expect(component.html()).toBe(body);
-				expect(component.form.controls['key'].value).toBe(key);
+				expect(component.form.controls.key.value).toBe(key);
 				expect(component.fieldMappings.value).toContainEqual(
 					expect.objectContaining({ name: 'dateTime' }),
 				);

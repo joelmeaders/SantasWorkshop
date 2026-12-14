@@ -1,3 +1,5 @@
+import { downloadText } from './download';
+
 export interface ReportLabel {
 	label: string;
 	description: string;
@@ -50,16 +52,7 @@ export function downloadReportCsv(
 	name: string,
 	rows: readonly (readonly ReportCell[])[],
 ): void {
-	const url = URL.createObjectURL(
-		new Blob(['\uFEFF', createReportCsv(rows)], {
-			type: 'text/csv;charset=utf-8',
-		}),
-	);
-	const link = document.createElement('a');
-	link.href = url;
-	link.download = reportFilename(name);
-	link.click();
-	setTimeout(() => URL.revokeObjectURL(url), 0);
+	downloadText(reportFilename(name), '\uFEFF' + createReportCsv(rows), 'text/csv;charset=utf-8');
 }
 
 /** Firestore Lite returns Timestamp objects; older fixtures and saved reports use Dates. */

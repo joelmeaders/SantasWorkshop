@@ -1,0 +1,13 @@
+:host {
+	display: block;
+}
+
+.booking {
+	border: 1px solid var(--santa-line);
+	border-radius: var(--santa-radius-md);
+	overflow: hidden;
+}
+
+.booking ion-accordion > ion-list[slot='content'] {
+	background: var(--santa-snow);
+}

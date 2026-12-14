@@ -5,33 +5,34 @@ import { interval, map, share } from 'rxjs';
 
 const bookingClock = interval(1000).pipe(map(() => Date.now()), share());
 
-interface AppointmentDay {
+export interface AppointmentDay {
 	key: string;
 	dateTime: Date;
 	slots: DateTimeSlot[];
 }
 
-export function isUpcoming(slot: DateTimeSlot, now = Date.now()): boolean {
-	return slot.enabled && slot.dateTime.valueOf() > now;
-}
-
-export function remainingCapacity(slot: DateTimeSlot): number {
-	return Math.max(0, slot.maxSlots - (slot.slotsReserved ?? 0));
+function isAvailable(slot: DateTimeSlot, now: number): boolean {
+	return slot.enabled && slot.dateTime.valueOf() > now && hasSlotCapacity(slot);
 }
 
 export function availableAppointments(source: Signal<DateTimeSlot[] | null | undefined>): {
 	slots: Signal<DateTimeSlot[]>;
 	days: Signal<AppointmentDay[]>;
+	choice: (slot: DateTimeSlot) => DateTimeSlot | undefined;
 } {
 	const now = toSignal(bookingClock, { initialValue: Date.now() });
-	const slots = computed(() => (source() ?? []).filter((slot) =>
-		isUpcoming(slot, now()) && hasSlotCapacity(slot),
-	));
+	const slots = computed(() => (source() ?? []).filter((slot) => isAvailable(slot, now())));
 	const days = computed(() => {
 		const groups = groupByDay(slots(), (slot) => getZonedDateKey(slot.dateTime));
 		return Array.from(groups, ([key, slots]) => ({ key, dateTime: slots[0].dateTime, slots }));
 	});
-	return { slots, days };
+	// The live feed or the clock can change between rendering a row and its click.
+	function choice(slot: DateTimeSlot): DateTimeSlot | undefined {
+		const clickedAt = Date.now();
+		if (!isAvailable(slot, clickedAt)) return undefined;
+		return source()?.find((latest) => sameAppointment(latest, slot) && isAvailable(latest, clickedAt));
+	}
+	return { slots, days, choice };
 }
 
 export function sameAppointment(current: DateTimeSlot | undefined, slot: DateTimeSlot): boolean {

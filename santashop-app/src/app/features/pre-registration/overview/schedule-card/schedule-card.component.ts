@@ -1,15 +1,16 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, input, output, signal } from '@angular/core';
 import {
-	IonAccordion, IonAccordionGroup, IonBadge, IonButton, IonCard, IonCardContent, IonCardHeader,
-	IonCardTitle, IonIcon, IonItem, IonLabel, IonList, IonNote, IonSpinner,
+	IonBadge, IonButton, IonCard, IonCardContent, IonCardHeader,
+	IonCardTitle, IonIcon, IonItem, IonLabel, IonNote, IonSpinner,
 } from '@ionic/angular/standalone';
 import type { DateTimeSlot } from '@santashop/models';
 import { TimeSlotPipe } from '@santashop/core';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateModule } from '@ngx-translate/core';
 import { addIcons } from 'ionicons';
 import { calendarOutline, chevronDownOutline, createOutline } from 'ionicons/icons';
 import { LocalizedDatePipe } from '../../../../shared/pipes/localized-date.pipe';
-import { availableAppointments, isUpcoming, remainingCapacity } from '../../appointment-availability';
+import { AppointmentOptionsComponent } from '../../appointment-options.component';
+import { availableAppointments } from '../../appointment-availability';
 
 @Component({
 	selector: 'app-schedule-card',
@@ -17,13 +18,12 @@ import { availableAppointments, isUpcoming, remainingCapacity } from '../../appo
 	styleUrls: ['./schedule-card.component.scss'],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	imports: [
-		LocalizedDatePipe, TimeSlotPipe, TranslateModule, IonAccordion, IonAccordionGroup,
-		IonBadge, IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonIcon,
-		IonItem, IonLabel, IonList, IonNote, IonSpinner,
+		AppointmentOptionsComponent,
+		LocalizedDatePipe, TimeSlotPipe, TranslateModule, IonBadge, IonButton, IonCard, IonCardContent,
+		IonCardHeader, IonCardTitle, IonIcon, IonItem, IonLabel, IonNote, IonSpinner,
 	],
 })
 export class ScheduleCardComponent {
-	private readonly translate = inject(TranslateService);
 	public readonly dateTimeSlot = input<DateTimeSlot | null | undefined>();
 	public readonly slots = input<DateTimeSlot[] | null | undefined>();
 	public readonly canChooseDateTime = input(false);
@@ -52,15 +52,10 @@ export class ScheduleCardComponent {
 	}
 
 	public select(slot: DateTimeSlot): void {
-		if (!isUpcoming(slot) || this.busy()) return;
-		this.selectRequested.emit(slot);
+		if (this.busy() || !this.canChooseDateTime()) return;
+		const choice = this.availability.choice(slot);
+		if (!choice) return;
+		this.selectRequested.emit(choice);
 		this.collapse();
-	}
-
-	public spotsRemaining(slot: DateTimeSlot): string {
-		const count = remainingCapacity(slot);
-		return count === 1
-			? this.translate.instant('OVERVIEW.CURRENT_SPOT')
-			: this.translate.instant('OVERVIEW.CURRENT_SPOTS', { count });
 	}
 }

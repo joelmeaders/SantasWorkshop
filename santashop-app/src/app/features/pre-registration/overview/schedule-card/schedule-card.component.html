@@ -69,56 +69,11 @@
 							<span>{{ 'SCHEDULE.LOADING' | translate }}</span>
 						</div>
 					} @else if (availableSlotDays().length) {
-						<ion-accordion-group
-							[attr.aria-label]="
-								'OVERVIEW.CURRENT_AVAILABILITY' | translate
-							"
-						>
-							@for (day of availableSlotDays(); track day.key) {
-								<ion-accordion [value]="day.key">
-									<ion-item slot="header" lines="full">
-										<ion-label
-											><strong>{{
-												day.dateTime
-													| localizedDate
-														: 'fullDate'
-														: 'America/Denver'
-											}}</strong></ion-label
-										>
-									</ion-item>
-									<ion-list slot="content">
-										@for (
-											availableSlot of day.slots;
-											track availableSlot.id
-										) {
-											<ion-item
-												[attr.data-select-slot-id]="
-													availableSlot.id
-												"
-												[button]="true"
-												[detail]="true"
-												lines="full"
-												(click)="select(availableSlot)"
-												[disabled]="busy()"
-											>
-												<ion-label class="ion-text-wrap"
-													>{{
-														availableSlot.dateTime
-															| timeSlot
-													}}
-													·
-													{{
-														spotsRemaining(
-															availableSlot
-														)
-													}}</ion-label
-												>
-											</ion-item>
-										}
-									</ion-list>
-								</ion-accordion>
-							}
-						</ion-accordion-group>
+						<app-appointment-options
+							[days]="availableSlotDays()"
+							[busy]="busy()"
+							(chosen)="select($event)"
+						/>
 					} @else {
 						<ion-note color="danger">{{
 							'SCHEDULE.FULL' | translate

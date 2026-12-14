@@ -178,6 +178,8 @@
 		"LOADING_APPOINTMENTS": "Buscando citas disponibles…",
 		"APPOINTMENTS_LOAD_ERROR": "No pudimos cargar las citas. Tu cita actual sigue reservada. Cierra esta ventana e inténtalo de nuevo.",
 		"CURRENT_DATETIME": "Fecha y hora actual",
+		"SPOT": "1 cupo",
+		"SPOTS": "{{count}} cupos",
 		"CURRENT_SELECTION": "Selección actual",
 		"UPDATING_REGISTRATION": "Actualizando registro...",
 		"CANCELLING_REGISTRATION": "Cancelando registro...",

@@ -1,8 +1,8 @@
 import { ChangeDetectionStrategy, Component, Input, computed, inject, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import {
-	ModalController, IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonContent, IonList,
-	IonListHeader, IonItem, IonLabel, IonText, IonNote, IonAccordionGroup, IonAccordion,
+	ModalController, IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonContent,
+	IonListHeader, IonLabel, IonText,
 	IonCard, IonCardHeader, IonCardContent,
 } from '@ionic/angular/standalone';
 import { TranslateModule } from '@ngx-translate/core';
@@ -10,7 +10,8 @@ import type { DateTimeSlot } from '@santashop/models';
 import { Observable, catchError, map, of, startWith, switchMap } from 'rxjs';
 import { TimeSlotPipe, timestampToDate } from '@santashop/core';
 import { LocalizedDatePipe } from '../../../../shared/pipes/localized-date.pipe';
-import { availableAppointments, isUpcoming, remainingCapacity, sameAppointment } from '../../appointment-availability';
+import { AppointmentOptionsComponent } from '../../appointment-options.component';
+import { availableAppointments, sameAppointment } from '../../appointment-availability';
 
 function toSlot(slot: DateTimeSlot): DateTimeSlot {
 	return { ...slot, dateTime: timestampToDate(slot.dateTime) };
@@ -22,8 +23,9 @@ function toSlot(slot: DateTimeSlot): DateTimeSlot {
 	styleUrls: ['./change-datetime-modal.component.scss'],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	imports: [
-		IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonContent, IonList,
-		IonListHeader, IonItem, IonLabel, IonText, IonNote, IonAccordionGroup, IonAccordion,
+		AppointmentOptionsComponent,
+		IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonContent,
+		IonListHeader, IonLabel, IonText,
 		IonCard, IonCardHeader, IonCardContent, LocalizedDatePipe, TranslateModule, TimeSlotPipe,
 	],
 })
@@ -56,28 +58,15 @@ export class ChangeDatetimeModalComponent {
 	public readonly filteredSlots = this.availability.slots;
 	public readonly hasAlternatives = computed(() => this.filteredSlots().some((slot) => !this.isCurrentSlot(slot)));
 
-	// Noon UTC preserves the Denver calendar date in the modal's date pipe.
-	private readonly byDay = computed(() => new Map(this.availability.days().map(({ key, slots }) =>
-		[Date.parse(key + 'T12:00:00Z'), slots] as const,
-	)));
-	public readonly availableDays = computed(() => [...this.byDay().keys()]);
-
-	public availableSlotsByDay(date: number): DateTimeSlot[] {
-		return this.byDay().get(date) ?? [];
-	}
+	public readonly availableDays = this.availability.days;
 
 	public async cancel(): Promise<void> {
 		await this.modalController.dismiss(null, 'cancel');
 	}
 
 	public async selectSlot(slot: DateTimeSlot): Promise<void> {
-		if (isUpcoming(slot)) await this.modalController.dismiss(slot, 'confirm');
-	}
-
-	public spotsRemaining(slot: DateTimeSlot): string {
-		const count = remainingCapacity(slot);
-		if (!slot.enabled || !count) return 'Unavailable';
-		return count === 1 ? '1 spot' : `${count} spots`;
+		const choice = this.availability.choice(slot);
+		if (choice && !this.isCurrentSlot(choice)) await this.modalController.dismiss(choice, 'confirm');
 	}
 
 	public isCurrentSlot(slot: DateTimeSlot): boolean {

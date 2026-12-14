@@ -178,6 +178,8 @@
 		"LOADING_APPOINTMENTS": "Looking for available appointments…",
 		"APPOINTMENTS_LOAD_ERROR": "We could not load the appointments. Your current appointment is still booked. Please close this window and try again.",
 		"CURRENT_DATETIME": "Current Date & Time",
+		"SPOT": "1 spot",
+		"SPOTS": "{{count}} spots",
 		"CURRENT_SELECTION": "Current Selection",
 		"UPDATING_REGISTRATION": "Updating registration...",
 		"CANCELLING_REGISTRATION": "Cancelling registration...",

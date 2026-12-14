@@ -1,42 +1,19 @@
-import {
-	ChangeDetectionStrategy,
-	Component,
-	effect,
-	input,
-	output,
-	signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, effect, input, output, signal } from '@angular/core';
 import { ReactiveFormsModule } from '@angular/forms';
-import type { Child, DateTimeSlot } from '@santashop/models';
-import {
-	NiceFormErrorPipe,
-	TimeSlotPipe,
-} from '@santashop/core';
+import type { Auth, Child, DateTimeSlot } from '@santashop/models';
+import { newAuthForm, TimeSlotPipe } from '@santashop/core/customer';
 import { TranslateModule } from '@ngx-translate/core';
+import { CredentialFieldsComponent } from '../../../../shared/credential-fields.component';
 import { LocalizedDatePipe } from '../../../../shared/pipes/localized-date.pipe';
 import {
-	IonBadge,
-	IonButton,
-	IonCard,
-	IonCardContent,
-	IonCardHeader,
-	IonCardSubtitle,
-	IonCardTitle,
-	IonIcon,
-	IonInput,
-	IonItem,
-	IonLabel,
-	IonList,
+	IonBadge, IonButton, IonCard, IonCardContent, IonCardHeader, IonCardSubtitle, IonCardTitle,
+	IonIcon, IonItem, IonLabel, IonList,
 } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
 import { checkmarkCircleOutline } from 'ionicons/icons';
 import { RegistrationChildrenComponent } from '../../registration-children.component';
-import { changeEmailForm } from '../../profile/profile.form';
 
-export interface EmailUpdateRequest {
-	emailAddress: string;
-	password: string;
-}
+export type EmailUpdateRequest = Auth;
 
 @Component({
 	selector: 'app-submit-card',
@@ -44,23 +21,9 @@ export interface EmailUpdateRequest {
 	styleUrls: ['./submit-card.component.scss'],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	imports: [
-		ReactiveFormsModule,
-		NiceFormErrorPipe,
-		RegistrationChildrenComponent, LocalizedDatePipe,
-		TimeSlotPipe,
-		TranslateModule,
-		IonBadge,
-		IonButton,
-		IonCard,
-		IonCardContent,
-		IonCardHeader,
-		IonCardSubtitle,
-		IonCardTitle,
-		IonIcon,
-		IonInput,
-		IonItem,
-		IonLabel,
-		IonList,
+		ReactiveFormsModule, CredentialFieldsComponent, RegistrationChildrenComponent, LocalizedDatePipe,
+		TimeSlotPipe, TranslateModule, IonBadge, IonButton, IonCard, IonCardContent, IonCardHeader,
+		IonCardSubtitle, IonCardTitle, IonIcon, IonItem, IonLabel, IonList,
 	],
 })
 export class SubmitCardComponent {
@@ -75,7 +38,7 @@ export class SubmitCardComponent {
 	public readonly changesRequested = output<void>();
 	public readonly expanded = signal(false);
 	public readonly emailUpdateOpen = signal(false);
-	public readonly changeEmailForm = changeEmailForm();
+	public readonly changeEmailForm = newAuthForm();
 
 	constructor() {
 		addIcons({ checkmarkCircleOutline });

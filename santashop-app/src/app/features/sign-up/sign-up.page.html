@@ -117,38 +117,7 @@
 										</ion-label>
 									</ion-item-divider>
 
-									<ion-item>
-									<ion-input
-										id="emailAddress"
-										fill="outline"
-											[label]="'COMMON.EMAIL_ADDRESS' | translate"
-											[errorText]="form.controls.emailAddress | niceFormError | translate: (form.controls.emailAddress.errors?.['minlength'] ?? form.controls.emailAddress.errors?.['maxlength'])"
-											labelPlacement="floating"
-											type="email"
-											autocomplete="email"
-											formControlName="emailAddress"
-											[debounce]="500"
-										/>
-									</ion-item>
-
-									<ion-item>
-										<ion-input #signupPassword
-											id="password"
-											fill="outline"
-											[label]="'COMMON.PASSWORD' | translate"
-											[errorText]="form.controls.password | niceFormError | translate: (form.controls.password.errors?.['minlength'] ?? form.controls.password.errors?.['maxlength'])"
-											labelPlacement="floating"
-											type="password"
-											autocomplete="new-password"
-											formControlName="password"
-											[debounce]="500"
-											autocapitalize="off" [spellcheck]="false">
-											<button [appPasswordToggle]="signupPassword" #signupPasswordToggle="appPasswordToggle"
-												[attr.aria-label]="(signupPasswordToggle.action + '_PASSWORD') | translate">
-												{{ signupPasswordToggle.action | translate }}
-											</button>
-										</ion-input>
-									</ion-item>
+									<app-credential-fields context="signup" [controls]="form.controls" />
 								</ion-item-group>
 
 								<ion-item-group class="form-section legal-section">

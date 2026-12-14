@@ -22,6 +22,7 @@ import {
 } from '@ionic/angular/standalone';
 
 import { ContactFieldsComponent } from '../../../shared/contact-fields.component';
+import { CredentialFieldsComponent } from '../../../shared/credential-fields.component';
 import { PasswordToggleDirective } from '../../../shared/password-toggle.directive';
 
 @Component({
@@ -30,7 +31,7 @@ import { PasswordToggleDirective } from '../../../shared/password-toggle.directi
 	styleUrls: ['./profile.page.scss'],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	imports: [
-		ContactFieldsComponent, PasswordToggleDirective,
+		ContactFieldsComponent, CredentialFieldsComponent, PasswordToggleDirective,
 		RouterLink,
 		ReactiveFormsModule,
 		NiceFormErrorPipe,
@@ -48,6 +49,10 @@ import { PasswordToggleDirective } from '../../../shared/password-toggle.directi
 	],
 })
 export class ProfilePage {
+	protected readonly passwordFields = [
+		{ key: 'oldPassword', label: 'PROFILE.CURRENT_PASSWORD', autocomplete: 'current-password' },
+		{ key: 'newPassword', label: 'PROFILE.NEW_PASSWORD', autocomplete: 'new-password' },
+	] as const;
 	private readonly viewService = inject(ProfilePageService);
 
 	public readonly profileForm = this.viewService.profileForm;

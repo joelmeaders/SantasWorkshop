@@ -1,11 +1,9 @@
 import { FormControl, FormGroup, Validators } from '@angular/forms';
 import {
-	type ContactControls, type TextControl, contactControls, emailControl, passwordControl, requiredText,
+	type ContactControls, type SignInForm, type TextControl, contactControls, emailControl, passwordControl, requiredText,
 } from '@santashop/core/customer';
 
-export interface OnboardUserForm extends ContactControls {
-	emailAddress: TextControl;
-	password: TextControl;
+export interface OnboardUserForm extends ContactControls, SignInForm {
 	referredBy: TextControl;
 	legal: FormControl<boolean | Date | undefined>;
 	newsletter: FormControl<boolean | undefined>;

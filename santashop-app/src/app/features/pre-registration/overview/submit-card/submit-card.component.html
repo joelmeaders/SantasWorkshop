@@ -81,36 +81,7 @@
 						novalidate
 					>
 						<ion-list lines="none">
-							<ion-item
-								><ion-input
-									fill="outline"
-									[label]="
-										'COMMON.NEW_EMAIL_ADDRESS' | translate
-									"
-									labelPlacement="floating"
-									formControlName="emailAddress"
-									type="email"
-									autocomplete="email"
-									[errorText]="
-										changeEmailForm.controls.emailAddress
-											| niceFormError
-											| translate: (changeEmailForm.controls.emailAddress.errors?.['minlength'] ?? changeEmailForm.controls.emailAddress.errors?.['maxlength'])
-									"
-							/></ion-item>
-							<ion-item
-								><ion-input
-									fill="outline"
-									[label]="'COMMON.PASSWORD' | translate"
-									labelPlacement="floating"
-									formControlName="password"
-									type="password"
-									autocomplete="current-password"
-									[errorText]="
-										changeEmailForm.controls.password
-											| niceFormError
-											| translate: (changeEmailForm.controls.password.errors?.['minlength'] ?? changeEmailForm.controls.password.errors?.['maxlength'])
-									"
-							/></ion-item>
+							<app-credential-fields context="ticket" [controls]="changeEmailForm.controls" />
 						</ion-list>
 						<p class="email-update-help">
 							{{ 'SUBMIT.UPDATE_EMAIL_HELP' | translate }}

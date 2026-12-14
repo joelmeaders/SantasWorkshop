@@ -1,34 +1,9 @@
-import {
-	ChangeDetectorRef,
-	ChangeDetectionStrategy,
-	Component,
-	inject,
-	viewChild,
-} from '@angular/core';
+import { ChangeDetectorRef, ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import {
-	ModalController,
-	IonContent,
-	IonGrid,
-	IonRow,
-	IonCol,
-	IonButton,
-	IonIcon,
-	IonLabel,
-	IonCard,
-	IonCardHeader,
-	IonCardTitle,
-	IonCardSubtitle,
-	IonCardContent,
-	IonList,
-	IonItemGroup,
-	IonItemDivider,
-	IonItem,
-	IonInput,
-	IonNote,
-	IonText,
-	IonCheckbox,
-	IonSpinner,
+	ModalController, IonContent, IonGrid, IonRow, IonCol, IonButton, IonIcon, IonLabel, IonCard,
+	IonCardHeader, IonCardTitle, IonCardSubtitle, IonCardContent, IonList, IonItemGroup, IonItemDivider,
+	IonNote, IonText, IonCheckbox, IonSpinner,
 } from '@ionic/angular/standalone';
 import { TranslateService, TranslateModule } from '@ngx-translate/core';
 import {
@@ -49,7 +24,7 @@ import { addIcons } from 'ionicons';
 import { arrowBackSharp } from 'ionicons/icons';
 
 import { ContactFieldsComponent } from '../../shared/contact-fields.component';
-import { PasswordToggleDirective } from '../../shared/password-toggle.directive';
+import { CredentialFieldsComponent } from '../../shared/credential-fields.component';
 
 @Component({
 	selector: 'app-sign-up',
@@ -58,33 +33,10 @@ import { PasswordToggleDirective } from '../../shared/password-toggle.directive'
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	providers: [SignUpPageService],
 	imports: [
-		ContactFieldsComponent, PasswordToggleDirective,
-		RouterLink,
-		ReactiveFormsModule,
-		TranslateModule,
-		NiceFormErrorPipe,
-		IonContent,
-		IonGrid,
-		IonRow,
-		IonCol,
-		IonButton,
-		IonIcon,
-		IonLabel,
-		IonCard,
-		IonCardHeader,
-		IonCardTitle,
-		IonCardSubtitle,
-		IonCardContent,
-		IonList,
-		IonItemGroup,
-		IonItemDivider,
-		IonItem,
-		IonInput,
-		IonNote,
-		IonText,
-		IonCheckbox,
-		IonSpinner,
-		LanguageToggleComponent,
+		ContactFieldsComponent, CredentialFieldsComponent, RouterLink, ReactiveFormsModule, TranslateModule,
+		NiceFormErrorPipe, IonContent, IonGrid, IonRow, IonCol, IonButton, IonIcon, IonLabel, IonCard,
+		IonCardHeader, IonCardTitle, IonCardSubtitle, IonCardContent, IonList, IonItemGroup, IonItemDivider,
+		IonNote, IonText, IonCheckbox, IonSpinner, LanguageToggleComponent,
 	],
 })
 export class SignUpPage {
@@ -98,8 +50,6 @@ export class SignUpPage {
 
 	public readonly form = this.viewService.form;
 
-	private readonly firstName = viewChild<HTMLIonInputElement>('firstName');
-
 	public readonly createAccountEnabled = toSignal(
 		this.appStateService.createAccountEnabled$,
 		{ initialValue: undefined },
@@ -111,7 +61,6 @@ export class SignUpPage {
 
 	public ionViewWillEnter(): void {
 		this.analytics.logEvent('sign_up_started');
-		setTimeout(() => this.firstName()?.setFocus(), 300);
 	}
 
 	public async onCreateAccount(): Promise<void> {

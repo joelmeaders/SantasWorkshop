@@ -2,7 +2,7 @@ import { Injectable, OnDestroy, inject, signal } from '@angular/core';
 import { EmailChangeRecoveryService } from '../../../core/services/email-change-recovery.service';
 import { Router } from '@angular/router';
 import {
-	ErrorHandlerService, AuthService, FireRepoLite, AnalyticsWrapper, trackAnalyticsOperation, FunctionsWrapper,
+	ErrorHandlerService, AuthService, FireRepoLite, AnalyticsWrapper, trackAnalyticsOperation, FunctionsWrapper, newAuthForm,
 } from '@santashop/core';
 import { LoadingController } from '@ionic/angular/standalone';
 import { COLLECTION_SCHEMA, User, ChangeUserInfo, IError } from '@santashop/models';
@@ -11,7 +11,7 @@ import {
 } from 'rxjs';
 import { CustomerDialogs } from '../../../shared/customer-dialogs';
 import { newChangeInfoForm } from './change-info/change-info.form';
-import { changeEmailForm, changePasswordForm } from './profile.form';
+import { changePasswordForm } from './profile.form';
 
 @Injectable({
 	providedIn: 'root',
@@ -34,7 +34,7 @@ export class ProfilePageService implements OnDestroy {
 
 	public readonly profileForm = newChangeInfoForm();
 
-	public readonly changeEmailForm = changeEmailForm();
+	public readonly changeEmailForm = newAuthForm();
 	public readonly recoveringEmail = signal(false);
 
 	public readonly changePasswordForm = changePasswordForm();

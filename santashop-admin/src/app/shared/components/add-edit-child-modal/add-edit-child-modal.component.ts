@@ -1,47 +1,16 @@
 import { createAdminAlert } from '../../preferences/admin-overlays';
 import { AdminTextPipe } from '../../preferences/admin-text.pipe';
+import { Component, ChangeDetectionStrategy, OnInit, ChangeDetectorRef, inject, Input, signal } from '@angular/core';
+import { UntypedFormControl, UntypedFormGroup, Validators, ReactiveFormsModule } from '@angular/forms';
 import {
-	Component,
-	ChangeDetectionStrategy,
-	OnInit,
-	ChangeDetectorRef,
-	inject,
-	Input,
-	signal,
-} from '@angular/core';
-import {
-	UntypedFormControl,
-	UntypedFormGroup,
-	Validators,
-	ReactiveFormsModule,
-} from '@angular/forms';
-import {
-	AlertController,
-	ModalController,
-	IonHeader,
-	IonToolbar,
-	IonTitle,
-	IonButton,
-	IonContent,
-	IonListHeader,
-	IonNote,
-	IonItemDivider,
-	IonLabel,
-	IonItem,
-	IonInput,
-	IonRadioGroup,
-	IonRadio,
+	AlertController, ModalController, IonHeader, IonToolbar, IonTitle, IonButton, IonContent,
+	IonListHeader, IonNote, IonItemDivider, IonLabel, IonItem, IonInput, IonRadioGroup, IonRadio,
 } from '@ionic/angular/standalone';
-import type { Child } from '@santashop/models';
-import { AgeGroup, ToyType } from '@santashop/models';
+import { Child, AgeGroup, ToyType } from '@santashop/models';
 import {
-	yyyymmddToLocalDate,
-	getAgeFromDate,
-	MAX_BIRTHDATE,
-	MIN_BIRTHDATE,
-	PROGRAM_YEAR,
-	dateToCalendarString,
+	yyyymmddToLocalDate, getAgeFromDate, MAX_BIRTHDATE, MIN_BIRTHDATE, PROGRAM_YEAR, dateToCalendarString,
 } from '@santashop/core/admin/firestore';
+import { nameControls, nameFields } from '../../name-fields';
 
 @Component({
 	selector: 'admin-add-edit-child-modal',
@@ -49,21 +18,8 @@ import {
 	styleUrls: ['./add-edit-child-modal.component.scss'],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	imports: [
-		AdminTextPipe,
-		ReactiveFormsModule,
-		IonHeader,
-		IonToolbar,
-		IonTitle,
-		IonButton,
-		IonContent,
-		IonListHeader,
-		IonNote,
-		IonItemDivider,
-		IonLabel,
-		IonItem,
-		IonInput,
-		IonRadioGroup,
-		IonRadio,
+		AdminTextPipe, ReactiveFormsModule, IonHeader, IonToolbar, IonTitle, IonButton, IonContent,
+		IonListHeader, IonNote, IonItemDivider, IonLabel, IonItem, IonInput, IonRadioGroup, IonRadio,
 	],
 })
 export class AddEditChildModalComponent implements OnInit {
@@ -76,6 +32,7 @@ export class AddEditChildModalComponent implements OnInit {
 	@Input() public child?: Child;
 	@Input() public markRequiredFields = false;
 
+	public readonly nameFields = nameFields;
 	public form: UntypedFormGroup = this.newForm();
 
 	public readonly minBirthDate = dateToCalendarString(
@@ -101,22 +58,7 @@ export class AddEditChildModalComponent implements OnInit {
 	private newForm(child?: Child): UntypedFormGroup {
 		return new UntypedFormGroup({
 			id: new UntypedFormControl(child?.id),
-			firstName: new UntypedFormControl(
-				child?.firstName,
-				Validators.compose([
-					Validators.required,
-					Validators.minLength(2),
-					Validators.maxLength(20),
-				]),
-			),
-			lastName: new UntypedFormControl(
-				child?.lastName,
-				Validators.compose([
-					Validators.required,
-					Validators.minLength(2),
-					Validators.maxLength(25),
-				]),
-			),
+			...nameControls(child),
 			dateOfBirth: new UntypedFormControl(
 				child?.dateOfBirth
 					? dateToCalendarString(child.dateOfBirth)

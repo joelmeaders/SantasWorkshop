@@ -33,78 +33,27 @@
 				<ion-label> {{ 'Child Information' | adminText }} </ion-label>
 			</ion-item-divider>
 			<form [formGroup]="form">
-				<ion-item>
-					<ion-input
-						type="text"
-						[label]="
-							markRequiredFields
-								? undefined
-								: ('First Name' | adminText)
-						"
-						[required]="markRequiredFields"
-						labelPlacement="stacked"
-						autocomplete="off"
-						formControlName="firstName"
-						[placeholder]="
-							markRequiredFields
-								? undefined
-								: ('required' | adminText)
-						"
-						minlength="2"
-						maxlength="20"
-					>
-						@if (markRequiredFields) {
-							<span slot="label"
-								>{{ 'First Name' | adminText }}
-								<strong class="required-mark" aria-hidden="true"></strong></span
-							>
+				@for (field of nameFields; track field.key) {
+					<ion-item>
+						<ion-input
+							type="text" labelPlacement="stacked" autocomplete="off"
+							[formControlName]="field.key" [attr.formControlName]="field.key"
+							[required]="markRequiredFields"
+							[label]="markRequiredFields ? undefined : (field.label | adminText)"
+							[placeholder]="markRequiredFields ? undefined : ('required' | adminText)"
+							[minlength]="field.min" [maxlength]="field.max"
+						>
+							@if (markRequiredFields) {
+								<span slot="label">{{ field.label | adminText }}
+									<strong class="required-mark" aria-hidden="true"></strong>
+								</span>
+							}
+						</ion-input>
+						@if (form.controls[field.key].dirty && form.controls[field.key].invalid) {
+							<ion-note slot="error" color="danger">{{ 'Invalid name' | adminText }}</ion-note>
 						}
-					</ion-input>
-					@if (
-						this.form.controls['firstName'].dirty &&
-						this.form.controls['firstName'].invalid
-					) {
-						<ion-note slot="error" color="danger">
-							{{ 'Invalid name' | adminText }}
-						</ion-note>
-					}
-				</ion-item>
-				<ion-item>
-					<ion-input
-						type="text"
-						[label]="
-							markRequiredFields
-								? undefined
-								: ('Last Name' | adminText)
-						"
-						[required]="markRequiredFields"
-						labelPlacement="stacked"
-						autocomplete="off"
-						formControlName="lastName"
-						[placeholder]="
-							markRequiredFields
-								? undefined
-								: ('required' | adminText)
-						"
-						minlength="2"
-						maxlength="25"
-					>
-						@if (markRequiredFields) {
-							<span slot="label"
-								>{{ 'Last Name' | adminText }}
-								<strong class="required-mark" aria-hidden="true"></strong></span
-							>
-						}
-					</ion-input>
-					@if (
-						this.form.controls['lastName'].dirty &&
-						this.form.controls['lastName'].invalid
-					) {
-						<ion-note slot="error" color="danger">
-							{{ 'Invalid name' | adminText }}
-						</ion-note>
-					}
-				</ion-item>
+					</ion-item>
+				}
 				<ion-item>
 					<ion-input
 						(ionChange)="birthdaySelected($event)"

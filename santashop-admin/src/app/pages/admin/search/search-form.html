@@ -1,0 +1,56 @@
+<ng-template #searchForm>
+	<div class="limited-container">
+		<form [formGroup]="form">
+			<ion-list>
+				@if (form.controls['code']) {
+					<ion-item counter>
+						<ion-input type="text" formControlName="code" maxLength="8" minlength="7"
+							[label]="'Code' | adminText" labelPlacement="stacked"
+							[placeholder]="'required' | adminText" autocomplete="off" />
+					</ion-item>
+				} @else if (form.controls['emailAddress']) {
+					<ion-item>
+						<ion-input type="email" formControlName="emailAddress" autocomplete="off"
+							[label]="'Email' | adminText" labelPlacement="stacked"
+							[placeholder]="'required' | adminText" />
+					</ion-item>
+				} @else {
+					<ion-item>
+						<ion-input type="text" formControlName="lastName" maxlength="20" minlength="2"
+							[label]="'Last name' | adminText" labelPlacement="stacked"
+							[placeholder]="'required' | adminText" autocomplete="off" />
+						@if (showError('lastName')) {
+							<ion-note slot="error">{{ 'Invalid last name. 2-20 characters' | adminText }}</ion-note>
+						}
+					</ion-item>
+					<ion-item counter>
+						<ion-input type="text" inputmode="numeric" formControlName="zipCode"
+							[label]="'Zip code' | adminText" labelPlacement="stacked"
+							maxlength="5" minlength="5" autocomplete="off" [placeholder]="'required' | adminText" />
+						@if (showError('zipCode')) {
+							<ion-note slot="error">{{ 'Invalid zip code. Must have 5 digits' | adminText }}</ion-note>
+						}
+					</ion-item>
+				}
+			</ion-list>
+		</form>
+		<div class="search-buttons">
+			<ion-button color="danger" (click)="reset()" routerLink="/admin/search">
+				<ion-icon name="backspace-outline" slot="start" aria-hidden="true" />
+				<ion-label>{{ 'Reset' | adminText }}</ion-label>
+			</ion-button>
+			<ion-button (click)="search()" routerLink="/admin/search/results" [disabled]="!form.valid">
+				<ion-icon name="search-outline" slot="start" aria-hidden="true" />
+				<ion-label>{{ 'Search' | adminText }}</ion-label>
+			</ion-button>
+		</div>
+	</div>
+</ng-template>
+@if (embedded()) {
+	<ng-container [ngTemplateOutlet]="searchForm" />
+} @else {
+	<admin-header [title]="title | adminText" backRoute="/admin/search" />
+	<ion-content fullscreen class="ion-padding">
+		<ng-container [ngTemplateOutlet]="searchForm" />
+	</ion-content>
+}

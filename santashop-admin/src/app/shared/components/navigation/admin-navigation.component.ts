@@ -1,13 +1,7 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
-import { AppStateService, AuthService } from '@santashop/core/admin/firestore';
 import { AdminTextPipe } from '../../preferences/admin-text.pipe';
-import { map, of } from 'rxjs';
-import {
-	REGISTRATION_REVIEW_READER,
-	canReadRegistrationReview,
-} from '../../../pages/admin/stats/registration-review/registration-review-reader';
+import { StaffNavigation } from './staff-navigation';
 
 @Component({
 	selector: 'admin-navigation',
@@ -19,93 +13,16 @@ import {
 				{{ 'Santa Shop' | adminText }}
 				<span>{{ 'Staff workspace' | adminText }}</span></a
 			>
-			<a routerLink="/admin/landing" routerLinkActive="selected">{{
-				'Home' | adminText
-			}}</a>
-			<a
-				[routerLink]="checkinEnabled() ? '/admin/checkin/scan' : null"
-				[attr.aria-disabled]="!checkinEnabled()"
-				routerLinkActive="selected"
-				>{{ 'Check-in' | adminText }}</a
-			>
-			<a routerLink="/admin/search" routerLinkActive="selected">{{
-				'Search' | adminText
-			}}</a>
-			<p>{{ 'Registration' | adminText }}</p>
-			<a
-				[routerLink]="onsiteEnabled() ? '/admin/registration' : null"
-				[attr.aria-disabled]="!onsiteEnabled()"
-				routerLinkActive="selected"
-				>{{ 'On-Site Registration' | adminText }}</a
-			>
-			@if (isAdmin()) {
-				<a
-					[routerLink]="
-						preEnabled() ? '/admin/pre-registration' : null
-					"
-					[attr.aria-disabled]="!preEnabled()"
-					routerLinkActive="selected"
-					>{{ 'Pre-Register Customers' | adminText }}</a
-				>
-				<p>{{ 'Reports' | adminText }}</p>
-				<a
-					routerLink="/admin/stats/registration"
-					routerLinkActive="selected"
-					>{{ 'Registration Stats' | adminText }}</a
-				>
-				<a
-					routerLink="/admin/stats/check-in"
-					routerLinkActive="selected"
-					>{{ 'Check-In Stats' | adminText }}</a
-				>
-				<a routerLink="/admin/stats/user" routerLinkActive="selected">{{
-					'User Stats' | adminText
-				}}</a>
-				<a
-					routerLink="/admin/stats/scan-risk"
-					routerLinkActive="selected"
-					>{{ 'Scan Risk Review' | adminText }}</a
-				>
-				@if (showRegistrationReview()) {
-					<a
-						routerLink="/admin/stats/registration-review"
+			@for (section of sidebar(); track section.title) {
+				@if (section.title) { <p>{{ section.title | adminText }}</p> }
+				@for (link of section.links; track link.path) {
+					@let disabled = link.enabled?.() === false;
+					<a [routerLink]="disabled ? null : '/admin/' + link.path"
+						[attr.aria-disabled]="link.enabled ? disabled : null"
 						routerLinkActive="selected"
-						ariaCurrentWhenActive="page"
-					>
-						{{ 'Registration review' | adminText }}
+						[ariaCurrentWhenActive]="link.ariaCurrent">
+						{{ link.label | adminText }}
 					</a>
-				}
-				<p>{{ 'Tools' | adminText }}</p>
-				<a
-					routerLink="/admin/resend-email"
-					routerLinkActive="selected"
-					>{{ 'Resend Registration Emails' | adminText }}</a
-				>
-				<a
-					routerLink="/admin/schedule-editor"
-					routerLinkActive="selected"
-					>{{ 'Schedule & Capacity Editor' | adminText }}</a
-				>
-				<a
-					routerLink="/admin/email-templates"
-					routerLinkActive="selected"
-					>{{ 'Email Templates' | adminText }}</a
-				>
-				<a routerLink="/admin/users" routerLinkActive="selected">{{
-					'User Management' | adminText
-				}}</a>
-				@if (isOwner()) {
-					<p>{{ 'Owner' | adminText }}</p>
-					<a
-						routerLink="/admin/app-settings"
-						routerLinkActive="selected"
-						>{{ 'App settings' | adminText }}</a
-					>
-					<a
-						routerLink="/admin/owner-operations"
-						routerLinkActive="selected"
-						>{{ 'Owner Operations' | adminText }}</a
-					>
 				}
 			}
 		</nav>
@@ -187,41 +104,4 @@ import {
 		}
 	`,
 })
-export class AdminNavigationComponent {
-	private readonly auth = inject(AuthService);
-
-	public async signOut(): Promise<void> {
-		await this.auth.logout();
-	}
-
-	public readonly showRegistrationReview = toSignal(
-		inject(REGISTRATION_REVIEW_READER, { optional: true })
-			? this.auth.claimsResolved$.pipe(
-					map((claims) =>
-						canReadRegistrationReview(claims ?? undefined),
-					),
-				)
-			: of(false),
-		{ initialValue: false },
-	);
-	private readonly settings = inject(AppStateService);
-	public readonly isAdmin = toSignal(this.auth.isAdmin$, {
-		initialValue: false,
-	});
-	public readonly isOwner = toSignal(this.auth.isOwner$, {
-		initialValue: false,
-	});
-	public readonly checkinEnabled = toSignal(this.settings.checkinEnabled$, {
-		initialValue: false,
-	});
-	public readonly onsiteEnabled = toSignal(
-		this.settings.onsiteRegistrationEnabled$,
-		{ initialValue: false },
-	);
-	public readonly preEnabled = toSignal(
-		this.settings.preRegistrationEnabled$,
-		{
-			initialValue: false,
-		},
-	);
-}
+export class AdminNavigationComponent extends StaffNavigation {}

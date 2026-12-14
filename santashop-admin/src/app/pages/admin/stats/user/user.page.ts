@@ -247,7 +247,7 @@ export class UserPage {
 				},
 				datalabels: {
 					...reportLabels,
-					formatter: (_, ctx) => {
+					formatter: (_, ctx): string => {
 						const value = ctx.dataset.data[0];
 						const count = typeof value === 'number' ? new Intl.NumberFormat(this.language.locale()).format(value) : '';
 						const suffix = showShoppers ? ` ${this.language.text('Shoppers')}` : '';

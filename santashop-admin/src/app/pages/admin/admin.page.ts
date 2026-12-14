@@ -1,7 +1,7 @@
 import { AdminTextPipe } from '../../shared/preferences/admin-text.pipe';
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { AppStateService, AuthService } from '@santashop/core/admin/firestore';
+import { AppStateService } from '@santashop/core/admin/firestore';
 
 import { RouterLinkActive, RouterLink } from '@angular/router';
 import { addIcons } from 'ionicons';
@@ -41,25 +41,7 @@ import {
 	],
 })
 export class AdminPage {
-	private readonly appStateService = inject(AppStateService);
-	private readonly authService = inject(AuthService);
-
-	public readonly isAdmin = toSignal(this.authService.isAdmin$, {
-		initialValue: false,
-	});
-
-	public readonly preRegistrationEnabled = toSignal(
-		this.appStateService.preRegistrationEnabled$,
-		{ initialValue: false },
-	);
-	public readonly onsiteRegistrationEnabled = toSignal(
-		this.appStateService.onsiteRegistrationEnabled$,
-		{ initialValue: false },
-	);
-	public readonly checkinEnabled = toSignal(
-		this.appStateService.checkinEnabled$,
-		{ initialValue: false },
-	);
+	public readonly checkinEnabled = toSignal(inject(AppStateService).checkinEnabled$, { initialValue: false });
 
 	constructor() {
 		addIcons({ storefrontOutline, bagCheckOutline, searchOutline });

@@ -1,0 +1,160 @@
+<admin-header [title]="(onsite ? 'Registration' : 'Pre-Registration') | adminText" />
+
+<ion-content class="ion-padding-horizontal">
+	<div class="limited-container">
+		<div class="form-list">
+			<ion-list-header color="none" class="review-instructions">
+				<span>
+					<h2>{{ 'Instructions' | adminText }}</h2>
+					@if (onsite) {
+						<ion-note>
+							{{ 'Fill out all information below. Ensure children are validated with documentation and information is entered correctly.' | adminText }}
+						</ion-note>
+					} @else {
+						<ion-note>
+							{{ "Complete the required fields below to register the customer. Submission reserves the appointment and queues a confirmation email with the customer's ticket." | adminText }}
+						</ion-note>
+						<p><ion-note>
+							{{ 'The service creates an account for the customer. If the customer wants to log into their account they need to reset the password.' | adminText }}
+						</ion-note></p>
+					}
+				</span>
+			</ion-list-header>
+			@if (onsite) {
+				<p>{{ 'Fields marked * are required.' | adminText }}</p>
+			}
+			<ng-template #family>
+				<div class="margin-top">
+					@if (onsite) {
+						<p>{{ 'At least one child is required.' | adminText }}</p>
+					}
+					<admin-manage-children
+						[markRequiredFields]="onsite" [children]="children()"
+						(adddedChild)="addChild($event)" (editedChild)="editChild($event)"
+						(removedChild)="removeChild($event)"
+					/>
+				</div>
+			</ng-template>
+
+			<form class="registration-fields" [formGroup]="form" autocomplete="off" novalidate>
+				@if (!onsite) {
+					<ion-item>
+						<ion-select labelPlacement="stacked" formControlName="preferredLanguage"
+							[okText]="'OK' | adminText" [cancelText]="'Cancel' | adminText"
+							[label]="'Email language' | adminText">
+							<ion-select-option value="en">{{ 'English' | adminText }}</ion-select-option>
+							<ion-select-option value="es">{{ 'Español' | adminText }}</ion-select-option>
+						</ion-select>
+					</ion-item>
+				}
+				<ion-item-divider>
+					<ion-label>{{ 'Parent / Guardian' | adminText }}</ion-label>
+				</ion-item-divider>
+				@for (field of fields; track field.key) {
+					<ion-item>
+						<ion-input
+							[formControlName]="field.key" [attr.formControlName]="field.key"
+							[type]="field.key === 'emailAddress' ? 'email' : 'text'"
+							[inputmode]="field.key === 'zipCode' ? 'numeric' : undefined"
+							[required]="onsite" labelPlacement="stacked" autocomplete="off"
+							[minlength]="field.min" [maxlength]="field.max"
+							[label]="onsite ? undefined : (field.label | adminText)"
+							[placeholder]="onsite ? undefined : (field.placeholder | adminText)"
+							[errorText]="onsite ? undefined : (field.error | adminText)"
+						>
+							@if (onsite) {
+								<span slot="label">{{ field.label | adminText }}
+									<strong class="required-mark" aria-hidden="true"></strong>
+								</span>
+							}
+						</ion-input>
+						@if (onsite && form.controls[field.key === 'firstName' ? 'firstName' : 'lastName'].dirty) {
+							<ion-note color="danger" slot="error">{{ field.error | adminText }}</ion-note>
+						}
+					</ion-item>
+				}
+				<ion-item>
+					@if (onsite) {
+						<ion-label class="ion-text-wrap">
+							{{ 'Would you like to get occasional emails about our events & services' | adminText }}
+						</ion-label>
+						<ion-checkbox slot="end" formControlName="newsletter"
+							aria-label="{{ 'Receive occasional emails about our events and services' | adminText }}" />
+					} @else {
+						<ion-checkbox formControlName="newsletter">
+							<span class="ion-text-wrap">
+								{{ 'Would you like to get occasional emails about our events & services?' | adminText }}
+							</span>
+						</ion-checkbox>
+					}
+				</ion-item>
+
+				@let description = onsite ? 'onsite-referral-required' : null;
+				<ion-item-divider class="margin-top">
+					<ion-label [attr.id]="description">
+						{{ (onsite ? 'Referred By (required)' : 'Referred By') | adminText }}
+					</ion-label>
+					<ion-button slot="end" fill="clear" [attr.aria-describedby]="description" (click)="chooseReferral()">
+						{{ 'Pick Agency' | adminText }}
+						<ion-icon slot="end" name="search-outline" aria-hidden="true" />
+					</ion-button>
+				</ion-item-divider>
+				@let agency = referral.value ? chosenReferrer() : ('None Selected' | adminText);
+				<ion-item (click)="chooseReferral()" button detail [attr.aria-describedby]="description">
+					@if (onsite) {
+						<ion-label>{{ agency }}</ion-label>
+					} @else {
+						<span>
+							<ion-label>{{ agency }}</ion-label>
+							@if (!referral.value) {
+								<ion-note color="danger" slot="error" class="error-note">
+									{{ 'Choose a referring agency' | adminText }}
+								</ion-note>
+							}
+						</span>
+					}
+				</ion-item>
+				@if (onsite) {
+					@if (!referral.value) {
+						<ion-note color="danger" slot="error" class="error-note">
+							{{ 'Choose a referring agency' | adminText }}
+						</ion-note>
+					}
+				} @else {
+					<ng-container *ngTemplateOutlet="family" />
+					<ion-item-divider class="margin-top">
+						<ion-label>{{ 'Reservation' | adminText }}</ion-label>
+						@if (!form.controls['dateTimeSlot'].value) {
+							<ion-text color="danger" class="error-note" slot="end">
+								{{ 'Pick a date and time' | adminText }}
+							</ion-text>
+						}
+					</ion-item-divider>
+					@if (availableSlots(); as slots) {
+						<ion-item>
+							<ion-select labelPlacement="stacked" formControlName="dateTimeSlot"
+								[okText]="'OK' | adminText" [cancelText]="'Cancel' | adminText"
+								[label]="'Available Days/Times' | adminText">
+								@for (slot of slots; track slotIndex($index, slot)) {
+									<ion-select-option [value]="slot">{{ slot.dateTime | adminDate: 'short' }}</ion-select-option>
+								}
+							</ion-select>
+						</ion-item>
+					}
+				}
+			</form>
+			@if (onsite) {
+				<ng-container *ngTemplateOutlet="family" />
+			}
+
+			<ion-item-divider class="success-divider">
+				<ion-label>{{ 'Is all information correct and accurate?' | adminText }}</ion-label>
+			</ion-item-divider>
+			<ion-item lines="none" button color="success" class="confirm-button"
+				[disabled]="saving() || form.invalid || !children().length" (click)="submit()">
+				<ion-label><h1>{{ 'Yes, continue' | adminText }}</h1></ion-label>
+				<ion-icon name="checkmark-circle" slot="end" size="large" aria-hidden="true" />
+			</ion-item>
+		</div>
+	</div>
+</ion-content>

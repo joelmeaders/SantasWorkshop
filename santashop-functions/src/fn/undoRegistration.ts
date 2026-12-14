@@ -1,11 +1,10 @@
 import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import admin from '../firebase-admin';
-import { COLLECTION_SCHEMA, type RegistrationCancellation } from '../models';
+import { COLLECTION_SCHEMA } from '../models';
 import { isAdminToken } from '../utility/capabilities';
 import { formatRegistrationDateTime } from '../utility/date-time-format';
-import { queuedDelivery } from '../utility/registration-documents';
+import { cancellationDocuments, queuedDelivery } from '../utility/registration-documents';
 import { createFunctionLogger } from '../utility/observability';
-import { PROGRAM_YEAR } from '../utility/runtime-config';
 import { mutateRegistration, mutationRequest, registrationTarget } from './registrationMutation';
 
 const log = createFunctionLogger('undoRegistration');
@@ -51,13 +50,9 @@ export default async function undoRegistration(
 			delete draft.previousDateTimeSlot;
 			const cancelledOn = new Date();
 			const cancellationRef = db.collection(COLLECTION_SCHEMA.cancellations).doc();
-			const cancellation: RegistrationCancellation = {
-				uid, actorUid, cancelledOn, programYear: PROGRAM_YEAR, previousDateTimeSlot,
-				supersededConfirmationCode: qrcode,
-				supersededQrCodeStoragePath: qrCodeStoragePath,
-				replacementConfirmationCode: qrcode,
-				replacementQrCodeStoragePath: qrCodeStoragePath,
-			};
+			const { log: cancellation, changes } = cancellationDocuments(
+				cancellationRef.id, uid, actorUid, cancelledOn, { qrcode, qrCodeStoragePath, previousDateTimeSlot },
+			);
 			transaction.set(cancellationRef, cancellation);
 			if (registration.emailAddress && registration.firstName) {
 				const emailRef = db.collection(COLLECTION_SCHEMA.tmpRegistrationEmails).doc();
@@ -77,18 +72,7 @@ export default async function undoRegistration(
 				});
 			}
 			transaction.delete(indexRef);
-			transaction.set(ref, {
-				...draft,
-				...(previousDateTimeSlot ? { previousDateTimeSlot } : {}),
-				includedInCounts: false,
-				includedInRegistrationStats: false,
-				reminderEmailQueuedOn: false,
-				reminderEmailSentOn: false,
-				reminderEmailFailedOn: false,
-				cancelledOn,
-				cancelledByUid: actorUid,
-				cancellationLogId: cancellationRef.id,
-			});
+			transaction.set(ref, { ...draft, ...changes });
 			return cancelledOn;
 		});
 	} catch (error) {

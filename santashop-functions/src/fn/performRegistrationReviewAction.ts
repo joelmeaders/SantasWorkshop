@@ -1,18 +1,13 @@
-import { searchIndex } from '../utility/registration-documents';
+import { cancellationDocuments, searchIndex } from '../utility/registration-documents';
 import { assertRegistrationReviewAllowed } from '../utility/registration-review-denylist-access';
-import { createHash } from 'node:crypto';
 import type { App } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
-import {
-	FieldValue,
-	getFirestore,
-	type DocumentSnapshot,
-} from 'firebase-admin/firestore';
+import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import admin from '../firebase-admin';
 import {
 	COLLECTION_SCHEMA,
-	customerLanguageOrEnglish,
+	type ReviewMutationResult as ReviewActionResult,
 	isRegistrationReviewChildAction,
 	isRegistrationReviewReason,
 	type Child,
@@ -36,34 +31,17 @@ import {
 	createQrCodeStoragePath,
 	ensureSignupQrCode,
 } from '../utility/qrcodes';
+import { reviewEmailActions, type ReviewEmailAction } from '../utility/registration-review-email';
 import {
-	renderReviewEmail,
-	reviewEmailActions,
-	type ReviewEmailAction,
-} from '../utility/registration-review-email';
+	requireCaseMember, requireReviewRevision, reviewAction, type ReviewActionInput, type ReviewAudit, type ReviewDelivery,
+} from '../utility/registration-review-actions';
 
-interface ReviewActionInput {
-	caseId: string;
-	registrationId: string;
-	expectedRevision: string;
-	mutationId: string;
-	action: ReviewEmailAction;
-	reason: string;
-	notification: { recipient: string; customMessage: string } | null;
-	childIndex?: number;
-	child?: { firstName: unknown; lastName: unknown; birthDate: unknown };
-}
+export { registrationReviewRevision } from '../utility/registration-review-actions';
 
 interface ReviewQrIntent {
 	qrIntent: true;
 	code: string;
 	path: string;
-}
-
-interface ReviewActionResult {
-	action: ReviewEmailAction;
-	registrationId: string;
-	notification: 'not-requested' | 'queued';
 }
 
 const invalid = (message: string): never => {
@@ -89,111 +67,46 @@ const bounded = (
 const parseInput = (input: unknown): ReviewActionInput => {
 	const data = requireObject(input);
 	requireOnlyKeys(data, [
-		'caseId',
-		'registrationId',
-		'expectedRevision',
-		'mutationId',
-		'action',
-		'reason',
-		'notification',
-		'childIndex',
-		'child',
+		'caseId', 'registrationId', 'expectedRevision', 'mutationId', 'action', 'reason', 'notification', 'childIndex', 'child',
 	]);
 	const caseId = bounded(data['caseId'], 64, 'Case ID');
 	if (!/^[a-f0-9]{64}$/u.test(caseId)) return invalid('Invalid case ID.');
-	const registrationId = bounded(
-		data['registrationId'],
-		128,
-		'Registration reference',
-	);
+	const registrationId = bounded(data['registrationId'], 128, 'Registration reference');
 	if (!/^[A-Za-z0-9_-]+$/u.test(registrationId))
 		return invalid('Invalid registration reference.');
-	const expectedRevision = bounded(
-		data['expectedRevision'],
-		28,
-		'Registration revision',
-	);
+	const expectedRevision = bounded(data['expectedRevision'], 28, 'Registration revision');
 	if (!/^\d{1,12}:\d{1,9}$/u.test(expectedRevision))
 		return invalid('Invalid registration revision.');
 	const action = data['action'] as ReviewEmailAction;
 	if (!reviewEmailActions.includes(action))
 		return invalid('Choose a valid action.');
-	const note =
-		data['notification'] === undefined
-			? null
-			: requireObject(data['notification']);
+	const note = data['notification'] === undefined ? null : requireObject(data['notification']);
 	if (note) requireOnlyKeys(note, ['recipient', 'customMessage']);
-	const notification = note
-		? {
-				recipient: bounded(
-					note['recipient'],
-					254,
-					'Notification recipient',
-				).toLowerCase(),
-				customMessage: bounded(
-					note['customMessage'] ?? '',
-					2_000,
-					'Custom message',
-					false,
-				),
-			}
-		: null;
-	if (action === 'contact' && !notification)
-		return invalid('Contact shopper requires an email.');
-	const usesChild =
-		action === 'editChild' ||
-		action === 'removeChild' ||
-		action === 'restoreChild';
+	const notification = note ? {
+		recipient: bounded(note['recipient'], 254, 'Notification recipient').toLowerCase(),
+		customMessage: bounded(note['customMessage'] ?? '', 2_000, 'Custom message', false),
+	} : null;
+	if (action === 'contact' && !notification) return invalid('Contact shopper requires an email.');
 	const childIndex = data['childIndex'];
-	if (
-		usesChild
-			? typeof childIndex !== 'number' ||
-				!Number.isSafeInteger(childIndex) ||
-				childIndex < 0
-			: childIndex !== undefined
-	)
+	const validIndex = typeof childIndex === 'number' && Number.isSafeInteger(childIndex) && childIndex >= 0;
+	if (isRegistrationReviewChildAction(action) ? !validIndex : childIndex !== undefined) {
 		return invalid('Choose an existing child.');
+	}
 	const rawChild = data['child'];
 	const child = action === 'editChild' ? requireObject(rawChild) : null;
 	if (child) requireOnlyKeys(child, ['firstName', 'lastName', 'birthDate']);
 	if (!child && rawChild !== undefined)
 		return invalid('Unexpected child details.');
 	return {
-		caseId,
-		registrationId,
-		expectedRevision,
-		action,
-		notification,
+		caseId, registrationId, expectedRevision, action, notification,
 		mutationId: requireMutationId(data['mutationId']),
-		reason: bounded(
-			data['reason'] ?? '',
-			500,
-			'Internal reason',
-			action !== 'contact',
-		),
-		...(typeof childIndex === 'number' ? { childIndex } : {}),
-		...(child
-			? {
-					child: {
-						firstName: child['firstName'],
-						lastName: child['lastName'],
-						birthDate: child['birthDate'],
-					},
-				}
-			: {}),
+		reason: bounded(data['reason'] ?? '', 500, 'Internal reason', action !== 'contact'),
+		...(validIndex ? { childIndex } : {}),
+		...(child ? { child: {
+			firstName: child['firstName'], lastName: child['lastName'], birthDate: child['birthDate'],
+		} } : {}),
 	};
 };
-
-export function registrationReviewRevision(snapshot: DocumentSnapshot): string {
-	const time = snapshot.updateTime;
-	return time ? time.seconds + ':' + time.nanoseconds : '';
-}
-
-function repeatKey(actorUid: string, input: ReviewActionInput): string {
-	return createHash('sha256')
-		.update(JSON.stringify([actorUid, input]))
-		.digest('hex');
-}
 
 function editRosterChild(child: Child, input: ReviewActionInput): Child {
 	const edit = input.child;
@@ -224,7 +137,7 @@ export default async function performRegistrationReviewAction(
 ): Promise<ReviewActionResult | ReviewDenylistActionResult> {
 	const actorUid = requireRegistrationReviewRequestAccess(request);
 	const input = parseInput(request.data);
-	const { caseId, registrationId, mutationId, action, notification } = input;
+	const { registrationId, mutationId, action, notification } = input;
 	if (action === 'blacklist' || action === 'unblacklist') {
 		return performRegistrationReviewDenylistAction(
 			getFirestore(app),
@@ -234,67 +147,22 @@ export default async function performRegistrationReviewAction(
 			now,
 		);
 	}
-	if (registrationId === actorUid)
-		throw new HttpsError('permission-denied', 'Select a shopper account.');
 	const db = getFirestore(app);
-	const caseRef = db.doc(
-		'registrationReviewSeasons/' + PROGRAM_YEAR + '/cases/' + caseId,
-	);
-	const actionRef = caseRef.collection('actions').doc(mutationId);
+	const operation = reviewAction(db, actorUid, input, now);
+	const {
+		caseRef, receiptRef, registrationRef, profileRef, staffRef, checkInRef, accessRef, removedRosterRef, digest,
+	} = operation;
 	const qrIntentRef = caseRef.collection('qrIntents').doc(mutationId);
-	const registrationRef = db
-		.collection(COLLECTION_SCHEMA.registrations)
-		.doc(registrationId);
-	const profileRef = db
-		.collection(COLLECTION_SCHEMA.users)
-		.doc(registrationId);
-	const indexRef = db
-		.collection(COLLECTION_SCHEMA.registrationSearchIndex)
-		.doc(registrationId);
-	const staffRef = db.collection(COLLECTION_SCHEMA.staff).doc(registrationId);
-	const checkedInRef = db
-		.collection(COLLECTION_SCHEMA.checkins)
-		.doc(registrationId);
-	const accessRef = db
-		.collection(COLLECTION_SCHEMA.shopperAccess)
-		.doc(registrationId);
-	const removedRosterRef = registrationRef.collection('review').doc('roster');
-	const digest = repeatKey(actorUid, input);
+	const indexRef = db.collection(COLLECTION_SCHEMA.registrationSearchIndex).doc(registrationId);
 	const run = (
 		preparedQr?: ReviewQrIntent,
 	): Promise<ReviewActionResult | ReviewQrIntent> =>
 		db.runTransaction(async (transaction) => {
-			const [
-				caseSnapshot,
-				prior,
-				current,
-				profile,
-				staff,
-				checkedIn,
-				access,
-				removedRoster,
-			] = await transaction.getAll(
-				caseRef,
-				actionRef,
-				registrationRef,
-				profileRef,
-				staffRef,
-				checkedInRef,
-				accessRef,
-				removedRosterRef,
-			);
-			const participants: unknown = caseSnapshot.get('registrations');
-			if (
-				!caseSnapshot.exists ||
-				caseSnapshot.get('season') !== PROGRAM_YEAR ||
-				!Array.isArray(participants) ||
-				!participants.includes(registrationId)
-			) {
-				throw new HttpsError(
-					'not-found',
-					'Registration is not in this case.',
+			const [caseSnapshot, prior, current, profile, staff, checkedIn, access, removedRoster] =
+				await transaction.getAll(
+					caseRef, receiptRef, registrationRef, profileRef, staffRef, checkInRef, accessRef, removedRosterRef,
 				);
-			}
+			requireCaseMember(caseSnapshot, registrationId);
 			if (prior.exists) {
 				if (prior.get('digest') !== digest)
 					throw new HttpsError(
@@ -322,11 +190,7 @@ export default async function performRegistrationReviewAction(
 					'permission-denied',
 					'Select a shopper account.',
 				);
-			if (registrationReviewRevision(current) !== input.expectedRevision)
-				throw new HttpsError(
-					'aborted',
-					'The registration changed. Refresh the case and review it again.',
-				);
+			requireReviewRevision(current, input.expectedRevision);
 			if (checkedIn.exists || registration.hasCheckedIn)
 				return blocked('This registration has checked in.');
 			const email = (registration.emailAddress ?? '')
@@ -342,73 +206,29 @@ export default async function performRegistrationReviewAction(
 				registrationId,
 				notification: notification ? 'queued' : 'not-requested',
 			};
-			let previousChild: Child | undefined;
-			let cancellationEmailId: string | undefined;
-			let reinstatedQrCode: string | undefined;
-			let priorRegistration:
-				| {
-						originalSubmittedOn: Date;
-						previousDateTimeSlot: NonNullable<
-							Registration['dateTimeSlot']
-						>;
-				  }
-				| undefined;
+			const audit: ReviewAudit = {};
+			const delivery: ReviewDelivery = {};
 			switch (action) {
 				case 'contact':
 					break;
 				case 'cancel': {
-					const slot = registration.dateTimeSlot;
-					if (
-						!registration.registrationSubmittedOn ||
-						!slot?.id ||
-						!slot.dateTime ||
-						!registration.qrcode ||
-						!registration.qrCodeStoragePath ||
-						registration.cancelledOn
-					) {
-						return blocked(
-							'Only a current submitted registration with an appointment can be canceled.',
-						);
+					const { dateTimeSlot: slot, registrationSubmittedOn, qrcode, qrCodeStoragePath, cancelledOn } = registration;
+					if (!registrationSubmittedOn || !slot?.id || !slot.dateTime || !qrcode || !qrCodeStoragePath || cancelledOn) {
+						return blocked('Only a current submitted registration with an appointment can be canceled.');
 					}
-					const cancellation = db
-						.collection(COLLECTION_SCHEMA.cancellations)
-						.doc();
-					priorRegistration = {
-						originalSubmittedOn: normalizeDateTime(
-							registration.registrationSubmittedOn,
-						),
-						previousDateTimeSlot: slot,
-					};
-					cancellationEmailId = cancellation.id;
-					transaction.create(cancellation, {
-						uid: registrationId,
-						actorUid,
-						cancelledOn: now,
-						programYear: PROGRAM_YEAR,
-						source: 'registration-review',
-						...priorRegistration,
-						supersededConfirmationCode: registration.qrcode,
-						supersededQrCodeStoragePath:
-							registration.qrCodeStoragePath,
-						replacementConfirmationCode: registration.qrcode,
-						replacementQrCodeStoragePath:
-							registration.qrCodeStoragePath,
+					const cancellation = db.collection(COLLECTION_SCHEMA.cancellations).doc();
+					const { log, changes } = cancellationDocuments(cancellation.id, registrationId, actorUid, now, {
+						qrcode, qrCodeStoragePath, previousDateTimeSlot: slot,
 					});
+					delivery.cancellationLogId = cancellation.id;
+					audit.priorRegistration = {
+						originalSubmittedOn: normalizeDateTime(registrationSubmittedOn), previousDateTimeSlot: slot,
+					};
+					transaction.create(cancellation, { ...log, source: 'registration-review', ...audit.priorRegistration });
 					transaction.update(registrationRef, {
-						dateTimeSlot: FieldValue.delete(),
-						registrationSubmittedOn: FieldValue.delete(),
-						previousDateTimeSlot: slot,
-						includedInCounts: false,
-						includedInRegistrationStats: false,
-						reminderEmailQueuedOn: false,
-						reminderEmailSentOn: false,
-						reminderEmailFailedOn: false,
-						eventReminderQueuedOn: false,
-						eventReminderSentOn: false,
-						eventReminderFailedOn: false,
-						cancelledOn: now,
-						cancelledByUid: actorUid,
-						cancellationLogId: cancellation.id,
+						...changes,
+						dateTimeSlot: FieldValue.delete(), registrationSubmittedOn: FieldValue.delete(),
+						eventReminderQueuedOn: false, eventReminderSentOn: false, eventReminderFailedOn: false,
 					});
 					// Only the derived active-search index is removed; the registration and history remain.
 					transaction.delete(indexRef);
@@ -507,7 +327,7 @@ export default async function performRegistrationReviewAction(
 							'The replacement confirmation changed. Refresh and try again.',
 						);
 					}
-					reinstatedQrCode = qrIntent.code;
+					delivery.qrcode = qrIntent.code;
 					// Like normal submission, capacity is tracked by reconciliation, not a slot write.
 					transaction.update(registrationRef, {
 						dateTimeSlot: {
@@ -543,7 +363,7 @@ export default async function performRegistrationReviewAction(
 							'Shopper access is already in that state.',
 						);
 					transaction.set(accessRef, { disabled }, { merge: true });
-					const audit = {
+					const accessAudit = {
 						disabled,
 						reason: disabled ? input.reason : null,
 						evidenceId: null,
@@ -555,11 +375,11 @@ export default async function performRegistrationReviewAction(
 					};
 					transaction.set(
 						accessRef.collection('audit').doc('current'),
-						audit,
+						accessAudit,
 					);
 					transaction.create(
 						accessRef.collection('audit').doc(),
-						audit,
+						accessAudit,
 					);
 					// Refresh the optimistic version even though access lives in its own protected document.
 					transaction.update(registrationRef, {
@@ -578,13 +398,13 @@ export default async function performRegistrationReviewAction(
 					const childIndex = input.childIndex;
 					if (childIndex === undefined)
 						return invalid('Choose an existing child.');
-					previousChild = (
-						action === 'restoreChild' ? removed : children
-					)[childIndex];
+					const previousChild = (action === 'restoreChild' ? removed : children)[childIndex];
 					if (!previousChild)
 						return blocked(
 							'This child is no longer on the registration.',
 						);
+					audit.previousChild = previousChild;
+					audit.childIndex = childIndex;
 					if (action === 'editChild') {
 						children[childIndex] = editRosterChild(
 							previousChild,
@@ -604,7 +424,7 @@ export default async function performRegistrationReviewAction(
 					} else {
 						if (
 							previousChild.id !== undefined &&
-							children.some(({ id }) => id === previousChild?.id)
+							children.some(({ id }) => id === previousChild.id)
 						) {
 							return blocked(
 								'This child is already on the registration.',
@@ -624,70 +444,11 @@ export default async function performRegistrationReviewAction(
 					break;
 				}
 			}
-			transaction.create(actionRef, {
-				digest,
-				result,
-				actorUid,
-				action,
-				registrationId,
-				at: now,
-				reason: input.reason,
-				...(previousChild
-					? { previousChild, childIndex: input.childIndex }
-					: {}),
-				...(priorRegistration ? { priorRegistration } : {}),
+			operation.record(transaction, {
+				result, registration, profile,
+				waitingForShopper: action === 'contact' && caseSnapshot.get('status') !== 'resolved',
+				audit, delivery,
 			});
-			const history = {
-				type: 'action-taken',
-				at: now.toISOString(),
-				actorUid,
-				action,
-				registrationId,
-			};
-			transaction.update(caseRef, {
-				lastActionAt: history.at,
-				history: FieldValue.arrayUnion(history),
-				...(action === 'contact' &&
-				caseSnapshot.get('status') !== 'resolved'
-					? {
-							status: 'pending-shopper-response',
-							hasOpenStatus: true,
-						}
-					: {}),
-			});
-			if (notification) {
-				const language = customerLanguageOrEnglish(
-					registration.preferredLanguage ??
-						profile.get('preferredLanguage'),
-				);
-				const email = renderReviewEmail(
-					action,
-					language,
-					registration.firstName ?? '',
-					notification.customMessage,
-				);
-				transaction.create(
-					actionRef.collection('email').doc('delivery'),
-					{
-						recipient: notification.recipient,
-						replyTo: email.replyTo,
-						subject: email.subject,
-						text: email.text,
-						html: email.html,
-						queuedOn: now,
-						state: 'queued',
-						caseId,
-						registrationId,
-						...(cancellationEmailId
-							? { cancellationLogId: cancellationEmailId }
-							: {}),
-						...(reinstatedQrCode
-							? { qrcode: reinstatedQrCode }
-							: {}),
-						action,
-					},
-				);
-			}
 			return result;
 		});
 	const result = await run();

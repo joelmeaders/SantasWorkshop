@@ -1,11 +1,10 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { Firestore } from 'firebase-admin/firestore';
-import { FieldValue } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import {
 	COLLECTION_SCHEMA,
 	isRegistrationReviewReason,
-	customerLanguageOrEnglish,
+	type ReviewMutationResult,
 	type Registration,
 } from '../models';
 import { PROGRAM_YEAR } from '../utility/runtime-config';
@@ -15,23 +14,16 @@ import {
 	verifyRegistrationReviewAuthTarget,
 	DenylistAuthTargetError,
 } from '../utility/registration-review-denylist-auth';
-import { renderReviewEmail } from '../utility/registration-review-email';
+import {
+	requireCaseMember, requireReviewRevision, reviewAction, type ReviewActionInput,
+} from '../utility/registration-review-actions';
 
-export interface ReviewDenylistActionInput {
-	caseId: string;
-	registrationId: string;
-	expectedRevision: string;
-	mutationId: string;
+export interface ReviewDenylistActionInput extends ReviewActionInput {
 	action: 'blacklist' | 'unblacklist';
-	reason: string;
-	notification: { recipient: string; customMessage: string } | null;
 }
 
-export interface ReviewDenylistActionResult {
+export interface ReviewDenylistActionResult extends Required<ReviewMutationResult> {
 	action: 'blacklist' | 'unblacklist';
-	registrationId: string;
-	notification: 'not-requested' | 'queued';
-	authAccess: 'disabled-and-revoked' | 'requires-manual-review';
 }
 type Auth = Parameters<typeof applyRegistrationReviewAuthDenylist>[1];
 
@@ -43,40 +35,11 @@ export async function performRegistrationReviewDenylistAction(
 	now: Date,
 ): Promise<ReviewDenylistActionResult> {
 	const list = getRegistrationReviewDenylist(db);
-	const {
-		caseId,
-		registrationId,
-		action,
-		mutationId,
-		notification,
-		expectedRevision,
-		reason,
-	} = input;
-	if (actorUid === registrationId)
-		throw new HttpsError('permission-denied', 'Select a shopper account.');
-	const caseRef = db.doc(
-		'registrationReviewSeasons/' + PROGRAM_YEAR + '/cases/' + caseId,
-	);
-	const receiptRef = caseRef.collection('actions').doc(mutationId);
-	const registrationRef = db
-		.collection(COLLECTION_SCHEMA.registrations)
-		.doc(registrationId);
-	const profileRef = db
-		.collection(COLLECTION_SCHEMA.users)
-		.doc(registrationId);
-	const staffRef = db.collection(COLLECTION_SCHEMA.staff).doc(registrationId);
-	const checkInRef = db
-		.collection(COLLECTION_SCHEMA.checkins)
-		.doc(registrationId);
-	const markerRef = db
-		.collection('registrationReviewAuthOperations')
-		.doc(registrationId);
-	const operationId = createHash('sha256')
-		.update(caseRef.path + '/' + mutationId)
-		.digest('hex');
-	const digest = createHash('sha256')
-		.update(JSON.stringify([actorUid, input]))
-		.digest('hex');
+	const { caseId, registrationId, action, mutationId, notification, expectedRevision, reason } = input;
+	const operation = reviewAction(db, actorUid, input, now);
+	const { caseRef, receiptRef, registrationRef, profileRef, staffRef, checkInRef, digest } = operation;
+	const markerRef = db.collection('registrationReviewAuthOperations').doc(registrationId);
+	const operationId = createHash('sha256').update(caseRef.path + '/' + mutationId).digest('hex');
 	const isBlock = action === 'blacklist';
 	const attemptId = randomUUID();
 	const result: ReviewDenylistActionResult = {
@@ -117,27 +80,10 @@ export async function performRegistrationReviewDenylistAction(
 		finishAuth: boolean,
 	): Promise<'apply-auth' | ReviewDenylistActionResult> =>
 		db.runTransaction(async (tx) => {
-			const [caseDoc, receipt, current, profile, staff, checkIn, marker] =
-				await tx.getAll(
-					caseRef,
-					receiptRef,
-					registrationRef,
-					profileRef,
-					staffRef,
-					checkInRef,
-					markerRef,
-				);
-			const participants: unknown = caseDoc.get('registrations');
-			if (
-				!Array.isArray(participants) ||
-				!participants.includes(registrationId) ||
-				caseDoc.get('season') !== PROGRAM_YEAR
-			) {
-				throw new HttpsError(
-					'not-found',
-					'Registration is not in this case.',
-				);
-			}
+			const [caseDoc, receipt, current, profile, staff, checkIn, marker] = await tx.getAll(
+				caseRef, receiptRef, registrationRef, profileRef, staffRef, checkInRef, markerRef,
+			);
+			requireCaseMember(caseDoc, registrationId);
 			const data = current.data() as Registration | undefined;
 			const cancellationId = data?.cancellationLogId;
 			if (staff.exists || (data?.uid && data.uid !== registrationId))
@@ -226,14 +172,7 @@ export async function performRegistrationReviewDenylistAction(
 					'Choose a valid reason for this action.',
 				);
 			}
-			const time = current.updateTime;
-			const revision = time ? time.seconds + ':' + time.nanoseconds : '';
-			if (revision !== expectedRevision)
-				throw new HttpsError(
-					'aborted',
-					'The registration changed. Refresh the case and review it again.',
-				);
-
+			requireReviewRevision(current, expectedRevision);
 			const binding = {
 				caseId,
 				cancellationId,
@@ -336,51 +275,9 @@ export async function performRegistrationReviewDenylistAction(
 				updatedAt: now,
 			});
 			tx.update(registrationRef, { registrationReviewChangedOn: now });
-			tx.create(receiptRef, {
-				digest,
-				result,
-				action,
-				registrationId,
-				actorUid,
-				at: now,
-				reason,
+			operation.record(tx, {
+				result, registration: data, profile, delivery: { cancellationLogId: cancellationId, operationId },
 			});
-			const event = {
-				type: 'action-taken',
-				at: now.toISOString(),
-				actorUid,
-				action,
-				registrationId,
-			};
-			tx.update(caseRef, {
-				lastActionAt: event.at,
-				history: FieldValue.arrayUnion(event),
-			});
-			if (notification) {
-				const language = customerLanguageOrEnglish(
-					data.preferredLanguage ?? profile.get('preferredLanguage'),
-				);
-				const mail = renderReviewEmail(
-					action,
-					language,
-					data.firstName ?? '',
-					notification.customMessage,
-				);
-				tx.create(receiptRef.collection('email').doc('delivery'), {
-					recipient: notification.recipient,
-					replyTo: mail.replyTo,
-					subject: mail.subject,
-					text: mail.text,
-					html: mail.html,
-					state: 'queued',
-					action,
-					registrationId,
-					caseId,
-					cancellationLogId: cancellationId,
-					operationId,
-					queuedOn: now,
-				});
-			}
 			return result;
 		});
 

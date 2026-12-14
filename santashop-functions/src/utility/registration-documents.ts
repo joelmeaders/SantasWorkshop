@@ -1,7 +1,8 @@
 import {
-	EMAIL_TEMPLATE_KEYS, type Registration, type RegistrationEmail, type RegistrationSearchIndex, type User,
+	EMAIL_TEMPLATE_KEYS, type Registration, type RegistrationCancellation, type RegistrationEmail, type RegistrationSearchIndex, type User,
 } from '../models';
 import { formatRegistrationDateTime, type DateTimeValue } from './date-time-format';
+import { PROGRAM_YEAR } from './runtime-config';
 
 type SearchContact = Omit<RegistrationSearchIndex, 'code' | 'customerId' | 'emailAddress'>;
 
@@ -27,6 +28,27 @@ export function searchIndex(record: Registration, customerId: string): Registrat
 		code: record.qrcode ?? '',
 		customerId,
 		emailAddress: record.emailAddress ?? '',
+	};
+}
+
+export function cancellationDocuments(
+	cancellationLogId: string, uid: string, actorUid: string, cancelledOn: Date,
+	{ qrcode, qrCodeStoragePath, previousDateTimeSlot }: {
+		qrcode: string; qrCodeStoragePath: string; previousDateTimeSlot?: Registration['dateTimeSlot'];
+	},
+): { log: RegistrationCancellation; changes: Partial<Registration> } {
+	return {
+		log: {
+			uid, actorUid, cancelledOn, programYear: PROGRAM_YEAR, previousDateTimeSlot,
+			supersededConfirmationCode: qrcode, supersededQrCodeStoragePath: qrCodeStoragePath,
+			replacementConfirmationCode: qrcode, replacementQrCodeStoragePath: qrCodeStoragePath,
+		},
+		changes: {
+			cancelledOn, cancelledByUid: actorUid, cancellationLogId,
+			...(previousDateTimeSlot ? { previousDateTimeSlot } : {}),
+			includedInCounts: false, includedInRegistrationStats: false,
+			reminderEmailQueuedOn: false, reminderEmailSentOn: false, reminderEmailFailedOn: false,
+		},
 	};
 }
 

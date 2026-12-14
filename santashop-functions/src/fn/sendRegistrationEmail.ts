@@ -1,7 +1,4 @@
-import {
-	createEmailSendClient,
-	emailSendOptions,
-} from '../utility/email-transport';
+import { emailCommand, emailSendOptions, getEmailSendClient } from '../utility/email-transport';
 import {
 	customerLanguageOrEnglish,
 	EMAIL_TEMPLATE_KEYS,
@@ -12,8 +9,6 @@ import {
 	type SendEmailCommandOutput,
 	SendTemplatedEmailCommand,
 	type SendTemplatedEmailCommandOutput,
-	SESClient,
-	SESClientConfig,
 } from '@aws-sdk/client-ses';
 import type {
 	DocumentReference,
@@ -28,7 +23,6 @@ import {
 	REGISTRATION_EMAIL_RETURN_PATH,
 	REGISTRATION_EMAIL_SOURCE,
 	REGISTRATION_APP_URL,
-	SES_REGION,
 } from '../utility/runtime-config';
 import {
 	escapeEmailHtml,
@@ -59,12 +53,6 @@ const log = createFunctionLogger('sendRegistrationEmail');
 export const EMAIL_EVENT_MAX_AGE_MS = 30 * 60_000;
 export const EMAIL_PREPARATION_MAX_ATTEMPTS = 3;
 const PREPARATION_LEASE_MS = 150_000;
-
-const credentials = {
-	accessKeyId: process.env.AWS_ACCESS_KEY_ID,
-	secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
-};
-let sesClient: SESClient | undefined = undefined;
 
 interface EmailTriggerMetadata {
 	eventTime?: string;
@@ -341,32 +329,14 @@ const createCancellationEmailCommand = (
 	payload: ResolvedEmailPayload,
 	language: CustomerLanguage = 'en',
 ): SendEmailCommand =>
-	new SendEmailCommand({
-		Destination: { ToAddresses: [payload.email] },
-		Source: REGISTRATION_EMAIL_SOURCE,
-		ReturnPath: REGISTRATION_EMAIL_RETURN_PATH,
-		Message: {
-			Subject: {
-				Charset: 'UTF-8',
-				Data:
-					language === 'es'
-						? `Tu inscripción para ${EVENT_DISPLAY_NAME} fue cancelada`
-						: `Your ${EVENT_DISPLAY_NAME} registration was cancelled`,
-			},
-			Body: {
-				Text: {
-					Charset: 'UTF-8',
-					Data:
-						language === 'es'
-							? `Hola ${payload.firstName},\n\nTu inscripción para ${EVENT_DISPLAY_NAME} fue cancelada. Tu cita anterior (${payload.dateTime}) ya no está reservada y tu boleto anterior ya no es válido.\n\nSi deseas asistir, inicia sesión y completa una nueva inscripción: ${REGISTRATION_APP_URL}`
-							: `Hello ${payload.firstName},\n\nYour registration for ${EVENT_DISPLAY_NAME} has been cancelled. Your previous appointment (${payload.dateTime}) is no longer reserved, and the confirmation code from your cancelled registration is no longer valid.\n\nIf you would like to attend, sign in and submit a new registration: ${REGISTRATION_APP_URL}`,
-				},
-				Html: {
-					Charset: 'UTF-8',
-					Data: `<div style="font-family:Arial,sans-serif;line-height:1.6"><p>${language === 'es' ? 'Hola' : 'Hello'} ${escapeEmailHtml(payload.firstName)},</p><p>${language === 'es' ? `Tu inscripción para ${escapeEmailHtml(EVENT_DISPLAY_NAME)} fue cancelada. Tu cita anterior (${escapeEmailHtml(payload.dateTime)}) ya no está reservada y tu boleto anterior ya no es válido.` : `Your registration for ${escapeEmailHtml(EVENT_DISPLAY_NAME)} has been cancelled. Your previous appointment (${escapeEmailHtml(payload.dateTime)}) is no longer reserved, and your previous ticket is no longer valid.`}</p><p>${language === 'es' ? 'Si deseas asistir, inicia sesión y completa una nueva inscripción.' : 'If you would like to attend, sign in and submit a new registration.'}</p><p><a href="${escapeEmailHtml(REGISTRATION_APP_URL)}" style="display:inline-block;padding:16px 24px;background:#155344;color:#fff;font-weight:bold;text-decoration:none;border-radius:8px">${language === 'es' ? 'Inscribirme de nuevo' : 'Register again'}</a></p></div>`,
-				},
-			},
-		},
+	emailCommand(payload.email, {
+		subject: language === 'es'
+			? `Tu inscripción para ${EVENT_DISPLAY_NAME} fue cancelada`
+			: `Your ${EVENT_DISPLAY_NAME} registration was cancelled`,
+		text: language === 'es'
+			? `Hola ${payload.firstName},\n\nTu inscripción para ${EVENT_DISPLAY_NAME} fue cancelada. Tu cita anterior (${payload.dateTime}) ya no está reservada y tu boleto anterior ya no es válido.\n\nSi deseas asistir, inicia sesión y completa una nueva inscripción: ${REGISTRATION_APP_URL}`
+			: `Hello ${payload.firstName},\n\nYour registration for ${EVENT_DISPLAY_NAME} has been cancelled. Your previous appointment (${payload.dateTime}) is no longer reserved, and the confirmation code from your cancelled registration is no longer valid.\n\nIf you would like to attend, sign in and submit a new registration: ${REGISTRATION_APP_URL}`,
+		html: `<div style="font-family:Arial,sans-serif;line-height:1.6"><p>${language === 'es' ? 'Hola' : 'Hello'} ${escapeEmailHtml(payload.firstName)},</p><p>${language === 'es' ? `Tu inscripción para ${escapeEmailHtml(EVENT_DISPLAY_NAME)} fue cancelada. Tu cita anterior (${escapeEmailHtml(payload.dateTime)}) ya no está reservada y tu boleto anterior ya no es válido.` : `Your registration for ${escapeEmailHtml(EVENT_DISPLAY_NAME)} has been cancelled. Your previous appointment (${escapeEmailHtml(payload.dateTime)}) is no longer reserved, and your previous ticket is no longer valid.`}</p><p>${language === 'es' ? 'Si deseas asistir, inicia sesión y completa una nueva inscripción.' : 'If you would like to attend, sign in and submit a new registration.'}</p><p><a href="${escapeEmailHtml(REGISTRATION_APP_URL)}" style="display:inline-block;padding:16px 24px;background:#155344;color:#fff;font-weight:bold;text-decoration:none;border-radius:8px">${language === 'es' ? 'Inscribirme de nuevo' : 'Register again'}</a></p></div>`,
 	});
 
 const loadEmailTriggerContext = async (
@@ -1151,10 +1121,7 @@ async function processRegistrationEmail(
 			});
 			return;
 		}
-		sesClient ??= createEmailSendClient({
-			credentials,
-			region: SES_REGION,
-		} as SESClientConfig);
+		const sesClient = getEmailSendClient();
 		if (
 			!(await updatePreparationClaim(context, {
 				...deliveryMetadata,

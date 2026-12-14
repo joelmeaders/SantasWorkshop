@@ -1,10 +1,10 @@
 import admin from '../firebase-admin';
 import { isEmailSink } from '../../../scripts/load/functions/email-isolation';
 import { isEmailSendingEnabled } from './email-sending';
+import { emailCommand } from './email-transport';
 import { normalizeEmailAppLinks } from './email-links';
 import {
 	GetSendQuotaCommand,
-	SendEmailCommand,
 	SESClient,
 } from '@aws-sdk/client-ses';
 import { EMAIL_TEMPLATE_KEYS, type WaitingListEmailPreview } from '../models';
@@ -17,8 +17,6 @@ import {
 import {
 	EVENT_DISPLAY_NAME,
 	PASSWORD_RESET_CONTINUE_URL,
-	REGISTRATION_EMAIL_RETURN_PATH,
-	REGISTRATION_EMAIL_SOURCE,
 	SES_REGION,
 } from './runtime-config';
 
@@ -150,23 +148,9 @@ export const sendWaitingListEmail = async (
 		value.replace(/{{\s*firstName\s*}}/g, () =>
 			html ? escapeHtml(firstName) : firstName,
 		);
-	const response = await ses().send(
-		new SendEmailCommand({
-			Source: REGISTRATION_EMAIL_SOURCE,
-			ReturnPath: REGISTRATION_EMAIL_RETURN_PATH,
-			Destination: { ToAddresses: [email] },
-			Message: {
-				Subject: { Charset: 'UTF-8', Data: replace(template.subject) },
-				Body: {
-					Html: {
-						Charset: 'UTF-8',
-						Data: replace(template.html, true),
-					},
-					Text: { Charset: 'UTF-8', Data: replace(template.text) },
-				},
-			},
-		}),
-	);
+	const response = await ses().send(emailCommand(email, {
+		subject: replace(template.subject), html: replace(template.html, true), text: replace(template.text),
+	}));
 	if (!response.MessageId)
 		throw new Error('SES acceptance was not confirmed.');
 	return response.MessageId;

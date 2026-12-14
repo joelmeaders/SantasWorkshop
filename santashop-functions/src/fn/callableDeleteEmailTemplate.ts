@@ -7,18 +7,12 @@ import {
 	getEmailTemplateRevisionCollectionPath,
 	normalizeEmailTemplateKey,
 } from '../utility/email-templates';
-import { isAdminToken } from '../utility/capabilities';
+import { templateAdmin } from '../utility/email-template-requests';
 
 export default async function callableDeleteEmailTemplate(
 	request: CallableRequest<DeleteEmailTemplateRequest>,
 ): Promise<void> {
-	if (!isAdminToken(request.auth?.token)) {
-		throw new HttpsError(
-			'permission-denied',
-			'Only admins can manage email templates.',
-		);
-	}
-
+	templateAdmin(request);
 	const keyValue = request.data?.key;
 	if (typeof keyValue !== 'string' || !keyValue.trim()) {
 		throw new HttpsError('invalid-argument', 'Template key is required.');

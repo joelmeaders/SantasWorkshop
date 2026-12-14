@@ -17,7 +17,7 @@ import {
 } from '@santashop/models';
 import admin from '../firebase-admin';
 import { normalizeDateTime, type DateTimeValue } from './date-time-format';
-import { CallableValidationError } from './callable-validation';
+import { CallableValidationError, requireArray, requireOptionalTrimmedString } from './callable-validation';
 
 export interface EmailTemplateReferenceLike {
 	templateKey?: string;
@@ -111,90 +111,35 @@ export const normalizeAwsTemplateName = (value: string): string => {
 	return normalized;
 };
 
-export const normalizeEmailTemplateFieldDefinitions = (
+export function normalizeEmailTemplateFieldDefinitions(
 	fields: EmailTemplateFieldDefinition[],
-): EmailTemplateFieldDefinition[] => {
-	if (!Array.isArray(fields)) {
-		throw new CallableValidationError('Field mappings must be an array.');
+): EmailTemplateFieldDefinition[] {
+	const unique = new Map<string, EmailTemplateFieldDefinition>();
+	const mappings = requireArray<EmailTemplateFieldDefinition>(fields, 'Field mappings');
+	for (const [index, field] of mappings.entries()) {
+		const label = `Field mapping ${index + 1}`;
+		if (!field || typeof field !== 'object' || Array.isArray(field)) {
+			throw new CallableValidationError(`${label} must be an object.`);
+		}
+		const path = (key: 'name' | 'mapping'): string => {
+			const value = requireOptionalTrimmedString(field[key], `${label} ${key}`) ?? '';
+			if (value && !isSafeFieldPath(value)) {
+				throw new CallableValidationError(
+					`${label} ${key} must use letters, numbers, underscores, and dots without empty path segments.`,
+				);
+			}
+			return value;
+		};
+
+		const name = path('name');
+		if (!name) continue;
+		const mapping = path('mapping');
+		const sampleValue = requireOptionalTrimmedString(field.sampleValue, `${label} sample value`) ?? '';
+		const description = requireOptionalTrimmedString(field.description, `${label} description`);
+		unique.set(name, { name, mapping, sampleValue, ...(description ? { description } : {}) });
 	}
-
-	const deduped = new Map<string, EmailTemplateFieldDefinition>();
-	const normalizeFieldValue = (
-		value: unknown,
-		label: string,
-	): string | undefined => {
-		if (value === undefined || value === null) {
-			return undefined;
-		}
-
-		if (typeof value !== 'string') {
-			throw new CallableValidationError(`${label} must be a string.`);
-		}
-
-		return value.trim();
-	};
-
-	for (const [index, field] of fields.entries()) {
-		if (
-			typeof field !== 'object' ||
-			field === null ||
-			Array.isArray(field)
-		) {
-			throw new CallableValidationError(
-				`Field mapping ${index + 1} must be an object.`,
-			);
-		}
-
-		const fieldRecord = field as Record<string, unknown>;
-		const name =
-			normalizeFieldValue(
-				fieldRecord['name'],
-				`Field mapping ${index + 1} name`,
-			) ?? '';
-		if (!name) {
-			continue;
-		}
-		if (!isSafeFieldPath(name)) {
-			throw new CallableValidationError(
-				`Field mapping ${index + 1} name must use letters, numbers, underscores, and dots without empty path segments.`,
-			);
-		}
-
-		const mapping =
-			normalizeFieldValue(
-				fieldRecord['mapping'],
-				`Field mapping ${index + 1} mapping`,
-			) ?? '';
-		if (mapping && !isSafeFieldPath(mapping)) {
-			throw new CallableValidationError(
-				`Field mapping ${index + 1} mapping must use letters, numbers, underscores, and dots without empty path segments.`,
-			);
-		}
-
-		deduped.set(name, {
-			name,
-			mapping,
-			sampleValue:
-				normalizeFieldValue(
-					fieldRecord['sampleValue'],
-					`Field mapping ${index + 1} sample value`,
-				) ?? '',
-			...(normalizeFieldValue(
-				fieldRecord['description'],
-				`Field mapping ${index + 1} description`,
-			)
-				? {
-						description: normalizeFieldValue(
-							fieldRecord['description'],
-							`Field mapping ${index + 1} description`,
-						) as string,
-					}
-				: {}),
-		});
-	}
-
-	return Array.from(deduped.values());
-};
+	return [...unique.values()];
+}
 
 export function extractHandlebarsFieldNames(...contents: string[]): string[] {
 	try {
@@ -238,53 +183,36 @@ export function renderTemplateWithFieldValues(
 		(value) => typeof value === 'string' ? value : '');
 }
 
-export const validateEmailTemplateFieldMappings = (
+export function validateEmailTemplateFieldMappings(
 	deliveryProfile: EmailTemplateDeliveryProfile,
 	subjectPart: string,
 	html: string,
 	fieldMappings: EmailTemplateFieldDefinition[],
-): void => {
+): EmailTemplateFieldDefinition[] {
 	if (!isEmailTemplateDeliveryProfile(deliveryProfile)) {
-		throw new CallableValidationError(
-			`Unsupported email template delivery profile: ${String(deliveryProfile)}`,
-		);
+		throw new CallableValidationError(`Unsupported email template delivery profile: ${String(deliveryProfile)}`);
 	}
 
-	const placeholders = extractHandlebarsFieldNames(subjectPart, html);
-	const allowedRuntimeFields = new Set(
-		EMAIL_TEMPLATE_RUNTIME_FIELDS[deliveryProfile],
-	);
-	const normalizedFieldMappings =
-		normalizeEmailTemplateFieldDefinitions(fieldMappings);
-	const mappingsByName = new Map(
-		normalizedFieldMappings.map((field) => [field.name, field]),
-	);
-
-	for (const placeholder of placeholders) {
-		const mapping = mappingsByName.get(placeholder);
-		if (!mapping) {
-			throw new CallableValidationError(
-				`Missing field mapping for template placeholder ${placeholder}.`,
-			);
+	const mappings = normalizeEmailTemplateFieldDefinitions(fieldMappings);
+	const remaining = new Map(mappings.map((field) => [field.name, field]));
+	const allowed = new Set(EMAIL_TEMPLATE_RUNTIME_FIELDS[deliveryProfile]);
+	const check = (field: EmailTemplateFieldDefinition): void => {
+		const runtimeField = field.mapping || field.name;
+		if (!allowed.has(runtimeField)) {
+			throw new CallableValidationError(`Mapping ${runtimeField} is not supported for ${deliveryProfile}.`);
 		}
+	};
 
-		const runtimeField = mapping.mapping.trim() || mapping.name;
-		if (!allowedRuntimeFields.has(runtimeField)) {
-			throw new CallableValidationError(
-				`Mapping ${runtimeField} is not supported for ${deliveryProfile}.`,
-			);
-		}
+	// Validate placeholders in text order before checking any unused mappings.
+	for (const name of extractHandlebarsFieldNames(subjectPart, html)) {
+		const mapping = remaining.get(name);
+		if (!mapping) throw new CallableValidationError(`Missing field mapping for template placeholder ${name}.`);
+		check(mapping);
+		remaining.delete(name);
 	}
-
-	for (const field of normalizedFieldMappings) {
-		const runtimeField = field.mapping.trim() || field.name;
-		if (!allowedRuntimeFields.has(runtimeField)) {
-			throw new CallableValidationError(
-				`Mapping ${runtimeField} is not supported for ${deliveryProfile}.`,
-			);
-		}
-	}
-};
+	for (const field of remaining.values()) check(field);
+	return mappings;
+}
 
 export const readEmailTemplateHtml = async (
 	storagePath: string,

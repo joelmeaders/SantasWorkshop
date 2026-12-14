@@ -1,7 +1,6 @@
 import {
 	CreateTemplateCommand,
 	SESClient,
-	SESClientConfig,
 	UpdateTemplateCommand,
 } from '@aws-sdk/client-ses';
 import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
@@ -13,52 +12,18 @@ import type {
 } from '@santashop/models';
 import admin from '../firebase-admin';
 import {
-	getEmailTemplateDocPath,
-	getEmailTemplateRevision,
-	getEmailTemplateRevisionDocPath,
-	getEmailTemplateSummary,
-	normalizeEmailTemplateDeliveryProfile,
-	normalizeEmailLanguage,
-	normalizeEmailTemplateKey,
-	prepareEmailTemplateHtmlForSes,
-	readEmailTemplateHtml,
-	validateEmailTemplateFieldMappings,
+	getEmailTemplateDocPath, getEmailTemplateRevisionDocPath, normalizeEmailTemplateDeliveryProfile,
+	normalizeEmailLanguage, prepareEmailTemplateHtmlForSes, readEmailTemplateHtml, validateEmailTemplateFieldMappings,
 } from '../utility/email-templates';
-import { SES_REGION } from '../utility/runtime-config';
+import { sesConfig } from '../utility/email-transport';
 import { normalizeEmailAppLinks } from '../utility/email-links';
 import { isEmailSink } from '../../../scripts/load/functions/email-isolation';
-import {
-	requireCallableData,
-	requireOptionalTrimmedString,
-	requireTrimmedString,
-	withCallableValidation,
-} from '../utility/callable-validation';
-import { isAdminToken } from '../utility/capabilities';
+import { withCallableValidation } from '../utility/callable-validation';
+import { requestedRevision } from '../utility/email-template-requests';
 
-const credentials = {
-	accessKeyId: process.env.AWS_ACCESS_KEY_ID,
-	secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
-};
-
+// Publishing templates is separate from sending mail and retains the SDK's retry policy.
 let sesClient: SESClient | undefined;
-
-const assertAdmin = (request: CallableRequest<unknown>): void => {
-	if (!isAdminToken(request.auth?.token)) {
-		throw new HttpsError(
-			'permission-denied',
-			'Only admins can publish email templates.',
-		);
-	}
-};
-
-const getSesClient = (): SESClient => {
-	sesClient ??= new SESClient({
-		credentials,
-		region: SES_REGION,
-	} as SESClientConfig);
-
-	return sesClient;
-};
+const getSesClient = (): SESClient => (sesClient ??= new SESClient(sesConfig()));
 
 const upsertSesTemplate = async (
 	template: EmailTemplateSummary,
@@ -96,44 +61,8 @@ const upsertSesTemplate = async (
 export default async function callablePublishEmailTemplate(
 	request: CallableRequest<PublishEmailTemplateRequest>,
 ): Promise<PublishEmailTemplateResponse> {
-	assertAdmin(request);
-
-	const { key, requestedRevisionId } = withCallableValidation(() => {
-		const data = requireCallableData(request.data);
-		return {
-			key: normalizeEmailTemplateKey(
-				requireTrimmedString(data['key'], 'Template key'),
-			),
-			requestedRevisionId: requireOptionalTrimmedString(
-				data['revisionId'],
-				'Revision ID',
-			),
-		};
-	});
-	const template = await getEmailTemplateSummary(key);
-	if (!template) {
-		throw new HttpsError('not-found', `Template ${key} was not found.`);
-	}
-
-	const revisionId = requestedRevisionId ?? template.currentRevisionId;
-	if (!revisionId) {
-		throw new HttpsError(
-			'failed-precondition',
-			`Template ${key} does not have a saved revision to publish.`,
-		);
-	}
-
-	const revision = await getEmailTemplateRevision(key, revisionId);
-	if (!revision) {
-		throw new HttpsError(
-			'not-found',
-			`Revision ${revisionId} was not found for ${key}.`,
-		);
-	}
-
-	withCallableValidation(() =>
-		normalizeEmailTemplateDeliveryProfile(revision.deliveryProfile),
-	);
+	const { key, template, revision } = await requestedRevision(request, 'publish');
+	const profile = withCallableValidation(() => normalizeEmailTemplateDeliveryProfile(revision.deliveryProfile));
 	if (
 		normalizeEmailLanguage(revision.language) !==
 			normalizeEmailLanguage(template.language) ||
@@ -154,17 +83,11 @@ export default async function callablePublishEmailTemplate(
 		);
 	}
 	const html = await readEmailTemplateHtml(revision.htmlStoragePath);
-	withCallableValidation(() => {
-		validateEmailTemplateFieldMappings(
-			normalizeEmailTemplateDeliveryProfile(revision.deliveryProfile),
-			revision.subjectPart,
-			html + (revision.textPart ?? ''),
-			revision.fieldMappings,
-		);
-	});
+	const content = html + (revision.textPart ?? '');
+	withCallableValidation(() => validateEmailTemplateFieldMappings(profile, revision.subjectPart, content, revision.fieldMappings));
 	if (
 		/CONFIRM 2026 DETAILS BEFORE PUBLISHING|CONFIRMAR LOS DATOS DE 2026 ANTES DE PUBLICAR|TO BE CONFIRMED|POR CONFIRMAR/.test(
-			html + (revision.textPart ?? ''),
+			content,
 		)
 	)
 		throw new HttpsError(
@@ -194,25 +117,10 @@ export default async function callablePublishEmailTemplate(
 		publishedOn,
 		updatedOn: publishedOn,
 	};
-	const publishedRevision: EmailTemplateRevision = {
-		...revision,
-		publishedOn,
-	};
-
+	const db = admin.firestore();
 	await Promise.all([
-		admin
-			.firestore()
-			.doc(getEmailTemplateDocPath(key))
-			.set(publishedTemplate, { merge: true }),
-		admin
-			.firestore()
-			.doc(getEmailTemplateRevisionDocPath(key, revision.id))
-			.set({ publishedOn }, { merge: true }),
+		db.doc(getEmailTemplateDocPath(key)).set(publishedTemplate, { merge: true }),
+		db.doc(getEmailTemplateRevisionDocPath(key, revision.id)).set({ publishedOn }, { merge: true }),
 	]);
-
-	return {
-		template: publishedTemplate,
-		revision: publishedRevision,
-		renderedHtml,
-	};
+	return { template: publishedTemplate, revision: { ...revision, publishedOn }, renderedHtml };
 }

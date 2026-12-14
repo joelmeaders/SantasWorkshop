@@ -1,13 +1,5 @@
-import {
-	createEmailSendClient,
-	emailSendOptions,
-} from '../utility/email-transport';
+import { emailCommand, emailSendOptions, getEmailSendClient } from '../utility/email-transport';
 import { createHash } from 'node:crypto';
-import {
-	SendEmailCommand,
-	SESClient,
-	type SESClientConfig,
-} from '@aws-sdk/client-ses';
 import {
 	customerLanguageOrEnglish,
 	type CustomerLanguage,
@@ -26,24 +18,13 @@ import {
 	recordSimulatedEmail,
 } from '../../../scripts/load/functions/email-isolation';
 import { isEmailSendingEnabled } from '../utility/email-sending';
-import {
-	PASSWORD_RESET_CONTINUE_URL,
-	REGISTRATION_EMAIL_RETURN_PATH,
-	REGISTRATION_EMAIL_SOURCE,
-	SES_REGION,
-} from '../utility/runtime-config';
+import { PASSWORD_RESET_CONTINUE_URL } from '../utility/runtime-config';
 
 const log = createFunctionLogger('requestPasswordReset');
 const RATE_LIMIT_COLLECTION = 'passwordResetRateLimits';
 const RATE_LIMIT_INTERVAL_MS = 60_000;
 const RATE_LIMIT_RECORD_LIFETIME_MS = 24 * 60 * 60 * 1000;
 const ACCEPTED_RESPONSE = { accepted: true } as const;
-
-const credentials = {
-	accessKeyId: process.env.AWS_ACCESS_KEY_ID,
-	secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
-};
-let sesClient: SESClient | undefined;
 
 interface PasswordResetRequest {
 	emailAddress: unknown;
@@ -52,14 +33,6 @@ interface PasswordResetRequest {
 interface PasswordResetRateLimitRecord {
 	lastRequestedAt?: unknown;
 }
-
-const getSesClient = (): SESClient => {
-	sesClient ??= createEmailSendClient({
-		credentials,
-		region: SES_REGION,
-	} as SESClientConfig);
-	return sesClient;
-};
 
 const toDate = (value: unknown): Date | undefined => {
 	if (value instanceof Date) return value;
@@ -159,21 +132,7 @@ const sendPasswordResetEmail = async (
 		await recordSimulatedEmail('password-reset', content);
 		return false;
 	}
-	await getSesClient().send(
-		new SendEmailCommand({
-			Destination: { ToAddresses: [emailAddress] },
-			Source: REGISTRATION_EMAIL_SOURCE,
-			ReturnPath: REGISTRATION_EMAIL_RETURN_PATH,
-			Message: {
-				Subject: { Charset: 'UTF-8', Data: content.subject },
-				Body: {
-					Text: { Charset: 'UTF-8', Data: content.text },
-					Html: { Charset: 'UTF-8', Data: content.html },
-				},
-			},
-		}),
-		emailSendOptions(),
-	);
+	await getEmailSendClient().send(emailCommand(emailAddress, content), emailSendOptions());
 	return true;
 };
 

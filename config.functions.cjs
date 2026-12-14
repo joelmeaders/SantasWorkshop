@@ -1,6 +1,6 @@
 const { writeFile } = require('node:fs/promises');
 const path = require('node:path');
-const { loadEnvFiles } = require('./scripts/env-loader.cjs');
+const { loadLocalEnvFiles, configEnvironment, programYear } = require('./scripts/env-loader.cjs');
 const {
 	loadTestMode,
 	applyLoadTestConfiguration,
@@ -52,56 +52,16 @@ const ALL_FUNCTION_ENV_KEYS = [
 const PLACEHOLDER_AWS_CREDENTIAL_PATTERN =
 	/^your-(?:(?:local|test|prod)-)?aws-(?:access-key-id|secret-access-key)$/iu;
 
-const loadLocalEnvFiles = () => {
-	loadEnvFiles([path.resolve(__dirname, '.env')]);
-};
+function parseMode(value) {
+	if (value === 'local') return value;
+	if (!value || value === 'prod' || value === 'production') return 'prod';
+	if (['test', 'qa', 'dev', 'development'].includes(value)) return 'test';
+	throw new Error('Expected Functions config mode to be one of: local, test, qa, dev, development, prod, production.');
+}
 
-const parseMode = (value) => {
-	if (value === 'local') {
-		return 'local';
-	}
-
-	if (!value || value === 'prod' || value === 'production') {
-		return 'prod';
-	}
-
-	if (
-		value === 'test' ||
-		value === 'qa' ||
-		value === 'dev' ||
-		value === 'development'
-	) {
-		return 'test';
-	}
-
-	throw new Error(
-		'Expected Functions config mode to be one of: local, test, qa, dev, development, prod, production.',
-	);
-};
-
-const getModePrefix = (mode) => {
-	if (mode === 'local') {
-		return 'LOCAL';
-	}
-
-	return mode === 'test' ? 'TEST' : 'PROD';
-};
-
-const getEnvValue = (mode, envKey) => {
-	const prefixedEnvKey = `${getModePrefix(mode)}_${envKey}`;
-	return process.env[prefixedEnvKey];
-};
-
-const requireEnvValue = (mode, envKey) => {
-	const value = getEnvValue(mode, envKey);
-	if (!value) {
-		throw new Error(
-			`Missing required environment variable: ${getModePrefix(mode)}_${envKey}`,
-		);
-	}
-
-	return value;
-};
+// Local Functions have their own credentials, independent of the browser's test season.
+const getModePrefix = (mode) => mode === 'local' ? 'LOCAL' : mode === 'test' ? 'TEST' : 'PROD';
+const { getEnvValue, requireEnvValue } = configEnvironment(getModePrefix);
 
 const quoteEnvValue = (value) => JSON.stringify(value);
 
@@ -142,27 +102,10 @@ const buildFunctionsConfig = (mode) => {
 		);
 	}
 
-	const programYear = Number.parseInt(config.SANTASHOP_PROGRAM_YEAR, 10);
-	if (
-		!Number.isInteger(programYear) ||
-		programYear < 2000 ||
-		programYear > 2100
-	) {
-		throw new Error(
-			'SANTASHOP_PROGRAM_YEAR must be a four-digit year between 2000 and 2100.',
-		);
-	}
-
-	const eventYearMatch = /\b(?:20\d{2}|2100)\b/u.exec(
-		config.SANTASHOP_EVENT_DISPLAY_NAME,
-	);
-	if (
-		eventYearMatch &&
-		Number.parseInt(eventYearMatch[0], 10) !== programYear
-	) {
-		throw new Error(
-			'SANTASHOP_EVENT_DISPLAY_NAME year must match SANTASHOP_PROGRAM_YEAR.',
-		);
+	const year = programYear(config.SANTASHOP_PROGRAM_YEAR);
+	const eventYear = /\b(?:20\d{2}|2100)\b/u.exec(config.SANTASHOP_EVENT_DISPLAY_NAME);
+	if (eventYear && Number(eventYear[0]) !== year) {
+		throw new Error('SANTASHOP_EVENT_DISPLAY_NAME year must match SANTASHOP_PROGRAM_YEAR.');
 	}
 
 	for (const key of [
@@ -188,62 +131,32 @@ const renderFunctionsEnvFile = (mode, projectId, config) => {
 	];
 
 	for (const key of ALL_FUNCTION_ENV_KEYS) {
-		const value = config[key];
-		if (value === undefined) {
-			continue;
-		}
-
-		lines.push(`${key}=${quoteEnvValue(value)}`);
+		if (config[key] !== undefined) lines.push(`${key}=${quoteEnvValue(config[key])}`);
 	}
-
-	lines.push('');
-	return lines.join('\n');
+	return lines.join('\n') + '\n';
 };
 
 const getGenerationLogMessage = (mode, projectId, targetPath) =>
 	`Generated Functions env file for ${projectId} (${mode}) at ${targetPath}`;
 
-const generateFunctionsEnvFile = async (mode) => {
+async function generateFunctionsEnvFile(value) {
 	loadLocalEnvFiles();
-
-	const normalizedMode = parseMode(mode);
-	const projectId = FUNCTION_PROJECT_IDS[normalizedMode];
-	const targetPath = path.resolve(
-		__dirname,
-		`santashop-functions/.env.${projectId}`,
-	);
-	const config = buildFunctionsConfig(normalizedMode);
-	const fileContents = renderFunctionsEnvFile(
-		normalizedMode,
-		projectId,
-		config,
-	);
-
-	await writeFile(targetPath, fileContents, 'utf8');
-	console.log(getGenerationLogMessage(normalizedMode, projectId, targetPath));
+	const mode = parseMode(value);
+	const projectId = FUNCTION_PROJECT_IDS[mode];
+	const targetPath = path.resolve(__dirname, `santashop-functions/.env.${projectId}`);
+	await writeFile(targetPath, renderFunctionsEnvFile(mode, projectId, buildFunctionsConfig(mode)), 'utf8');
+	console.log(getGenerationLogMessage(mode, projectId, targetPath));
 	return targetPath;
-};
+}
 
-const main = async () => {
+async function main() {
 	await generateFunctionsEnvFile(process.argv[2]);
-};
+}
 
 module.exports = {
-	FUNCTION_PROJECT_IDS,
-	REQUIRED_FUNCTION_ENV_KEYS,
-	OPTIONAL_FUNCTION_ENV_KEYS,
-	ALL_FUNCTION_ENV_KEYS,
-	loadLocalEnvFiles,
-	parseMode,
-	getModePrefix,
-	getEnvValue,
-	requireEnvValue,
-	quoteEnvValue,
-	buildFunctionsConfig,
-	renderFunctionsEnvFile,
-	getGenerationLogMessage,
-	generateFunctionsEnvFile,
-	main,
+	FUNCTION_PROJECT_IDS, REQUIRED_FUNCTION_ENV_KEYS, OPTIONAL_FUNCTION_ENV_KEYS, ALL_FUNCTION_ENV_KEYS,
+	loadLocalEnvFiles, parseMode, getModePrefix, getEnvValue, requireEnvValue, quoteEnvValue,
+	buildFunctionsConfig, renderFunctionsEnvFile, getGenerationLogMessage, generateFunctionsEnvFile, main,
 };
 
 if (require.main === module) {

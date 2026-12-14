@@ -1,87 +1,26 @@
 const fs = require('node:fs');
 const { writeFile } = require('node:fs/promises');
 const path = require('node:path');
-const { loadEnvFiles } = require('./scripts/env-loader.cjs');
+const { loadLocalEnvFiles, configEnvironment, programYear } = require('./scripts/env-loader.cjs');
 
-const APP_METADATA = {
-	app: {
-		packageJsonPath: path.resolve(__dirname, 'santashop-app/package.json'),
-		configPath: path.resolve(__dirname, 'santashop-app/src/config.ts'),
-		firebaseConfigPath: path.resolve(
-			__dirname,
-			'santashop-app/src/firebase.config.ts',
-		),
-	},
-	admin: {
-		packageJsonPath: path.resolve(
-			__dirname,
-			'santashop-admin/package.json',
-		),
-		configPath: path.resolve(__dirname, 'santashop-admin/src/config.ts'),
-		firebaseConfigPath: path.resolve(
-			__dirname,
-			'santashop-admin/src/firebase.config.ts',
-		),
-	},
-};
+function appPaths(target) {
+	const folder = path.resolve(__dirname, 'santashop-' + target);
+	return {
+		packageJsonPath: path.join(folder, 'package.json'),
+		configPath: path.join(folder, 'src/config.ts'),
+		firebaseConfigPath: path.join(folder, 'src/firebase.config.ts'),
+	};
+}
 
+const APP_METADATA = { app: appPaths('app'), admin: appPaths('admin') };
+const DEFAULT_EMULATOR_PORTS = { auth: 9099, functions: 5001, firestore: 8080, storage: 9199 };
+const development = { production: false, appCheckKey: '2839440c-0a91-4c48-921a-451020157001', appCheckEnabled: false };
 const MODE_METADATA = {
-	dev: {
-		production: false,
-		label: 'DEV',
-		appCheckKey: '2839440c-0a91-4c48-921a-451020157001',
-		appCheckEnabled: true,
-	},
-	local: {
-		production: false,
-		label: 'LOCAL',
-		appCheckKey: '2839440c-0a91-4c48-921a-451020157001',
-		appCheckEnabled: false,
-		emulatorPorts: {
-			auth: 9099,
-			functions: 5001,
-			firestore: 8080,
-			storage: 9199,
-		},
-	},
-	e2e: {
-		production: false,
-		label: 'E2E',
-		appCheckKey: '2839440c-0a91-4c48-921a-451020157001',
-		appCheckEnabled: false,
-		emulatorPorts: {
-			auth: 9099,
-			functions: 5001,
-			firestore: 8180,
-			storage: 9199,
-		},
-	},
-	test: {
-		production: true,
-		label: 'TEST/QA',
-		appCheckKey: '6LfQqwkpAAAAAHyIhwZ4v9ZGl6lMdwzsh_maGnSU',
-		appCheckEnabled: true,
-	},
-	prod: {
-		production: true,
-		label: 'PROD',
-		appCheckKey: '6Lc4vgkpAAAAACOIJc4lTNn4wLzvuJkoz17t_RXH',
-		appCheckEnabled: true,
-	},
-};
-
-const E2E_PORT_ENV_KEYS = {
-	auth: 'E2E_AUTH_PORT',
-	functions: 'E2E_FUNCTIONS_PORT',
-	firestore: 'E2E_FIRESTORE_PORT',
-	storage: 'E2E_STORAGE_PORT',
-};
-
-const DEFAULT_EMULATOR_PORTS = {
-	auth: 9099,
-	functions: 5001,
-	firestore: 8080,
-	storage: 9199,
+	dev: { ...development, label: 'DEV', appCheckEnabled: true },
+	local: { ...development, label: 'LOCAL', emulatorPorts: { ...DEFAULT_EMULATOR_PORTS } },
+	e2e: { ...development, label: 'E2E', emulatorPorts: { ...DEFAULT_EMULATOR_PORTS, firestore: 8180 } },
+	test: { production: true, label: 'TEST/QA', appCheckKey: '6LfQqwkpAAAAAHyIhwZ4v9ZGl6lMdwzsh_maGnSU', appCheckEnabled: true },
+	prod: { production: true, label: 'PROD', appCheckKey: '6Lc4vgkpAAAAACOIJc4lTNn4wLzvuJkoz17t_RXH', appCheckEnabled: true },
 };
 
 const FIREBASE_CONFIG_ENV_KEYS = {
@@ -106,64 +45,19 @@ const LOCAL_FIREBASE_CONFIG = {
 	measurementId: 'G-LOCAL0000',
 };
 
-const loadLocalEnvFiles = () => {
-	loadEnvFiles([
-		path.resolve(__dirname, '.env'),
-	]);
-};
+// Browser builds use the test season for local and emulator modes.
+const getModePrefix = (mode) => mode === 'prod' ? 'PROD' : 'TEST';
+const { getEnvValue, requireEnvValue } = configEnvironment(getModePrefix);
 
-const getModePrefix = (mode) => (mode === 'prod' ? 'PROD' : 'TEST');
+function buildFirebaseClientConfig(mode) {
+	if (mode === 'local' || mode === 'e2e') return LOCAL_FIREBASE_CONFIG;
+	return Object.fromEntries(Object.entries(FIREBASE_CONFIG_ENV_KEYS).map(
+		([field, key]) => [field, requireEnvValue(mode, key)],
+	));
+}
 
-const getEnvValue = (mode, envKey) => {
-	const prefixedEnvKey = `${getModePrefix(mode)}_${envKey}`;
-	return process.env[prefixedEnvKey];
-};
-
-const requireEnvValue = (mode, envKey) => {
-	const value = getEnvValue(mode, envKey);
-	if (!value) {
-		throw new Error(
-			`Missing required environment variable: ${getModePrefix(mode)}_${envKey}`,
-		);
-	}
-
-	return value;
-};
-
-const buildFirebaseClientConfig = (mode) => {
-	if (mode === 'local' || mode === 'e2e') {
-		return LOCAL_FIREBASE_CONFIG;
-	}
-
-	return {
-		apiKey: requireEnvValue(mode, FIREBASE_CONFIG_ENV_KEYS.apiKey),
-		authDomain: requireEnvValue(mode, FIREBASE_CONFIG_ENV_KEYS.authDomain),
-		databaseURL: requireEnvValue(
-			mode,
-			FIREBASE_CONFIG_ENV_KEYS.databaseURL,
-		),
-		projectId: requireEnvValue(mode, FIREBASE_CONFIG_ENV_KEYS.projectId),
-		storageBucket: requireEnvValue(
-			mode,
-			FIREBASE_CONFIG_ENV_KEYS.storageBucket,
-		),
-		messagingSenderId: requireEnvValue(
-			mode,
-			FIREBASE_CONFIG_ENV_KEYS.messagingSenderId,
-		),
-		appId: requireEnvValue(mode, FIREBASE_CONFIG_ENV_KEYS.appId),
-		measurementId: requireEnvValue(
-			mode,
-			FIREBASE_CONFIG_ENV_KEYS.measurementId,
-		),
-	};
-};
-
-const readAppPackageConfig = (target) => {
-	return JSON.parse(
-		fs.readFileSync(APP_METADATA[target].packageJsonPath, 'utf8'),
-	);
-};
+const readAppPackageConfig = (target) =>
+	JSON.parse(fs.readFileSync(APP_METADATA[target].packageJsonPath, 'utf8'));
 
 const parseShopDays = (mode) => {
 	const values = requireEnvValue(mode, 'SANTASHOP_SHOP_DAYS')
@@ -207,138 +101,77 @@ const parseE2ePort = (envKey) => {
 	return port;
 };
 
-const buildE2eEmulatorPorts = () => {
-	const defaults = MODE_METADATA.e2e.emulatorPorts;
-	return Object.fromEntries(
-		Object.entries(E2E_PORT_ENV_KEYS).map(([service, envKey]) => [
-			service,
-			parseE2ePort(envKey) ?? defaults[service],
-		]),
-	);
-};
-
-const buildAppConfig = (target, mode) => {
-	const packageConfig = readAppPackageConfig(target);
-	const modeConfig = MODE_METADATA[mode];
-
-	const programYear = Number.parseInt(
-		requireEnvValue(mode, 'SANTASHOP_PROGRAM_YEAR'),
-		10,
-	);
-	if (
-		!Number.isInteger(programYear) ||
-		programYear < 2000 ||
-		programYear > 2100
-	) {
-		throw new Error(
-			'SANTASHOP_PROGRAM_YEAR must be a four-digit year between 2000 and 2100.',
-		);
-	}
-	const shopDays = parseShopDays(mode);
-
+function buildAppConfig(target, mode) {
+	const { name, version } = readAppPackageConfig(target);
+	const { production, label, appCheckKey, appCheckEnabled, emulatorPorts } = MODE_METADATA[mode];
+	const ports = mode === 'e2e'
+		? Object.fromEntries(Object.entries(emulatorPorts).map(([service, port]) => [
+			service, parseE2ePort(`E2E_${service.toUpperCase()}_PORT`) ?? port,
+		]))
+		: emulatorPorts ?? DEFAULT_EMULATOR_PORTS;
 	return {
-		production: modeConfig.production,
-		label: modeConfig.label,
-		name: packageConfig.name,
-		version: packageConfig.version,
-		appCheckKey: modeConfig.appCheckKey,
-		appCheckEnabled: modeConfig.appCheckEnabled,
-		programYear,
-		shopDays,
-		emulatorPorts:
-			mode === 'e2e'
-				? buildE2eEmulatorPorts()
-				: modeConfig.emulatorPorts ?? DEFAULT_EMULATOR_PORTS,
+		production, label, name, version, appCheckKey, appCheckEnabled,
+		programYear: programYear(requireEnvValue(mode, 'SANTASHOP_PROGRAM_YEAR')),
+		shopDays: parseShopDays(mode),
+		emulatorPorts: ports,
 	};
-};
+}
 
-const renderAppConfigModule = (appConfig) =>
-	`// This file is auto-generated by config.firebase.cjs.\n// Do not edit this file manually.\n\nexport const config = {\n\tproduction: ${appConfig.production},\n\tlabel: ${JSON.stringify(appConfig.label)},\n\tname: ${JSON.stringify(appConfig.name)},\n\tversion: ${JSON.stringify(appConfig.version)},\n\tappCheckKey: ${JSON.stringify(appConfig.appCheckKey)},\n\tappCheckEnabled: ${appConfig.appCheckEnabled},\n\tprogramYear: ${appConfig.programYear},\n\tshopDays: ${JSON.stringify(appConfig.shopDays)},\n\temulatorPorts: {\n\t\tauth: ${appConfig.emulatorPorts.auth},\n\t\tfunctions: ${appConfig.emulatorPorts.functions},\n\t\tfirestore: ${appConfig.emulatorPorts.firestore},\n\t\tstorage: ${appConfig.emulatorPorts.storage},\n\t},\n};\n`;
+function renderModule(name, fields) {
+	return [
+		'// This file is auto-generated by config.firebase.cjs.',
+		'// Do not edit this file manually.', '',
+		`export const ${name} = {`, ...fields, '};', '',
+	].join('\n');
+}
 
-const renderFirebaseConfigModule = (firebaseConfig) =>
-	`// This file is auto-generated by config.firebase.cjs.\n// Do not edit this file manually.\n\nexport const firebaseConfig = {\n\tapiKey: ${JSON.stringify(firebaseConfig.apiKey)},\n\tauthDomain: ${JSON.stringify(firebaseConfig.authDomain)},\n\tdatabaseURL: ${JSON.stringify(firebaseConfig.databaseURL)},\n\tprojectId: ${JSON.stringify(firebaseConfig.projectId)},\n\tstorageBucket: ${JSON.stringify(firebaseConfig.storageBucket)},\n\tmessagingSenderId: ${JSON.stringify(firebaseConfig.messagingSenderId)},\n\tappId: ${JSON.stringify(firebaseConfig.appId)},\n\tmeasurementId: ${JSON.stringify(firebaseConfig.measurementId)},\n};\n`;
+const renderFields = (object, keys) => keys.map((key) => `\t${key}: ${JSON.stringify(object[key])},`);
 
-const parseFirebaseConfigTarget = (value) => {
-	if (value === 'app' || value === 'admin') {
-		return value;
-	}
+const renderAppConfigModule = (config) => renderModule('config', [
+	...renderFields(config, [
+		'production', 'label', 'name', 'version', 'appCheckKey', 'appCheckEnabled', 'programYear', 'shopDays',
+	]),
+	'\temulatorPorts: {',
+	...renderFields(config.emulatorPorts, Object.keys(DEFAULT_EMULATOR_PORTS)).map((line) => '\t' + line),
+	'\t},',
+]);
 
-	throw new Error(
-		'Expected Firebase config target to be either "app" or "admin".',
-	);
-};
+const renderFirebaseConfigModule = (config) =>
+	renderModule('firebaseConfig', renderFields(config, Object.keys(FIREBASE_CONFIG_ENV_KEYS)));
 
-const parseFirebaseConfigMode = (value) => {
-	if (value === 'dev' || value === 'development') {
-		return 'dev';
-	}
+function parseFirebaseConfigTarget(value) {
+	if (value === 'app' || value === 'admin') return value;
+	throw new Error('Expected Firebase config target to be either "app" or "admin".');
+}
 
-	if (value === 'local') {
-		return 'local';
-	}
+function parseFirebaseConfigMode(value) {
+	if (!value || value === 'production') return 'prod';
+	if (value === 'development') return 'dev';
+	if (value === 'qa') return 'test';
+	if (typeof value === 'string' && Object.hasOwn(MODE_METADATA, value)) return value;
+	throw new Error('Expected Firebase config mode to be one of: dev, development, local, e2e, test, qa, prod, production.');
+}
 
-	if (value === 'e2e') {
-		return 'e2e';
-	}
-
-	if (!value || value === 'prod' || value === 'production') {
-		return 'prod';
-	}
-
-	if (value === 'test' || value === 'qa') {
-		return 'test';
-	}
-
-	throw new Error(
-		'Expected Firebase config mode to be one of: dev, development, local, e2e, test, qa, prod, production.',
-	);
-};
-
-const generateFirebaseConfigModule = async (target, mode) => {
+async function generateFirebaseConfigModule(target, mode) {
 	loadLocalEnvFiles();
+	const { configPath, firebaseConfigPath } = APP_METADATA[target];
+	const app = renderAppConfigModule(buildAppConfig(target, mode));
+	const client = renderFirebaseConfigModule(buildFirebaseClientConfig(mode));
+	await writeFile(configPath, app, 'utf8');
+	await writeFile(firebaseConfigPath, client, 'utf8');
+	console.log(`Generated app config for ${target} (${mode}) at ${configPath}`);
+	console.log(`Generated Firebase config module for ${target} (${mode}) at ${firebaseConfigPath}`);
+}
 
-	const appConfigPath = APP_METADATA[target].configPath;
-	const firebaseConfigPath = APP_METADATA[target].firebaseConfigPath;
-	const appConfig = buildAppConfig(target, mode);
-	const firebaseConfig = buildFirebaseClientConfig(mode);
-	const appConfigContents = renderAppConfigModule(appConfig);
-	const firebaseConfigContents = renderFirebaseConfigModule(firebaseConfig);
-
-	await writeFile(appConfigPath, appConfigContents, 'utf8');
-	await writeFile(firebaseConfigPath, firebaseConfigContents, 'utf8');
-	console.log(
-		`Generated app config for ${target} (${mode}) at ${appConfigPath}`,
-	);
-	console.log(
-		`Generated Firebase config module for ${target} (${mode}) at ${firebaseConfigPath}`,
-	);
-};
-
-const main = async () => {
-	const target = parseFirebaseConfigTarget(process.argv[2]);
-	const mode = parseFirebaseConfigMode(process.argv[3]);
-	await generateFirebaseConfigModule(target, mode);
-};
+async function main() {
+	await generateFirebaseConfigModule(parseFirebaseConfigTarget(process.argv[2]), parseFirebaseConfigMode(process.argv[3]));
+}
 
 module.exports = {
-	APP_METADATA,
-	MODE_METADATA,
-	FIREBASE_CONFIG_ENV_KEYS,
-	LOCAL_FIREBASE_CONFIG,
-	loadLocalEnvFiles,
-	getModePrefix,
-	getEnvValue,
-	requireEnvValue,
-	buildFirebaseClientConfig,
-	readAppPackageConfig,
-	parseShopDays,
-	buildAppConfig,
-	renderAppConfigModule,
-	renderFirebaseConfigModule,
-	parseFirebaseConfigTarget,
-	parseFirebaseConfigMode,
-	generateFirebaseConfigModule,
-	main,
+	APP_METADATA, MODE_METADATA, FIREBASE_CONFIG_ENV_KEYS, LOCAL_FIREBASE_CONFIG,
+	loadLocalEnvFiles, getModePrefix, getEnvValue, requireEnvValue, buildFirebaseClientConfig, readAppPackageConfig,
+	parseShopDays, buildAppConfig, renderAppConfigModule, renderFirebaseConfigModule, parseFirebaseConfigTarget,
+	parseFirebaseConfigMode, generateFirebaseConfigModule, main,
 };
 
 if (require.main === module) {

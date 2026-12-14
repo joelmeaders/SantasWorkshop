@@ -1,4 +1,5 @@
 const fs = require('node:fs');
+const path = require('node:path');
 
 const ENV_LINE_PATTERN = /^([A-Za-z_]\w*)=(.*)$/u;
 
@@ -45,9 +46,27 @@ const loadEnvFiles = (filePaths, env = process.env) => {
 	}
 };
 
+const loadLocalEnvFiles = () => loadEnvFile(path.resolve(__dirname, '../.env'));
+
+function configEnvironment(prefix) {
+	const getEnvValue = (mode, key) => process.env[`${prefix(mode)}_${key}`];
+	const requireEnvValue = (mode, key) => {
+		const value = getEnvValue(mode, key);
+		if (!value) throw new Error(`Missing required environment variable: ${prefix(mode)}_${key}`);
+		return value;
+	};
+	return { getEnvValue, requireEnvValue };
+}
+
+function programYear(value) {
+	const year = Number.parseInt(value, 10);
+	if (!Number.isInteger(year) || year < 2000 || year > 2100) {
+		throw new Error('SANTASHOP_PROGRAM_YEAR must be a four-digit year between 2000 and 2100.');
+	}
+	return year;
+}
+
 module.exports = {
-	ENV_LINE_PATTERN,
-	unquote,
-	loadEnvFile,
-	loadEnvFiles,
+	ENV_LINE_PATTERN, unquote, loadEnvFile, loadEnvFiles,
+	loadLocalEnvFiles, configEnvironment, programYear,
 };

@@ -1,12 +1,32 @@
 import {
 	addDoc, collection, deleteDoc, doc, onSnapshot, query as createQuery, setDoc,
-	type CollectionReference, type DocumentData, type DocumentReference, type DocumentSnapshot,
+	type CollectionReference, type Firestore, type FirestoreSettings, type DocumentData, type DocumentReference, type DocumentSnapshot,
 	type Query, type QueryConstraint, type QuerySnapshot, type SetOptions, type Timestamp,
 } from 'firebase/firestore';
 import { map, type Observable } from 'rxjs';
 import { Injectable, NgZone, inject } from '@angular/core';
 import { FIREBASE_FIRESTORE } from '../tokens';
 import { firebaseEvents } from './firebase-events';
+import type { FirebaseApp } from 'firebase/app';
+import type { ShopConfig } from '../app-runtime';
+
+export interface FullFirestoreDependencies {
+	connectFirestoreEmulator(firestore: Firestore, host: string, port: number): void;
+	getFirestore(app: FirebaseApp): Firestore;
+	/** Only the staff emulator uses a dedicated long-polling client. */
+	initializeFirestore?(app: FirebaseApp, settings: FirestoreSettings): Firestore;
+}
+
+export function initializeFullFirestore(
+	app: FirebaseApp, config: ShopConfig, sdk: FullFirestoreDependencies,
+): Firestore {
+	if (config.production) return sdk.getFirestore(app);
+	const firestore = sdk.initializeFirestore
+		? sdk.initializeFirestore(app, { experimentalForceLongPolling: true })
+		: sdk.getFirestore(app);
+	sdk.connectFirestoreEmulator(firestore, '127.0.0.1', config.emulatorPorts.firestore);
+	return firestore;
+}
 
 // A model Date may be a Firestore timestamp at the wire boundary.
 export const timestampDateFix = (date: Date): Date =>

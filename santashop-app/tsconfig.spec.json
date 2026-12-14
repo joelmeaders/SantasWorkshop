@@ -6,8 +6,8 @@
 		"outDir": "../out-tsc/spec",
 		"paths": {
 			"@santashop/models": ["dist/@santashop/models"],
-			"@santashop/core": ["dist/@santashop/core"],
-			"@santashop/core/customer": ["santashop-core/src/index.ts"],
+			"@santashop/core": ["santashop-core/src/index.ts"],
+			"@santashop/core/customer": ["santashop-core/src/customer.ts"],
 			"test-helpers/*": ["test-helpers/*"]
 		},
 		"types": ["vitest/globals"]

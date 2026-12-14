@@ -5,6 +5,7 @@ import {
 	FIREBASE_FIRESTORE,
 	FireRepoLite,
 	FirestoreWrapper,
+	initializeFullFirestore,
 } from '@santashop/core/admin/firestore';
 import {
 	connectFirestoreEmulator,
@@ -17,7 +18,6 @@ import { StaffService } from './pages/admin/users/staff.service';
 import { DateTimeModalService } from './shared/components/date-time-modal/date-time-modal.service';
 import { LookupService } from './shared/services/lookup.service';
 import { ScanRiskService } from './shared/services/scan-risk.service';
-import { initializeAdminFirestore } from './initialize-admin-firestore';
 import {
 	ADMIN_FIRESTORE_LITE,
 	AdminReadRepository,
@@ -50,7 +50,7 @@ export const ADMIN_FIRESTORE_ROUTE_PROVIDERS: Provider[] = [
 	{
 		provide: FIREBASE_FIRESTORE,
 		useFactory: () =>
-			initializeAdminFirestore(inject(FIREBASE_APP), config, {
+			initializeFullFirestore(inject(FIREBASE_APP), config, {
 				connectFirestoreEmulator,
 				getFirestore,
 				initializeFirestore,

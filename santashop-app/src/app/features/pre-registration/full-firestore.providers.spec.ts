@@ -5,7 +5,7 @@ import type { CustomerAppConfig } from '../../core/tokens/customer-runtime.token
 import {
 	initializeFullFirestore,
 	type FullFirestoreDependencies,
-} from './initialize-full-firestore';
+} from '@santashop/core';
 
 const config = (production: boolean): CustomerAppConfig => ({
 	appCheckEnabled: false,

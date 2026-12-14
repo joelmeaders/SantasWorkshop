@@ -3,9 +3,9 @@ import type { Firestore } from 'firebase/firestore';
 import { describe, expect, it, vi } from 'vitest';
 import type { AdminBootstrapConfig } from '../bootstrap-admin';
 import {
-	initializeAdminFirestore,
-	type AdminFirestoreDependencies,
-} from './initialize-admin-firestore';
+	initializeFullFirestore,
+	type FullFirestoreDependencies,
+} from '@santashop/core/admin/firestore';
 
 const config = (production: boolean): AdminBootstrapConfig => ({
 	appCheckEnabled: false,
@@ -23,19 +23,19 @@ const config = (production: boolean): AdminBootstrapConfig => ({
 
 const createDependencies = (
 	firestore: Firestore,
-): AdminFirestoreDependencies => ({
+): FullFirestoreDependencies => ({
 	connectFirestoreEmulator: vi.fn(),
 	getFirestore: vi.fn().mockReturnValue(firestore),
 	initializeFirestore: vi.fn().mockReturnValue(firestore),
 });
 
-describe('initializeAdminFirestore', () => {
+describe('initializeFullFirestore', () => {
 	it('initializes the deferred local client with long polling and the configured emulator', () => {
 		const firestore = {} as Firestore;
 		const dependencies = createDependencies(firestore);
 		const app = {} as FirebaseApp;
 
-		expect(initializeAdminFirestore(app, config(false), dependencies)).toBe(
+		expect(initializeFullFirestore(app, config(false), dependencies)).toBe(
 			firestore,
 		);
 		expect(dependencies.initializeFirestore).toHaveBeenCalledWith(app, {
@@ -54,7 +54,7 @@ describe('initializeAdminFirestore', () => {
 		const dependencies = createDependencies(firestore);
 		const app = {} as FirebaseApp;
 
-		expect(initializeAdminFirestore(app, config(true), dependencies)).toBe(
+		expect(initializeFullFirestore(app, config(true), dependencies)).toBe(
 			firestore,
 		);
 		expect(dependencies.getFirestore).toHaveBeenCalledWith(app);

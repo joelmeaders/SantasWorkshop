@@ -9,7 +9,7 @@
 		"inlineSources": true,
 		"paths": {
 			"@santashop/models": ["dist/@santashop/models"],
-			"@santashop/core": ["dist/@santashop/core"],
+			"@santashop/core": ["santashop-core/src/index.ts"],
 			"@santashop/core/customer": ["santashop-core/src/customer.ts"]
 		}
 	},

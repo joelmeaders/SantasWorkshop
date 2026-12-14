@@ -116,11 +116,11 @@ async function openClient(browser, origin, application, initial) {
 	const password = page.locator(admin ? '#adminSignInPassword input' : '#signInPassword input');
 	await page.goto(origin + (admin ? '/' : '/?mode=sign-in'), { waitUntil: 'domcontentloaded' });
 	await email.waitFor();
-	await page.waitForFunction(async () => (await navigator.serviceWorker.getRegistration())?.active?.state === 'activated');
-	// A claimed tab has a controller, but Angular assigns its version on a controlled request.
-	await page.reload({ waitUntil: 'domcontentloaded' });
+	// Wait for this tab to be claimed before navigating. A registration alone can leave it uncontrolled.
+	await page.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated');
+	const navigation = await page.reload({ waitUntil: 'domcontentloaded' });
+	assert.ok(navigation?.fromServiceWorker(), 'Expected Angular to assign this tab a version on navigation');
 	await email.waitFor();
-	await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
 	return { page, email, password, main: await mainBundle(page, initial) };
 }
 
@@ -162,7 +162,7 @@ async function verify(application, initial, next) {
 			openClient(browser, server.origin, application, initial),
 		]);
 		const email = 'state-preservation@example.test';
-		const password = 'state-value-123';
+		const password = crypto.randomUUID().slice(0, 15);
 		await later.email.fill(email);
 		await later.password.fill(password);
 		await checkProbes(server, later.page, 'one');

@@ -166,12 +166,9 @@ function intersection(
 	return matches;
 }
 
-function compare(
-	left: PreparedRegistration,
-	right: PreparedRegistration,
-	leftNames: ReadonlyMap<string, PreparedChild[]>,
-	rightNames: ReadonlyMap<string, PreparedChild[]>,
-): MatchEvidence {
+function compare(left: PreparedRegistration, right: PreparedRegistration): MatchEvidence {
+	const leftNames = rosterByFirst(left.children);
+	const rightNames = rosterByFirst(right.children);
 	let firstNameMatches = 0;
 	let exactDateMatches = 0;
 	let fullNameMatches = 0;
@@ -280,6 +277,48 @@ export function registrationReviewCaseId(
 	return pairId(season, orderedPair(left, right));
 }
 
+/** One entry per first name and family, including the number of children with that name. */
+export type ReviewRosterIndex = Map<string, Map<PreparedRegistration, number>>;
+
+export function indexReviewRoster(index: ReviewRosterIndex, registration: PreparedRegistration): void {
+	for (const { first } of registration.children) {
+		if (!first) continue;
+		const families = index.get(first) ?? new Map<PreparedRegistration, number>();
+		families.set(registration, (families.get(registration) ?? 0) + 1);
+		index.set(first, families);
+	}
+}
+
+// The smallest qualifying pair has two matching children. Count each child at most once.
+export function reviewCandidates(index: ReviewRosterIndex, changed: PreparedRegistration): PreparedRegistration[] {
+	const overlap = new Map<PreparedRegistration, number>();
+	for (const [first, children] of rosterByFirst(changed.children)) {
+		for (const [other, count] of index.get(first) ?? []) {
+			if (other.id === changed.id || other.accountId === changed.accountId) continue;
+			const matches = Math.min(children.length, count);
+			overlap.set(other, (overlap.get(other) ?? 0) + matches);
+		}
+	}
+	return [...overlap].filter(([, count]) => count >= 2).map(([row]) => row);
+}
+
+export function reviewPair(
+	changed: PreparedRegistration, other: PreparedRegistration, at: string, knownCaseIds?: ReadonlySet<string>,
+): ReviewCase | undefined {
+	const { season } = changed;
+	const registrations = orderedPair(changed.id, other.id);
+	const id = pairId(season, registrations);
+	if (knownCaseIds?.has(id)) return;
+	const [left, right] = registrations[0] === changed.id ? [changed, other] : [other, changed];
+	const evidence = compare(left, right);
+	const tier = selectTier(evidence);
+	if (!tier) return;
+	return {
+		id, season, registrations, tier, evidence,
+		status: 'new', lastActionAt: at, history: [{ type: 'flagged', at }],
+	};
+}
+
 // Only changed records drive matching. Already flagged families stay in the
 // compact index so a genuinely new registration can still match their roster.
 export function detectRegistrationReviewPairs({
@@ -296,68 +335,17 @@ export function detectRegistrationReviewPairs({
 	at: string;
 }): ReviewCase[] {
 	if (changedIds.size === 0) return [];
-	const byFirst = new Map<string, PreparedRegistration[]>();
-	const active = population.filter((r) => r.active && r.season === season);
-	const rosters = new Map(
-		active.map((r) => [r.id, rosterByFirst(r.children)]),
-	);
-	for (const registration of active) {
-		for (const first of rosters.get(registration.id)?.keys() ?? []) {
-			const matches = byFirst.get(first) ?? [];
-			matches.push(registration);
-			byFirst.set(first, matches);
-		}
-	}
+	const active = population.filter((row) => row.active && row.season === season);
+	const index: ReviewRosterIndex = new Map();
+	for (const row of active) indexReviewRoster(index, row);
 
 	const cases: ReviewCase[] = [];
 	for (const changed of active) {
 		if (!changedIds.has(changed.id)) continue;
-		const names = rosters.get(changed.id) ?? new Map();
-		const candidates = new Map<PreparedRegistration, number>();
-		for (const [first, leftGroup] of names) {
-			for (const other of byFirst.get(first) ?? []) {
-				if (
-					other.id === changed.id ||
-					other.accountId === changed.accountId ||
-					(changedIds.has(other.id) && other.id < changed.id)
-				)
-					continue;
-				const rightGroup = rosters.get(other.id)?.get(first);
-				if (!rightGroup) continue;
-				candidates.set(
-					other,
-					(candidates.get(other) ?? 0) +
-						Math.min(leftGroup.length, rightGroup.length),
-				);
-			}
-		}
-		for (const [other, possible] of candidates) {
-			if (possible < 2) continue;
-			const registrations = orderedPair(changed.id, other.id);
-			const id = pairId(season, registrations);
-			if (knownCaseIds.has(id)) continue;
-			const [left, right] =
-				registrations[0] === changed.id
-					? [changed, other]
-					: [other, changed];
-			const evidence = compare(
-				left,
-				right,
-				rosters.get(left.id) ?? new Map(),
-				rosters.get(right.id) ?? new Map(),
-			);
-			const tier = selectTier(evidence);
-			if (!tier) continue;
-			cases.push({
-				id,
-				season,
-				registrations,
-				tier,
-				evidence,
-				status: 'new',
-				lastActionAt: at,
-				history: [{ type: 'flagged', at }],
-			});
+		for (const other of reviewCandidates(index, changed)) {
+			if (changedIds.has(other.id) && other.id < changed.id) continue;
+			const review = reviewPair(changed, other, at, knownCaseIds);
+			if (review) cases.push(review);
 		}
 	}
 	return cases.sort(compareReviewPriority);

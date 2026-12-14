@@ -4,12 +4,12 @@ import {
 	FieldValue,
 	getFirestore,
 	Timestamp,
-	type DocumentSnapshot,
+	type DocumentSnapshot, type DocumentReference, type Query, type Transaction,
 	type Firestore,
 } from 'firebase-admin/firestore';
 import { COLLECTION_SCHEMA } from '../models';
 import {
-	detectRegistrationReviewPairs,
+	compareReviewPriority, indexReviewRoster, reviewCandidates, reviewPair, type ReviewRosterIndex,
 	prepareTransientReviewRegistration,
 	type PreparedRegistration,
 	type ReviewRegistration,
@@ -27,7 +27,7 @@ const WORK_BUDGET_MS = 300_000;
 const TRANSACTION_OPTIONS = { maxAttempts: 3 };
 
 type CandidateIndex = {
-	byName: ReadonlyMap<string, readonly PreparedRegistration[]>;
+	byName: ReviewRosterIndex;
 	readTime: Timestamp;
 };
 
@@ -149,12 +149,7 @@ function prepareRoster(
 	const registration = prepareTransientReviewRegistration(source);
 	return {
 		...registration,
-		children: [...registration.children].sort((a, b) =>
-			Buffer.compare(
-				Buffer.from(JSON.stringify(a)),
-				Buffer.from(JSON.stringify(b)),
-			),
-		),
+		children: [...registration.children].sort((a, b) => compareBytes(JSON.stringify(a), JSON.stringify(b))),
 	};
 }
 
@@ -175,62 +170,51 @@ async function loadCandidateIndex(
 			'zipCode',
 		)
 		.get();
-	const byName = new Map<string, PreparedRegistration[]>();
+	const byName: ReviewRosterIndex = new Map();
 	for (const row of population.docs) {
 		const registration = prepareRoster(row, season);
-		if (!registration) continue;
-		for (const first of new Set(
-			registration.children.map(({ first }) => first).filter(Boolean),
-		)) {
-			const candidates = byName.get(first) ?? [];
-			candidates.push(registration);
-			byName.set(first, candidates);
-		}
+		if (registration) indexReviewRoster(byName, registration);
 	}
 	return { byName, readTime: population.readTime };
 }
 
-function nextCandidatePage(
-	index: CandidateIndex,
-	registration: PreparedRegistration,
-	after: string | undefined,
-): PreparedRegistration[] {
-	const names = new Map<string, number>();
-	for (const child of registration.children) {
-		if (child.first)
-			names.set(child.first, (names.get(child.first) ?? 0) + 1);
+// Keep Firestore's UTF-8 document order for the cursor, independent of the display sort.
+function compareBytes(left: string, right: string): number {
+	return Buffer.compare(Buffer.from(left), Buffer.from(right));
+}
+
+function pendingRosters(root: DocumentReference, cutoff: Timestamp): Query {
+	return root.collection('pendingRosters').where('queuedAt', '<=', cutoff).orderBy('queuedAt').limit(1);
+}
+
+async function createMatchingCases(
+	transaction: Transaction, root: DocumentReference, registration: PreparedRegistration,
+	candidates: PreparedRegistration[], at: string,
+): Promise<number> {
+	const proposals = candidates.map((candidate) => reviewPair(registration, candidate, at))
+		.filter((review) => review !== undefined).sort(compareReviewPriority);
+	if (!proposals.length) return 0;
+	const cases = root.collection('cases');
+	const known = await transaction.getAll(...proposals.map(({ id }) => cases.doc(id)), { fieldMask: [] });
+	const fresh = proposals.filter((_, i) => !known[i]?.exists);
+	if (!fresh.length) return 0;
+
+	// Recheck only new matches. A candidate could have changed or canceled before its delta arrived.
+	const registrations = root.firestore.collection(COLLECTION_SCHEMA.registrations);
+	const byId = new Map(candidates.map((row) => [row.id, JSON.stringify(row)]));
+	const byShopper = new Map(fresh.map((review) => {
+		const [left, right] = review.registrations;
+		return [left === registration.id ? right : left, review];
+	}));
+	const live = await transaction.getAll(...Array.from(byShopper.keys(), (id) => registrations.doc(id)));
+	let created = 0;
+	for (const snapshot of live) {
+		const review = byShopper.get(snapshot.id);
+		if (!review || JSON.stringify(prepareRoster(snapshot, registration.season)) !== byId.get(snapshot.id)) continue;
+		transaction.create(cases.doc(review.id), makeStoredReviewCase(review));
+		created++;
 	}
-	const candidates = new Map<string, PreparedRegistration>();
-	for (const name of names.keys()) {
-		for (const candidate of index.byName.get(name) ?? []) {
-			if (
-				candidate.id === registration.id ||
-				(after &&
-					Buffer.compare(
-						Buffer.from(candidate.id),
-						Buffer.from(after),
-					) <= 0)
-			)
-				continue;
-			candidates.set(candidate.id, candidate);
-		}
-	}
-	// No pair with fewer than two shared first names can be classified.
-	return [...candidates.values()]
-		.filter((candidate) => {
-			const remaining = new Map(names);
-			let overlap = 0;
-			for (const { first } of candidate.children) {
-				const count = remaining.get(first) ?? 0;
-				if (count > 0) {
-					if (++overlap >= 2) return true;
-					remaining.set(first, count - 1);
-				}
-			}
-			return false;
-		})
-		.sort((a, b) => Buffer.compare(Buffer.from(a.id), Buffer.from(b.id)))
-		.slice(0, CANDIDATE_PAGE_SIZE + 1);
+	return created;
 }
 
 async function runNightlyStep(
@@ -243,15 +227,7 @@ async function runNightlyStep(
 	const root = getRegistrationReviewSeason(db, season);
 	const registrations = db.collection(COLLECTION_SCHEMA.registrations);
 	return db.runTransaction(async (transaction) => {
-		const [pending] = (
-			await transaction.get(
-				root
-					.collection('pendingRosters')
-					.where('queuedAt', '<=', cutoff)
-					.orderBy('queuedAt')
-					.limit(1),
-			)
-		).docs;
+		const [pending] = (await transaction.get(pendingRosters(root, cutoff))).docs;
 		if (!pending) return undefined;
 
 		const projectionRef = root.collection('rosterIndex').doc(pending.id);
@@ -287,57 +263,11 @@ async function runNightlyStep(
 
 		const marker = pending.data() as PendingRoster;
 		const after = marker.revision === revision ? marker.after : undefined;
-		const candidates = nextCandidatePage(index, registration, after);
+		const candidates = reviewCandidates(index.byName, registration)
+			.filter((row) => !after || compareBytes(row.id, after) > 0)
+			.sort((a, b) => compareBytes(a.id, b.id));
 		const records = candidates.slice(0, CANDIDATE_PAGE_SIZE);
-		const cases = root.collection('cases');
-		const proposals = detectRegistrationReviewPairs({
-			season,
-			changedIds: new Set([pending.id]),
-			population: [registration, ...records],
-			knownCaseIds: new Set(),
-			at,
-		});
-		// Most candidate rosters share a name but do not classify as matches.
-		// Do not spend a case lookup on those non-matches.
-		const known = proposals.length
-			? await transaction.getAll(
-					...proposals.map(({ id }) => cases.doc(id)),
-					{ fieldMask: [] },
-				)
-			: [];
-		const newCases = proposals.filter((_, index) => !known[index]?.exists);
-
-		// A candidate could have changed or canceled before its delta was
-		// delivered. Reread only new matches from the canonical collection.
-		const byId = new Map(
-			records.map((row) => [row.id, JSON.stringify(row)]),
-		);
-		const otherIds = newCases.map((review) =>
-			review.registrations.find((id) => id !== pending.id)!,
-		);
-		const live = otherIds.length
-			? await transaction.getAll(
-					...otherIds.map((id) => registrations.doc(id)),
-				)
-			: [];
-		const current = new Set(
-			live
-				.filter(
-					(doc) =>
-						JSON.stringify(prepareRoster(doc, season)) ===
-						byId.get(doc.id),
-				)
-				.map(({ id }) => id),
-		);
-		const confirmed = newCases.filter((_, index) =>
-			current.has(otherIds[index]),
-		);
-		for (const review of confirmed)
-			transaction.create(
-				cases.doc(review.id),
-				makeStoredReviewCase(review),
-			);
-
+		const created = await createMatchingCases(transaction, root, registration, records, at);
 		if (candidates.length > CANDIDATE_PAGE_SIZE) {
 			transaction.update(pending.ref, {
 				revision,
@@ -349,7 +279,7 @@ async function runNightlyStep(
 			});
 			transaction.delete(pending.ref);
 		}
-		return { created: confirmed.length };
+		return { created };
 	}, TRANSACTION_OPTIONS);
 }
 
@@ -363,12 +293,7 @@ export async function runRegistrationReviewNightly(
 	const at = cutoff.toISOString();
 	const highWater = Timestamp.fromDate(cutoff);
 	const deadline = Date.now() + WORK_BUDGET_MS;
-	const pending = await getRegistrationReviewSeason(db, season)
-		.collection('pendingRosters')
-		.where('queuedAt', '<=', highWater)
-		.orderBy('queuedAt')
-		.limit(1)
-		.get();
+	const pending = await pendingRosters(getRegistrationReviewSeason(db, season), highWater).get();
 	if (pending.empty) return { steps: 0, created: 0, mayHaveMore: false };
 	const index = await loadCandidateIndex(db, season);
 	let steps = 0;

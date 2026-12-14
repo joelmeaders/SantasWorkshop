@@ -1,5 +1,5 @@
 import {
-	AfterViewInit, ChangeDetectionStrategy, Component, OnDestroy, PLATFORM_ID, computed, effect, inject, signal, viewChild,
+	AfterViewInit, ChangeDetectionStrategy, Component, DestroyRef, PLATFORM_ID, computed, effect, inject, signal, viewChild,
 } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -22,7 +22,21 @@ import { ScheduleCardComponent } from './schedule-card/schedule-card.component';
 import { WaitingListComponent } from '../../waiting-list/waiting-list.component';
 import { EmailUpdateRequest, SubmitCardComponent } from './submit-card/submit-card.component';
 
+const savedMessages = {
+	child_save: 'OVERVIEW.CHILD_SAVED',
+	child_remove: 'OVERVIEW.CHILD_REMOVED',
+	appointment_select: 'OVERVIEW.APPOINTMENT_SAVED',
+	email_update: 'OVERVIEW.EMAIL_UPDATED',
+	registration_submit: 'OVERVIEW.REGISTRATION_SUBMITTED',
+	registration_review: undefined,
+};
+
 @Component({
+	host: {
+		'(window:hashchange)': 'focusHashSection()',
+		'(document:visibilitychange)': 'resumeReview()',
+		'(window:online)': 'resumeReview()',
+	},
 	selector: 'app-overview',
 	templateUrl: './overview.page.html',
 	styleUrls: ['./overview.page.scss'],
@@ -32,7 +46,8 @@ import { EmailUpdateRequest, SubmitCardComponent } from './submit-card/submit-ca
 		IonContent, IonGrid, IonRow, IonCol, IonButton, IonIcon, TranslateModule,
 	],
 })
-export class OverviewPage implements AfterViewInit, OnDestroy {
+export class OverviewPage implements AfterViewInit {
+	private readonly destroyRef = inject(DestroyRef);
 	private readonly registration = inject(PreRegistrationService);
 	private readonly authService = inject(AuthService);
 	private readonly emailRecovery = inject(EmailChangeRecoveryService);
@@ -58,18 +73,13 @@ export class OverviewPage implements AfterViewInit, OnDestroy {
 	public readonly isSaving = signal(false);
 	public readonly reviewing = signal(false);
 	private readonly slotRefresh = new BehaviorSubject<void>(undefined);
-	private pendingCompletionId?: string;
-	private completionUid?: string;
+	private pendingCompletion?: { identity: string | undefined; mutationId: string };
+	private reviewVersion = 0;
 
 	constructor() {
 		addIcons({ alertCircleOutline });
 		effect(() => {
-			const uid = this.userRegistration()?.uid;
-			if (uid !== this.completionUid) {
-				this.completionUid = uid;
-				this.pendingCompletionId = undefined;
-			}
-			if (this.registrationSubmitted() && this.pendingCompletionId) void this.showConfirmation();
+			if (this.registrationSubmitted()) void this.showConfirmation();
 		});
 	}
 
@@ -97,149 +107,114 @@ export class OverviewPage implements AfterViewInit, OnDestroy {
 	);
 
 	public ngAfterViewInit(): void {
-		if (!isPlatformBrowser(this.platformId)) return;
-		window.addEventListener('hashchange', this.focusHashSection);
-		document.addEventListener('visibilitychange', this.resumeReview);
-		window.addEventListener('online', this.resumeReview);
-		this.focusHashSection();
+		if (isPlatformBrowser(this.platformId)) this.focusHashSection();
 	}
 
 	public ionViewWillEnter(): void {
+		this.reviewVersion++;
 		this.reviewing.set(false);
 	}
 
-	public ngOnDestroy(): void {
-		if (isPlatformBrowser(this.platformId)) {
-			window.removeEventListener('hashchange', this.focusHashSection);
-			document.removeEventListener('visibilitychange', this.resumeReview);
-			window.removeEventListener('online', this.resumeReview);
-		}
-	}
-
 	public async saveChild({ child, isNew }: ChildSaveRequest): Promise<void> {
-		const saved = await this.runWorkspaceAction('OVERVIEW.CHILD_SAVED', async () => {
+		const identity = this.registration.currentIdentityKey;
+		const saved = await this.runWorkspaceAction('child_save', () => {
 			const validated = validateChild({ ...child }, this.programYear);
 			delete validated.error;
-			await trackAnalyticsOperation(this.analytics, 'child_save', () =>
-				this.registration.saveDraftChild({ child: validated, mutationId: createMutationId() }),
-			);
-			this.analytics.logEventWithParams('workspace_child_saved', { action: isNew ? 'added' : 'edited' });
+			return this.registration.saveDraftChild({ child: validated, mutationId: createMutationId() });
 		});
 		if (!saved) return;
-		if (isNew && await this.dialogs.confirm({
+		this.analytics.logEventWithParams('workspace_child_saved', { action: isNew ? 'added' : 'edited' });
+		const another = isNew && await this.dialogs.confirm({
 			header: 'OVERVIEW.ANOTHER_CHILD_TITLE', message: 'OVERVIEW.ANOTHER_CHILD_MESSAGE',
 			cancel: 'COMMON.NO', confirm: 'COMMON.YES', backdropDismiss: false,
-		})) {
-			this.childrenCard()?.openNewChild();
-		} else {
-			this.childrenCard()?.collapseEditor();
-		}
+		});
+		if (!this.isCurrent(identity)) return;
+		if (another) this.childrenCard()?.openNewChild();
+		else this.childrenCard()?.collapseEditor();
 	}
 
 	public async deleteChild({ id: childId }: Child): Promise<void> {
-		const deleted = await this.runWorkspaceAction('OVERVIEW.CHILD_REMOVED', async () => {
-			if (childId === undefined) throw new Error(this.translateService.instant('OVERVIEW.CHILD_REMOVE_FAILED'));
-			await trackAnalyticsOperation(this.analytics, 'child_remove', () =>
-				this.registration.deleteDraftChild({ childId, mutationId: createMutationId() }),
-			);
-			this.analytics.logEvent('workspace_child_removed');
-		});
-		if (deleted) this.childrenCard()?.collapseEditor();
+		if (childId === undefined) return this.warn('OVERVIEW.CHILD_REMOVE_FAILED');
+		const deleted = await this.runWorkspaceAction('child_remove', () =>
+			this.registration.deleteDraftChild({ childId, mutationId: createMutationId() }),
+		);
+		if (!deleted) return;
+		this.analytics.logEvent('workspace_child_removed');
+		this.childrenCard()?.collapseEditor();
 	}
 
 	public async chooseDateTime(slot?: DateTimeSlot): Promise<void> {
 		if (!slot) return;
-		await this.runWorkspaceAction('OVERVIEW.APPOINTMENT_SAVED', async () => {
-			if (!slot.enabled || !slot.id) throw new Error(this.translateService.instant('OVERVIEW.APPOINTMENT_UNAVAILABLE'));
-			await this.saveAppointment('appointment_select', slot.id, slot.dateTime);
-			this.reviewing.set(false);
-			this.analytics.logEvent('workspace_appointment_saved');
-		});
+		if (!slot.enabled || !slot.id) return this.warn('OVERVIEW.APPOINTMENT_UNAVAILABLE');
+		if (!await this.saveAppointment('appointment_select', slot.id, slot.dateTime)) return;
+		this.reviewing.set(false);
+		this.analytics.logEvent('workspace_appointment_saved');
 	}
 
-	private async saveAppointment(
+	private saveAppointment(
 		operation: 'appointment_select' | 'registration_review', slotId: string, date: Date,
-	): Promise<void> {
-		await trackAnalyticsOperation(this.analytics, operation, () => this.registration.setDraftAppointment({
+	): Promise<boolean> {
+		return this.runWorkspaceAction(operation, () => this.registration.setDraftAppointment({
 			mutationId: createMutationId(), slotId, reviewedDateTime: date.toISOString(),
 		}));
 	}
 
 	public async submitRegistration(): Promise<void> {
-		await this.runWorkspaceAction('OVERVIEW.REGISTRATION_SUBMITTED', async () => {
+		await this.runWorkspaceAction('registration_submit', async () => {
 			this.slotRefresh.next();
-			await trackAnalyticsOperation(this.analytics, 'registration_submit', async () => {
-				const result = await this.registration.completeRegistration({
-					mutationId: (this.pendingCompletionId ??= createMutationId()),
-				});
-				if (!result.data) throw new Error(this.translateService.instant('OVERVIEW.SUBMIT_FAILED'));
-			});
-			this.analytics.logEvent('submit_registration');
-			await firstValueFrom(this.registration.registrationComplete$.pipe(filter(Boolean), timeout(15000)));
-			await this.showConfirmation();
+			const identity = this.registration.currentIdentityKey;
+			if (!this.pendingCompletion || this.pendingCompletion.identity !== identity) {
+				this.pendingCompletion = { identity, mutationId: createMutationId() };
+			}
+			const result = await this.registration.completeRegistration({ mutationId: this.pendingCompletion.mutationId });
+			if (!result.data) throw new Error(this.translateService.instant('OVERVIEW.SUBMIT_FAILED'));
 		});
 	}
 
+	// Either the live snapshot or the callable response may arrive first. Consume the intent once.
 	private async showConfirmation(): Promise<void> {
-		this.pendingCompletionId = undefined;
+		if (!this.pendingCompletion || !this.isCurrent(this.pendingCompletion.identity)) return;
+		this.pendingCompletion = undefined;
 		await this.router.navigate(['/pre-registration/confirmation']);
 	}
 
 	public async updateEmailAddress({ password, emailAddress }: EmailUpdateRequest): Promise<void> {
-		const updated = await this.runWorkspaceAction('OVERVIEW.EMAIL_UPDATED', async () => {
-			await trackAnalyticsOperation(this.analytics, 'email_update', () =>
-				this.authService.changeEmailAddress(password, emailAddress),
-			);
-			this.analytics.logEvent('workspace_email_updated');
-		});
-		if (updated) this.submitCard()?.completeEmailUpdate();
+		const updated = await this.runWorkspaceAction('email_update', () =>
+			this.authService.changeEmailAddress(password, emailAddress),
+		);
+		if (!updated) return;
+		this.analytics.logEvent('workspace_email_updated');
+		this.submitCard()?.completeEmailUpdate();
 	}
 
 	public async startReview(): Promise<void> {
+		const slot = this.dateTimeSlot();
+		if (!slot?.id || this.isSaving()) return;
 		this.slotRefresh.next();
-		this.isSaving.set(true);
-		try {
-			const slot = this.dateTimeSlot();
-			if (!slot?.id) return;
-			await this.saveAppointment('registration_review', slot.id, slot.dateTime);
-			this.childrenCard()?.collapseEditor();
-			this.scheduleCard()?.collapse();
-			this.reviewing.set(true);
-			this.analytics.logEvent('workspace_review_started');
-		} catch (error) {
-			if (!await this.recoverAppointment(error)) {
-				this.leaveReview();
-				await this.presentWorkspaceToast(this.translateService.instant('OVERVIEW.SAVE_FAILED'), 'danger');
-			}
-		} finally {
-			this.isSaving.set(false);
-		}
+		const version = this.reviewVersion;
+		const reviewed = await this.saveAppointment('registration_review', slot.id, slot.dateTime);
+		if (!reviewed || version !== this.reviewVersion) return;
+		this.childrenCard()?.collapseEditor();
+		this.scheduleCard()?.collapse();
+		this.reviewing.set(true);
+		this.analytics.logEvent('workspace_review_started');
 	}
 
 	private leaveReview(): void {
+		this.reviewVersion++;
 		this.reviewing.set(false);
 		this.submitCard()?.makeChanges();
 	}
 
-	private readonly resumeReview = (): void => {
+	protected resumeReview(): void {
 		if (document.visibilityState === 'hidden' || this.registrationSubmitted()) return;
 		if (this.reviewing()) this.analytics.logEvent('workspace_review_resumed');
 		this.leaveReview();
 		this.slotRefresh.next();
-	};
-
-	private async recoverAppointment(error: unknown): Promise<boolean> {
-		if (!requiresAppointmentReview(error)) return false;
-		this.analytics.logEvent('workspace_appointment_review_required');
-		this.pendingCompletionId = undefined;
-		this.leaveReview();
-		this.scheduleCard()?.open();
-		this.slotRefresh.next();
-		await this.presentWorkspaceToast(this.translateService.instant('OVERVIEW.APPOINTMENT_REVIEW_REQUIRED'), 'danger');
-		return true;
 	}
 
 	public makeChanges(): void {
+		this.reviewVersion++;
 		this.analytics.logEvent('workspace_review_changes');
 		this.reviewing.set(false);
 	}
@@ -266,44 +241,76 @@ export class OverviewPage implements AfterViewInit, OnDestroy {
 		});
 	}
 
-	private readonly focusHashSection = (): void => {
+	protected focusHashSection(): void {
 		const hash = window.location.hash.replace('#', '');
 		if (!['children', 'appointment', 'review'].includes(hash)) return;
 		window.setTimeout(() => document.getElementById(hash)?.focus());
-	};
+	}
+
+	private isCurrent(identity: string | undefined): boolean {
+		return !this.destroyRef.destroyed && this.registration.currentIdentityKey === identity;
+	}
 
 	private async runWorkspaceAction(
-		successKey: string,
-		action: () => Promise<void>,
+		operation: keyof typeof savedMessages,
+		request: () => Promise<unknown>,
 	): Promise<boolean> {
-		const successMessage = this.translateService.instant(successKey);
+		if (this.isSaving()) return false;
+		const identity = this.registration.currentIdentityKey;
+		const key = savedMessages[operation];
+		const message = key && this.translateService.instant(key);
 		this.isSaving.set(true);
 		try {
-			await action();
-			await this.presentWorkspaceToast(successMessage, 'success');
-			return true;
+			await trackAnalyticsOperation(this.analytics, operation, request);
+			if (!this.isCurrent(identity)) return false;
+			if (operation === 'registration_submit') {
+				this.analytics.logEvent('submit_registration');
+				if (this.pendingCompletion) {
+					await firstValueFrom(this.registration.registrationComplete$.pipe(
+						filter((ready) => ready || !this.isCurrent(identity)), timeout(15000),
+					));
+					await this.showConfirmation();
+				}
+			}
+			if (message && this.isCurrent(identity)) await this.presentWorkspaceToast(message, 'success');
+			return this.isCurrent(identity);
 		} catch (error) {
-			if (await this.emailRecovery.recover(error)) {
-				await this.presentWorkspaceToast(
-					(error as Error).message,
-					'danger',
-				);
-				return false;
+			// Email recovery may reauthenticate the same shopper. Its service verifies the recovered account.
+			if (operation === 'email_update' && await this.emailRecovery.recover(error)) {
+				await this.presentWorkspaceToast((error as Error).message, 'danger');
+			} else if (this.isCurrent(identity)) {
+				await this.reportFailure(operation, error);
 			}
-			if (await this.recoverAppointment(error)) return false;
-			if (this.registrationSubmitted()) {
-				await this.showConfirmation();
-				return true;
-			}
-			const message =
-				error instanceof Error
-					? error.message
-					: this.translateService.instant('OVERVIEW.SAVE_FAILED');
-			await this.presentWorkspaceToast(message, 'danger');
 			return false;
 		} finally {
 			this.isSaving.set(false);
 		}
+	}
+
+	private async reportFailure(operation: keyof typeof savedMessages, error: unknown): Promise<void> {
+		if (requiresAppointmentReview(error)) {
+			this.analytics.logEvent('workspace_appointment_review_required');
+			this.pendingCompletion = undefined;
+			this.leaveReview();
+			this.scheduleCard()?.open();
+			this.slotRefresh.next();
+			return this.warn('OVERVIEW.APPOINTMENT_REVIEW_REQUIRED');
+		}
+		if (operation === 'registration_review') {
+			this.leaveReview();
+			return this.warn('OVERVIEW.SAVE_FAILED');
+		}
+		if (this.registrationSubmitted()) {
+			if (operation === 'registration_submit') return this.showConfirmation();
+			await this.router.navigate(['/pre-registration/confirmation']);
+			return;
+		}
+		if (error instanceof Error) return this.presentWorkspaceToast(error.message, 'danger');
+		return this.warn('OVERVIEW.SAVE_FAILED');
+	}
+
+	private warn(key: string): Promise<void> {
+		return this.presentWorkspaceToast(this.translateService.instant(key), 'danger');
 	}
 
 	private async presentWorkspaceToast(
@@ -311,11 +318,7 @@ export class OverviewPage implements AfterViewInit, OnDestroy {
 		color: 'success' | 'danger',
 	): Promise<void> {
 		try {
-			await this.toastController.dismiss(
-				undefined,
-				undefined,
-				'workspace-toast',
-			);
+			await this.toastController.dismiss(undefined, undefined, 'workspace-toast');
 		} catch {
 			// The previous toast may have already been dismissed by Ionic.
 		}

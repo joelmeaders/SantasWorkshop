@@ -1,3 +1,4 @@
+import { deferred } from '../../../../../../test-helpers/vitest';
 import * as fc from 'fast-check';
 
 import { TranslateService } from '@ngx-translate/core';
@@ -57,6 +58,7 @@ describe('OverviewPage', () => {
 		undefined,
 	);
 	const draft = {
+		get currentIdentityKey(): string | undefined { return userRegistration.value?.uid; },
 		userRegistration$: userRegistration,
 		children$: of([]),
 		childCount$: childCount,
@@ -168,6 +170,53 @@ describe('OverviewPage', () => {
 		},
 	);
 
+	it('accepts one submission and opens the ticket once when Firestore wins the race', async () => {
+		const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+		const response = deferred<{ data: true }>();
+		complete.mockReturnValue(response.promise);
+		const first = component.submitRegistration();
+		const duplicate = component.submitRegistration();
+
+		registrationSubmitted.next(true);
+		registrationComplete.next(true);
+		TestBed.tick();
+		response.resolve({ data: true });
+		await Promise.all([first, duplicate]);
+		expect(complete).toHaveBeenCalledOnce();
+		expect(navigate).toHaveBeenCalledExactlyOnceWith(['/pre-registration/confirmation']);
+		expect(component.isSaving()).toBe(false);
+	});
+
+	it('ignores a late registration response after an account change', async () => {
+		const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+		userRegistration.next({ uid: 'first' } as Registration);
+		TestBed.tick();
+		const response = deferred<{ data: true }>();
+		complete.mockReturnValueOnce(response.promise);
+		const submit = component.submitRegistration();
+		userRegistration.next({ uid: 'second' } as Registration);
+		registrationComplete.next(true);
+		TestBed.tick();
+		response.resolve({ data: true });
+		await submit;
+		expect(navigate).not.toHaveBeenCalled();
+		expect(toasts.create).not.toHaveBeenCalled();
+		expect(component.isSaving()).toBe(false);
+	});
+
+	it('keeps a late review from opening the next shopper’s workspace', async () => {
+		userRegistration.next({ uid: 'first' } as Registration);
+		dateTimeSlot.next(slot);
+		const response = deferred<{ data: true }>();
+		choose.mockReturnValueOnce(response.promise);
+		const review = component.startReview();
+		userRegistration.next({ uid: 'next' } as Registration);
+		response.resolve({ data: true });
+		await review;
+		expect(component.reviewing()).toBe(false);
+		expect(analytics.logEvent).not.toHaveBeenCalledWith('workspace_review_started');
+	});
+
 	it('reuses a completion ID until a committed snapshot or identity change', async () => {
 		const navigate = vi
 			.spyOn(TestBed.inject(Router), 'navigate')
@@ -227,6 +276,20 @@ describe('OverviewPage', () => {
 				],
 			},
 		);
+	});
+
+	it('requires new validation if the shopper returns before the review request finishes', async () => {
+		dateTimeSlot.next(slot);
+		const pending = deferred();
+		choose.mockReturnValueOnce(pending.promise);
+		const review = component.startReview();
+		component.ionViewWillEnter();
+		pending.resolve();
+		await review;
+		expect(component.reviewing()).toBe(false);
+		await component.startReview();
+		expect(component.reviewing()).toBe(true);
+		expect(choose).toHaveBeenCalledTimes(2);
 	});
 
 	it('requires fresh server validation after returning to the registration', async () => {
@@ -392,6 +455,21 @@ describe('OverviewPage', () => {
 		expect(component.reviewing()).toBe(true);
 		component.makeChanges();
 		expect(component.reviewing()).toBe(false);
+	});
+
+	it('keeps the remediation for a partially changed email after reauthentication', async () => {
+		const auth = TestBed.inject(AuthService);
+		const router = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+		const recovered = { uid: 'customer', emailAddress: 'next@example.com' };
+		const message = 'Please save the same email again.';
+		vi.spyOn(auth, 'emailChangeRecovery', 'get').mockReturnValue(recovered);
+		vi.spyOn(auth, 'changeEmailAddress').mockImplementationOnce(async () => {
+			userRegistration.next({ uid: recovered.uid } as Registration);
+			throw Object.assign(new Error(message), { emailChangeRecovery: recovered });
+		});
+		await component.updateEmailAddress({ emailAddress: recovered.emailAddress, password: 'current-secret' });
+		expect(router).toHaveBeenCalledWith('/pre-registration/profile', expect.objectContaining({ replaceUrl: true }));
+		expect(toasts.create).toHaveBeenCalledWith(expect.objectContaining({ color: 'danger', message }));
 	});
 
 	it('reports a partial email change and retries with the same credentials', async () => {

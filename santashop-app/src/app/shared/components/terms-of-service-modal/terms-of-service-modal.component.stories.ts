@@ -34,17 +34,7 @@ export const FullTerms: Story = {
 		section.focus({ preventScroll: true });
 		expect(section).toHaveFocus();
 		const initialScrollTop = scrollElement.scrollTop;
-		// Synthetic keyboard events do not run Chromium's native page scrolling.
-		section.addEventListener(
-			'keydown',
-			(event) => {
-				if (event.key === 'PageDown')
-					scrollElement.scrollBy({
-						top: Math.max(scrollElement.clientHeight, 1),
-					});
-			},
-			{ once: true },
-		);
+		expect(section).toHaveAccessibleName();
 		await userEvent.keyboard('{PageDown}');
 		await waitFor(() =>
 			expect(scrollElement.scrollTop).toBeGreaterThan(initialScrollTop),

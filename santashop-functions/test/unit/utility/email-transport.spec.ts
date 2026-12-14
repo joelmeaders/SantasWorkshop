@@ -16,7 +16,7 @@ const command = (): SendEmailCommand =>
 			Body: { Text: { Data: 'Booked' } },
 		},
 	});
-async function checkDelivery(stalled: boolean, retries: number): Promise<void> {
+async function deliveryAttempts(stalled: boolean, retries: number): Promise<number> {
 	vi.stubEnv('AWS_MAX_ATTEMPTS', String(retries));
 	const controller = new AbortController();
 	const timeout = stalled
@@ -57,7 +57,7 @@ async function checkDelivery(stalled: boolean, retries: number): Promise<void> {
 			});
 			expect(timeout).toHaveBeenCalledExactlyOnceWith(25000);
 		} else await expect(result).rejects.toThrow();
-		expect(requests).toBe(1);
+		return requests;
 	} finally {
 		timeout?.mockRestore();
 		vi.unstubAllEnvs();
@@ -70,7 +70,9 @@ it('makes only one delivery attempt on connection loss or timeout regardless of 
 	const check = fc.asyncProperty(
 		fc.boolean(),
 		fc.integer({ min: 1, max: 10 }),
-		checkDelivery,
+		async (stalled, retries) => {
+			expect(await deliveryAttempts(stalled, retries)).toBe(1);
+		},
 	);
 	await fc.assert(check, {
 		seed: 20261213,

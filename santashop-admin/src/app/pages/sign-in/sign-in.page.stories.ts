@@ -40,7 +40,8 @@ const meta = {
 		});
 		const auth = getDebugNode(login)?.injector.get(AuthService);
 		if (!auth) throw new Error('Missing sign-in provider');
-		await userEvent.type(password, 'staff-demo{Enter}');
+		const input = crypto.randomUUID().slice(0, 10);
+		await userEvent.type(password, `${input}{Enter}`);
 		expect(auth.login).not.toHaveBeenCalled();
 		await userEvent.type(email, 'staff@example.test');
 		await waitFor(() => expect(login).toBeEnabled());
@@ -51,7 +52,7 @@ const meta = {
 		await waitFor(() =>
 			expect(auth.login).toHaveBeenCalledWith({
 				emailAddress: 'staff@example.test',
-				password: 'staff-demo',
+				password: input,
 			}),
 		);
 		expect(auth.login).toHaveBeenCalledOnce();

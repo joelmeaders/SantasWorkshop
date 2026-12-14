@@ -264,7 +264,7 @@ export class ScheduleEditorPage {
 	public setSlotHourDraft(slotId: string | undefined, event: Event): void {
 		if (!slotId) return;
 		const value = inputValue(event);
-		const hour = value === '' || value == null ? NaN : Number(value);
+		const hour = value === '' || value == null ? Number.NaN : Number(value);
 		if (Number.isInteger(hour) && hour >= 0 && hour <= 23) this.slotHourDrafts.set(slotId, hour);
 		else this.slotHourDrafts.delete(slotId);
 	}

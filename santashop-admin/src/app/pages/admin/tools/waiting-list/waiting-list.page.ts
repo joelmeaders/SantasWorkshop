@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject, OnInit, signal, viewChild } from '@angular/core';
 import { IonButton, IonContent, IonSpinner } from '@ionic/angular/standalone';
+import { ScrollRegionDirective } from '@santashop/core/admin';
 import type { StartWaitingListCampaignRequest, WaitingListCampaign, WaitingListCampaignPreview } from '@santashop/models';
 import { HeaderComponent } from '../../../../shared/components/header/header.component';
 import { StatusPoller } from '../../../../shared/helpers/status-poller';
@@ -12,7 +13,7 @@ const active = ({ status }: WaitingListCampaign): boolean => status === 'queued'
 @Component({
 	selector: 'admin-waiting-list',
 	changeDetection: ChangeDetectionStrategy.OnPush,
-	imports: [WaitingListEmailPreviewComponent, IonButton, IonContent, IonSpinner, AdminTextPipe, HeaderComponent],
+	imports: [ScrollRegionDirective, WaitingListEmailPreviewComponent, IonButton, IonContent, IonSpinner, AdminTextPipe, HeaderComponent],
 	templateUrl: './waiting-list.page.html',
 	styleUrls: ['./waiting-list.page.scss'],
 })

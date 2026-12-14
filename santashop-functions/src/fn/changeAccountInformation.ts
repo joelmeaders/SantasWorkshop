@@ -33,7 +33,7 @@ export default async function changeAccountInformation(request: CallableRequest<
 		await batch.commit();
 		return true;
 	} catch (error) {
-		log.error('Failed to update account information', { uid, updatedFields: Object.keys(data).sort() }, error);
+		log.error('Failed to update account information', { uid, updatedFields: Object.keys(data).sort((a, b) => a.localeCompare(b, 'en')) }, error);
 		throw new HttpsError('internal', 'Error updating user document', serializeError(error));
 	}
 }

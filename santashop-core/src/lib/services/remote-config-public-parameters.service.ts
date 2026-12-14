@@ -111,7 +111,14 @@ export const PUBLIC_PARAMETERS_RUNTIME = new InjectionToken<PublicParametersRunt
 
 export const provideRemoteConfigPublicParameters = (options: RemoteConfigPublicParametersOptions): Provider[] => [
 	{ provide: OPTIONS, useValue: options },
-	RemoteConfigPublicParametersSource,
+	{
+		provide: RemoteConfigPublicParametersSource,
+		useFactory: (): RemoteConfigPublicParametersSource => {
+			const source = new RemoteConfigPublicParametersSource();
+			void source.refresh();
+			return source;
+		},
+	},
 	{ provide: PUBLIC_PARAMETERS_SOURCE, useExisting: RemoteConfigPublicParametersSource },
 ];
 
@@ -149,7 +156,6 @@ export class RemoteConfigPublicParametersSource implements PublicParametersSourc
 		this.document.addEventListener('visibilitychange', this.lifecycle);
 		this.document.defaultView?.addEventListener('online', this.lifecycle);
 		this.document.defaultView?.addEventListener('focus', this.lifecycle);
-		void this.runRefresh();
 	}
 
 	private get visible(): boolean {
@@ -171,7 +177,7 @@ export class RemoteConfigPublicParametersSource implements PublicParametersSourc
 
 	public refresh(): Promise<void> {
 		if (this.destroyed) return Promise.resolve();
-		if (this.pending) return this.pending;
+		if (this.pending !== undefined) return this.pending;
 		if (Date.now() - this.lastAttempt < (this.runtime.local ? LOCAL_INTERVAL : REMOTE_INTERVAL))
 			return Promise.resolve();
 		return this.runRefresh();

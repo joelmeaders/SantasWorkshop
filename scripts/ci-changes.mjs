@@ -1,16 +1,11 @@
-import { execFileSync } from 'node:child_process';
+import { runGit } from './git.mjs';
 import { appendFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { configImpact } from './ci-config-impact.mjs';
 import { selectChanges } from './ui-targets.mjs';
 
-export function changesBetween(
-	base,
-	head,
-	event,
-	git = (args) => execFileSync('git', args, { encoding: 'utf8' }),
-) {
+export function changesBetween(base, head, event, git = runGit) {
 	if (
 		![base, head].every(
 			(sha) => /^[0-9a-f]{40}$/.test(sha) && !/^0+$/.test(sha),

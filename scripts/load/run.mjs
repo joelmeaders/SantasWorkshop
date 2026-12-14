@@ -1,5 +1,5 @@
 import { randomUUID, randomBytes } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
+import { runGit } from '../git.mjs';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
@@ -194,14 +194,8 @@ try {
 				throw new Error(
 					'New runs generate a fresh ID; use verify for existing runs.',
 				);
-			const commitSha = execFileSync('git', ['rev-parse', 'HEAD'], {
-				encoding: 'utf8',
-			}).trim();
-			if (
-				execFileSync('git', ['status', '--porcelain'], {
-					encoding: 'utf8',
-				}).trim()
-			)
+			const commitSha = runGit(['rev-parse', 'HEAD']).trim();
+			if (runGit(['status', '--porcelain']).trim())
 				throw new Error(
 					'Commit the reviewed harness before a hosted run.',
 				);

@@ -21,7 +21,11 @@ describe('RemoteConfigPublicParametersSource', () => {
 		lifecycle.dispatchEvent(new Event('visibilitychange'));
 	};
 	const start = async (): Promise<void> => {
-		TestBed.configureTestingModule({ providers: [{ provide: DOCUMENT, useValue: lifecycle }, RemoteConfigPublicParametersSource, { provide: PUBLIC_PARAMETERS_RUNTIME, useValue: runtime }] });
+		TestBed.configureTestingModule({ providers: [
+			{ provide: DOCUMENT, useValue: lifecycle },
+			...provideRemoteConfigPublicParameters({ useEmulator: false }),
+			{ provide: PUBLIC_PARAMETERS_RUNTIME, useValue: runtime },
+		] });
 		source = TestBed.inject(RemoteConfigPublicParametersSource);
 		source.publicParameters$.subscribe((value) => { current = value; });
 		source.status$.subscribe((value) => { status = value; });

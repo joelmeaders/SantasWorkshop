@@ -11,7 +11,7 @@
 </ion-header>
 <ion-content class="ion-padding-horizontal">
 	@if (privacy) {
-		<section tabindex="0" aria-labelledby="privacy-policy-title">
+		<section coreScrollRegion aria-labelledby="privacy-policy-title">
 			<h3 id="privacy-policy-title">{{ 'PRIVACY.TITLE' | translate }}</h3>
 			@for (part of [1, 2, 3, 4, 5, 6, 7]; track part) {
 				<p>{{ 'PRIVACY.' + part | translate }}</p>
@@ -50,7 +50,7 @@
 			<p>{{ 'PRIVACY.31' | translate }}</p>
 		</section>
 	} @else {
-		<section tabindex="0" [attr.aria-label]="'SIGNUP.LEGAL2' | translate">
+		<section coreScrollRegion [attr.aria-label]="'SIGNUP.LEGAL2' | translate">
 			@for (part of [1, 2, 3, 4, 5, 6, 7, 8]; track part) {
 				<h3>{{ 'TOS.' + part | translate }}</h3>
 				@if (part === 3) {

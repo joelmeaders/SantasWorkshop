@@ -20,7 +20,7 @@ Use this property only when those strings are supported. Keep a focused example 
 
 ## Isolate logic
 
-Inject the class or call the pure function. Supply narrow doubles for external services. For signal inputs, bind through the project's template-free helper. Never query fixtures, construct fake elements, inspect templates, or simulate clicks in a unit test.
+Inject the class or call the pure function. Supply narrow doubles for external services. For signal inputs, bind through the project's template-free helper. Keep DOM access, fake elements, template inspection and clicks out of unit tests. Verify how a rule appears on screen in [Storybook](storybook.md).
 
 Use controlled subjects and deferred promises to drive late responses and retries. Reset mutable state on every generated run. Await async properties, restore timers and spies, and complete or dispose subscriptions. Check public results and effects rather than private calls.
 

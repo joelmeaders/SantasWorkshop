@@ -2,9 +2,9 @@
 
 The standalone Angular/Ionic application provides customer account creation,
 registration, appointment selection, and confirmation. See the
-[architecture](../docs/app/ARCHITECTURE_OVERVIEW.md) and root README.
+[architecture](../docs/app/ARCHITECTURE_OVERVIEW.md) and [workspace setup](../README.md#local-development).
 
-From the workspace root:
+Use [Storybook](../docs/storybook.md) for a single screen. For a full journey, read [browser safety](../docs/browser-flow-testing.md) first. Choose a command from the workspace root and stop the local server before running E2E.
 
 ```text
 pnpm run dev:app:local

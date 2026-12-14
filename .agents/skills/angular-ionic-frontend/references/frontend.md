@@ -15,4 +15,4 @@ Follow the route to the standalone component, template, injected services, and b
 
 Give controls accessible names and associate errors with the relevant fields. Check native Enter submission, text composition, disabled states, and focus recovery after overlays close. Translate labels without replacing pending edits. Use explicit business time zones for appointments and preserve date-only values.
 
-Check the result with a keyboard and at narrow and wide widths. Choose automated checks for the rule, the rendered interaction, and any handoff that can fail independently.
+Check the result with a keyboard and at narrow and wide widths. Cover independent failures in the [rule](logic.md), the [rendered interaction](storybook.md) and the [saved result](journeys.md).

@@ -2,6 +2,8 @@
 
 Read this guide before browser QA. Use the current repository, deployed UI, and environment configuration as evidence. A previous report is not proof that a flow still works.
 
+[Safety](#1-data-safety-comes-first) · [Target](#2-establish-the-target-and-baseline) · [Emulators](#3-start-an-emulator-browser-session) · [Roles](#4-create-accounts-and-assign-permissions) · [Evidence](#5-browser-procedure-and-evidence) · [Journeys](#6-complete-journey-matrix) · [Handoff](#7-finish-and-report-honestly)
+
 ## 1. Data safety comes first
 
 | Environment | Allowed test mutations | Cleanup |

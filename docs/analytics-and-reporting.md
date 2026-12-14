@@ -5,6 +5,8 @@ events describe browser actions. Firestore aggregates describe stored business
 records. Browser events can be blocked or lost, so use the aggregates for
 operational totals.
 
+[Events](#event-contract) · [Funnel](#registration-funnel) · [Historical reports](#saved-reports-and-older-data) · [Exports](#tables-and-csv) · [Validate GA4](#validation-and-ga4-setup) · [Rollout](#rollout)
+
 ## Event contract
 
 The shared [event contract](../santashop-core/src/lib/services/analytics-events.ts)

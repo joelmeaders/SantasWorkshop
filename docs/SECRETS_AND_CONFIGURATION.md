@@ -3,6 +3,8 @@
 This repository has separate configuration paths for browser applications and
 Firebase Functions. GitHub Actions is the deployment source of truth.
 
+[Local setup](#local-development) · [Secrets](#github-repository-secrets) · [Deployment](#github-actions-deployment-flow) · [Rotation](#credential-rotation) · [Troubleshooting](#troubleshooting)
+
 ## Configuration model
 
 Firestore is the application's database. Releases deploy Firestore and Storage
@@ -196,32 +198,18 @@ reserved for the release workflow.
 
 ### Pull requests
 
-- App/admin workflows validate test-mode builds without deploying.
-- Functions unit tests always run.
-- Functions integration and browser tests use Firebase emulators and do not
-  require test AWS secrets. Integration uses the generated test configuration
-  with dummy AWS credentials; browser suites use the demo project and local
-  dummy credentials.
+[CI selection](ci-selection.md) determines which checks run. Selected UI jobs validate test-mode builds without deploying. Functions integration and browser tests use emulators and dummy credentials. Never supply live AWS credentials to these checks.
 
 ### Test deployment
 
-A matching merge to `master` runs the Functions release workflow. The deploy
-job:
-
-1. receives the test Firebase service account and scoped test AWS credentials from repository secrets
-2. validates that every required value is present
-3. writes the service-account JSON into the ephemeral runner directory
-4. runs integration tests
-5. generates `.env.santas-workshop-test` with sink transport, network isolation,
-   and no AWS credentials
-6. deploys Functions to `santas-workshop-test`
+1. Check the revision and selected targets in the [Functions workflow](../.github/workflows/functions-test-and-prod-release.yml). A rules-only change can skip Functions deployment.
+2. For a normal Functions release, the job validates the TEST service account and scoped AWS secrets, writes the service account on the ephemeral runner and generates `.env.santas-workshop-test`. **Normal TEST uses SES.** Treat sends as real. Only the [isolated load procedure](../scripts/load/README.md) configures the hosted sink and network isolation.
+3. The [artifact builder](../scripts/prepare-functions-deploy.cjs) prepares `.firebase-functions-deploy` with compiled code, resolved dependency versions, an npm lockfile and the selected environment file. Keep local dotenv files out of the artifact. Never point Firebase directly at the workspace manifest with catalog references.
+4. Verify the TEST deployment checks, including live Function inventory for a Functions release, before requesting promotion.
 
 ### Production deployment
 
-After validating test, manually dispatch the same workflow with
-`deployment_target=prod` and the tested commit SHA or ref as `release_ref`. The production job checks out that ref,
-generates `.env.santas-workshop-193b5`, and deploys it to
-`santas-workshop-193b5`.
+Follow [owner approval](release-readiness.md#exact-sha-release-evidence-and-owner-approval) in the same run. The approved job builds the same revision with production credentials and `.env.santas-workshop-193b5` for `santas-workshop-193b5`. A TEST-only run stops after TEST. For a separate manual release or rollback, follow the [manual procedure](release-readiness.md#manual-releases-and-rollback).
 
 ### GitHub-only enforcement
 
@@ -241,10 +229,8 @@ Rotate one environment at a time:
 
 1. create the replacement AWS key or Firebase service-account credential
 2. update the matching GitHub repository secret without logging its value
-3. run the test deployment and verify simulated email receipts and local template
-   publication; test sink mode cannot validate a live AWS credential
-4. promote the tested ref to production when applicable and perform the
-   separately authorized live credential/delivery check
+3. deploy to TEST and verify the deployment checks. A simulated receipt in isolated load mode cannot validate an AWS credential
+4. promote the tested revision if applicable and perform the separately authorized live credential or delivery check in the intended environment
 5. revoke the old credential only after the deployed Function revision passes
    its smoke checks
 
@@ -270,8 +256,7 @@ value exists. The generator fails closed rather than producing a partial file.
 
 ### A Functions deploy is rejected locally
 
-This is expected. Merge the change for a test deployment, then promote the
-tested ref with the manual production workflow.
+This is expected. Use the [Functions release workflow](#github-actions-deployment-flow).
 
 ### GitHub cannot find a service-account secret
 

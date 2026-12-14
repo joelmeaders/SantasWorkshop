@@ -2,7 +2,7 @@
 
 ## Choose a state
 
-Extend the nearest story for the real component. Use deterministic fixtures and explicit providers for authentication, data, time, permissions, and hardware. Avoid real credentials, camera prompts, or outbound requests. Give each story a useful visible state.
+Extend the nearest story for the real component. If the outcome depends on a real permission check or a persisted write, cover that outcome in a [browser journey](journeys.md). Use deterministic fixtures and explicit providers for authentication, data, time, permissions, and hardware. Avoid real credentials, camera prompts, or outbound requests. Give each story a useful visible state.
 
 ## Exercise the interaction
 

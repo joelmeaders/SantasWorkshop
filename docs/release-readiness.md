@@ -8,6 +8,10 @@ Create release reports and deployment evidence directly in the Obsidian vault
 under `Archive/Releases`, following the [recording policy](README.md#recording-future-work).
 Keep this page as the maintained release procedure; do not append execution results.
 
+- Promote changes · [Approve a release](#exact-sha-release-evidence-and-owner-approval) · [Remote Config](#remote-config-prerequisites) · [Dependencies](#dependency-security) · [Release gates](#required-release-gates)
+- Plan capacity · [Traffic](#traffic-and-capacity-assumptions) · [Resources](#function-resource-profiles) · [Overbooking](#accepted-overbooking-policy) · [Load checks](#load-and-resilience-gate)
+- Operate the service · [Monitoring](#monitoring-and-incident-triggers) · [Recovery](#backup-and-restore-evidence) · [Identity](#runtime-identity)
+
 ## Exact-SHA release evidence and owner approval
 
 Each affected app, admin, or Functions release follows this sequence in one

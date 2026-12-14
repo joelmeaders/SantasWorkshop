@@ -1,5 +1,7 @@
 # Playwright and Firebase
 
+Choose a journey when the observable result depends on routing, identity or an integrated service. Keep isolated rendering checks in [Storybook](storybook.md).
+
 ## Establish the target
 
 Read the project's browser safety procedure, emulator guide, package scripts, Playwright projects, and fixture definitions. Confirm the browser, emulator CLI, fixture endpoints, and readiness probe use the same disposable project. Never point emulator cleanup or seeding at a deployed endpoint. Keep external email and other live integrations disabled.

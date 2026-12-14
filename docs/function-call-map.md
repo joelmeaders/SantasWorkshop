@@ -1,10 +1,10 @@
 # Runtime call boundaries
 
-This is maintained guidance for reviewing calls, queue writes, triggers, and
-continuations. It is not a generated inventory, source-hash approval gate, live
-cloud inventory, or proof that the application is acyclic. Exported endpoints
+Trace each request through handlers, writes, triggers and continuations. For each retry, identify what stops it. Verify deployed triggers separately. Exported endpoints
 and their resource/security options are defined in
 [`src/index.ts`](../santashop-functions/src/index.ts).
+
+[Check-in](#check-in-timing-report) · [Mutations](#customer-mutations-and-configuration) · [Email](#email-queue-never-recreate-a-triggering-document) · [Waiting list](#waiting-list-campaign-boundaries) · [Review matching](#registration-review-incremental-overnight-matching) · [Owner worker](#owner-worker-bounded-backup-continuation-resumable-purge) · [Verify changes](#review-and-validation)
 
 ## Check-in timing report
 

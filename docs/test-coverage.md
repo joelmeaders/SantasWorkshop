@@ -1,6 +1,6 @@
 # Test coverage
 
-[Choose a layer](#choose-a-layer) · [Write a property](#write-a-property) · [Run checks](#run-checks) · [Compare coverage](#compare-coverage)
+[Choose a layer](#choose-a-layer) · [Write a property](#write-a-property) · [Run checks](#run-checks) · [Compare coverage](#compare-coverage) · [Integration limits](#integration-and-environment-limits)
 
 ## Choose a layer
 

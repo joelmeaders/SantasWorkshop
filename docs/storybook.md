@@ -2,16 +2,18 @@
 
 Storybook contains the registration and admin components and pages. Each story renders the production Angular component with local fixture data. Stories do not need Firebase credentials, emulators, a signed-in account, email services, or a camera.
 
+[Run locally](#start-the-catalog) · [Validate](#validate-changes) · [Signals](#preparing-for-a-signals-migration) · [Visuals](#visual-regression-checks) · [Add a story](#add-a-component-or-page) · [Mocks](#mock-boundaries) · [Framework](#framework)
+
 ## Start the catalog
 
-Use Node and pnpm versions from the workspace README. From the workspace root:
+Use the [workspace toolchain](../README.md#local-development). Run these commands at the repository root.
 
 ```sh
 pnpm install
 pnpm run storybook
 ```
 
-Use the Registration and Admin groups to find a page or component. Choose a named state in the sidebar. Controls expose supported inputs. The Docs tab explains the state, component inputs, and mock boundaries. The accessibility panel reports automated checks for the current story.
+Start with the [catalog introduction](../.storybook/Introduction.mdx). Use the Registration and Admin groups to find a page or component. Choose a named state in the sidebar. Controls expose supported inputs. The Docs tab explains the state, component inputs, and mock boundaries. The accessibility panel reports automated checks for the current story.
 
 ## Validate changes
 

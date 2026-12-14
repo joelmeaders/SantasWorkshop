@@ -2,7 +2,7 @@
 
 [Setup](#runtime-and-configuration) · [Suites](#automated-suites) · [Debug a spec](#manual-debugging-and-individual-specs) · [Fixtures](#fixtures-and-supported-user-flows) · [Assertions](#reliable-browser-assertions) · [Troubleshooting](#troubleshooting)
 
-Read the [browser safety procedure](../browser-flow-testing.md) before running a journey. These commands use disposable emulator data. Use the separate deployed procedure for hosted environments.
+Read the [browser safety procedure](../browser-flow-testing.md) before running a journey. These commands use disposable emulator data. For hosted environments follow the manual procedure in that guide. Match the journey to an [acceptance scenario](integrated-test-suite.md) and report the observed result separately from the scenario’s automation status.
 
 ## Runtime and configuration
 

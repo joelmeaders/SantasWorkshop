@@ -1,30 +1,10 @@
 # Santa's Workshop Business Requirements
 
-## Purpose
+Use these outcomes to decide what families, staff and volunteers need during registration, scheduling and event operations. Design and platform choices belong in the architecture guides.
 
-This document defines the business requirements for Santa's Workshop as a seasonal family registration, scheduling, and event-operations service. It is intended to describe what the organization needs the product and supporting operations to accomplish, without prescribing design, architecture, or implementation details.
+[Functional behavior](FUNCTIONAL_REQUIREMENTS.md) · [Quality constraints](NON_FUNCTIONAL_REQUIREMENTS.md) · [Acceptance scenarios](../testing/integrated-test-suite.md)
 
-## Audience
-
-- Product and business stakeholders
-- Engineering and architecture teams planning the rebuild
-- QA, operations, and support stakeholders
-- Delivery teams translating requirements into epics, stories, and acceptance criteria
-
-## Scope
-
-In scope:
-
-- Customer registration and self-service needs
-- Staff and volunteer operational needs
-- Seasonal scheduling, check-in, communications, and reporting needs
-- Runtime operational controls needed to manage the program safely
-
-Out of scope:
-
-- Detailed user-interface design
-- Specific implementation or platform choices
-- Business domains unrelated to registration and event operations
+[Purpose](#system-purpose) · [Stakeholders](#stakeholders-and-personas) · [Goals](#business-goals-and-outcomes) · [Capabilities](#business-capability-map) · [Lifecycle](#business-process-lifecycle) · [Shared](#shared-business-requirements) · [Customer](#customer-facing-business-requirements) · [Staff](#staff-and-admin-business-requirements) · [Constraints](#business-constraints) · [Policy](#confirmed-business-policy-requirements)
 
 ## System purpose
 

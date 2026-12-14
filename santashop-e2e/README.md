@@ -1,6 +1,6 @@
 # SantaShop E2E Tests
 
-Playwright tests for the customer and staff applications.
+Use Playwright for customer and staff journeys that cross routes, permissions or persisted data. Use [Storybook](../docs/storybook.md) for isolated UI and [property tests](../docs/test-coverage.md) for TypeScript rules.
 
 The [E2E guide](../docs/testing/e2e.md) owns setup, commands, configuration, and fixture APIs:
 
@@ -20,6 +20,8 @@ E2E helpers delete emulator fixtures. Verify the emulator target before using
 them; never point this suite at a deployed site. Customer and admin suites share
 emulator state on one machine and must run sequentially there. CI runs the
 customer and admin targets on separate runners with separate emulator instances.
+
+See [emulator helper contracts](../santashop-functions/src/fn/README.md) for seed inputs and cleanup limits.
 
 ## Package structure
 

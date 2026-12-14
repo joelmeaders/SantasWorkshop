@@ -7,7 +7,7 @@ description: Build, refactor, test, and debug standalone Angular and Ionic front
 
 ## Table of contents
 
-Read the row that fits the task. Follow additional rows when a change crosses a boundary.
+Open the reference for the contract you are changing. For example, a form can have a validation rule, a visible error and a saved record. Follow each relevant row once.
 
 | Task | Reference |
 | --- | --- |

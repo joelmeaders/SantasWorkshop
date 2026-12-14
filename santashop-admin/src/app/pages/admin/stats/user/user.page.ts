@@ -1,58 +1,20 @@
-import { reportLabels } from '../report-chart';
-import {
-	AdminChartPipe,
-	AdminChartOptionsPipe,
-} from '../../../../shared/preferences/admin-chart.pipe';
-import { AdminTextPipe } from '../../../../shared/preferences/admin-text.pipe';
-import { AdminLanguageService } from '../../../../shared/preferences/admin-language.service';
-import { readState } from '../../../../shared/helpers/refreshable-read';
-import { AdminReadRepository } from '../../../../shared/services/admin-read-repository.service';
-import {
-	Component,
-	computed,
-	inject,
-	ChangeDetectionStrategy,
-} from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
-
+import { ChangeDetectionStrategy, Component, computed, type Signal } from '@angular/core';
+import { provideCharts, withDefaultRegisterables } from 'ng2-charts';
+import { reportDate, ReportCell, ReportLabel } from '../../../../shared/helpers/report-export';
+import { AnnualReport, reportImports } from '../annual-report';
+import { reportLabels, sortByCount, totalCount } from '../report-chart';
+import { IonToolbar } from '@ionic/angular/standalone';
 import { Chart, ChartConfiguration } from 'chart.js';
 import ChartDataLabels from 'chartjs-plugin-datalabels';
 import { UserStats } from '@santashop/models';
-import { PROGRAM_YEAR, SHOP_DAYS } from '@santashop/core/admin/firestore';
-import { BehaviorSubject, switchMap } from 'rxjs';
-import { ReportTableComponent } from '../../../../shared/components/report-table/report-table.component';
-import { ReportFreshnessComponent } from '../../../../shared/components/report-freshness/report-freshness.component';
-import {
-	reportDate,
-	ReportCell,
-	ReportLabel,
-} from '../../../../shared/helpers/report-export';
-import { HeaderComponent } from '../../../../shared/components/header/header.component';
-import {
-	getShopSchedule,
-	getStatsCollection,
-} from '../../../../shared/helpers';
-
-import {
-	BaseChartDirective,
-	provideCharts,
-	withDefaultRegisterables,
-} from 'ng2-charts';
-import {
-	IonButton,
-	IonContent,
-	IonGrid,
-	IonRow,
-	IonCol,
-	IonToolbar,
-	IonTitle,
-	IonItem,
-	IonSelect,
-	IonSelectOption,
-} from '@ionic/angular/standalone';
-import { FormsModule } from '@angular/forms';
 
 Chart.register(ChartDataLabels);
+
+interface Ranking {
+	rows: Signal<(string | number)[][]>;
+	total: Signal<(string | number)[]>;
+	chart: Signal<{ label: string; data: number[] }[]>;
+}
 
 @Component({
 	selector: 'admin-user',
@@ -60,58 +22,12 @@ Chart.register(ChartDataLabels);
 	styleUrls: ['./user.page.scss'],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	providers: [provideCharts(withDefaultRegisterables())],
-	imports: [
-		AdminChartPipe,
-		AdminChartOptionsPipe,
-		AdminTextPipe,
-		ReportTableComponent,
-		ReportFreshnessComponent,
-		HeaderComponent,
-		BaseChartDirective,
-		FormsModule,
-		IonButton,
-		IonContent,
-		IonGrid,
-		IonRow,
-		IonCol,
-		IonToolbar,
-		IonTitle,
-		IonItem,
-		IonSelect,
-		IonSelectOption,
-	],
+	imports: [...reportImports, IonToolbar],
 })
-export class UserPage {
-	private readonly language = inject(AdminLanguageService);
-	private readonly httpService = inject(AdminReadRepository);
-	public readonly programYear = inject(PROGRAM_YEAR);
-	private readonly shopDays = inject(SHOP_DAYS, { optional: true }) ?? [];
-
-	public readonly schedule = getShopSchedule(this.programYear, this.shopDays);
-
-	public year = this.programYear;
-	public refreshYear = new BehaviorSubject<void>(undefined);
-
-	public refresh(): void {
-		this.refreshYear.next();
-	}
-
-	public ionViewWillEnter(): void {
-		this.refresh();
-	}
-
-	private readonly state$ = this.refreshYear.pipe(
-		switchMap(() =>
-			getStatsCollection<UserStats>(this.httpService)
-				.read(`user-${this.year}`)
-				.pipe(readState()),
-		),
-	);
-	public readonly state = toSignal(this.state$, {
-		initialValue: { status: 'loading' as const, data: undefined },
-	});
-
+export class UserPage extends AnnualReport {
+	public readonly state = this.load(() => this.statsForYear<UserStats>('user'));
 	public readonly userRecord = computed(() => this.state().data);
+
 	public readonly referralColumns: ReportLabel[] = [
 		{
 			label: 'How they heard about us',
@@ -142,30 +58,26 @@ export class UserPage {
 			description: 'Highest saved count for this profile creation day.',
 		},
 	];
-	public readonly referralRows = computed(() =>
-		[...(this.userRecord()?.referrerCount ?? [])]
-			.sort((a, b) => b.count - a.count)
-			.map((entry) => [entry.referrer || 'Unknown', entry.count]),
-	);
-	public readonly zipRows = computed(() =>
-		[...(this.userRecord()?.zipCodeCount ?? [])]
-			.sort((a, b) => b.count - a.count)
-			.map((entry) => [entry.zip || 'Unknown', entry.count]),
-	);
-	public readonly referralTotal = computed(() => [
-		'Total',
-		(this.userRecord()?.referrerCount ?? []).reduce(
-			(sum, row) => sum + row.count,
-			0,
-		),
-	]);
-	public readonly zipTotal = computed(() => [
-		'Total',
-		(this.userRecord()?.zipCodeCount ?? []).reduce(
-			(sum, row) => sum + row.count,
-			0,
-		),
-	]);
+	private ranking<T extends { count: number }>(
+		source: () => T[] | undefined, label: (row: T) => string,
+	): Ranking {
+		const ranked = computed(() => sortByCount(source()));
+		return {
+			rows: computed(() => ranked().map((row) => [label(row) || 'Unknown', row.count])),
+			total: computed(() => ['Total', totalCount(ranked())]),
+			chart: computed(() => ranked().slice(0, 10).map((row) => ({ label: label(row), data: [row.count] }))),
+		};
+	}
+
+	private readonly referrals = this.ranking(() => this.userRecord()?.referrerCount, (row) => row.referrer);
+	private readonly zips = this.ranking(() => this.userRecord()?.zipCodeCount, (row) => row.zip);
+	public readonly referralRows = this.referrals.rows;
+	public readonly zipRows = this.zips.rows;
+	public readonly referralTotal = this.referrals.total;
+	public readonly zipTotal = this.zips.total;
+	public readonly referrers = this.referrals.chart;
+	public readonly zipCodes = this.zips.chart;
+
 	public readonly signupRows = computed(() =>
 		[...(this.userRecord()?.dailySignups ?? [])]
 			.sort((a, b) => a.dateKey.localeCompare(b.dateKey))
@@ -208,43 +120,30 @@ export class UserPage {
 		],
 	]);
 
-	public readonly referrers = computed(() =>
-		[...(this.userRecord()?.referrerCount ?? [])]
-			.sort((a, b) => b.count - a.count)
-			.slice(0, 10)
-			.map((ref) => ({ label: ref.referrer, data: [ref.count] })),
-	);
-
-	public readonly zipCodes = computed(() =>
-		[...(this.userRecord()?.zipCodeCount ?? [])]
-			.sort((a, b) => b.count - a.count)
-			.slice(0, 10)
-			.map((ref) => ({ label: ref.zip, data: [ref.count] })),
-	);
-
 	public barChartOptions = this.horizontalChart(false);
 	public zipCodeChartOptions = this.horizontalChart(true);
+
+	protected readonly breakdowns = [
+		{
+			title: 'How Shoppers Heard About Us', help: 'The ten most common answers.',
+			caption: 'Shopper referrals', file: 'shopper-referrals-', columns: this.referralColumns,
+			data: this.referrals, options: this.barChartOptions,
+		},
+		{
+			title: 'Top 10 ZIP Codes', caption: 'Shopper ZIP codes', file: 'shopper-zip-codes-',
+			columns: this.zipColumns, data: this.zips, options: this.zipCodeChartOptions,
+		},
+	];
 
 	private horizontalChart(showShoppers: boolean): ChartConfiguration['options'] {
 		return {
 			responsive: true,
 			maintainAspectRatio: false,
 			indexAxis: 'y',
-			scales: {
-				x: {
-					min: 0,
-				},
-				y: {
-					min: 0,
-				},
-			},
-			layout: {
-				padding: 0,
-			},
+			scales: { x: { min: 0 }, y: { min: 0 } },
+			layout: { padding: 0 },
 			plugins: {
-				legend: {
-					display: false,
-				},
+				legend: { display: false },
 				datalabels: {
 					...reportLabels,
 					formatter: (_, ctx): string => {

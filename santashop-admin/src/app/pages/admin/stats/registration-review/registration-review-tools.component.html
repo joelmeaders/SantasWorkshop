@@ -1,46 +1,14 @@
+@let target = record().name + ' (' + record().id + ')';
 @if (steps().length || recovery().length) {
-	<section
-		class="tool-panel"
-		[attr.aria-label]="
-			('Registration actions' | adminText) +
-			' ' +
-			record().name +
-			' (' +
-			record().id +
-			')'
-		"
-	>
-		<h4>
-			{{ 'Registration actions' | adminText }}
-		</h4>
+	<section class="tool-panel" [attr.aria-label]="('Registration actions' | adminText) + ' ' + target">
+		<h4>{{ 'Registration actions' | adminText }}</h4>
 		<p class="tool-help">
-			{{
-				'These tools affect only this shopper or registration. Choose an action to review it before saving.'
-					| adminText
-			}}
+			{{ 'These tools affect only this shopper or registration. Choose an action to review it before saving.' | adminText }}
 		</p>
-		<div class="tool-list">
-			@for (option of registrationSteps(); track option.action) {
-				<ng-container
-					*ngTemplateOutlet="
-						actionButton;
-						context: { $implicit: option }
-					"
-				/>
-			}
-		</div>
+		<ng-container *ngTemplateOutlet="actions; context: { $implicit: registrationSteps() }" />
 		@if (registrationRecovery().length) {
 			<h5>{{ 'Undo a previous change' | adminText }}</h5>
-			<div class="tool-list">
-				@for (option of registrationRecovery(); track option.action) {
-					<ng-container
-						*ngTemplateOutlet="
-							actionButton;
-							context: { $implicit: option }
-						"
-					/>
-				}
-			</div>
+			<ng-container *ngTemplateOutlet="actions; context: { $implicit: registrationRecovery() }" />
 		}
 		@if (childActions().length) {
 			<h5>{{ 'Update children on this registration' | adminText }}</h5>
@@ -49,190 +17,95 @@
 					<li>
 						<strong>{{ group.child.name }}</strong>
 						<small>{{ group.child.birthDate }}</small>
-						<div class="tool-list">
-							@for (
-								option of group.options;
-								track option.action
-							) {
-								<ng-container
-									*ngTemplateOutlet="
-										actionButton;
-										context: { $implicit: option }
-									"
-								/>
-							}
-						</div>
+						<ng-container *ngTemplateOutlet="actions; context: { $implicit: group.options }" />
 					</li>
 				}
 			</ul>
 		}
 	</section>
 }
-<ng-template #actionButton let-option>
-	<button
-		type="button"
-		[class.contact-action]="option.action === 'contact'"
-		(click)="open(option)"
-		[attr.aria-label]="
-			(actionLabel(option) | adminText) +
-			' ' +
-			option.record.name +
-			' (' +
-			option.record.id +
-			')' +
-			(option.child
-				? ' ' + option.child.name + ' ' + option.child.birthDate
-				: '')
-		"
-	>
-		{{ actionLabel(option) | adminText }}
-	</button>
+<ng-template #actions let-options>
+	<div class="tool-list">
+		@for (option of options; track option.action) {
+			@let label = actionLabel(option) | adminText;
+			@let child = option.child ? ' ' + option.child.name + ' ' + option.child.birthDate : '';
+			<button type="button" [class.contact-action]="option.action === 'contact'"
+				(click)="open(option)" [attr.aria-label]="label + ' ' + target + child">
+				{{ label }}
+			</button>
+		}
+	</div>
 </ng-template>
 
 @if (prompt(); as option) {
-	<dialog
-		#actionDialog
-		[attr.aria-labelledby]="'review-action-title-' + record().id"
-		[attr.aria-describedby]="
-			'review-action-target-' +
-			record().id +
-			' review-action-help-' +
-			record().id
-		"
-		(cancel)="close($event)"
-	>
+	@let action = option.action;
+	@let id = record().id;
+	<dialog #actionDialog [attr.aria-labelledby]="'review-action-title-' + id"
+		[attr.aria-describedby]="'review-action-target-' + id + ' review-action-help-' + id"
+		(cancel)="close($event)">
 		<form (submit)="confirm($event)">
-			<h3 [id]="'review-action-title-' + record().id">
-				{{ labels[option.action] | adminText }}
-			</h3>
-			<p [id]="'review-action-target-' + record().id">
+			<h3 [id]="'review-action-title-' + id">{{ labels[action] | adminText }}</h3>
+			<p [id]="'review-action-target-' + id">
 				{{ option.record.name }} ({{ option.record.id }})
 				@if (option.child) {
 					· {{ option.child.name }}
-					@if (option.child.birthDate) {
-						({{ option.child.birthDate }})
-					}
+					@if (option.child.birthDate) { ({{ option.child.birthDate }}) }
 				}
 			</p>
-			<p class="action-help" [id]="'review-action-help-' + record().id">
-				{{ actionHelp[option.action] | adminText }}
-			</p>
-			@if (
-				option.action === 'blacklist' || option.action === 'unblacklist'
-			) {
-				<p>
-					{{ 'Email address' | adminText }}:
-					<strong>{{ option.record.email }}</strong>
-				</p>
+			<p class="action-help" [id]="'review-action-help-' + id">{{ actionHelp[action] | adminText }}</p>
+			@if (action === 'blacklist' || action === 'unblacklist') {
+				<p>{{ 'Email address' | adminText }}: <strong>{{ option.record.email }}</strong></p>
 			}
-			@if (option.action === 'editChild') {
-				<label
-					>{{ 'First name' | adminText }}
-					<input
-						[value]="firstName()"
-						maxlength="80"
-						(input)="firstName.set($any($event.target).value)"
-						required
-				/></label>
-				<label
-					>{{ 'Last name' | adminText }}
-					<input
-						[value]="lastName()"
-						maxlength="80"
-						(input)="lastName.set($any($event.target).value)"
-						required
-				/></label>
-				<label
-					>{{ 'Birth date' | adminText }}
-					<input
-						type="date"
-						[value]="birthDate()"
-						(input)="birthDate.set($any($event.target).value)"
-						required
-				/></label>
+			@if (action === 'editChild') {
+				@for (field of childFields; track field.label) {
+					<label>
+						{{ field.label | adminText }}
+						<input [type]="field.type" [value]="field.value()" [attr.maxlength]="field.max"
+							(input)="field.value.set($any($event.target).value)" required />
+					</label>
+				}
 			}
-			@if (option.action === 'enable') {
+			@if (action === 'enable') {
 				<p>
 					{{ 'Reason (internal only)' | adminText }}:
-					<strong>{{
-						reasonLabels['reviewed-and-cleared'] | adminText
-					}}</strong>
+					<strong>{{ reasonLabels['reviewed-and-cleared'] | adminText }}</strong>
 				</p>
 			} @else {
 				<label>
 					{{ 'Reason (internal only)' | adminText }}
-					<select
-						[value]="reason()"
-						(change)="reason.set($any($event.target).value)"
-						required
-					>
-						<option value="" disabled [selected]="!reason()">
-							{{ 'Select a reason' | adminText }}
-						</option>
-						@for (
-							choice of reasonChoices[option.action];
-							track choice
-						) {
-							<option [value]="choice">
-								{{ reasonLabels[choice] | adminText }}
-							</option>
+					<select [value]="reason()" (change)="reason.set($any($event.target).value)" required>
+						<option value="" disabled [selected]="!reason()">{{ 'Select a reason' | adminText }}</option>
+						@for (choice of reasonChoices[action]; track choice) {
+							<option [value]="choice">{{ reasonLabels[choice] | adminText }}</option>
 						}
 					</select>
 				</label>
 			}
-			@if (option.record.email && !isChildAction(option.action)) {
-				@if (option.action !== 'contact') {
-					<label class="choice"
-						><input
-							type="checkbox"
-							[checked]="notify()"
-							(change)="notify.set($any($event.target).checked)"
-						/>
-						{{ 'Also send a shopper email' | adminText }}</label
-					>
+			@if (option.record.email && !isChildAction(action)) {
+				@if (action !== 'contact') {
+					<label class="choice">
+						<input type="checkbox" [checked]="notify()" (change)="notify.set($any($event.target).checked)" />
+						{{ 'Also send a shopper email' | adminText }}
+					</label>
 				}
 				@if (notify()) {
-					<p>
-						{{ 'Recipient' | adminText }}:
-						<strong>{{ option.record.email }}</strong>
-					</p>
-					<p>
-						{{ 'Reply-to' | adminText }}:
-						<strong>{{ replyTo }}</strong>
-					</p>
-					<label
-						>{{ 'Custom message (optional)' | adminText }}
-						<textarea
-							rows="3"
-							maxlength="1000"
-							[value]="message()"
-							(input)="message.set($any($event.target).value)"
-						></textarea>
+					<p>{{ 'Recipient' | adminText }}: <strong>{{ option.record.email }}</strong></p>
+					<p>{{ 'Reply-to' | adminText }}: <strong>{{ replyTo }}</strong></p>
+					<label>
+						{{ 'Custom message (optional)' | adminText }}
+						<textarea rows="3" maxlength="1000" [value]="message()" (input)="message.set($any($event.target).value)"></textarea>
 					</label>
-					<small>{{
-						'Do not include details from the other registration or internal notes.'
-							| adminText
-					}}</small>
+					<small>{{ 'Do not include details from the other registration or internal notes.' | adminText }}</small>
 				}
 			}
 			@if (error()) {
 				<p role="alert">{{ error() | adminText }}</p>
 			}
 			<div class="dialog-footer">
-				<button type="button" (click)="close()" [disabled]="pending()">
-					{{ 'Go back without saving' | adminText }}
-				</button>
-				<button
-					type="submit"
-					class="confirm"
-					[disabled]="!canConfirm()"
-				>
-					{{ confirmLabels[option.action] | adminText }}
-					@if (
-						notify() &&
-						option.action !== 'contact' &&
-						!isChildAction(option.action)
-					) {
+				<button type="button" (click)="close()" [disabled]="pending()">{{ 'Go back without saving' | adminText }}</button>
+				<button type="submit" class="confirm" [disabled]="!canConfirm()">
+					{{ confirmLabels[action] | adminText }}
+					@if (notify() && action !== 'contact' && !isChildAction(action)) {
 						{{ 'and queue email' | adminText }}
 					}
 				</button>

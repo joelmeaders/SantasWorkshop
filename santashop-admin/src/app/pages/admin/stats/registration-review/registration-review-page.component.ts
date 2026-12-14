@@ -1,75 +1,51 @@
 import {
-	ChangeDetectionStrategy,
-	DestroyRef,
-	Component,
-	ElementRef,
-	computed,
-	inject,
-	input,
-	signal,
-	viewChild,
+	ChangeDetectionStrategy, DestroyRef, Component, ElementRef, computed, inject,
+	input, signal, viewChild, type WritableSignal,
 } from '@angular/core';
-import {
-	takeUntilDestroyed,
-	toObservable,
-	toSignal,
-} from '@angular/core/rxjs-interop';
-import {
-	catchError,
-	defer,
-	finalize,
-	map,
-	of,
-	startWith,
-	switchMap,
-	take,
-	type Observable,
-} from 'rxjs';
-import {
-	RegistrationReviewToolsComponent,
-	reviewActionLabels,
-} from './registration-review-tools.component';
+import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { catchError, defer, finalize, map, of, startWith, switchMap, take, type Observable } from 'rxjs';
+import { RegistrationReviewToolsComponent, reviewActionLabels } from './registration-review-tools.component';
 import { AdminTextPipe } from '../../../../shared/preferences/admin-text.pipe';
 import {
-	REGISTRATION_REVIEW_READER,
-	canReadRegistrationReview,
-	normalizeReviewNote,
-	normalizeReviewSearch,
-	reviewNoteMaxLength,
-	reviewSearchMaxLength,
-	type ReviewCaseDetail,
-	type ReviewCaseChild,
-	type ReviewClaims,
-	type ReviewQueuePage,
-	type ReviewQueueScope,
-	type ReviewQueueStatus,
-	type ReviewSearchMode,
+	REGISTRATION_REVIEW_READER, canReadRegistrationReview, isRemoved, normalizeReviewNote,
+	normalizeReviewSearch, reviewNoteMaxLength, reviewSearchMaxLength,
+	type ReviewCaseDetail, type ReviewCaseChild, type ReviewCaseRegistration, type ReviewClaims,
+	type ReviewQueuePage, type ReviewQueueScope, type ReviewQueueStatus, type ReviewSearchMode,
 } from './registration-review-reader';
 
 type ReadState<T> =
-	| {
-			readonly state:
-				'unavailable' | 'idle' | 'loading' | 'error' | 'refine';
-	  }
+	| { readonly state: 'unavailable' | 'idle' | 'loading' | 'error' | 'refine' }
 	| { readonly state: 'ready'; readonly value: T };
 
 function load<T>(start: () => Observable<T>): Observable<ReadState<T>> {
 	return defer(start).pipe(
 		map((value): ReadState<T> => ({ state: 'ready', value })),
 		startWith({ state: 'loading' } as const),
-		catchError((failure: unknown) =>
-			of({
-				state:
-					failure &&
-					typeof failure === 'object' &&
-					'code' in failure &&
-					failure.code === 'functions/resource-exhausted'
-						? 'refine'
-						: 'error',
-			} as const),
-		),
+		catchError((failure: unknown) => {
+			const refine = failure && typeof failure === 'object' && 'code' in failure &&
+				failure.code === 'functions/resource-exhausted';
+			return of({ state: refine ? 'refine' : 'error' } as const);
+		}),
 	);
 }
+
+function registrationStates(record: ReviewCaseRegistration): string[] {
+	const states = [];
+	if (record.canceled) states.push('Canceled');
+	if (record.checkedIn) states.push('Checked in');
+	if (record.accessDisabled) states.push('Shopper access disabled');
+	if (record.blacklisted) states.push('Email blocked');
+	switch (record.blockOperationPhase) {
+		case 'applying': states.push('Sign-in restriction pending'); break;
+		case 'failed': states.push('Sign-in restriction needs review'); break;
+		case 'cleared': states.push('Verify sign-in separately'); break;
+	}
+	return states;
+}
+
+const mountainTime = new Intl.DateTimeFormat('en-US', {
+	dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Denver',
+});
 
 const labels: Record<ReviewQueueStatus, string> = {
 	new: 'New',
@@ -98,6 +74,12 @@ export class RegistrationReviewPageComponent {
 		() => this.allowed() && this.reader !== null,
 	);
 
+	protected readonly steps = [
+		{ title: 'Pick a case', text: 'Start with a new case or search for a shopper.' },
+		{ title: 'Compare registrations', text: 'Check the children’s names and birth dates on both registrations.' },
+		{ title: 'Record the outcome', text: 'Leave a staff note and update the review status. If you’re unsure, put the case on hold.' },
+	];
+	protected readonly isRemoved = isRemoved;
 	public readonly labels = labels;
 	public readonly actionLabels = reviewActionLabels;
 	public readonly statusOptions = Object.keys(labels) as ReviewQueueStatus[];
@@ -172,30 +154,16 @@ export class RegistrationReviewPageComponent {
 		toObservable(this.listQuery).pipe(
 			switchMap(({ available, scope, search, searchMode, after }) => {
 				const reader = this.reader;
-				return available && reader
-					? load(() =>
-							reader.list({
-								scope,
-								limit: 25,
-								...(search
-									? {
-											search,
-											...(searchMode === 'email-prefix'
-												? { searchMode }
-												: {}),
-										}
-									: {}),
-								...(after ? { after } : {}),
-							}),
-						)
-					: of({ state: 'unavailable' } as const);
+				if (!available || !reader) return of({ state: 'unavailable' } as const);
+				return load(() => reader.list({
+					scope, limit: 25,
+					...(search ? { search } : {}),
+					...(search && searchMode === 'email-prefix' ? { searchMode } : {}),
+					...(after ? { after } : {}),
+				}));
 			}),
 		),
-		{
-			initialValue: {
-				state: 'unavailable',
-			} as ReadState<ReviewQueuePage>,
-		},
+		{ initialValue: { state: 'unavailable' } as ReadState<ReviewQueuePage> },
 	);
 
 	public readonly detail = toSignal(
@@ -221,6 +189,7 @@ export class RegistrationReviewPageComponent {
 				return {
 					id,
 					record,
+					states: record ? registrationStates(record) : [],
 					sortTime: Number.isFinite(submitted) ? submitted : Infinity,
 				};
 			})
@@ -274,27 +243,21 @@ export class RegistrationReviewPageComponent {
 		this.searchMode.set(mode);
 	}
 
-	private resetQueue(): void {
+	private resetQueue(trail: readonly string[] = []): void {
 		this.selectedId.set(undefined);
 		this.clearNote();
-		this.cursorTrail.set([]);
+		this.cursorTrail.set(trail);
 	}
 
 	public next(): void {
 		const listing = this.listing();
-		if (listing.state !== 'ready' || !listing.value.nextCursor) return;
-		const cursor = listing.value.nextCursor;
-		if (this.cursorTrail().includes(cursor)) return;
-		this.selectedId.set(undefined);
-		this.clearNote();
-		this.cursorTrail.update((trail) => [...trail, cursor]);
+		const cursor = listing.state === 'ready' ? listing.value.nextCursor : null;
+		const trail = this.cursorTrail();
+		if (cursor && !trail.includes(cursor)) this.resetQueue([...trail, cursor]);
 	}
 
 	public previous(): void {
-		if (this.pageNumber() === 1) return;
-		this.selectedId.set(undefined);
-		this.clearNote();
-		this.cursorTrail.update((trail) => trail.slice(0, -1));
+		if (this.pageNumber() > 1) this.resetQueue(this.cursorTrail().slice(0, -1));
 	}
 
 	public open(id: string): void {
@@ -310,50 +273,46 @@ export class RegistrationReviewPageComponent {
 		this.detailAttempt.update((current) => current + 1);
 	}
 
+	// Only the case that initiated a write may receive its feedback.
+	private save(
+		id: string, pending: WritableSignal<boolean>, failed: WritableSignal<boolean>,
+		command: () => Observable<unknown>, done: () => void,
+	): void {
+		failed.set(false);
+		pending.set(true);
+		const current = (): boolean => id === this.selectedId() && this.available();
+		defer(command).pipe(
+			take(1),
+			takeUntilDestroyed(this.destroyRef),
+			finalize(() => pending.set(false)),
+		).subscribe({
+			next: () => { if (current()) done(); },
+			error: () => { if (current()) failed.set(true); },
+		});
+	}
+
 	public appendNote(): void {
 		const reader = this.reader;
 		const id = this.selectedId();
 		const text = normalizeReviewNote(this.note());
-		if (
-			!id ||
-			!text ||
-			!reader?.appendNote ||
-			!this.notesWritable() ||
-			this.noteSaving()
-		)
-			return;
-		this.noteError.set(false);
-		this.noteSaving.set(true);
+		if (!id || !text || !reader?.appendNote || !this.notesWritable() || this.noteSaving()) return;
+
 		const previous = this.noteIntent;
-		const intent =
-			previous?.id === id && previous.text === text
-				? previous
-				: { id, text, noteId: crypto.randomUUID() };
+		const intent = previous?.id === id && previous.text === text
+			? previous : { id, text, noteId: crypto.randomUUID() };
 		this.noteIntent = intent;
-		defer(() => reader.appendNote?.(intent) ?? of())
-			.pipe(
-				take(1),
-				takeUntilDestroyed(this.destroyRef),
-				finalize(() => this.noteSaving.set(false)),
-			)
-			.subscribe({
-				next: () => {
-					if (id !== this.selectedId() || !this.available()) return;
-					this.note.set('');
-					this.noteIntent = null;
-					this.retryDetail();
-				},
-				error: () => {
-					if (id === this.selectedId() && this.available())
-						this.noteError.set(true);
-				},
-			});
+		this.save(id, this.noteSaving, this.noteError,
+			() => reader.appendNote?.(intent) ?? of(),
+			() => {
+				this.note.set('');
+				this.noteIntent = null;
+				this.retryDetail();
+			},
+		);
 	}
 
 	public updateStatusDraft(value: string): void {
-		this.statusDraft.set(
-			this.statusOptions.find((option) => option === value) ?? null,
-		);
+		this.statusDraft.set(this.statusOptions.find((option) => option === value) ?? null);
 		this.statusError.set(false);
 	}
 
@@ -362,45 +321,23 @@ export class RegistrationReviewPageComponent {
 		const id = this.selectedId();
 		const current = this.detail();
 		const status = this.statusDraft();
-		if (
-			!id ||
-			!status ||
-			!reader?.setStatus ||
-			!this.statusWritable() ||
-			this.statusSaving() ||
-			this.finishNoteFirst() ||
-			current.state !== 'ready' ||
-			current.value.id !== id ||
-			current.value.status === status
-		)
-			return;
-		this.statusError.set(false);
-		this.statusSaving.set(true);
-		defer(() => reader.setStatus?.({ id, status }) ?? of())
-			.pipe(
-				take(1),
-				takeUntilDestroyed(this.destroyRef),
-				finalize(() => this.statusSaving.set(false)),
-			)
-			.subscribe({
-				next: () => {
-					if (id !== this.selectedId() || !this.available()) return;
-					this.statusDraft.set(null);
-					if (this.leavesScope(status)) {
-						this.resetQueue();
-						this.queueTitle()?.nativeElement.focus();
-					}
-					this.refreshAfterAction(
-						status === 'resolved'
-							? 'Review resolved. Find this case under Resolved or All.'
-							: 'Review status updated.',
-					);
-				},
-				error: () => {
-					if (id === this.selectedId() && this.available())
-						this.statusError.set(true);
-				},
-			});
+		if (!id || !status || !reader?.setStatus || !this.statusWritable()) return;
+		if (this.statusSaving() || this.finishNoteFirst() || current.state !== 'ready') return;
+		if (current.value.id !== id || current.value.status === status) return;
+
+		this.save(id, this.statusSaving, this.statusError,
+			() => reader.setStatus?.({ id, status }) ?? of(),
+			() => {
+				this.statusDraft.set(null);
+				if (this.leavesScope(status)) {
+					this.resetQueue();
+					this.queueTitle()?.nativeElement.focus();
+				}
+				this.refreshAfterAction(status === 'resolved'
+					? 'Review resolved. Find this case under Resolved or All.'
+					: 'Review status updated.');
+			},
+		);
 	}
 
 	public refreshAfterAction(message: string): void {
@@ -417,9 +354,7 @@ export class RegistrationReviewPageComponent {
 	}
 
 	public includedChildCount(children: readonly ReviewCaseChild[]): number {
-		return children.filter(
-			(child) => child.removed !== true && child.enabled !== false,
-		).length;
+		return children.filter((child) => !isRemoved(child)).length;
 	}
 
 	private clearNote(): void {
@@ -440,12 +375,6 @@ export class RegistrationReviewPageComponent {
 
 	public formatTime(iso: string): string {
 		const time = new Date(iso);
-		return Number.isFinite(time.getTime())
-			? new Intl.DateTimeFormat('en-US', {
-					dateStyle: 'medium',
-					timeStyle: 'short',
-					timeZone: 'America/Denver',
-				}).format(time) + ' MT'
-			: 'Not available';
+		return Number.isFinite(time.getTime()) ? mountainTime.format(time) + ' MT' : 'Not available';
 	}
 }

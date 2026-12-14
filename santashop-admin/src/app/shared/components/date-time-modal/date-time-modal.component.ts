@@ -1,3 +1,4 @@
+import { groupByDay } from '../../helpers/schedule';
 import { AdminLanguageService } from '../../preferences/admin-language.service';
 import { AdminTimeSlotPipe } from '../../preferences/admin-time-slot.pipe';
 import { createAdminAlert } from '../../preferences/admin-overlays';
@@ -89,29 +90,10 @@ export class DateTimeModalComponent {
 	public readonly availableSlots = toSignal(this.slotsStream$, {
 		initialValue: [],
 	});
-	public readonly availableDays = computed(() =>
-		this.availableSlots().reduce<number[]>((days, slot) => {
-			const day = createZonedDate(
-				getZonedDateKey(slot.dateTime),
-				0,
-			).getTime();
-			if (!days.includes(day)) days.push(day);
-			return days;
-		}, []),
+	public readonly availableSlotsByDay = computed(() =>
+		groupByDay(this.availableSlots(), (slot) => createZonedDate(getZonedDateKey(slot.dateTime), 0).getTime()),
 	);
-	public readonly availableSlotsByDay = computed(() => {
-		const slotsByDay = new Map<number, DateTimeSlot[]>();
-		for (const slot of this.availableSlots()) {
-			const day = createZonedDate(
-				getZonedDateKey(slot.dateTime),
-				0,
-			).getTime();
-			const slots = slotsByDay.get(day) ?? [];
-			slots.push(slot);
-			slotsByDay.set(day, slots);
-		}
-		return slotsByDay;
-	});
+	public readonly availableDays = computed(() => [...this.availableSlotsByDay().keys()]);
 
 	public async selectDateTime(slot?: DateTimeSlot): Promise<void> {
 		const hasSlot = !!this.currentSlot;

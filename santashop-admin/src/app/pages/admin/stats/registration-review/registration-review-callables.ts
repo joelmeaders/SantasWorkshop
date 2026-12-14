@@ -7,11 +7,8 @@ import {
 	type ReviewCaseDetail,
 	type ReviewCaseNote,
 	type ReviewCaseRegistration,
-	type ReviewListRequest,
-	type ReviewMutationRequest,
 	type ReviewMutationResult,
 	type ReviewQueuePage,
-	type ReviewQueueStatus,
 } from './registration-review-reader';
 
 type WireNote = Omit<ReviewCaseNote, 'author'> & { readonly actorUid: string };
@@ -39,48 +36,21 @@ function detailValue(wire: WireDetail): ReviewCaseDetail {
 export function registrationReviewCallableReader(
 	wrapper: Pick<FunctionsWrapper, 'callableWrapper'>,
 ): RegistrationReviewReader {
-	function invoke<Input, Output>(
-		name: string,
-		data: Input,
-	): Observable<Output> {
-		return defer(() =>
-			wrapper.callableWrapper<Input, Output>(name)(data),
-		).pipe(map((result) => result.data));
+	function invoke<T>(name: string, data: unknown): Observable<T> {
+		return defer(() => wrapper.callableWrapper<unknown, T>(name)(data)).pipe(map((result) => result.data));
 	}
 	return {
-		list: (request) =>
-			invoke<ReviewListRequest, ReviewQueuePage>(
-				'listRegistrationReviewCases',
-				request,
-			),
-		detail: (request) =>
-			invoke<typeof request, WireDetail>(
-				'getRegistrationReviewCase',
-				request,
-			).pipe(map(detailValue)),
-		appendNote: (request) =>
-			invoke<typeof request, WireDetail>(
-				'addRegistrationReviewNote',
-				request,
-			).pipe(
-				map((result) => {
-					const note = result.notes?.find(
-						(entry) => entry.id === request.noteId,
-					);
-					if (!note) throw new Error('Note receipt unavailable.');
-					return noteValue(note);
-				}),
-			),
-		setStatus: (request) =>
-			invoke<{ id: string; status: ReviewQueueStatus }, WireDetail>(
-				'setRegistrationReviewStatus',
-				request,
-			).pipe(map(detailValue)),
-		performAction: (request) =>
-			invoke<ReviewMutationRequest, ReviewMutationResult>(
-				'performRegistrationReviewAction',
-				request,
-			),
+		list: (request) => invoke<ReviewQueuePage>('listRegistrationReviewCases', request),
+		detail: (request) => invoke<WireDetail>('getRegistrationReviewCase', request).pipe(map(detailValue)),
+		setStatus: (request) => invoke<WireDetail>('setRegistrationReviewStatus', request).pipe(map(detailValue)),
+		performAction: (request) => invoke<ReviewMutationResult>('performRegistrationReviewAction', request),
+		appendNote: (request) => invoke<WireDetail>('addRegistrationReviewNote', request).pipe(
+			map((result) => {
+				const note = result.notes?.find((entry) => entry.id === request.noteId);
+				if (!note) throw new Error('Note receipt unavailable.');
+				return noteValue(note);
+			}),
+		),
 	};
 }
 

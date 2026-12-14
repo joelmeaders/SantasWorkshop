@@ -1,4 +1,5 @@
 import { InjectionToken } from '@angular/core';
+import type { REGISTRATION_REVIEW_REASON_CODES } from '@santashop/models';
 import type { Observable } from 'rxjs';
 
 export type ReviewSearchMode = 'exact' | 'email-prefix';
@@ -45,17 +46,7 @@ export type ReviewCaseEvent =
 			readonly to: ReviewQueueStatus;
 	  };
 
-export type ReviewMutationAction =
-	| 'contact'
-	| 'editChild'
-	| 'removeChild'
-	| 'restoreChild'
-	| 'disable'
-	| 'enable'
-	| 'cancel'
-	| 'reinstate'
-	| 'blacklist'
-	| 'unblacklist';
+export type ReviewMutationAction = keyof typeof REGISTRATION_REVIEW_REASON_CODES;
 export interface ReviewChildFields {
 	readonly firstName: string;
 	readonly lastName: string;
@@ -72,6 +63,10 @@ export interface ReviewCaseChild {
 	readonly enabled?: boolean;
 	readonly removed?: boolean;
 }
+export function isRemoved(child: ReviewCaseChild): boolean {
+	return child.removed === true || child.enabled === false;
+}
+
 export interface ReviewCaseRegistration {
 	readonly id: string;
 	readonly name: string;

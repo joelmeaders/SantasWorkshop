@@ -1,77 +1,15 @@
-import { reportColors } from '../report-chart';
-import { CheckInTimingComponent } from './check-in-timing.component';
-import { AdminLanguageService } from '../../../../shared/preferences/admin-language.service';
-import {
-	AdminChartPipe,
-	AdminChartOptionsPipe,
-} from '../../../../shared/preferences/admin-chart.pipe';
-import { AdminTextPipe } from '../../../../shared/preferences/admin-text.pipe';
-import { AdminReadRepository } from '../../../../shared/services/admin-read-repository.service';
-import {
-	ChangeDetectionStrategy,
-	Component,
-	computed,
-	inject,
-	signal,
-	viewChild,
-} from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { groupByDay } from '../../../../shared/helpers/schedule';
+import { ChangeDetectionStrategy, Component, computed, signal, viewChild } from '@angular/core';
+import { provideCharts, withDefaultRegisterables } from 'ng2-charts';
+import { reportDate, ReportCell, ReportLabel } from '../../../../shared/helpers/report-export';
+import { AnnualReport, reportImports } from '../annual-report';
+import { chartTotal, reportColors } from '../report-chart';
+import { CheckInAggregatedStats, CheckInDateTimeCount } from '@santashop/models';
+import { IonButton, IonIcon, IonSpinner, IonText, IonTitle, IonToolbar } from '@ionic/angular/standalone';
 import { ChartConfiguration } from 'chart.js';
-import {
-	BehaviorSubject,
-	catchError,
-	map,
-	of,
-	startWith,
-	switchMap,
-} from 'rxjs';
-import { PROGRAM_YEAR, SHOP_DAYS } from '@santashop/core/admin/firestore';
-import {
-	CheckInAggregatedStats,
-	CheckInDateTimeCount,
-} from '@santashop/models';
-import { HeaderComponent } from '../../../../shared/components/header/header.component';
-import {
-	getShopSchedule,
-	getStatsCollection,
-} from '../../../../shared/helpers';
-
-import { FormsModule } from '@angular/forms';
-import {
-	BaseChartDirective,
-	provideCharts,
-	withDefaultRegisterables,
-} from 'ng2-charts';
 import { addIcons } from 'ionicons';
 import { refreshSharp } from 'ionicons/icons';
-import { ReportTableComponent } from '../../../../shared/components/report-table/report-table.component';
-import { ReportFreshnessComponent } from '../../../../shared/components/report-freshness/report-freshness.component';
-import {
-	reportDate,
-	ReportCell,
-	ReportLabel,
-} from '../../../../shared/helpers/report-export';
-import {
-	IonContent,
-	IonGrid,
-	IonRow,
-	IonCol,
-	IonItem,
-	IonSelect,
-	IonSelectOption,
-	IonToolbar,
-	IonButton,
-	IonIcon,
-	IonText,
-	IonTitle,
-	IonSpinner,
-} from '@ionic/angular/standalone';
-
-type CheckInStatsLoadState =
-	| { status: 'loading' }
-	| { status: 'empty' }
-	| { status: 'error' }
-	| { status: 'ready'; data: CheckInAggregatedStats };
+import { CheckInTimingComponent } from './check-in-timing.component';
 
 @Component({
 	selector: 'admin-check-in',
@@ -79,70 +17,24 @@ type CheckInStatsLoadState =
 	styleUrls: ['./check-in.page.scss'],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	providers: [provideCharts(withDefaultRegisterables())],
-	imports: [
-		AdminChartPipe,
-		AdminChartOptionsPipe,
-		AdminTextPipe,
-		ReportTableComponent,
-		ReportFreshnessComponent,
-		CheckInTimingComponent,
-		HeaderComponent,
-		FormsModule,
-		BaseChartDirective,
-		IonContent,
-		IonGrid,
-		IonRow,
-		IonCol,
-		IonItem,
-		IonSelect,
-		IonSelectOption,
-		IonToolbar,
-		IonButton,
-		IonIcon,
-		IonText,
-		IonTitle,
-		IonSpinner,
-	],
+	imports: [...reportImports, CheckInTimingComponent, IonButton, IonIcon, IonSpinner, IonText, IonTitle, IonToolbar],
 })
-export class CheckInPage {
-	private readonly language = inject(AdminLanguageService);
-	private readonly httpService = inject(AdminReadRepository);
-	public readonly programYear = inject(PROGRAM_YEAR);
-	private readonly shopDays = inject(SHOP_DAYS, { optional: true }) ?? [];
+export class CheckInPage extends AnnualReport {
 	private readonly timing = viewChild(CheckInTimingComponent);
-
-	public readonly schedule = getShopSchedule(this.programYear, this.shopDays);
-
-	public year = this.programYear;
-	public refreshYear = new BehaviorSubject<void>(undefined);
-
-	private readonly checkInState$ = this.refreshYear.pipe(
-		switchMap(() =>
-			getStatsCollection<CheckInAggregatedStats>(this.httpService)
-				.read(`checkin-${this.year}`)
-				.pipe(
-					map((data): CheckInStatsLoadState =>
-						data ? { status: 'ready', data } : { status: 'empty' },
-					),
-					startWith<CheckInStatsLoadState>({ status: 'loading' }),
-					catchError(() =>
-						of<CheckInStatsLoadState>({ status: 'error' }),
-					),
-				),
-		),
-	);
-	public readonly checkInState = toSignal(this.checkInState$, {
-		initialValue: { status: 'loading' as const },
+	private readonly report = this.load(() => this.statsForYear<CheckInAggregatedStats>('checkin'));
+	public readonly checkInState = computed(() => {
+		const state = this.report();
+		return state.status === 'ready' && !state.data ? { status: 'empty' as const } : state;
 	});
-	private readonly checkInRecord = computed(() => {
-		const state = this.checkInState();
-		return state.status === 'ready' ? state.data : undefined;
-	});
+	private readonly checkInRecord = computed(() => this.report().data);
+
 	public readonly hasData = computed(
 		() => this.checkInState().status === 'ready',
 	);
-	private readonly dateTimeStats = computed(
-		() => this.checkInRecord()?.dateTimeCount ?? [],
+	private readonly dateTimeStats = computed(() =>
+		[...(this.checkInRecord()?.dateTimeCount ?? [])].sort((a, b) =>
+			this.getDateKey(a).localeCompare(this.getDateKey(b)) || a.hour - b.hour,
+		),
 	);
 	public readonly checkinLastUpdated = computed(() =>
 		reportDate(this.checkInRecord()?.lastUpdated),
@@ -179,12 +71,7 @@ export class CheckInPage {
 		},
 	];
 	public readonly attendanceRows = computed<ReportCell[][]>(() =>
-		[...this.dateTimeStats()]
-			.sort(
-				(a, b) =>
-					this.getDateKey(a).localeCompare(this.getDateKey(b)) ||
-					a.hour - b.hour,
-			)
+		this.dateTimeStats()
 			.map((entry) => [
 				this.getDateKey(entry),
 				`${String(entry.hour).padStart(2, '0')}:00`,
@@ -202,7 +89,7 @@ export class CheckInPage {
 		this.totalChildren(),
 		this.totalPreregistered(),
 		this.onSiteRegistrations(),
-		this.dateTimeStats().reduce((sum, row) => sum + row.modifiedCount, 0),
+		this.total('modifiedCount'),
 	]);
 	public readonly exportContext = computed<ReportCell[][]>(() => [
 		['Year', this.year],
@@ -214,35 +101,25 @@ export class CheckInPage {
 				: 'Dates use Denver time',
 		],
 	]);
-	public readonly totalCustomers = computed(() =>
-		this.dateTimeStats().reduce(
-			(total, entry) => total + entry.customerCount,
-			0,
-		),
+	private total(field: 'customerCount' | 'childCount' | 'pregisteredCount' | 'modifiedCount'): number {
+		return this.dateTimeStats().reduce((sum, row) => sum + row[field], 0);
+	}
+
+	public readonly totalCustomers = computed(() => this.total('customerCount'));
+	public readonly totalChildren = computed(() => this.total('childCount'));
+	public readonly totalPreregistered = computed(() => this.total('pregisteredCount'));
+	public readonly onSiteRegistrations = computed(() => this.totalCustomers() - this.totalPreregistered());
+	public readonly totalModifiedRegistrations = computed(() =>
+		Math.abs(this.total('modifiedCount') - this.onSiteRegistrations()),
 	);
-	public readonly totalChildren = computed(() =>
-		this.dateTimeStats().reduce(
-			(total, entry) => total + entry.childCount,
-			0,
-		),
-	);
-	public readonly totalPreregistered = computed(() =>
-		this.dateTimeStats().reduce(
-			(total, entry) => total + entry.pregisteredCount,
-			0,
-		),
-	);
-	public readonly onSiteRegistrations = computed(
-		() => this.totalCustomers() - this.totalPreregistered(),
-	);
-	public readonly totalModifiedRegistrations = computed(() => {
-		const count = this.dateTimeStats().reduce(
-			(total, entry) => total + entry.modifiedCount,
-			0,
-		);
-		const difference = count - this.onSiteRegistrations();
-		return difference > 0 ? difference : difference * -1;
-	});
+	protected readonly counts = [
+		{ label: 'Shoppers', value: this.totalCustomers },
+		{ label: 'Children', value: this.totalChildren },
+		{ label: 'Registered Ahead', value: this.totalPreregistered },
+		{ label: 'Registered On Site', value: this.onSiteRegistrations },
+		{ label: 'Changes (Adjusted)', value: this.totalModifiedRegistrations, note: 'Difference from on-site registrations.' },
+	];
+
 	public readonly graphView = signal<'customerCount' | 'childCount'>(
 		'customerCount',
 	);
@@ -251,33 +128,29 @@ export class CheckInPage {
 			? 'Show children'
 			: 'Show shoppers',
 	);
-	public readonly checkInsByDayHour = computed(() =>
-		this.mapDaysHoursToChart(this.dateTimeStats(), this.graphView()),
-	);
+	public readonly colorSettings = reportColors();
+	public readonly addValues = chartTotal;
+	public readonly checkInsByDayHour = computed(() => {
+		const view = this.graphView();
+		const days = groupByDay(this.dateTimeStats(), (entry) => this.getDateKey(entry));
+		return Array.from(days, ([date, entries]) => ({
+			datasets: [{
+				...this.colorSettings,
+				label: this.formatDateKey(date),
+				data: entries.map((entry) => entry[view]),
+				dataSeriesLabels: entries.map(({ hour }) => `${hour <= 12 ? hour : hour - 12}${hour < 12 ? 'am' : 'pm'}`),
+			}],
+		}));
+	});
 
 	public barChartOptions: ChartConfiguration['options'] = {
 		responsive: true,
-		// We use these empty structures as placeholders for dynamic theming.
-		scales: {
-			x: {},
-			y: {
-				min: 0,
-			},
-		},
-		plugins: {
-			legend: {
-				display: false,
-			},
-			datalabels: {
-				anchor: 'end',
-				align: 'end',
-			},
-		},
+		scales: { x: {}, y: { min: 0 } },
+		plugins: { legend: { display: false }, datalabels: { anchor: 'end', align: 'end' } },
 	};
 
-	public readonly colorSettings = reportColors();
-
 	constructor() {
+		super();
 		addIcons({ refreshSharp });
 	}
 
@@ -303,108 +176,12 @@ export class CheckInPage {
 		}).format(new Date(Date.UTC(year, month - 1, day)));
 	}
 
-	private getHourLabels(data: CheckInDateTimeCount[]): string[] {
-		const hourFix = (hour: number): number =>
-			hour <= 12 ? hour : hour - 12;
-		const amPm = (hour: number): string => {
-			return hour < 12 ? 'am' : 'pm';
-		};
-		return data.map((e) => `${hourFix(e.hour)}${amPm(e.hour)}`);
-	}
-
-	private mapDaysHoursToChart(
-		data: CheckInDateTimeCount[],
-		view: 'customerCount' | 'childCount',
-	): CheckInChartData[] {
-		const sortedData = [...data].sort(
-			(a, b) =>
-				this.getDateKey(a).localeCompare(this.getDateKey(b)) ||
-				a.hour - b.hour,
-		);
-
-		const chartStructure = (
-			inputData: number[],
-			chartLabel: string,
-			dataSeriesLabels: string[],
-		): {
-			datasets: {
-				backgroundColor: string[];
-				borderColor: string[];
-				borderWidth: number;
-				data: number[];
-				label: string;
-				dataSeriesLabels?: string[];
-			}[];
-		} => ({
-			datasets: [
-				{
-					data: inputData,
-					label: chartLabel,
-					...this.colorSettings,
-					dataSeriesLabels,
-				},
-			],
-		});
-
-		const outputData: CheckInChartData[] = [];
-
-		const dateKeys = Array.from(
-			new Set(sortedData.map((entry) => this.getDateKey(entry))),
-		);
-
-		dateKeys.forEach((dateKey) => {
-			const today = sortedData.filter(
-				(entry) => this.getDateKey(entry) === dateKey,
-			);
-			const dayData = today.map((e) => e[view]);
-			const hours = this.getHourLabels(today);
-			const chartData = chartStructure(
-				dayData,
-				this.formatDateKey(dateKey),
-				hours ?? [],
-			);
-			outputData.push(chartData);
-		});
-
-		return outputData;
-	}
-
 	public switchView(): void {
-		if (this.graphView() === 'customerCount') {
-			this.graphView.set('childCount');
-		} else {
-			this.graphView.set('customerCount');
-		}
+		this.graphView.update((view) => view === 'customerCount' ? 'childCount' : 'customerCount');
 	}
 
-	public ionViewWillEnter(): void {
-		this.refresh();
-	}
-
-	public refresh(): void {
-		this.refreshYear.next();
+	public override refresh(): void {
+		super.refresh();
 		void this.timing()?.load();
 	}
-
-	public addValues(values?: (number | [number, number] | null)[]): number {
-		if (!values) return 0;
-		return values.reduce((a: number, b) => {
-			if (b === null) return a;
-			if (Array.isArray(b)) return a + b[0];
-			return a + b;
-		}, 0);
-	}
-}
-
-interface CheckInChartDataset {
-	data: number[];
-	label: string;
-	backgroundColor: string[];
-	borderColor: string[];
-	borderWidth: number;
-	dataSeriesLabels?: string[];
-}
-
-interface CheckInChartData {
-	datasets: CheckInChartDataset[];
 }

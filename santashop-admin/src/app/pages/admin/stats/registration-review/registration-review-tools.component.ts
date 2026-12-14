@@ -23,7 +23,7 @@ import { defer, finalize, of, take } from 'rxjs';
 import { AdminTextPipe } from '../../../../shared/preferences/admin-text.pipe';
 import {
 	REGISTRATION_REVIEW_READER,
-	canReadRegistrationReview,
+	canReadRegistrationReview, isRemoved,
 	type ReviewCaseChild,
 	type ReviewCaseRegistration,
 	type ReviewClaims,
@@ -123,9 +123,14 @@ export class RegistrationReviewToolsComponent {
 	public readonly firstName = signal('');
 	public readonly lastName = signal('');
 	public readonly birthDate = signal('');
+	protected readonly childFields = [
+		{ label: 'First name', type: 'text', max: 80, value: this.firstName },
+		{ label: 'Last name', type: 'text', max: 80, value: this.lastName },
+		{ label: 'Birth date', type: 'date', max: null, value: this.birthDate },
+	];
 	public readonly pending = signal(false);
 	public readonly error = signal('');
-	private readonly attempt = signal<ReviewMutationRequest | null>(null);
+	private readonly attempt = signal<{ key: string; mutationId: string } | null>(null);
 	private readonly dialog =
 		viewChild<ElementRef<HTMLDialogElement>>('actionDialog');
 
@@ -183,39 +188,22 @@ export class RegistrationReviewToolsComponent {
 		});
 	}
 
-	private options(
-		actions: readonly ReviewMutationAction[],
-	): readonly ActionOption[] {
-		if (
-			!this.reader?.performAction ||
-			!canReadRegistrationReview(this.claims())
-		)
-			return [];
+	private options(actions: readonly ReviewMutationAction[]): ActionOption[] {
+		if (!this.reader?.performAction || !canReadRegistrationReview(this.claims())) return [];
 		const record = this.record();
+		if (!record?.expectedRevision) return [];
+
 		const choices: ActionOption[] = [];
 		for (const action of actions) {
-			if (
-				!record?.expectedRevision ||
-				!record.availableActions?.includes(action)
-			)
+			if (!record.availableActions?.includes(action) || (action === 'contact' && !record.email)) continue;
+			if (!this.isChildAction(action)) {
+				choices.push({ action, record });
 				continue;
-			if (action === 'contact' && !record.email) continue;
-			if (
-				action === 'editChild' ||
-				action === 'removeChild' ||
-				action === 'restoreChild'
-			) {
-				for (const child of record.children) {
-					if (
-						child.childIndex === undefined ||
-						(child.removed === true || child.enabled === false) !==
-							(action === 'restoreChild')
-					)
-						continue;
+			}
+			for (const child of record.children) {
+				if (child.childIndex !== undefined && isRemoved(child) === (action === 'restoreChild')) {
 					choices.push({ action, record, child });
 				}
-			} else {
-				choices.push({ action, record });
 			}
 		}
 		return choices;
@@ -275,45 +263,25 @@ export class RegistrationReviewToolsComponent {
 			(option.action === 'contact' || this.notify());
 		if (notification && !current.email) return;
 		const customMessage = this.message().trim();
-		const request: ReviewMutationRequest = {
+		const request: Omit<ReviewMutationRequest, 'mutationId'> = {
 			caseId: this.caseId(),
 			registrationId: current.id,
 			expectedRevision: current.expectedRevision,
-			mutationId: '',
 			action: option.action,
 			reason: this.reason(),
-			...(notification
-				? {
-						notification: {
-							recipient: current.email,
-							...(customMessage ? { customMessage } : {}),
-						},
-					}
-				: {}),
-			...(option.child?.childIndex !== undefined
-				? { childIndex: option.child.childIndex }
-				: {}),
-			...(option.action === 'editChild'
-				? {
-						child: {
-							firstName: this.firstName().trim(),
-							lastName: this.lastName().trim(),
-							birthDate: this.birthDate(),
-						},
-					}
-				: {}),
+			...(notification ? { notification: {
+				recipient: current.email, ...(customMessage ? { customMessage } : {}),
+			} } : {}),
+			...(option.child?.childIndex !== undefined ? { childIndex: option.child.childIndex } : {}),
+			...(option.action === 'editChild' ? { child: {
+				firstName: this.firstName().trim(), lastName: this.lastName().trim(), birthDate: this.birthDate(),
+			} } : {}),
 		};
+		const key = JSON.stringify(request);
 		const previous = this.attempt();
-		const submission = {
-			...request,
-			mutationId:
-				previous &&
-				JSON.stringify({ ...previous, mutationId: '' }) ===
-					JSON.stringify(request)
-					? previous.mutationId
-					: crypto.randomUUID(),
-		};
-		this.attempt.set(submission);
+		const mutationId = previous?.key === key ? previous.mutationId : crypto.randomUUID();
+		this.attempt.set({ key, mutationId });
+		const submission = { ...request, mutationId };
 		this.error.set('');
 		this.pending.set(true);
 		defer(() => reader.performAction?.(submission) ?? of())

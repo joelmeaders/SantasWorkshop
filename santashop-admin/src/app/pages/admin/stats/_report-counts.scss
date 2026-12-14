@@ -1,0 +1,21 @@
+h3 {
+	text-align: center;
+	width: auto;
+}
+
+.count-container {
+	padding: 12px 4px;
+	text-align: center;
+}
+.count-container h1 {
+	font-weight: 700;
+	margin: 0 0 6px;
+	font-size: 2rem;
+	color: var(--ion-text-color);
+}
+.count-container h2 {
+	margin: 0;
+	font-size: 1rem;
+	line-height: 1.4;
+	font-weight: 600;
+}

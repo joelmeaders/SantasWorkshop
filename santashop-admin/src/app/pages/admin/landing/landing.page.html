@@ -19,6 +19,7 @@
 				<ion-list-header>{{ section.title | adminText }}</ion-list-header>
 				@for (link of section.links; track link.path) {
 					<ion-item [attr.id]="link.id" detail [routerLink]="'../' + link.path"
+						[attr.routerLink]="'../' + link.path"
 						[disabled]="link.enabled?.() === false">
 						<ion-icon [name]="link.icon + '-outline'" slot="start" aria-hidden="true" />
 						{{ link.label | adminText }}

@@ -1,808 +1,287 @@
 <main aria-labelledby="review-title">
 	<header class="intro">
 		<h1 id="review-title">{{ 'Registration review' | adminText }}</h1>
-		<p>
-			{{
-				'Potential matches are added nightly. Case actions take effect immediately. A match is a clue, not proof.'
-					| adminText
-			}}
-		</p>
+		<p>{{ 'Potential matches are added nightly. Case actions take effect immediately. A match is a clue, not proof.' | adminText }}</p>
 	</header>
 	@if (!available()) {
 		<p>{{ 'Registration review is unavailable.' | adminText }}</p>
 	} @else {
 		<ol class="review-steps" aria-label="How to review a case">
-			<li>
-				<strong>{{ 'Pick a case' | adminText }}</strong><span>{{
-					'Start with a new case or search for a shopper.' | adminText
-				}}</span>
-			</li>
-			<li>
-				<strong>{{
-					'Compare registrations' | adminText
-				}}</strong><span>{{
-					'Check the children’s names and birth dates on both registrations.'
-						| adminText
-				}}</span>
-			</li>
-			<li>
-				<strong>{{ 'Record the outcome' | adminText }}</strong><span>{{
-					'Leave a staff note and update the review status. If you’re unsure, put the case on hold.'
-						| adminText
-				}}</span>
-			</li>
+			@for (step of steps; track step.title) {
+				<li><strong>{{ step.title | adminText }}</strong><span>{{ step.text | adminText }}</span></li>
+			}
 		</ol>
 		<div class="review-layout">
 			<section class="panel queue-panel" aria-labelledby="queue-title">
-				<h2 id="queue-title" tabindex="-1" #queueTitle>
-					{{ 'Find a case' | adminText }}
-				</h2>
+				<h2 id="queue-title" tabindex="-1" #queueTitle>{{ 'Find a case' | adminText }}</h2>
 				<div role="group" aria-label="Case filter">
 					@for (filter of scopes; track filter.id) {
-						<button
-							type="button"
-							[attr.aria-pressed]="scope() === filter.id"
-							(click)="changeScope(filter.id)"
-						>
+						<button type="button" [attr.aria-pressed]="scope() === filter.id" (click)="changeScope(filter.id)">
 							{{ filter.label | adminText }}
 						</button>
 					}
 				</div>
 				<form class="queue-search" (submit)="submitSearch($event)">
-					<label for="review-search">{{
-						'Search by case ID, registration ID, or email'
-							| adminText
-					}}</label>
-					<label for="review-search-mode">{{
-						'Search type' | adminText
-					}}</label>
-					<select
-						id="review-search-mode"
-						[value]="searchModeDraft()"
-						(change)="updateSearchMode($any($event.target).value)"
-					>
-						<option value="exact">
-							{{ 'Full ID or email' | adminText }}
-						</option>
-						<option value="email-prefix">
-							{{ 'Email starts with' | adminText }}
-						</option>
+					<label for="review-search">{{ 'Search by case ID, registration ID, or email' | adminText }}</label>
+					<label for="review-search-mode">{{ 'Search type' | adminText }}</label>
+					<select id="review-search-mode" [value]="searchModeDraft()" (change)="updateSearchMode($any($event.target).value)">
+						<option value="exact">{{ 'Full ID or email' | adminText }}</option>
+						<option value="email-prefix">{{ 'Email starts with' | adminText }}</option>
 					</select>
 					<div class="search-controls">
-						<input
-							id="review-search"
-							type="search"
-							autocomplete="off"
-							autocapitalize="none"
-							spellcheck="false"
-							[attr.maxlength]="searchMaxLength"
-							[attr.aria-invalid]="searchError() ? 'true' : null"
-							[attr.aria-describedby]="
-								searchError()
-									? 'review-search-hint review-search-error'
-									: 'review-search-hint'
-							"
-							[value]="searchDraft()"
-							(input)="updateSearch($any($event.target).value)"
-						/>
-						<button type="submit">
-							{{ 'Search' | adminText }}
-						</button>
+						<input id="review-search" type="search" autocomplete="off" autocapitalize="none" spellcheck="false"
+							[attr.maxlength]="searchMaxLength" [attr.aria-invalid]="searchError() ? 'true' : null"
+							[attr.aria-describedby]="searchError() ? 'review-search-hint review-search-error' : 'review-search-hint'"
+							[value]="searchDraft()" (input)="updateSearch($any($event.target).value)" />
+						<button type="submit">{{ 'Search' | adminText }}</button>
 					</div>
-					<small id="review-search-hint">{{
-						(searchModeDraft() === 'email-prefix'
+					@let prefix = searchModeDraft() === 'email-prefix';
+					<small id="review-search-hint">
+						{{ (prefix
 							? 'Enter at least 3 characters from the start of the shopper email. Search uses the selected status filter.'
-							: 'Enter a full ID (case-sensitive) or email address. Search uses the selected status filter.'
-						) | adminText
-					}}</small>
+							: 'Enter a full ID (case-sensitive) or email address. Search uses the selected status filter.') | adminText }}
+					</small>
 					@if (searchError()) {
 						<p id="review-search-error" role="alert">
-							{{
-								(searchModeDraft() === 'email-prefix'
-									? 'Enter at least 3 characters with no spaces.'
-									: 'Enter a complete email address or an ID with letters, numbers, hyphens, or underscores.'
-								) | adminText
-							}}
+							{{ (prefix ? 'Enter at least 3 characters with no spaces.'
+								: 'Enter a complete email address or an ID with letters, numbers, hyphens, or underscores.') | adminText }}
 						</p>
 					}
 					@if (search() || searchDraft()) {
-						<button type="button" (click)="clearSearch()">
-							{{ 'Clear search' | adminText }}
-						</button>
+						<button type="button" (click)="clearSearch()">{{ 'Clear search' | adminText }}</button>
 					}
 				</form>
 				@if (search()) {
 					<p class="active-search">
-						@if (
-							searchMode() === 'email-prefix' ||
-							search().includes('@')
-						) {
+						@if (searchMode() === 'email-prefix' || search().includes('@')) {
 							{{ 'Email filter applied' | adminText }}
 						} @else {
-							{{ 'Exact ID' | adminText }}:
-							<strong>{{ search() }}</strong>
+							{{ 'Exact ID' | adminText }}: <strong>{{ search() }}</strong>
 						}
 					</p>
 				}
-				@if (listing(); as listState) {
-					@if (listState.state === 'refine') {
-						<p role="alert">
-							{{
-								'Too many results. Enter more of the email address to narrow your search.'
-									| adminText
-							}}
-						</p>
-					} @else if (listState.state === 'loading') {
-						<p role="status">
-							{{ 'Loading review cases…' | adminText }}
-						</p>
-					} @else if (listState.state === 'error') {
-						<p role="alert">
-							{{
-								'Review cases could not be loaded.' | adminText
-							}}
-						</p>
-						<button type="button" (click)="retryList()">
-							{{ 'Retry queue' | adminText }}
-						</button>
-					} @else if (listState.state === 'ready') {
-						@if (!listState.value.cases.length) {
-							<p role="status">
-								{{
-									(search()
-										? 'No cases match that search in this view.'
-										: 'No cases in this view.'
-									) | adminText
-								}}
-							</p>
-							@if (search() && scope() !== 'all') {
-								<button
-									type="button"
-									(click)="changeScope('all')"
-								>
-									{{ 'Search all statuses' | adminText }}
-								</button>
-							}
-						} @else {
+
+				@let queue = listing();
+				@switch (queue.state) {
+					@case ('refine') {
+						<p role="alert">{{ 'Too many results. Enter more of the email address to narrow your search.' | adminText }}</p>
+					}
+					@case ('loading') {
+						<p role="status">{{ 'Loading review cases…' | adminText }}</p>
+					}
+					@case ('error') {
+						<p role="alert">{{ 'Review cases could not be loaded.' | adminText }}</p>
+						<button type="button" (click)="retryList()">{{ 'Retry queue' | adminText }}</button>
+					}
+					@case ('ready') {
+						@if (queue.value.cases.length) {
 							<ul class="queue-list">
-								@for (
-									entry of listState.value.cases;
-									track entry.id
-								) {
+								@for (entry of queue.value.cases; track entry.id) {
 									<li>
-										<button
-											type="button"
-											class="case"
-											[attr.aria-current]="
-												selectedId() === entry.id
-													? 'true'
-													: null
-											"
-											(click)="
-												open(entry.id);
-												detailTitle.focus()
-											"
-										>
-											<strong>{{
-												labels[entry.status] | adminText
-											}}</strong>
-											<span>{{
-												'Open case' | adminText
-											}}</span>
-											<small class="case-reference">{{
-												entry.id
-											}}</small>
-											<small
-												>{{ 'Last action' | adminText }}
-												{{
-													formatTime(
-														entry.lastActionAt
-													)
-												}}</small
-											>
+										<button type="button" class="case"
+											[attr.aria-current]="selectedId() === entry.id ? 'true' : null"
+											(click)="open(entry.id); detailTitle.focus()">
+											<strong>{{ labels[entry.status] | adminText }}</strong>
+											<span>{{ 'Open case' | adminText }}</span>
+											<small class="case-reference">{{ entry.id }}</small>
+											<small>{{ 'Last action' | adminText }} {{ formatTime(entry.lastActionAt) }}</small>
 										</button>
 									</li>
 								}
 							</ul>
+						} @else {
+							<p role="status">
+								{{ (search() ? 'No cases match that search in this view.' : 'No cases in this view.') | adminText }}
+							</p>
+							@if (search() && scope() !== 'all') {
+								<button type="button" (click)="changeScope('all')">{{ 'Search all statuses' | adminText }}</button>
+							}
 						}
 					}
-					<nav
-						class="queue-paging"
-						aria-label="Case queue pagination"
-					>
-						<button
-							type="button"
-							[disabled]="
-								pageNumber() === 1 ||
-								listState.state === 'loading'
-							"
-							(click)="previous()"
-						>
-							{{ 'Previous page' | adminText }}
-						</button>
-						<span aria-live="polite"
-							>{{ 'Page' | adminText }} {{ pageNumber() }}</span
-						>
-						<button
-							type="button"
-							[disabled]="
-								listState.state !== 'ready' ||
-								!listState.value.nextCursor
-							"
-							(click)="next()"
-						>
-							{{ 'Next page' | adminText }}
-						</button>
-					</nav>
 				}
+				<nav class="queue-paging" aria-label="Case queue pagination">
+					<button type="button" [disabled]="pageNumber() === 1 || queue.state === 'loading'" (click)="previous()">
+						{{ 'Previous page' | adminText }}
+					</button>
+					<span aria-live="polite">{{ 'Page' | adminText }} {{ pageNumber() }}</span>
+					<button type="button" [disabled]="queue.state !== 'ready' || !queue.value.nextCursor" (click)="next()">
+						{{ 'Next page' | adminText }}
+					</button>
+				</nav>
 			</section>
+
 			<section class="panel detail-panel" aria-labelledby="detail-title">
 				<div class="detail-heading">
-					<h2 id="detail-title" tabindex="-1" #detailTitle>
-						{{ 'Compare registrations' | adminText }}
-					</h2>
+					<h2 id="detail-title" tabindex="-1" #detailTitle>{{ 'Compare registrations' | adminText }}</h2>
 					@if (selectedId()) {
-						<button
-							type="button"
-							class="back-to-cases"
-							(click)="queueTitle.focus()"
-						>
-							{{ 'Back to cases' | adminText }}
-						</button>
+						<button type="button" class="back-to-cases" (click)="queueTitle.focus()">{{ 'Back to cases' | adminText }}</button>
 					}
 				</div>
 				@if (feedback()) {
-					<p class="case-feedback" role="status">
-						{{ feedback() | adminText }}
-					</p>
+					<p class="case-feedback" role="status">{{ feedback() | adminText }}</p>
 				}
-				@if (detail(); as detailState) {
-					@if (detailState.state === 'loading') {
-						<p role="status">
-							{{ 'Loading case details…' | adminText }}
-						</p>
-					} @else if (
-						detailState.state === 'error' ||
-						detailState.state === 'refine'
-					) {
-						<p role="alert">
-							{{
-								'Case details could not be loaded.' | adminText
-							}}
-						</p>
-						<button type="button" (click)="retryDetail()">
-							{{ 'Retry case' | adminText }}
-						</button>
-					} @else if (detailState.state === 'ready') {
-						@if (detailState.value.id === selectedId()) {
-							<p class="case-meta">
-								<strong>{{
-									labels[detailState.value.status] | adminText
-								}}</strong><span
-									>{{ 'Case ID' | adminText }}:
-									{{ detailState.value.id }}</span
-								>
-							</p>
-							<section
-								class="flag-summary"
-								aria-labelledby="flag-title"
-							>
-								<h3 id="flag-title" class="flag-heading">
-									{{
-										'Why this case was flagged' | adminText
-									}}
-								</h3>
-								<dl class="evidence">
-									<div>
-										<dt>
-											{{
-												'First-name matches' | adminText
-											}}
-										</dt>
-										<dd>
-											{{
-												detailState.value.evidence
-													.firstNameMatches
-													| adminText
-											}}
-										</dd>
-									</div>
-									<div>
-										<dt>
-											{{
-												'First name and birth date matches'
-													| adminText
-											}}
-										</dt>
-										<dd>
-											{{
-												detailState.value.evidence
-													.exactDateMatches
-													| adminText
-											}}
-										</dd>
-									</div>
-								</dl>
-							</section>
-							<div class="comparison">
-								@for (
-									entry of comparisonRecords();
-									track entry.id
-								) {
-									@if (entry.record; as record) {
-										<article
-											class="record"
-											[attr.aria-label]="record.id"
-										>
-											<p class="eyebrow">
-												{{ 'Registration' | adminText }}
-												{{ $index + 1 }}
-											</p>
-											<header class="record-heading">
-												<h3>{{ record.name }}</h3>
-												<span class="roster-count"
-													>{{
-														includedChildCount(
-															record.children
-														)
-													}}
-													{{
-														(includedChildCount(
-															record.children
-														) === 1
-															? 'child'
-															: 'children'
-														) | adminText
-													}}</span
-												>
-											</header>
-											<p class="case-reference">
-												{{
-													'Registration ID'
-														| adminText
-												}}: {{ record.id }}
-											</p>
-											@if (
-												record.canceled ||
-												record.checkedIn ||
-												record.accessDisabled ||
-												record.blacklisted ||
-												record.blockOperationPhase
-											) {
-												<ul
-													class="record-states"
-													aria-label="Registration status"
-												>
-													@if (record.canceled) {
-														<li>
-															{{
-																'Canceled'
-																	| adminText
-															}}
-														</li>
-													}
-													@if (record.checkedIn) {
-														<li>
-															{{
-																'Checked in'
-																	| adminText
-															}}
-														</li>
-													}
-													@if (
-														record.accessDisabled
-													) {
-														<li>
-															{{
-																'Shopper access disabled'
-																	| adminText
-															}}
-														</li>
-													}
-													@if (record.blacklisted) {
-														<li>
-															{{
-																'Email blocked'
-																	| adminText
-															}}
-														</li>
-													}
-													@if (
-														record.blockOperationPhase ===
-														'applying'
-													) {
-														<li>
-															{{
-																'Sign-in restriction pending'
-																	| adminText
-															}}
-														</li>
-													}
-													@if (
-														record.blockOperationPhase ===
-														'failed'
-													) {
-														<li>
-															{{
-																'Sign-in restriction needs review'
-																	| adminText
-															}}
-														</li>
-													}
-													@if (
-														record.blockOperationPhase ===
-														'cleared'
-													) {
-														<li>
-															{{
-																'Verify sign-in separately'
-																	| adminText
-															}}
-														</li>
-													}
-												</ul>
-											}
-											<dl class="record-facts">
-												<dt>
-													{{ 'Email' | adminText }}
-												</dt>
-												<dd>{{ record.email }}</dd>
-												<dt>
-													{{
-														'Appointment'
-															| adminText
-													}}
-												</dt>
-												<dd>
-													{{
-														formatAppointment(
-															record.appointment
-														)
-													}}
-												</dd>
-												<dt>
-													{{
-														'Submitted' | adminText
-													}}
-												</dt>
-												<dd>
-													{{
-														formatTime(
-															record.submitted ??
-																''
-														) | adminText
-													}}
-												</dd>
-											</dl>
-											<h4 class="roster-heading">
-												{{
-													'Children on this registration'
-														| adminText
-												}}
-											</h4>
-											<ul class="roster">
-												@for (
-													child of record.children;
-													track $index
-												) {
-													<li>
-														<span>{{
-															child.name
-														}}</span>
-														<span
-															class="child-birth-date"
-															>{{
-																child.birthDate
-															}}</span
-														>
-														@if (
-															child.removed ===
-																true ||
-															child.enabled ===
-																false
-														) {
-															<small>{{
-																'Removed'
-																	| adminText
-															}}</small>
-														}
-													</li>
-												}
-											</ul>
-											<admin-registration-review-tools
-												[caseId]="detailState.value.id"
-												[record]="record"
-												[claims]="claims()"
-												(updated)="
-													refreshAfterAction($event)
-												"
-											/>
-										</article>
-									} @else {
-										<article class="record">
-											<p class="case-reference">
-												{{
-													'Registration ID'
-														| adminText
-												}}: {{ entry.id }}
-											</p>
-											<p>
-												{{
-													'This registration is unavailable. Don’t assume the available one is a duplicate.'
-														| adminText
-												}}
-											</p>
-										</article>
-									}
-								}
+				@let result = detail();
+				@if (result.state === 'loading') {
+					<p role="status">{{ 'Loading case details…' | adminText }}</p>
+				} @else if (result.state === 'error' || result.state === 'refine') {
+					<p role="alert">{{ 'Case details could not be loaded.' | adminText }}</p>
+					<button type="button" (click)="retryDetail()">{{ 'Retry case' | adminText }}</button>
+				} @else if (result.state !== 'ready') {
+					<p>{{ 'Choose a case from the list to see both registrations and why they were flagged.' | adminText }}</p>
+				} @else if (result.value.id === selectedId()) {
+					@let review = result.value;
+					<p class="case-meta">
+						<strong>{{ labels[review.status] | adminText }}</strong>
+						<span>{{ 'Case ID' | adminText }}: {{ review.id }}</span>
+					</p>
+					<section class="flag-summary" aria-labelledby="flag-title">
+						<h3 id="flag-title" class="flag-heading">{{ 'Why this case was flagged' | adminText }}</h3>
+						<dl class="evidence">
+							<div>
+								<dt>{{ 'First-name matches' | adminText }}</dt>
+								<dd>{{ review.evidence.firstNameMatches | adminText }}</dd>
 							</div>
-							<section
-								class="outcome"
-								aria-labelledby="case-actions-title"
-							>
-								<h3 id="case-actions-title">
-									{{ 'Record the outcome' | adminText }}
-								</h3>
-								<p class="status-help">
-									{{
-										'If the registrations are separate, leave them unchanged and mark the review Resolved. If you’re unsure, leave a note about what to check next.'
-											| adminText
-									}}
-								</p>
-								<div class="outcome-grid">
-									@if (statusWritable()) {
-										<div class="status-panel">
-											<p
-												class="status-help"
-												id="review-status-help"
-											>
-												{{
-													'Changing the review status does not change either registration or send an email.'
-														| adminText
-												}}
-											</p>
-											<form
-												class="case-status"
-												(submit)="
-													$event.preventDefault();
-													saveStatus()
-												"
-											>
-												<label
-													for="review-case-status"
-													>{{
-														'Review status'
-															| adminText
-													}}</label
-												>
-												<select
-													id="review-case-status"
-													aria-describedby="review-status-help"
-													[value]="
-														statusDraft() ??
-														detailState.value.status
-													"
-													[disabled]="statusSaving()"
-													(change)="
-														updateStatusDraft(
-															$any($event.target)
-																.value
-														)
-													"
-												>
-													@for (
-														option of statusOptions;
-														track option
-													) {
-														<option
-															[value]="option"
-															[selected]="
-																option ===
-																(statusDraft() ??
-																	detailState
-																		.value
-																		.status)
-															"
-														>
-															{{
-																labels[option]
-																	| adminText
-															}}
-														</option>
-													}
-												</select>
-												<button
-													type="submit"
-													class="primary-button"
-													[disabled]="
-														statusSaving() ||
-														finishNoteFirst() ||
-														!statusDraft() ||
-														statusDraft() ===
-															detailState.value
-																.status
-													"
-												>
-													{{
-														(statusSaving()
-															? 'Saving status…'
-															: 'Save review status'
-														) | adminText
-													}}
-												</button>
-												@if (statusDraft(); as draft) {
-													<p
-														class="status-explanation"
-													>
-														{{
-															statusHelp[draft]
-																| adminText
-														}}
-													</p>
-												}
-												@if (finishNoteFirst()) {
-													<p
-														class="status-explanation"
-														role="status"
-													>
-														{{
-															'Add or clear your draft note before moving this case out of the list.'
-																| adminText
-														}}
-													</p>
-												}
-												@if (statusError()) {
-													<p role="alert">
-														{{
-															'The status change was not confirmed. Reload the case or retry.'
-																| adminText
-														}}
-													</p>
-												}
-											</form>
-										</div>
-									}
-									<section
-										class="outcome-notes"
-										aria-labelledby="case-notes-title"
-									>
-										<h3 id="case-notes-title">
-											{{ 'Internal notes' | adminText }}
-										</h3>
-										<p>
-											{{
-												'Only reviewers can see these notes. They are never emailed to shoppers.'
-													| adminText
-											}}
-										</p>
-										@if (detailState.value.notes?.length) {
-											<ol class="notes-list">
-												@for (
-													entry of detailState.value
-														.notes;
-													track entry.id
-												) {
-													<li>
-														<strong>{{
-															entry.author
-														}}</strong><time
-															[attr.datetime]="
-																entry.at
-															"
-															>{{
-																formatTime(
-																	entry.at
-																)
-															}}</time
-														>
-														<p>{{ entry.text }}</p>
-													</li>
-												}
-											</ol>
-										} @else {
-											<p>
-												{{
-													'No notes yet.' | adminText
-												}}
-											</p>
-										}
-										@if (notesWritable()) {
-											<form
-												(submit)="
-													$event.preventDefault();
-													appendNote()
-												"
-											>
-												<label for="case-note">{{
-													'Add an internal note'
-														| adminText
-												}}</label>
-												<textarea
-													id="case-note"
-													[value]="note()"
-													[maxLength]="noteMaxLength"
-													(input)="
-														note.set(
-															$any($event.target)
-																.value
-														)
-													"
-													rows="3"
-												></textarea>
-												@if (noteError()) {
-													<p role="alert">
-														{{
-															'The note could not be saved. Try again.'
-																| adminText
-														}}
-													</p>
-												}
-												<button
-													type="submit"
-													[disabled]="
-														!noteValid() ||
-														noteSaving()
-													"
-												>
-													{{ 'Add note' | adminText }}
-												</button>
-											</form>
-										}
-									</section>
-								</div>
-							</section>
-							<details class="history">
-								<summary>
-									{{ 'Activity history' | adminText }}
-								</summary>
-								<ol>
-									@for (
-										event of detailState.value.history;
-										track $index
-									) {
-										<li>
-											@if (event.type === 'flagged') {
-												{{
-													'Flagged for review'
-														| adminText
-												}}
-											} @else if (
-												event.type === 'action-taken'
-											) {
-												{{
-													actionLabels[event.action]
-														| adminText
-												}}: {{ event.registrationId }}
-											} @else {
-												{{
-													'Status changed'
-														| adminText
-												}}:
-												{{
-													labels[event.from]
-														| adminText
-												}}
-												→
-												{{
-													labels[event.to] | adminText
-												}}
+							<div>
+								<dt>{{ 'First name and birth date matches' | adminText }}</dt>
+								<dd>{{ review.evidence.exactDateMatches | adminText }}</dd>
+							</div>
+						</dl>
+					</section>
+					<div class="comparison">
+						@for (entry of comparisonRecords(); track entry.id) {
+							@if (entry.record; as record) {
+								@let count = includedChildCount(record.children);
+								<article class="record" [attr.aria-label]="record.id">
+									<p class="eyebrow">{{ 'Registration' | adminText }} {{ $index + 1 }}</p>
+									<header class="record-heading">
+										<h3>{{ record.name }}</h3>
+										<span class="roster-count">{{ count }} {{ (count === 1 ? 'child' : 'children') | adminText }}</span>
+									</header>
+									<p class="case-reference">{{ 'Registration ID' | adminText }}: {{ record.id }}</p>
+									@if (entry.states.length) {
+										<ul class="record-states" aria-label="Registration status">
+											@for (state of entry.states; track state) {
+												<li>{{ state | adminText }}</li>
 											}
-											<time [attr.datetime]="event.at">{{
-												formatTime(event.at)
-											}}</time>
-										</li>
+										</ul>
 									}
-								</ol>
-							</details>
+									<dl class="record-facts">
+										<dt>{{ 'Email' | adminText }}</dt>
+										<dd>{{ record.email }}</dd>
+										<dt>{{ 'Appointment' | adminText }}</dt>
+										<dd>{{ formatAppointment(record.appointment) }}</dd>
+										<dt>{{ 'Submitted' | adminText }}</dt>
+										<dd>{{ formatTime(record.submitted ?? '') | adminText }}</dd>
+									</dl>
+									<h4 class="roster-heading">{{ 'Children on this registration' | adminText }}</h4>
+									<ul class="roster">
+										@for (child of record.children; track $index) {
+											<li>
+												<span>{{ child.name }}</span>
+												<span class="child-birth-date">{{ child.birthDate }}</span>
+												@if (isRemoved(child)) {
+													<small>{{ 'Removed' | adminText }}</small>
+												}
+											</li>
+										}
+									</ul>
+									<admin-registration-review-tools [caseId]="review.id" [record]="record"
+										[claims]="claims()" (updated)="refreshAfterAction($event)" />
+								</article>
+							} @else {
+								<article class="record">
+									<p class="case-reference">{{ 'Registration ID' | adminText }}: {{ entry.id }}</p>
+									<p>{{ 'This registration is unavailable. Don’t assume the available one is a duplicate.' | adminText }}</p>
+								</article>
+							}
 						}
-					} @else {
-						<p>
-							{{
-								'Choose a case from the list to see both registrations and why they were flagged.'
-									| adminText
-							}}
+					</div>
+					<section class="outcome" aria-labelledby="case-actions-title">
+						<h3 id="case-actions-title">{{ 'Record the outcome' | adminText }}</h3>
+						<p class="status-help">
+							{{ 'If the registrations are separate, leave them unchanged and mark the review Resolved. If you’re unsure, leave a note about what to check next.' | adminText }}
 						</p>
-					}
+						<div class="outcome-grid">
+							@if (statusWritable()) {
+								<div class="status-panel">
+									<p class="status-help" id="review-status-help">
+										{{ 'Changing the review status does not change either registration or send an email.' | adminText }}
+									</p>
+									<form class="case-status" (submit)="$event.preventDefault(); saveStatus()">
+										@let chosen = statusDraft() ?? review.status;
+										<label for="review-case-status">{{ 'Review status' | adminText }}</label>
+										<select id="review-case-status" aria-describedby="review-status-help"
+											[value]="chosen" [disabled]="statusSaving()"
+											(change)="updateStatusDraft($any($event.target).value)">
+											@for (option of statusOptions; track option) {
+												<option [value]="option" [selected]="option === chosen">{{ labels[option] | adminText }}</option>
+											}
+										</select>
+										<button type="submit" class="primary-button"
+											[disabled]="statusSaving() || finishNoteFirst() || chosen === review.status">
+											{{ (statusSaving() ? 'Saving status…' : 'Save review status') | adminText }}
+										</button>
+										@if (statusDraft(); as draft) {
+											<p class="status-explanation">{{ statusHelp[draft] | adminText }}</p>
+										}
+										@if (finishNoteFirst()) {
+											<p class="status-explanation" role="status">
+												{{ 'Add or clear your draft note before moving this case out of the list.' | adminText }}
+											</p>
+										}
+										@if (statusError()) {
+											<p role="alert">{{ 'The status change was not confirmed. Reload the case or retry.' | adminText }}</p>
+										}
+									</form>
+								</div>
+							}
+							<section class="outcome-notes" aria-labelledby="case-notes-title">
+								<h3 id="case-notes-title">{{ 'Internal notes' | adminText }}</h3>
+								<p>{{ 'Only reviewers can see these notes. They are never emailed to shoppers.' | adminText }}</p>
+								@if (review.notes?.length) {
+									<ol class="notes-list">
+										@for (entry of review.notes; track entry.id) {
+											<li>
+												<strong>{{ entry.author }}</strong>
+												<time [attr.datetime]="entry.at">{{ formatTime(entry.at) }}</time>
+												<p>{{ entry.text }}</p>
+											</li>
+										}
+									</ol>
+								} @else {
+									<p>{{ 'No notes yet.' | adminText }}</p>
+								}
+								@if (notesWritable()) {
+									<form (submit)="$event.preventDefault(); appendNote()">
+										<label for="case-note">{{ 'Add an internal note' | adminText }}</label>
+										<textarea id="case-note" [value]="note()" [maxLength]="noteMaxLength"
+											(input)="note.set($any($event.target).value)" rows="3"></textarea>
+										@if (noteError()) {
+											<p role="alert">{{ 'The note could not be saved. Try again.' | adminText }}</p>
+										}
+										<button type="submit" [disabled]="!noteValid() || noteSaving()">{{ 'Add note' | adminText }}</button>
+									</form>
+								}
+							</section>
+						</div>
+					</section>
+					<details class="history">
+						<summary>{{ 'Activity history' | adminText }}</summary>
+						<ol>
+							@for (event of review.history; track $index) {
+								<li>
+									@if (event.type === 'flagged') {
+										{{ 'Flagged for review' | adminText }}
+									} @else if (event.type === 'action-taken') {
+										{{ actionLabels[event.action] | adminText }}: {{ event.registrationId }}
+									} @else {
+										{{ 'Status changed' | adminText }}: {{ labels[event.from] | adminText }} → {{ labels[event.to] | adminText }}
+									}
+									<time [attr.datetime]="event.at">{{ formatTime(event.at) }}</time>
+								</li>
+							}
+						</ol>
+					</details>
 				}
 			</section>
 		</div>

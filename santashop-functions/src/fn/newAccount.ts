@@ -1,6 +1,6 @@
 import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import admin from '../firebase-admin';
-import { type OnboardUser, SIGNUP_PASSWORD_MIN_LENGTH as min, SIGNUP_PASSWORD_MAX_LENGTH as max } from '../models';
+import { type OnboardUser, validOtherReferral, SIGNUP_PASSWORD_MIN_LENGTH as min, SIGNUP_PASSWORD_MAX_LENGTH as max } from '../models';
 import {
 	requireMutationId,
 	CallableValidationError, requireAuthenticatedUid, requireBoolean, requireCallableData, requireContactNames,
@@ -27,7 +27,7 @@ function requireReferredBy(value: unknown): string {
 	if (answer === 'Other') throw new CallableValidationError('An answer is required when Other is selected.');
 	if (!answer.startsWith('Other:')) return answer;
 	const other = requireTrimmedString(answer.slice('Other:'.length), 'Other referral answer');
-	if (other.length < 3 || other.length > 20)
+	if (!validOtherReferral(other))
 		throw new CallableValidationError('Other referral answer must be between 3 and 20 characters.');
 	return `Other:${other}`;
 }

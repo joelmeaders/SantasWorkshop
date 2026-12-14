@@ -20,50 +20,17 @@
 			/>
 		</div>
 
-		@if (referralGroups(); as referralGroups) {
-			@if (referralGroups.common.length) {
-				<section class="referral-group" aria-labelledby="common-referrals-heading">
-					<h2 id="common-referrals-heading" class="referral-group-heading">
-						{{ 'REFERRAL.COMMON_OPTIONS' | translate }}
-					</h2>
+		@for (section of sections; track section.key) {
+			@let options = referralGroups()[section.key];
+			@if (options.length) {
+				@let heading = section.key + '-referrals-heading';
+				<section class="referral-group" [attr.aria-labelledby]="heading">
+					<h2 [id]="heading" class="referral-group-heading">{{ section.label | translate }}</h2>
 					<ul class="referral-options">
-						@for (referral of referralGroups.common; track referral) {
+						@for (referral of options; track referral) {
 							<li>
-								<button
-									[attr.id]="'referral-' + referral"
-									type="button"
-									class="referral-option"
-									(click)="setChoice(referral)"
-								>
-									<span>{{ referral }}</span>
-									<span class="referral-option-chevron" aria-hidden="true">›</span>
-								</button>
-							</li>
-						}
-					</ul>
-				</section>
-			}
-
-			@if (referralGroups.alphabetical.length) {
-				<section
-					class="referral-group"
-					aria-labelledby="alphabetical-referrals-heading"
-				>
-					<h2
-						id="alphabetical-referrals-heading"
-						class="referral-group-heading"
-					>
-						{{ 'REFERRAL.ALPHABETICAL' | translate }}
-					</h2>
-					<ul class="referral-options">
-						@for (referral of referralGroups.alphabetical; track referral) {
-							<li>
-								<button
-									[attr.id]="'referral-' + referral"
-									type="button"
-									class="referral-option"
-									(click)="setChoice(referral)"
-								>
+								<button [attr.id]="'referral-' + referral" type="button"
+									class="referral-option" (click)="setChoice(referral)">
 									<span>{{ referral === 'Other' ? ('REFERRAL.OTHER' | translate) : referral }}</span>
 									<span class="referral-option-chevron" aria-hidden="true">›</span>
 								</button>
@@ -89,7 +56,7 @@
 			</ion-item>
 		</ion-list>
 
-		@if (isOtherChoice()) {
+		@if (selectedReferral() === 'Other') {
 			<form [formGroup]="otherForm">
 				<ion-item>
 					<ion-input
@@ -128,7 +95,7 @@
 			<ion-button
 				id="saveReferralButton"
 				(click)="save()"
-				[disabled]="isOtherChoice() && otherForm.invalid"
+				[disabled]="selectedReferral() === 'Other' && otherForm.invalid"
 			>
 				{{ 'COMMON.SAVE_CHOICE' | translate }}
 			</ion-button>

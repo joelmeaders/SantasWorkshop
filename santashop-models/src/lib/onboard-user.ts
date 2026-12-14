@@ -3,6 +3,14 @@ import type { CustomerLanguage } from './language';
 export const SIGNUP_PASSWORD_MIN_LENGTH = 8;
 export const SIGNUP_PASSWORD_MAX_LENGTH = 40;
 
+export const OTHER_REFERRAL_MIN_LENGTH = 3;
+export const OTHER_REFERRAL_MAX_LENGTH = 20;
+
+export function validOtherReferral(value: string): boolean {
+	const length = value.trim().length;
+	return length >= OTHER_REFERRAL_MIN_LENGTH && length <= OTHER_REFERRAL_MAX_LENGTH;
+}
+
 export interface OnboardUser {
 	mutationId?: string;
 	preferredLanguage?: CustomerLanguage;

@@ -32,6 +32,7 @@ const config: StorybookConfig = {
 		},
 	},
 	staticDirs: [
+		{ from: '../santashop-core/src/assets', to: '/assets' },
 		{ from: '../santashop-app/src/assets', to: '/assets' },
 		{ from: '../santashop-admin/src/assets', to: '/assets' },
 		{ from: '../node_modules/ionicons/dist/ionicons/svg', to: '/svg' },

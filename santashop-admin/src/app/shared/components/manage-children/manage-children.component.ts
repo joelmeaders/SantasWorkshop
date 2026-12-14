@@ -1,4 +1,4 @@
-import { presentAdminAlert } from '../../preferences/admin-overlays';
+import { confirmAdminAction } from '../../preferences/admin-overlays';
 import { AdminTextPipe } from '../../preferences/admin-text.pipe';
 import {
 	Component,
@@ -73,46 +73,26 @@ export class ManageChildrenComponent {
 		const modal = await this.modalController.create({
 			component: AddEditChildModalComponent,
 			componentProps: {
-				child,
+				child, siblings: this.children(),
 				markRequiredFields: this.markRequiredFields(),
 			},
 		});
 
 		await modal.present();
 		const result = await modal.onDidDismiss();
-		if (!result.data || result.role === 'cancelled') return;
-
-		if (result.role === 'add') {
-			this.adddedChild.emit(result.data);
-		} else {
-			this.editedChild.emit(result.data);
-		}
+		if (!result.data) return;
+		if (result.role === 'add') this.adddedChild.emit(result.data);
+		if (result.role === 'edit') this.editedChild.emit(result.data);
 	}
 
 	public async removeChild(childId: number): Promise<void> {
 		const child = this.children().find((e) => e.id === childId);
 		if (!child) return;
 
-		const alert = await presentAdminAlert(this.alertController, () => ({
+		const confirmed = await confirmAdminAction(this.alertController, () => ({
 			header: 'Are you sure?',
 			subHeader: `${child.firstName} ${child.lastName}`,
-			message: 'Delete this child from the registration?',
-			buttons: [
-				{
-					text: 'Cancel',
-					role: 'cancel',
-					cssClass: '',
-				},
-				{
-					text: 'OK',
-					role: 'confirm',
-					cssClass: '',
-				},
-			],
-		}));
-		const result = await alert.onDidDismiss();
-		if (result.role === 'cancel') return;
-
-		this.removedChild.emit(childId);
+		}), 'OK');
+		if (confirmed && this.children().includes(child)) this.removedChild.emit(childId);
 	}
 }

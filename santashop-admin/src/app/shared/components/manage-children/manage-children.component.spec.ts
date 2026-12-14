@@ -53,6 +53,18 @@ describe('ManageChildrenComponent', () => {
 		expect(added).toHaveBeenCalledExactlyOnceWith(child);
 		expect(edited).toHaveBeenCalledExactlyOnceWith(child);
 	});
+	it.each(['backdrop', 'cancel', undefined])('requires explicit confirmation to remove a child (%s)', async (role) => {
+		fixture.setInput('children', [{ id: 0, firstName: 'Alex', lastName: 'Tester' } as Child]);
+		const removed = vi.fn();
+		component.removedChild.subscribe(removed);
+		vi.mocked(TestBed.inject(AlertController).create, { partial: true }).mockResolvedValue({
+			present: vi.fn(),
+			onDidDismiss: vi.fn().mockResolvedValue({ role }),
+		});
+		await component.removeChild(0);
+		expect(removed).not.toHaveBeenCalled();
+	});
+
 	it('confirms removal only for an existing child', async () => {
 		fixture.setInput('children', [
 			{ id: 5, firstName: 'Holly', lastName: 'Jolly' } as Child,

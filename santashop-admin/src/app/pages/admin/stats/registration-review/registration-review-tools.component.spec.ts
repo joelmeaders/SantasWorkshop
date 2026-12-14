@@ -131,6 +131,9 @@ describe('RegistrationReviewToolsComponent', () => {
 		component.birthDate.set('malformed');
 		component.confirm(new Event('submit'));
 		expect(performAction).not.toHaveBeenCalled();
+		component.birthDate.set('2018-02-29');
+		component.confirm(new Event('submit'));
+		expect(performAction).not.toHaveBeenCalled();
 		component.birthDate.set('2018-08-22');
 		component.firstName.set('  Ariella  ');
 		component.confirm(new Event('submit'));

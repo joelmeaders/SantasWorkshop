@@ -1,6 +1,6 @@
 import { createHash, createHmac } from 'node:crypto';
 import {
-	reviewNoteMaxLength, reviewTiers, type ReviewCase, type ReviewMatchTier as ReviewTier,
+	parseCalendarDate, reviewNoteMaxLength, reviewTiers, type ReviewCase, type ReviewMatchTier as ReviewTier,
 	type ReviewQueueStatus as ReviewStatus, type ReviewQueueSummary,
 } from '../models';
 
@@ -113,8 +113,7 @@ function dobKey(value = ''): string {
 	)
 		return '';
 	const key = value.slice(0, 10);
-	const date = new Date(`${key}T00:00:00.000Z`);
-	return date.toISOString().slice(0, 10) === key ? key : '';
+	return parseCalendarDate(key) ? key : '';
 }
 
 function rosterByFirst(

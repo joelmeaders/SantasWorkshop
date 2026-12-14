@@ -2,7 +2,7 @@ import { readDateTime } from '../utility/date-time-format';
 import { requireObject } from '../utility/callable-validation';
 import { HttpsError } from 'firebase-functions/v2/https';
 import type { Child, DateTimeSlot, PublicParameters, Registration } from '../models';
-import { AgeGroup, ToyType, childAgeGroup, getZonedDateParts, hasSlotCapacity } from '../models';
+import { AgeGroup, ToyType, childAgeGroup, getZonedDateKey, hasSlotCapacity, parseCalendarDate } from '../models';
 import {
 	PROGRAM_YEAR,
 	SHOP_TIME_ZONE,
@@ -89,42 +89,14 @@ export const requireChildId = (value: unknown): number => {
 	return value as number;
 };
 
-const DATE_ONLY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/u;
-const toUtcCalendarDate = (
-	year: number,
-	month: number,
-	day: number,
-): Date | undefined => {
-	const date = new Date(0);
-	date.setUTCFullYear(year, month - 1, day);
-	date.setUTCHours(0, 0, 0, 0);
-	if (
-		date.getUTCFullYear() !== year ||
-		date.getUTCMonth() !== month - 1 ||
-		date.getUTCDate() !== day
-	) {
-		return undefined;
-	}
-	return date;
-};
-
-function birthCalendarDate(value: unknown): Date | undefined {
-	const dateOnly = typeof value === 'string' && DATE_ONLY_PATTERN.exec(value);
-	if (dateOnly) return toUtcCalendarDate(Number(dateOnly[1]), Number(dateOnly[2]), Number(dateOnly[3]));
-
-	const date = readDateTime(value);
-	if (!date) return undefined;
-	// Midnight UTC is already a calendar date. Other instants use the shop's local day.
-	if (date.valueOf() % 86_400_000 === 0) return date;
-	const { year, month, day } = getZonedDateParts(date, SHOP_TIME_ZONE);
-	return toUtcCalendarDate(year, month, day);
-}
-
-const requireBirthDate = (value: unknown): Date => {
-	const date = birthCalendarDate(value);
+function requireBirthDate(value: unknown): Date {
+	const date = typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/u.test(value)
+		? parseCalendarDate(value) : readDateTime(value);
 	if (!date) throw new HttpsError('invalid-argument', 'Date of birth must be a valid date.');
-	return date;
-};
+	// Stored UTC midnights already represent calendar dates. Interpret other instants in Denver.
+	if (date.valueOf() % 86_400_000 === 0) return date;
+	return new Date(getZonedDateKey(date, SHOP_TIME_ZONE) + 'T00:00:00Z');
+}
 
 // Birth dates are normalized to UTC calendar days. Everyone has had their
 // birthday by the program's December 31 cutoff.

@@ -71,6 +71,27 @@ describe('AddEditChildModalComponent', () => {
 		);
 	});
 
+	it('keeps the original child when editing ID zero', async () => {
+		const editor = editorFor({
+			id: 0, firstName: 'Before', lastName: 'Tester', dateOfBirth: new Date(programYear - 1, 4, 1),
+			toyType: ToyType.infant, enabled: true,
+		});
+		editor.form.controls['firstName'].setValue('After');
+		await editor.saveChild();
+		expect(TestBed.inject(ModalController).dismiss).toHaveBeenCalledExactlyOnceWith(
+			expect.objectContaining({ id: 0, firstName: 'After' }), 'edit',
+		);
+	});
+
+	it('does not carry an eligible age into a nonexistent date', async () => {
+		await component.birthdaySelected({ detail: { value: '2029-02-28' } });
+		component.form.patchValue({ firstName: 'Taylor', lastName: 'Tester', dateOfBirth: '2029-02-29' });
+		await component.birthdaySelected({ detail: { value: '2029-02-29' } });
+		await component.saveChild();
+		expect(TestBed.inject(ModalController).dismiss).not.toHaveBeenCalled();
+		expect(component.isInfant()).toBe(false);
+	});
+
 	it('dismisses an edited child with the edit role', async () => {
 		const modalController = TestBed.inject(
 			ModalController,

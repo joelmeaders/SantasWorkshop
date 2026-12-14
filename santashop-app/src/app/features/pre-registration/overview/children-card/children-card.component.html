@@ -74,64 +74,37 @@
 				[attr.aria-label]="'OVERVIEW.CHILD_DETAILS' | translate"
 			>
 				<div class="child-form-fields">
-					<ion-item lines="none"
-						><ion-input
-							#firstNameInput
-							id="childFirstName"
-							fill="outline"
-							[label]="'ADDCHILD.FIRST_NAME' | translate"
-							labelPlacement="floating"
-							autocomplete="given-name"
-							formControlName="firstName"
-					/></ion-item>
-					<ion-item lines="none"
-						><ion-input
-							fill="outline"
-							[label]="'ADDCHILD.LAST_NAME' | translate"
-							labelPlacement="floating"
-							autocomplete="family-name"
-							formControlName="lastName"
-					/></ion-item>
-					<ion-note
-						id="childAgeRequirement"
-						class="ion-padding-horizontal"
-						>{{ 'ADDCHILD.AGE_REQUIREMENT' | translate }}</ion-note
-					>
-					<ion-item lines="none"
-						><ion-input
-							fill="outline"
-							[label]="'ADDCHILD.BIRTH_DATE' | translate"
-							labelPlacement="floating"
-							type="date"
-							[min]="minBirthDate"
-							[max]="maxBirthDate"
-							formControlName="dateOfBirth"
-							aria-describedby="childAgeRequirement"
-							(ionChange)="birthdaySelected($event.detail.value)"
-					/></ion-item>
+					@for (field of nameFields; track field.key) {
+						@let control = form.controls[field.key];
+						<ion-item lines="none">
+							<ion-input #nameInput fill="outline" labelPlacement="floating"
+								[attr.id]="$first ? 'childFirstName' : null" [autocomplete]="field.autocomplete"
+								[label]="field.label | translate" [formControlName]="field.key" [attr.formControlName]="field.key"
+								[errorText]="control.touched && control.invalid
+									? (control | niceFormError | translate: (control.errors?.['minlength'] ?? control.errors?.['maxlength']))
+									: undefined" />
+						</ion-item>
+					}
+					<ion-note id="childAgeRequirement" class="ion-padding-horizontal">
+						{{ 'ADDCHILD.AGE_REQUIREMENT' | translate }}
+					</ion-note>
+					<ion-item lines="none">
+						<ion-input fill="outline" [label]="'ADDCHILD.BIRTH_DATE' | translate" labelPlacement="floating"
+							type="date" [min]="minBirthDate" [max]="maxBirthDate" formControlName="dateOfBirth"
+							aria-describedby="childAgeRequirement" (ionChange)="birthdaySelected($event.detail.value)" />
+					</ion-item>
 					@if (showToyTypeControls()) {
-						<ion-list-header class="toy-type-heading">{{
-							'ADDCHILD.TOY_TYPE' | translate
-						}}</ion-list-header>
-						<ion-radio-group
-							formControlName="toyType"
-							[attr.aria-label]="'ADDCHILD.TOY_TYPE' | translate"
-						>
-							<ion-item lines="none"
-								><ion-radio value="boys">{{
-									'ADDCHILD.BOYS' | translate
-								}}</ion-radio></ion-item
-							>
-							<ion-item lines="none"
-								><ion-radio value="girls">{{
-									'ADDCHILD.GIRLS' | translate
-								}}</ion-radio></ion-item
-							>
+						<ion-list-header class="toy-type-heading">{{ 'ADDCHILD.TOY_TYPE' | translate }}</ion-list-header>
+						<ion-radio-group formControlName="toyType" [attr.aria-label]="'ADDCHILD.TOY_TYPE' | translate">
+							<ion-item lines="none">
+								<ion-radio value="boys">{{ 'ADDCHILD.BOYS' | translate }}</ion-radio>
+							</ion-item>
+							<ion-item lines="none">
+								<ion-radio value="girls">{{ 'ADDCHILD.GIRLS' | translate }}</ion-radio>
+							</ion-item>
 						</ion-radio-group>
 					} @else if (isInfant()) {
-						<ion-note class="ion-padding-horizontal">{{
-							'ADDCHILD.INFANT_MSG' | translate
-						}}</ion-note>
+						<ion-note class="ion-padding-horizontal">{{ 'ADDCHILD.INFANT_MSG' | translate }}</ion-note>
 					}
 				</div>
 				<div class="card-actions">

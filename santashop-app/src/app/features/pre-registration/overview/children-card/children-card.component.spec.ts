@@ -84,6 +84,41 @@ describe('ChildrenCardComponent', () => {
 		expect(savedChild).not.toHaveBeenCalled();
 	});
 
+	it.each(['2029-02-29', '2023-04-31', '2031-01-01'])('prevents saving an invalid birthday %s', (value) => {
+		fixture.setInput('programYear', 2030);
+		const save = vi.fn();
+		component.saveRequested.subscribe(save);
+		component.openNewChild();
+		component.form.patchValue({ firstName: 'Taylor', lastName: 'Tester', dateOfBirth: value });
+		component.birthdaySelected(value);
+		component.saveChild();
+		expect(component.hasSelectedAge()).toBe(false);
+		expect(save).not.toHaveBeenCalled();
+	});
+
+	it('keeps new siblings distinct even when the first generated ID is already in use', () => {
+		const random = vi.spyOn(Math, 'random').mockReturnValue(0.125);
+		try {
+			fixture.setInput('programYear', 2030);
+			fixture.setInput('children', [{
+				id: 12500, firstName: 'Ari', lastName: 'Tester', dateOfBirth: new Date(2028, 0, 1), enabled: true,
+			}]);
+			const save = vi.fn();
+			component.saveRequested.subscribe(save);
+			component.openNewChild();
+			component.form.patchValue({ firstName: 'Sam', lastName: 'Tester', dateOfBirth: '2029-01-01' });
+			component.birthdaySelected('2029-01-01');
+			component.saveChild();
+			expect(save).toHaveBeenCalledOnce();
+			const [{ child, isNew }] = save.mock.calls[0];
+			expect(isNew).toBe(true);
+			expect(Number.isSafeInteger(child.id)).toBe(true);
+			expect(child.id).not.toBe(12500);
+		} finally {
+			random.mockRestore();
+		}
+	});
+
 	it('opens a cleared add-child modal', () => {
 		component.form.controls.firstName.setValue('Existing');
 		component.openNewChild();

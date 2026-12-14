@@ -42,6 +42,13 @@ export const getZonedDateParts = (
 	};
 };
 
+/** A date-only field represents a calendar day. Reject dates that JavaScript would roll into the next month. */
+export function parseCalendarDate(value: unknown): Date | undefined {
+	if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/u.test(value)) return;
+	const date = new Date(value + 'T00:00:00Z');
+	return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value ? date : undefined;
+}
+
 export function calendarDateKey({ year, month, day }: Pick<ZonedDateParts, 'year' | 'month' | 'day'>): string {
 	return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }

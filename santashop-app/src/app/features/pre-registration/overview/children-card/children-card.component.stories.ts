@@ -37,6 +37,11 @@ export const EmptyRoster: Story = {
 				canvasElement.querySelector('[data-open-add-child]'),
 			).toBeNull(),
 		);
+		await waitFor(() => {
+			const firstName = canvasElement.ownerDocument.querySelector('#childFirstName input:not(.cloned-input)');
+			expect(firstName).toHaveFocus();
+			expect(firstName).toHaveAccessibleName('First Name');
+		});
 	},
 };
 

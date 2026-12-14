@@ -5,7 +5,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { defer, finalize, of, take } from 'rxjs';
 import {
-	REGISTRATION_REVIEW_REASON_CODES, isRegistrationReviewChildAction, isRegistrationReviewReason,
+	REGISTRATION_REVIEW_REASON_CODES, parseCalendarDate, isRegistrationReviewChildAction, isRegistrationReviewReason,
 } from '@santashop/models';
 import { reasonLabels } from '../../../../shared/helpers/review-reasons';
 import { AdminTextPipe } from '../../../../shared/preferences/admin-text.pipe';
@@ -130,7 +130,7 @@ export class RegistrationReviewToolsComponent {
 		const option = this.prompt();
 		if (!option || this.pending() || !isRegistrationReviewReason(option.action, this.reason())) return false;
 		return option.action !== 'editChild' || (!!this.firstName().trim() && !!this.lastName().trim() &&
-			/^\d{4}-\d{2}-\d{2}$/u.test(this.birthDate()));
+			!!parseCalendarDate(this.birthDate()));
 	});
 
 	constructor() {

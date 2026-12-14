@@ -3,9 +3,10 @@ import { TestBed } from '@angular/core/testing';
 import { type Chart, type ChartData, type ChartOptions } from 'chart.js';
 import { type Context } from 'chartjs-plugin-datalabels';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { AdminChartOptionsPipe, AdminChartPipe } from './admin-chart.pipe';
-import { AdminLanguageService } from './admin-language.service';
-import { AdminThemeService } from './admin-theme.service';
+import { createComponentWithoutTemplate } from '../../../../../../test-helpers/vitest';
+import { ReportChartComponent } from './report-chart.component';
+import { AdminLanguageService } from '../../../shared/preferences/admin-language.service';
+import { AdminThemeService } from '../../../shared/preferences/admin-theme.service';
 
 describe('Admin report chart presentation', () => {
 	const language = signal<'en' | 'es'>('en');
@@ -24,12 +25,16 @@ describe('Admin report chart presentation', () => {
 	});
 
 	it('translates chart labels without changing source data or real zeros', () => {
-		const pipe = TestBed.runInInjectionContext(() => new AdminChartPipe());
+		const chart = createComponentWithoutTemplate(ReportChartComponent);
 		const source: ChartData<'doughnut'> = { labels: ['Used'], datasets: [{ label: 'Used', data: [0, 1200] }] };
 		const original = structuredClone(source);
-		const english = pipe.transform(source);
+		chart.setInput('data', source);
+		chart.setInput('heading', 'Capacity');
+		const english = chart.instance.chartData();
+		expect(chart.instance.description()).toContain('Used 0');
 		language.set('es');
-		const spanish = pipe.transform(source);
+		const spanish = chart.instance.chartData();
+		expect(chart.instance.description()).toContain('Usados 0');
 		expect(spanish.labels).toEqual(['Usados']);
 		expect(spanish.datasets[0].label).toBe('Usados');
 		expect(spanish.datasets[0].data).toEqual([0, 1200]);
@@ -38,9 +43,10 @@ describe('Admin report chart presentation', () => {
 	});
 
 	it('keeps empty chart labels from overlapping and applies theme changes without animation', () => {
-		const pipe = TestBed.runInInjectionContext(() => new AdminChartOptionsPipe());
+		const chart = createComponentWithoutTemplate(ReportChartComponent);
 		const source: ChartOptions<'doughnut'> = { plugins: { legend: { display: false } } };
-		const light = pipe.transform(source);
+		chart.setInput('options', source);
+		const light = chart.instance.chartOptions();
 		const display = light.plugins?.datalabels?.display;
 		if (typeof display !== 'function') throw new Error('Expected a chart label visibility function.');
 		const context: Context = { active: false, chart: {} as Chart, dataset: { data: [0, 1200] }, datasetIndex: 0, dataIndex: 0 };
@@ -49,7 +55,7 @@ describe('Admin report chart presentation', () => {
 		expect(light.animation).toBe(false);
 		dark.set(true);
 		language.set('es');
-		const changed = pipe.transform(source);
+		const changed = chart.instance.chartOptions();
 		expect(changed.locale).toBe('es-US');
 		expect(changed.color).not.toBe(light.color);
 		expect(changed.plugins?.legend?.display).toBe(false);

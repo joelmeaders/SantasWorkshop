@@ -103,19 +103,9 @@
 							(addValues(slot.datasets[0].data))} }}
 						</ion-text>
 					</ion-toolbar>
-					<canvas
-						baseChart
-						[options]="barChartOptions | adminChartOptions"
-						[data]="
-									{
-										datasets: slot.datasets,
-										labels: slot.datasets[0]
-											.dataSeriesLabels,
-									} | adminChart
-								"
-						[legend]="false"
-						type="bar"
-					></canvas>
+					<admin-report-chart [heading]="graphView() === 'customerCount' ? 'Shopper Check-Ins' : 'Children'"
+						[data]="{ datasets: slot.datasets, labels: slot.datasets[0].dataSeriesLabels }"
+						[options]="barChartOptions" />
 				</ion-col>
 				} }
 			</ion-row>

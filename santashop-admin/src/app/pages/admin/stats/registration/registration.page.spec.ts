@@ -61,6 +61,19 @@ describe('RegistrationPage', () => {
 		collection.readMany.mockReturnValue(of(slots) as never);
 	};
 
+	it('labels each appointment count with its Denver time even outside the usual window', () => {
+		reports({}, { dateTimeCounts: [
+			{ dateTime: new Date('2026-12-11T06:00:00Z'), count: 4 },
+			{ dateTime: new Date('2026-12-10T07:00:00Z'), count: 2 },
+			{ dateTime: new Date('2026-12-10T19:30:00Z'), count: 7 },
+		] });
+		component.refresh();
+		expect(component.familiesBySlotsChartData()[0]).toMatchObject({
+			labels: ['12am', '12:30pm', '11pm'],
+			datasets: [{ data: [2, 7, 4] }],
+		});
+	});
+
 	it('keeps legacy totals while marking new calculations and timestamps unavailable', () => {
 		reports({ completedRegistrations: 7 });
 		collection.readMany.mockReturnValue(of([]) as never);

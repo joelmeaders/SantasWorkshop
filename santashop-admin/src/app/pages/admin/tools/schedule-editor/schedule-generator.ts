@@ -42,7 +42,7 @@ export function createHourlyScheduleSlots({
 	if (startHour > endHour) throw new TypeError('Start hour must be before or equal to end hour.');
 
 	const slots: DateTimeSlot[] = [];
-	for (const date of [...new Set(dates.map(localKey))].sort()) {
+	for (const date of [...new Set(dates.map(localKey))].sort((a, b) => a.localeCompare(b))) {
 		for (let hour = startHour; hour <= endHour; hour++) {
 			slots.push({ programYear, dateTime: createZonedDate(date, hour), maxSlots: capacity, slotsReserved: 0, enabled });
 		}

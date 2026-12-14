@@ -39,7 +39,10 @@ const meta = {
 				name: 'Registered Ahead',
 			}),
 		).toBeVisible();
+		expect(canvas.getByRole('img', { name: /Shopper Check-Ins.*10am 18.*11am 22/ })).toBeVisible();
 		await userEvent.click(canvas.getByText(/Show children|Show shoppers/));
+		expect(await canvas.findByRole('img', { name: /Children.*10am 37.*11am 43/ })).toBeVisible();
+		expect(canvas.queryByRole('img', { name: /^Shopper Check-Ins/ })).toBeNull();
 		const fixtures = getAdminStoryFixtures(canvasElement);
 		const loadedStats = fixtures.checkInStats$.value;
 		fixtures.checkInStats$.next(undefined);

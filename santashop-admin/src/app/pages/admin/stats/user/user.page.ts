@@ -1,14 +1,10 @@
 import { ChangeDetectionStrategy, Component, computed, type Signal } from '@angular/core';
-import { provideCharts, withDefaultRegisterables } from 'ng2-charts';
 import { reportDate, ReportCell, ReportLabel } from '../../../../shared/helpers/report-export';
 import { AnnualReport, reportImports } from '../annual-report';
 import { reportLabels, sortByCount, totalCount } from '../report-chart';
 import { IonToolbar } from '@ionic/angular/standalone';
-import { Chart, ChartConfiguration } from 'chart.js';
-import ChartDataLabels from 'chartjs-plugin-datalabels';
+import type { ChartConfiguration } from 'chart.js';
 import { UserStats } from '@santashop/models';
-
-Chart.register(ChartDataLabels);
 
 interface Ranking {
 	rows: Signal<(string | number)[][]>;
@@ -21,7 +17,6 @@ interface Ranking {
 	templateUrl: './user.page.html',
 	styleUrls: ['./user.page.scss'],
 	changeDetection: ChangeDetectionStrategy.OnPush,
-	providers: [provideCharts(withDefaultRegisterables())],
 	imports: [...reportImports, IonToolbar],
 })
 export class UserPage extends AnnualReport {

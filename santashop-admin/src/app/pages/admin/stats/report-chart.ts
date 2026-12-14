@@ -1,23 +1,9 @@
 export function reportColors(): { backgroundColor: string[]; borderColor: string[]; borderWidth: number } {
+	const colors = ['255, 99, 132', '255, 159, 64', '255, 205, 86', '75, 192, 192',
+		'54, 162, 235', '153, 102, 255', '201, 203, 207'];
 	return {
-		backgroundColor: [
-			'rgba(255, 99, 132, 0.2)',
-			'rgba(255, 159, 64, 0.2)',
-			'rgba(255, 205, 86, 0.2)',
-			'rgba(75, 192, 192, 0.2)',
-			'rgba(54, 162, 235, 0.2)',
-			'rgba(153, 102, 255, 0.2)',
-			'rgba(201, 203, 207, 0.2)',
-		],
-		borderColor: [
-			'rgb(255, 99, 132)',
-			'rgb(255, 159, 64)',
-			'rgb(255, 205, 86)',
-			'rgb(75, 192, 192)',
-			'rgb(54, 162, 235)',
-			'rgb(153, 102, 255)',
-			'rgb(201, 203, 207)',
-		],
+		backgroundColor: colors.map((rgb) => `rgba(${rgb}, 0.2)`),
+		borderColor: colors.map((rgb) => `rgb(${rgb})`),
 		borderWidth: 1,
 	};
 }
@@ -37,6 +23,11 @@ export const reportLabels = {
 		weight: 'bold' as const,
 	},
 };
+
+export function chartHour(hour: number, minute = 0): string {
+	const minutes = minute ? ':' + String(minute).padStart(2, '0') : '';
+	return (hour % 12 || 12) + minutes + (hour < 12 ? 'am' : 'pm');
+}
 
 export function chartTotal(values: (number | [number, number] | null)[] = []): number {
 	return values.reduce<number>((sum, value) => sum + (Array.isArray(value) ? value[0] : value ?? 0), 0);

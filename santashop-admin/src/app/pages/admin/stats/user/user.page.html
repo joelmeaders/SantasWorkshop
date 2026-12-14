@@ -36,11 +36,8 @@
 						@if (group.help) {
 							<p class="ion-padding-horizontal">{{ group.help | adminText }}</p>
 						}
-						<div class="referrer-container">
-							<canvas baseChart type="bar" [legend]="false"
-								[options]="group.options | adminChartOptions"
-								[data]="{ datasets: group.data.chart(), labels: [''] } | adminChart"></canvas>
-						</div>
+						<admin-report-chart class="referrer-container" [heading]="group.title"
+							[options]="group.options" [data]="{ datasets: group.data.chart(), labels: [''] }" />
 					</ion-col>
 				}
 			</ion-row>

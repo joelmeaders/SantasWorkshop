@@ -71,15 +71,8 @@
 								{{ capacity.percent | adminNumber: '1.0-1' }}%
 							</div>
 						</div>
-						<canvas
-							baseChart
-							[data]="capacity.chartData | adminChart"
-							[options]="
-											chartOptions | adminChartOptions
-										"
-							[legend]="false"
-							type="doughnut"
-						></canvas>
+						<admin-report-chart type="doughnut" [data]="capacity.chartData" [options]="chartOptions"
+							[heading]="('Capacity by Day' | adminText) + ', ' + capacity.label" />
 						<div class="capacity-card__meta">
 							<span>
 								{{ 'Booked: {{v0}}' | adminText: {v0:
@@ -118,26 +111,7 @@
 						(slot.datasets[0].label), v1:
 						(getTotalCount(slot.datasets[0].data))} }}
 					</h3>
-					<canvas
-						baseChart
-						[options]="
-										barChartOptions | adminChartOptions
-									"
-						[data]="
-										{
-											datasets: slot.datasets,
-											labels: [
-												'10am',
-												'11am',
-												'12pm',
-												'1pm',
-												'2pm',
-											],
-										} | adminChart
-									"
-						[legend]="false"
-						type="bar"
-					></canvas>
+					<admin-report-chart heading="Appointments by Day" [data]="slot" [options]="barChartOptions" />
 				</ion-col>
 				}
 			</ion-row>
@@ -160,13 +134,8 @@
 				>
 					<h2>{{ 'Children by Group' | adminText }}</h2>
 					@if (!statsNull()) {
-					<canvas
-						baseChart
-						[options]="chartOptions | adminChartOptions"
-						[data]="groupChart() | adminChart"
-						[legend]="false"
-						type="doughnut"
-					></canvas>
+					<admin-report-chart type="doughnut" heading="Children by Group"
+						[data]="groupChart()" [options]="chartOptions" />
 					} @else {
 					<ion-title>
 						{{ 'No child group data for this year' | adminText }}
@@ -180,15 +149,8 @@
 						{{ 'The four largest groups are shown separately. Other
 						includes all remaining ZIP codes.' | adminText }}
 					</p>
-					<canvas
-						baseChart
-						[data]="pieData | adminChart"
-						[options]="
-										zipCodeOptions | adminChartOptions
-									"
-						[legend]="false"
-						type="doughnut"
-					></canvas>
+					<admin-report-chart type="doughnut" heading="Shoppers by ZIP Code"
+						[data]="pieData" [options]="zipCodeOptions" />
 				</ion-col>
 				}
 			</ion-row>

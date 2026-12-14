@@ -29,6 +29,9 @@ describe('ReportTableComponent', () => {
 			'Dec 8, 2026, 12:15 AM UTC',
 		);
 		expect(table.displayCell('12%', 3)).toBe('12.0%');
+		expect(table.displayCell('2026-02-30', 1)).toBe('Unavailable');
+		expect(table.displayCell('2026-13-01T19:00:00Z', 2)).toBe('Unavailable');
+		expect(table.displayCell('2026-02-30', 0)).toBe('2026-02-30');
 		const label = {
 			label: 'Canceled',
 			description: 'Registrations currently marked as canceled.',

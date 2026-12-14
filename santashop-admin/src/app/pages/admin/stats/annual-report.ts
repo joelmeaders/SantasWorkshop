@@ -3,14 +3,13 @@ import {
 	IonButton, IonCol, IonContent, IonGrid, IonItem, IonRow, IonSelect, IonSelectOption,
 } from '@ionic/angular/standalone';
 import { PROGRAM_YEAR, SHOP_DAYS } from '@santashop/core/admin/firestore';
-import { BaseChartDirective } from 'ng2-charts';
+import { ReportChartComponent } from './report-chart.component';
 import type { Observable } from 'rxjs';
 import { HeaderComponent } from '../../../shared/components/header/header.component';
 import { ReportFreshnessComponent } from '../../../shared/components/report-freshness/report-freshness.component';
 import { ReportTableComponent } from '../../../shared/components/report-table/report-table.component';
 import { getShopSchedule, getStatsCollection } from '../../../shared/helpers';
 import { RefreshableReport } from '../../../shared/helpers/refreshable-read';
-import { AdminChartPipe, AdminChartOptionsPipe } from '../../../shared/preferences/admin-chart.pipe';
 import { AdminLanguageService } from '../../../shared/preferences/admin-language.service';
 import { AdminTextPipe } from '../../../shared/preferences/admin-text.pipe';
 import { AdminReadRepository } from '../../../shared/services/admin-read-repository.service';
@@ -43,7 +42,7 @@ export class ReportActionsComponent {
 }
 
 export const reportImports = [
-	AdminChartPipe, AdminChartOptionsPipe, AdminTextPipe, BaseChartDirective, HeaderComponent,
+	ReportChartComponent, AdminTextPipe, HeaderComponent,
 	ReportActionsComponent, ReportTableComponent, ReportFreshnessComponent, IonContent, IonGrid, IonRow, IonCol,
 ];
 

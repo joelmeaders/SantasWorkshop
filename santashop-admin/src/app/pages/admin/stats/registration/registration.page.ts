@@ -1,20 +1,16 @@
 import { ChangeDetectionStrategy, Component, computed } from '@angular/core';
-import { provideCharts, withDefaultRegisterables } from 'ng2-charts';
 import { reportDate, ReportCell, ReportLabel } from '../../../../shared/helpers/report-export';
 import { AnnualReport, reportImports } from '../annual-report';
-import { chartTotal, reportColors, reportLabels, sortByCount, totalCount } from '../report-chart';
+import { chartHour, chartTotal, reportColors, reportLabels, sortByCount, totalCount } from '../report-chart';
 import { IonTitle } from '@ionic/angular/standalone';
 import { timestampToDate } from '@santashop/core/admin/firestore';
 import {
 	groupByDay, COLLECTION_SCHEMA, DateTimeSlot, EVENT_TIME_ZONE, RegistrationStats, ScheduleStats, getZonedDateParts,
 } from '@santashop/models';
-import { Chart, ChartConfiguration, ChartData } from 'chart.js';
-import ChartDataLabels from 'chartjs-plugin-datalabels';
+import type { ChartConfiguration, ChartData } from 'chart.js';
 import { where } from 'firebase/firestore/lite';
 import { forkJoin, of } from 'rxjs';
 import { AdminNumberPipe } from '../../../../shared/preferences/admin-number.pipe';
-
-Chart.register(ChartDataLabels);
 
 const ordinal = new Intl.PluralRules('en', { type: 'ordinal' });
 
@@ -27,7 +23,6 @@ function byDay<T extends { date: Date }>(rows: T[]): Map<number, T[]> {
 	templateUrl: './registration.page.html',
 	styleUrls: ['./registration.page.scss'],
 	changeDetection: ChangeDetectionStrategy.OnPush,
-	providers: [provideCharts(withDefaultRegisterables())],
 	imports: [...reportImports, AdminNumberPipe, IonTitle],
 })
 export class RegistrationPage extends AnnualReport {
@@ -289,12 +284,16 @@ export class RegistrationPage extends AnnualReport {
 
 	public readonly familiesBySlotsChartData = computed(() => {
 		const groups = byDay(this.familiesBySlots());
-		return this.shopDays().map((day) => ({
-			datasets: [{
-				...this.colorSettings, label: this.friendlyDay(day),
-				data: (groups.get(day) ?? []).map((row) => row.count),
-			}],
-		}));
+		return this.shopDays().map((day) => {
+			const slots = groups.get(day) ?? [];
+			return {
+				labels: slots.map(({ date }) => {
+					const { hour, minute } = getZonedDateParts(date);
+					return chartHour(hour, minute);
+				}),
+				datasets: [{ ...this.colorSettings, label: this.friendlyDay(day), data: slots.map((row) => row.count) }],
+			};
+		});
 	});
 
 	public readonly topTenZipCodesCountData = computed<ChartData<'pie', number[], string | string[]>>(() => {

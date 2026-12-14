@@ -1,8 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, signal, viewChild } from '@angular/core';
-import { provideCharts, withDefaultRegisterables } from 'ng2-charts';
 import { reportDate, ReportCell, ReportLabel } from '../../../../shared/helpers/report-export';
 import { AnnualReport, reportImports } from '../annual-report';
-import { chartTotal, reportColors } from '../report-chart';
+import { chartHour, chartTotal, reportColors } from '../report-chart';
 import { groupByDay, CheckInAggregatedStats, CheckInDateTimeCount } from '@santashop/models';
 import { IonButton, IonIcon, IonSpinner, IonText, IonTitle, IonToolbar } from '@ionic/angular/standalone';
 import { ChartConfiguration } from 'chart.js';
@@ -15,7 +14,6 @@ import { CheckInTimingComponent } from './check-in-timing.component';
 	templateUrl: './check-in.page.html',
 	styleUrls: ['./check-in.page.scss'],
 	changeDetection: ChangeDetectionStrategy.OnPush,
-	providers: [provideCharts(withDefaultRegisterables())],
 	imports: [...reportImports, CheckInTimingComponent, IonButton, IonIcon, IonSpinner, IonText, IonTitle, IonToolbar],
 })
 export class CheckInPage extends AnnualReport {
@@ -137,7 +135,7 @@ export class CheckInPage extends AnnualReport {
 				...this.colorSettings,
 				label: this.formatDateKey(date),
 				data: entries.map((entry) => entry[view]),
-				dataSeriesLabels: entries.map(({ hour }) => `${hour <= 12 ? hour : hour - 12}${hour < 12 ? 'am' : 'pm'}`),
+				dataSeriesLabels: entries.map(({ hour }) => chartHour(hour)),
 			}],
 		}));
 	});

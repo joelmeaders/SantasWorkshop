@@ -374,6 +374,7 @@
 		"FIELDSMATCH": "Las contraseñas no coinciden"
 	},
 	"LANGUAGE": {
+		"SWITCH": "Cambiar el idioma entre español e inglés",
 		"SAVE_ERROR_TITLE": "No se guardó el idioma del correo",
 		"SAVE_ERROR": "El idioma de la aplicación cambió, pero no pudimos guardar el idioma de tus correos. Inténtalo de nuevo.",
 		"RETRY": "Intentar de nuevo",

@@ -3,14 +3,14 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AlertController } from '@ionic/angular/standalone';
 import { BehaviorSubject, distinctUntilChanged, map } from 'rxjs';
 import { presentAdminAlert } from '../../../../shared/preferences/admin-overlays';
-import { readAdminPreference, saveAdminPreference } from '../../../../shared/preferences/admin-theme.service';
+import { readPreference, savePreference } from '@santashop/core/admin';
 
 const cameraPreferenceKey = 'santashop-admin-scanner-camera';
 
 @Injectable()
 export class ScannerService {
 	private readonly alertController = inject(AlertController);
-	private preferredDeviceId = readAdminPreference(cameraPreferenceKey);
+	private preferredDeviceId = readPreference(cameraPreferenceKey);
 	private readonly hasPermissions = new BehaviorSubject(false);
 	private readonly availableDevices = new BehaviorSubject<MediaDeviceInfo[] | undefined>(undefined);
 	private readonly currentDevice = new BehaviorSubject<MediaDeviceInfo | undefined>(undefined);
@@ -49,7 +49,7 @@ export class ScannerService {
 		if (device) {
 			// Store only the opaque ID locally, never camera labels or scanned data.
 			this.preferredDeviceId = device.deviceId;
-			saveAdminPreference(cameraPreferenceKey, device.deviceId);
+			savePreference(cameraPreferenceKey, device.deviceId);
 		}
 		this.setCurrentDevice(device);
 	}

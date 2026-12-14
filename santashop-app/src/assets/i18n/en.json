@@ -373,6 +373,7 @@
 		"FIELDSMATCH": "The passwords don't match"
 	},
 	"LANGUAGE": {
+		"SWITCH": "Switch language between Español and English",
 		"SAVE_ERROR_TITLE": "Email language not saved",
 		"SAVE_ERROR": "The app language changed, but we could not save your email language. Please try again.",
 		"RETRY": "Try again",

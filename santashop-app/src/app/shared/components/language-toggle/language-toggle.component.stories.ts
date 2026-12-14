@@ -38,5 +38,6 @@ export const EnglishSelected: Story = {
 			),
 		);
 		await waitFor(() => expect(toggle).not.toBeChecked());
+		await waitFor(() => expect(toggle).toHaveAccessibleName(/Cambiar.*idioma/i));
 	},
 };

@@ -21,6 +21,7 @@ test('LANG-001 saves signup language and restores later changes in a fresh brows
 		'checked',
 		false,
 	);
+	await expect(page.locator('html')).toHaveAttribute('lang', 'es');
 	await createAccountViaUi(page, account);
 	await signOutViaUi(page);
 
@@ -34,6 +35,7 @@ test('LANG-001 saves signup language and restores later changes in a fresh brows
 		await otherPage.locator('#menuButton').click();
 		const toggle = otherPage.locator('ion-popover #languageToggle');
 		await expect(toggle).toHaveJSProperty('checked', false);
+		await expect(otherPage.locator('html')).toHaveAttribute('lang', 'es');
 		const saved = otherPage.waitForResponse(
 			(response) =>
 				response.url().includes('updatePreferredLanguage') &&
@@ -41,6 +43,7 @@ test('LANG-001 saves signup language and restores later changes in a fresh brows
 		);
 		await toggle.click();
 		expect((await saved).ok()).toBeTruthy();
+		await expect(otherPage.locator('html')).toHaveAttribute('lang', 'en');
 		await otherPage.locator('#signOutButton').click();
 		await expect(otherPage.locator('#signInButton')).toBeVisible();
 	} finally {
@@ -49,6 +52,7 @@ test('LANG-001 saves signup language and restores later changes in a fresh brows
 	// The first browser still has Spanish locally. The server preference must win.
 	await signInViaUi(page, account);
 	await page.locator('#menuButton').click();
+	await expect(page.locator('html')).toHaveAttribute('lang', 'en');
 	await expect(page.locator('ion-popover #languageToggle')).toHaveJSProperty(
 		'checked',
 		true,

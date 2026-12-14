@@ -2,10 +2,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { parseCalendarDate } from '@santashop/models';
 import { TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
-import {
-	readAdminPreference,
-	saveAdminPreference,
-} from './admin-theme.service';
+import { readPreference, savePreference } from '@santashop/core/admin';
 
 export type AdminLanguage = 'en' | 'es';
 
@@ -25,7 +22,7 @@ export class AdminLanguageService {
 
 	public async initialize(): Promise<void> {
 		await this.setLanguage(
-			readAdminPreference('santashop-admin-language') === 'es'
+			readPreference('santashop-admin-language') === 'es'
 				? 'es'
 				: 'en',
 		);
@@ -50,7 +47,7 @@ export class AdminLanguageService {
 			);
 			this.language.set(language);
 			document.documentElement.lang = language;
-			saveAdminPreference('santashop-admin-language', language);
+			savePreference('santashop-admin-language', language);
 		} catch {
 			if (sequence === this.sequence) this.loadFailed.set(true);
 		} finally {

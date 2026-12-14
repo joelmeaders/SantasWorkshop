@@ -1,39 +1,32 @@
-import { Injectable, OnDestroy, inject } from '@angular/core';
+import { DestroyRef, Injectable, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AlertController } from '@ionic/angular/standalone';
 import { TranslateService } from '@ngx-translate/core';
-import { AuthService, FunctionsWrapper } from '@santashop/core/customer';
+import { BehaviorSubject, distinctUntilChanged, firstValueFrom, map } from 'rxjs';
+import { AuthService, FunctionsWrapper, readPreference, savePreference } from '@santashop/core/customer';
 import {
-	FIREBASE_FIRESTORE_LITE,
-	FIREBASE_FIRESTORE_LITE_DOCUMENT_READER,
-} from '../tokens/customer-runtime.token';
-import {
-	COLLECTION_SCHEMA,
-	customerLanguageOrEnglish,
-	isCustomerLanguage,
-	type CustomerLanguage,
-	type User,
+	COLLECTION_SCHEMA, customerLanguageOrEnglish, isCustomerLanguage,
+	type CustomerLanguage, type UpdatePreferredLanguageRequest, type User,
 } from '@santashop/models';
-import {
-	BehaviorSubject,
-	Subject,
-	distinctUntilChanged,
-	firstValueFrom,
-	map,
-	takeUntil,
-} from 'rxjs';
+import { FIREBASE_FIRESTORE_LITE, FIREBASE_FIRESTORE_LITE_DOCUMENT_READER } from '../tokens/customer-runtime.token';
+
+const languageKey = 'santashop-language';
+
+export function initialLanguage(browser?: string): CustomerLanguage {
+	const saved = readPreference(languageKey);
+	return isCustomerLanguage(saved) ? saved : customerLanguageOrEnglish(browser);
+}
 
 @Injectable({ providedIn: 'root' })
-export class CustomerLanguageService implements OnDestroy {
+export class CustomerLanguageService {
 	private readonly auth = inject(AuthService);
 	private readonly functions = inject(FunctionsWrapper);
 	private readonly firestore = inject(FIREBASE_FIRESTORE_LITE);
 	private readonly profiles = inject(FIREBASE_FIRESTORE_LITE_DOCUMENT_READER);
 	private readonly translate = inject(TranslateService);
 	private readonly alerts = inject(AlertController);
-	private readonly destroyed$ = new Subject<void>();
-	private readonly languageSubject = new BehaviorSubject<CustomerLanguage>(
-		'en',
-	);
+	private readonly destroyRef = inject(DestroyRef);
+	private readonly languageSubject = new BehaviorSubject<CustomerLanguage>('en');
 	public readonly language$ = this.languageSubject.asObservable();
 	private uid?: string;
 	private started = false;
@@ -43,105 +36,70 @@ export class CustomerLanguageService implements OnDestroy {
 	public initialize(): void {
 		if (this.started) return;
 		this.started = true;
-		this.languageSubject.next(
-			customerLanguageOrEnglish(this.translate.getCurrentLang()),
-		);
-		this.auth.currentUser$
-			.pipe(
-				map((user) => user?.uid),
-				distinctUntilChanged(),
-				takeUntil(this.destroyed$),
-			)
-			.subscribe((uid) => {
-				this.uid = uid;
-				const sequence = ++this.sequence;
-				if (uid) void this.restore(uid, sequence);
-			});
+		this.display(customerLanguageOrEnglish(this.translate.getCurrentLang()));
+		this.auth.currentUser$.pipe(
+			map((user) => user?.uid), distinctUntilChanged(), takeUntilDestroyed(this.destroyRef),
+		).subscribe((uid) => {
+			this.uid = uid;
+			const sequence = ++this.sequence;
+			if (uid) void this.restore(uid, sequence);
+		});
 	}
 
 	public async setLanguage(language: CustomerLanguage): Promise<void> {
 		const sequence = ++this.sequence;
-		const uid = this.uid;
 		await this.apply(language, sequence);
-		if (uid && uid === this.uid && sequence === this.sequence)
-			await this.save(uid, language);
+		if (this.uid) await this.save(language, sequence);
 	}
 
-	private async apply(
-		language: CustomerLanguage,
-		sequence = this.sequence,
-	): Promise<void> {
+	private display(language: CustomerLanguage): void {
+		document.documentElement.lang = language;
+		this.languageSubject.next(language);
+	}
+
+	private async apply(language: CustomerLanguage, sequence: number): Promise<void> {
 		await firstValueFrom(this.translate.use(language));
 		if (sequence !== this.sequence) return;
-		window.localStorage.setItem('santashop-language', language);
-		this.languageSubject.next(language);
+		savePreference(languageKey, language);
+		this.display(language);
 	}
 
 	private async restore(uid: string, sequence: number): Promise<void> {
 		try {
-			const snapshot = await this.profiles.getDocument(
-				this.firestore,
-				COLLECTION_SCHEMA.users,
-				uid,
-			);
+			const snapshot = await this.profiles.getDocument(this.firestore, COLLECTION_SCHEMA.users, uid);
+			if (sequence !== this.sequence) return;
 			const profile = snapshot.data() as User | undefined;
-			if (uid !== this.uid || sequence !== this.sequence) return;
-			if (isCustomerLanguage(profile?.preferredLanguage))
-				await this.apply(profile.preferredLanguage, sequence);
-			else
-				await this.save(
-					uid,
-					customerLanguageOrEnglish(this.translate.getCurrentLang()),
-				);
+			if (isCustomerLanguage(profile?.preferredLanguage)) await this.apply(profile.preferredLanguage, sequence);
+			else await this.save(this.languageSubject.value, sequence);
 		} catch {
-			if (uid === this.uid)
-				await this.showSaveError(
-					uid,
-					customerLanguageOrEnglish(this.translate.getCurrentLang()),
-				);
+			await this.showSaveError(this.languageSubject.value, sequence);
 		}
 	}
 
-	private async save(uid: string, language: CustomerLanguage): Promise<void> {
+	// Account changes and newer choices invalidate both queued saves and retries.
+	private save(preferredLanguage: CustomerLanguage, sequence: number): Promise<void> {
 		this.saves = this.saves.then(async () => {
-			if (uid !== this.uid) return;
+			if (sequence !== this.sequence || this.destroyRef.destroyed) return;
 			try {
-				await this.functions.callableWrapper<
-					{ preferredLanguage: CustomerLanguage },
-					void
-				>('updatePreferredLanguage')({ preferredLanguage: language });
+				const update = this.functions.callableWrapper<UpdatePreferredLanguageRequest, void>('updatePreferredLanguage');
+				await update({ preferredLanguage });
 			} catch {
-				if (uid === this.uid) await this.showSaveError(uid, language);
+				await this.showSaveError(preferredLanguage, sequence);
 			}
 		});
-		await this.saves;
+		return this.saves;
 	}
 
-	private async showSaveError(
-		uid: string,
-		language: CustomerLanguage,
-	): Promise<void> {
+	private async showSaveError(language: CustomerLanguage, sequence: number): Promise<void> {
+		if (sequence !== this.sequence || this.destroyRef.destroyed) return;
 		const alert = await this.alerts.create({
 			header: this.translate.instant('LANGUAGE.SAVE_ERROR_TITLE'),
 			message: this.translate.instant('LANGUAGE.SAVE_ERROR'),
 			buttons: [
-				{
-					text: this.translate.instant('LANGUAGE.DISMISS'),
-					role: 'cancel',
-				},
-				{
-					text: this.translate.instant('LANGUAGE.RETRY'),
-					handler: (): void => {
-						if (uid === this.uid) void this.save(uid, language);
-					},
-				},
+				{ text: this.translate.instant('LANGUAGE.DISMISS'), role: 'cancel' },
+				{ text: this.translate.instant('LANGUAGE.RETRY'), handler: (): void => { void this.save(language, sequence); } },
 			],
 		});
-		await alert.present();
-	}
-
-	public ngOnDestroy(): void {
-		this.destroyed$.next();
-		this.destroyed$.complete();
+		if (sequence === this.sequence && !this.destroyRef.destroyed) await alert.present();
 	}
 }

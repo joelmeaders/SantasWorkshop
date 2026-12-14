@@ -101,6 +101,29 @@ describe('CustomerLanguageService', () => {
 		await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(2));
 	});
 
+	it('keeps the selected language available to the session when storage is blocked', async () => {
+		const storage = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('Blocked'); });
+		try {
+			await service.setLanguage('es');
+			expect(await firstValueFrom(service.language$)).toBe('es');
+			expect(createAlert).not.toHaveBeenCalled();
+		} finally {
+			storage.mockRestore();
+		}
+	});
+
+	it('cannot retry a superseded language after a newer selection was saved', async () => {
+		auth.next({ uid: 'family' });
+		await vi.waitFor(() => expect(currentLanguage).toBe('es'));
+		save.mockRejectedValueOnce(new Error('Offline'));
+		await service.setLanguage('en');
+		await service.setLanguage('es');
+		createAlert.mock.calls[0][0].buttons[1].handler();
+		await Promise.resolve();
+		expect(save).toHaveBeenCalledTimes(2);
+		expect(save).toHaveBeenLastCalledWith({ preferredLanguage: 'es' });
+	});
+
 	it('does not let an old profile read overwrite a newer account or explicit choice', async () => {
 		const oldProfile = new Subject<{ preferredLanguage: string }>();
 		read.mockReturnValueOnce(

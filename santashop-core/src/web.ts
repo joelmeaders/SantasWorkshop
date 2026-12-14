@@ -12,3 +12,4 @@ export * from './lib/services/auth.service';
 export * from './lib/services/error-handler.service';
 
 export * from './lib/services/remote-config-public-parameters.service';
+export * from './lib/helpers/local-preferences';

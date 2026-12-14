@@ -10,10 +10,7 @@ import english from '../../../assets/i18n/en.json';
 import spanish from '../../../assets/i18n/es.json';
 
 import { AdminLanguageService } from './admin-language.service';
-import {
-	readAdminPreference,
-	saveAdminPreference,
-} from './admin-theme.service';
+import { readPreference, savePreference } from '@santashop/core/admin';
 import { AdminTextPipe } from './admin-text.pipe';
 import { AdminDatePipe } from './admin-date.pipe';
 
@@ -53,17 +50,17 @@ describe('Admin language and appearance', () => {
 	});
 	it('keeps staff preferences independent and tolerates blocked storage', () => {
 		const key = 'santashop-admin-language';
-		saveAdminPreference(key, 'es');
-		expect(readAdminPreference(key)).toBe('es');
-		expect(readAdminPreference('santashop-language')).not.toBe('es');
+		savePreference(key, 'es');
+		expect(readPreference(key)).toBe('es');
+		expect(readPreference('santashop-language')).not.toBe('es');
 		const blocked = (): never => {
 			throw new DOMException('Blocked');
 		};
 		vi.spyOn(Storage.prototype, 'setItem').mockImplementation(blocked);
-		saveAdminPreference(key, 'en');
-		expect(readAdminPreference(key)).toBe('es');
+		savePreference(key, 'en');
+		expect(readPreference(key)).toBe('es');
 		vi.spyOn(Storage.prototype, 'getItem').mockImplementation(blocked);
-		expect(readAdminPreference(key)).toBeNull();
+		expect(readPreference(key)).toBeNull();
 	});
 
 	it('keeps the current language and reports a failed dictionary load', async () => {

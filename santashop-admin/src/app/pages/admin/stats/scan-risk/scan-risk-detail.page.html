@@ -19,20 +19,20 @@
 			</div>
 		} @else {
 			<ion-list aria-label="{{ 'Customer scan timeline' | adminText }}">
-				@if (state.checkIn) {
+				@if (state.data.checkIn) {
 					<ion-item color="success">
 						<ion-label>
 							<h2>{{ 'Successful check-in' | adminText }}</h2>
 							<p>
 								{{
-									state.checkIn.checkInDateTime
+									state.data.checkIn.checkInDateTime
 										| adminDate: 'medium'
 								}}
 							</p>
 						</ion-label>
 					</ion-item>
 				}
-				@for (attempt of state.attempts; track attempt.id) {
+				@for (attempt of state.data.attempts; track attempt.id) {
 					<ion-item
 						[color]="
 							attempt.outcome === 'duplicate-accidental'
@@ -57,7 +57,7 @@
 					</ion-item>
 				}
 			</ion-list>
-			@if (!state.checkIn && state.attempts.length === 0) {
+			@if (!state.data.checkIn && state.data.attempts.length === 0) {
 				<div class="state">
 					<h2>{{ 'No current-season scan history' | adminText }}</h2>
 				</div>

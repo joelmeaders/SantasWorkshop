@@ -1,16 +1,15 @@
-import { ChangeDetectionStrategy, Component, inject, input, output, type Signal } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { ChangeDetectionStrategy, Component, inject, input, output } from '@angular/core';
 import {
 	IonButton, IonCol, IonContent, IonGrid, IonItem, IonRow, IonSelect, IonSelectOption,
 } from '@ionic/angular/standalone';
 import { PROGRAM_YEAR, SHOP_DAYS } from '@santashop/core/admin/firestore';
 import { BaseChartDirective } from 'ng2-charts';
-import { BehaviorSubject, switchMap, type Observable } from 'rxjs';
+import type { Observable } from 'rxjs';
 import { HeaderComponent } from '../../../shared/components/header/header.component';
 import { ReportFreshnessComponent } from '../../../shared/components/report-freshness/report-freshness.component';
 import { ReportTableComponent } from '../../../shared/components/report-table/report-table.component';
 import { getShopSchedule, getStatsCollection } from '../../../shared/helpers';
-import { readState, type ReadState } from '../../../shared/helpers/refreshable-read';
+import { RefreshableReport } from '../../../shared/helpers/refreshable-read';
 import { AdminChartPipe, AdminChartOptionsPipe } from '../../../shared/preferences/admin-chart.pipe';
 import { AdminLanguageService } from '../../../shared/preferences/admin-language.service';
 import { AdminTextPipe } from '../../../shared/preferences/admin-text.pipe';
@@ -48,19 +47,12 @@ export const reportImports = [
 	ReportActionsComponent, ReportTableComponent, ReportFreshnessComponent, IonContent, IonGrid, IonRow, IonCol,
 ];
 
-export abstract class AnnualReport {
+export abstract class AnnualReport extends RefreshableReport {
 	protected readonly language = inject(AdminLanguageService);
 	protected readonly httpService = inject(AdminReadRepository);
 	public readonly programYear = inject(PROGRAM_YEAR);
 	public readonly schedule = getShopSchedule(this.programYear, inject(SHOP_DAYS, { optional: true }) ?? []);
 	public year = this.programYear;
-	public readonly refreshYear = new BehaviorSubject<void>(undefined);
-
-	protected load<T>(query: () => Observable<T>): Signal<ReadState<T>> {
-		return toSignal(this.refreshYear.pipe(switchMap(() => query().pipe(readState()))), {
-			initialValue: { status: 'loading' } as ReadState<T>,
-		});
-	}
 
 	protected statsForYear<T>(name: string): Observable<T | undefined> {
 		return getStatsCollection<T>(this.httpService).read(name + '-' + this.year);
@@ -68,14 +60,6 @@ export abstract class AnnualReport {
 
 	public selectYear(year: number): void {
 		this.year = year;
-		this.refreshYear.next();
-	}
-
-	public refresh(): void {
-		this.refreshYear.next();
-	}
-
-	public ionViewWillEnter(): void {
 		this.refresh();
 	}
 }

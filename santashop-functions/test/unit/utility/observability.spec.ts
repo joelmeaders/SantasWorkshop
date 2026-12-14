@@ -112,6 +112,25 @@ describe('observability utility', () => {
 		);
 	});
 
+	it('keeps the original failure and its status even when diagnostic details are circular', async () => {
+		const failure = { code: 503, status: 'unavailable', message: 'Try later', cause: {} };
+		failure.cause = failure;
+		const handle = observeScheduledHandler('refresh', async () => { throw failure; });
+
+		await expect(handle({ id: 'scheduled-1' })).rejects.toBe(failure);
+		expect(errorMock).toHaveBeenCalledWith('Function invocation failed', expect.objectContaining({
+			eventId: 'scheduled-1', errorCode: '503', errorStatus: 'unavailable', errorMessage: 'Try later',
+		}));
+	});
+
+	it('keeps large numeric identifiers legible in structured diagnostics', () => {
+		const requestId = BigInt('9007199254740993');
+		createFunctionLogger('delivery').error('Delivery failed', {}, { requestId });
+		expect(errorMock).toHaveBeenCalledWith('Delivery failed', expect.objectContaining({
+			errorDetails: JSON.stringify({ requestId: requestId.toString() }),
+		}));
+	});
+
 	it('logs firestore trigger metadata from the document snapshot context', async () => {
 		const handler = observeDocumentHandler(
 			'firestoreAudit',

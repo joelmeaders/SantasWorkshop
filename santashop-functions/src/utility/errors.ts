@@ -1,65 +1,33 @@
-interface ErrorLike {
-	code?: unknown;
-	message?: unknown;
-	status?: unknown;
+function stringify(value: unknown): string {
+	// Track the current path only. Two fields may legitimately refer to the same object.
+	const parents: object[] = [];
+	return JSON.stringify(value, function (this: object, _key: string, item: unknown): unknown {
+		if (typeof item === 'bigint') return item.toString();
+		if (!item || typeof item !== 'object') return item;
+		while (parents.length && parents.at(-1) !== this) parents.pop();
+		if (parents.includes(item)) return '[Circular]';
+		parents.push(item);
+		return item;
+	});
 }
 
-const toScalarString = (value: unknown): string => {
-	if (typeof value === 'string') {
-		return value;
-	}
+function toScalarString(value: unknown): string {
+	return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint'
+		? String(value) : stringify(value);
+}
 
-	if (
-		typeof value === 'number' ||
-		typeof value === 'boolean' ||
-		typeof value === 'bigint'
-	) {
-		return `${value}`;
-	}
+function errorField(error: unknown, key: 'code' | 'message' | 'status'): string | undefined {
+	if (typeof error !== 'object' || !error) return undefined;
+	const value = (error as Record<string, unknown>)[key];
+	return value === undefined ? undefined : toScalarString(value);
+}
 
-	return JSON.stringify(value);
-};
+export const getErrorCode = (error: unknown): string | undefined => errorField(error, 'code');
+export const getErrorStatus = (error: unknown): string | undefined => errorField(error, 'status');
+export const getErrorMessage = (error: unknown): string => errorField(error, 'message') ?? toScalarString(error);
 
-const isErrorLike = (error: unknown): error is ErrorLike => {
-	return typeof error === 'object' && error !== null;
-};
-
-export const getErrorCode = (error: unknown): string | undefined => {
-	if (!isErrorLike(error) || error.code === undefined) {
-		return undefined;
-	}
-
-	return toScalarString(error.code);
-};
-
-export const getErrorMessage = (error: unknown): string => {
-	if (error instanceof Error) {
-		return error.message;
-	}
-
-	if (isErrorLike(error) && error.message !== undefined) {
-		return toScalarString(error.message);
-	}
-
-	return toScalarString(error);
-};
-
-export const getErrorStatus = (error: unknown): string | undefined => {
-	if (!isErrorLike(error) || error.status === undefined) {
-		return undefined;
-	}
-
-	return toScalarString(error.status);
-};
-
-export const serializeError = (error: unknown): string => {
-	if (error instanceof Error) {
-		return JSON.stringify({
-			name: error.name,
-			message: error.message,
-			stack: error.stack,
-		});
-	}
-
-	return JSON.stringify(error);
-};
+export function serializeError(error: unknown): string {
+	return stringify(error instanceof Error
+		? { name: error.name, message: error.message, stack: error.stack }
+		: error);
+}

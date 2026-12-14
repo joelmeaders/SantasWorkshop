@@ -22,7 +22,7 @@ type AsyncHandler<TArgument, TResult> = (
 	argument: TArgument,
 ) => Promise<TResult>;
 
-interface FunctionLogger {
+export interface FunctionLogger {
 	debug: (message: string, metadata?: StructuredLogMetadata) => void;
 	info: (message: string, metadata?: StructuredLogMetadata) => void;
 	warn: (message: string, metadata?: StructuredLogMetadata) => void;
@@ -76,7 +76,7 @@ const buildCallableMetadata = (
 	request: CallableRequest<unknown>,
 ): StructuredLogMetadata => {
 	const authToken = isRecord(request.auth?.token) ? request.auth?.token : {};
-	let dataType = typeof request.data;
+	let dataType: string = typeof request.data;
 
 	if (Array.isArray(request.data)) {
 		dataType = 'array';
@@ -139,30 +139,6 @@ const buildErrorMetadata = (error: unknown): StructuredLogMetadata => {
 	});
 };
 
-const writeLog = (
-	level: 'debug' | 'info' | 'warn' | 'error',
-	message: string,
-	metadata: StructuredLogMetadata,
-): void => {
-	switch (level) {
-		case 'debug':
-			logger.debug(message, metadata);
-			return;
-
-		case 'info':
-			logger.info(message, metadata);
-			return;
-
-		case 'warn':
-			logger.warn(message, metadata);
-			return;
-
-		case 'error':
-			logger.error(message, metadata);
-			return;
-	}
-};
-
 export const createFunctionLogger = (functionName: string): FunctionLogger => {
 	const logWithLevel = (
 		level: 'debug' | 'info' | 'warn' | 'error',
@@ -170,8 +146,7 @@ export const createFunctionLogger = (functionName: string): FunctionLogger => {
 		metadata: StructuredLogMetadata = {},
 		error?: unknown,
 	): void => {
-		writeLog(
-			level,
+		logger[level](
 			message,
 			compactMetadata({
 				functionName,
@@ -234,7 +209,7 @@ export const observeCallableHandler = <TData, TResult>(
 	return observeHandler(
 		functionName,
 		'callable',
-		(request) => buildCallableMetadata(request as CallableRequest<unknown>),
+		buildCallableMetadata,
 		handler,
 	);
 };

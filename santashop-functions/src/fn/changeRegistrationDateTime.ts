@@ -5,13 +5,12 @@ import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import admin from '../firebase-admin';
 import {
 	COLLECTION_SCHEMA,
-	EMAIL_TEMPLATE_KEYS,
 	type DateTimeSlot,
 	type Registration,
 } from '../models';
 import { isAdminToken } from '../utility/capabilities';
 import { requireAuthenticatedUid } from '../utility/callable-validation';
-import { formatRegistrationDateTime } from '../utility/date-time-format';
+import { appointmentEmail } from '../utility/registration-documents';
 import { createFunctionLogger } from '../utility/observability';
 import {
 	MUTATION_RECEIPTS_SUBCOLLECTION,
@@ -163,24 +162,7 @@ export default async function changeRegistrationDateTime(
 					slot.dateTime,
 				);
 			const queuedOn = new Date();
-			const emailRecord = {
-				registrationUid: uid,
-				code: registration.qrcode,
-				qrCodeStoragePath: registration.qrCodeStoragePath,
-				email: registration.emailAddress,
-				name: registration.firstName,
-				appointmentDateTime: slot.dateTime,
-				formattedDateTime: formatRegistrationDateTime(slot.dateTime),
-				appointmentSlotId: slot.id,
-				templateKey: EMAIL_TEMPLATE_KEYS.registrationConfirmation,
-				queuedOn,
-				queueSource: 'date-time-change',
-				deliveryRequestedOn: queuedOn,
-				deliveryState: 'queued',
-				failedOn: false,
-				lastErrorMessage: false,
-				lastErrorDetails: false,
-			};
+			const emailRecord = appointmentEmail(uid, registration, slot, queuedOn, 'date-time-change');
 			const registrationUpdate = {
 				previousDateTimeSlot: registration.dateTimeSlot,
 				dateTimeSlot: { id: slot.id, dateTime: slot.dateTime },

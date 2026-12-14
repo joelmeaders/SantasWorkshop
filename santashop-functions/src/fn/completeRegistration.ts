@@ -5,14 +5,12 @@ import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import admin from '../firebase-admin';
 import {
 	COLLECTION_SCHEMA,
-	EMAIL_TEMPLATE_KEYS,
 	type DateTimeSlot,
 	type Registration,
-	type RegistrationSearchIndex,
 	type User,
 } from '../models';
 import { requireAuthenticatedUid } from '../utility/callable-validation';
-import { formatRegistrationDateTime } from '../utility/date-time-format';
+import { appointmentEmail, searchIndex } from '../utility/registration-documents';
 import { createFunctionLogger } from '../utility/observability';
 import { PROGRAM_YEAR } from '../utility/runtime-config';
 import {
@@ -143,14 +141,12 @@ export default async function completeRegistration(
 			}
 
 			const submittedOn = now;
-			const canonicalContact = {
+			const completedRegistration: Registration = {
+				...registration,
 				firstName: user.firstName,
 				lastName: user.lastName,
 				emailAddress: user.emailAddress.toLowerCase(),
 				zipCode: user.zipCode,
-			};
-			const registrationUpdate = {
-				...canonicalContact,
 				children,
 				dateTimeSlot: { id: slot.id, dateTime: slot.dateTime },
 				registrationSubmittedOn: submittedOn,
@@ -160,10 +156,6 @@ export default async function completeRegistration(
 				reminderEmailSentOn: false,
 				reminderEmailFailedOn: false,
 				programYear: PROGRAM_YEAR,
-			};
-			const completedRegistration = {
-				...registration,
-				...registrationUpdate,
 				...(registration.waitingList?.active
 					? {
 							waitingList: {
@@ -179,34 +171,8 @@ export default async function completeRegistration(
 			const indexRef = db.doc(
 				`${COLLECTION_SCHEMA.registrationSearchIndex}/${uid}`,
 			);
-			const emailRecord = {
-				registrationUid: uid,
-				code: registration.qrcode,
-				qrCodeStoragePath: registration.qrCodeStoragePath,
-				email: canonicalContact.emailAddress,
-				name: canonicalContact.firstName,
-				appointmentDateTime: slot.dateTime,
-				formattedDateTime: formatRegistrationDateTime(slot.dateTime),
-				appointmentSlotId: slot.id,
-				templateKey: EMAIL_TEMPLATE_KEYS.registrationConfirmation,
-				queuedOn: submittedOn,
-				queueSource: 'registration-completion',
-				deliveryRequestedOn: submittedOn,
-				deliveryState: 'queued',
-				failedOn: false,
-				lastErrorMessage: false,
-				lastErrorDetails: false,
-			};
-			const indexRecord: RegistrationSearchIndex = {
-				code: registration.qrcode,
-				customerId: uid,
-				firstName: canonicalContact.firstName.toLowerCase(),
-				lastName: canonicalContact.lastName.toLowerCase(),
-				displayFirstName: canonicalContact.firstName,
-				displayLastName: canonicalContact.lastName,
-				emailAddress: canonicalContact.emailAddress,
-				zip: canonicalContact.zipCode,
-			};
+			const emailRecord = appointmentEmail(uid, completedRegistration, slot, submittedOn, 'registration-completion');
+			const indexRecord = searchIndex(completedRegistration, uid);
 
 			// This transaction deliberately never writes the shared slot document.
 			// reconcileAppointmentCounters reconciles capacity after submissions.

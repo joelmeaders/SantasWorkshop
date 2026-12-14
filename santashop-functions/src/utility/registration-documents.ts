@@ -1,0 +1,86 @@
+import {
+	EMAIL_TEMPLATE_KEYS, type Registration, type RegistrationEmail, type RegistrationSearchIndex, type User,
+} from '../models';
+import { formatRegistrationDateTime, type DateTimeValue } from './date-time-format';
+
+type SearchContact = Omit<RegistrationSearchIndex, 'code' | 'customerId' | 'emailAddress'>;
+
+export function searchContact(
+	{ firstName, lastName, zipCode }: Pick<User, 'firstName' | 'lastName' | 'zipCode'>,
+): SearchContact {
+	return {
+		firstName: firstName.toLowerCase(),
+		lastName: lastName.toLowerCase(),
+		displayFirstName: firstName,
+		displayLastName: lastName,
+		zip: zipCode,
+	};
+}
+
+export function searchIndex(record: Registration, customerId: string): RegistrationSearchIndex {
+	return {
+		...searchContact({
+			firstName: record.firstName ?? '',
+			lastName: record.lastName ?? '',
+			zipCode: record.zipCode ?? '',
+		}),
+		code: record.qrcode ?? '',
+		customerId,
+		emailAddress: record.emailAddress ?? '',
+	};
+}
+
+export function queuedDelivery(queuedOn: Date): {
+	queuedOn: Date;
+	deliveryRequestedOn: Date;
+	deliveryState: 'queued';
+	failedOn: false;
+	lastErrorMessage: false;
+	lastErrorDetails: false;
+} {
+	return {
+		queuedOn, deliveryRequestedOn: queuedOn, deliveryState: 'queued',
+		failedOn: false, lastErrorMessage: false, lastErrorDetails: false,
+	};
+}
+
+type AppointmentSource = 'registration-completion' | 'admin-preregistration' | 'date-time-change'
+	| 'manual-resend' | 'scheduled-reminder';
+
+interface AppointmentEmail extends RegistrationEmail {
+	registrationUid: string;
+	appointmentDateTime: DateTimeValue;
+	appointmentSlotId?: string;
+	templateKey: string;
+	queueSource: AppointmentSource;
+	queuedOn: Date;
+	deliveryRequestedOn: Date;
+	deliveryState: 'queued';
+}
+
+export function appointmentEmail(
+	registrationUid: string,
+	record: Registration,
+	slot: { id?: string; dateTime: DateTimeValue },
+	queuedOn: Date,
+	queueSource: AppointmentSource,
+): AppointmentEmail {
+	const reminder = queueSource === 'scheduled-reminder';
+	return {
+		registrationUid,
+		code: record.qrcode,
+		qrCodeStoragePath: record.qrCodeStoragePath,
+		email: record.emailAddress,
+		name: record.firstName,
+		appointmentDateTime: slot.dateTime,
+		formattedDateTime: formatRegistrationDateTime(slot.dateTime),
+		appointmentSlotId: slot.id,
+		templateKey: reminder ? EMAIL_TEMPLATE_KEYS.eventReminder : EMAIL_TEMPLATE_KEYS.registrationConfirmation,
+		queueSource,
+		...(reminder ? { queuedOn, deliveryRequestedOn: queuedOn, deliveryState: 'queued' } : queuedDelivery(queuedOn)),
+	};
+}
+
+export function qrReady(record: Registration): boolean {
+	return Boolean(record.qrCodeStoragePath && record.qrCodeGeneratedOn && !record.qrCodeGenerationFailedOn);
+}

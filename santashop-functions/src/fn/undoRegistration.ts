@@ -1,3 +1,4 @@
+import { queuedDelivery } from '../utility/registration-documents';
 import { createMutationPublicParametersReader } from '../utility/public-parameters';
 import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import admin from '../firebase-admin';
@@ -180,17 +181,12 @@ export default async function undoRegistration(
 								previousDateTimeSlot.dateTime as DateTimeValue,
 							)
 						: 'your previous appointment',
-					queuedOn: cancelledOn,
+					...queuedDelivery(cancelledOn),
 					queueSource: 'registration-cancellation',
 					templateKey: 'registration-cancellation',
 					...(previousDateTimeSlot?.dateTime
 						? { appointmentDateTime: previousDateTimeSlot.dateTime }
 						: {}),
-					deliveryRequestedOn: cancelledOn,
-					deliveryState: 'queued',
-					failedOn: false,
-					lastErrorMessage: false,
-					lastErrorDetails: false,
 				});
 			}
 			transaction.delete(indexRef);

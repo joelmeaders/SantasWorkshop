@@ -1,11 +1,11 @@
 import admin from '../firebase-admin';
-import type { Timestamp } from 'firebase-admin/firestore';
+import type { DocumentReference } from 'firebase-admin/firestore';
 import {
 	COLLECTION_SCHEMA,
 	EMAIL_TEMPLATE_KEYS,
 	Registration,
 } from '../models';
-import { formatRegistrationDateTime } from '../utility/date-time-format';
+import { appointmentEmail, qrReady } from '../utility/registration-documents';
 import { createFunctionLogger } from '../utility/observability';
 
 const log = createFunctionLogger('queueReminderEmails');
@@ -15,53 +15,10 @@ interface ReminderQueueResult {
 	failed: number;
 }
 
-type ReminderQueueRegistration = Registration & {
-	reminderEmailQueuedOn?: false | Date;
-	reminderEmailFailedOn?: false | Date;
-	reminderEmailSentOn?: false | Date;
-};
-
-interface ReminderEmailDocument {
-	registrationUid: string;
-	code?: string;
-	qrCodeStoragePath: string;
-	email?: string;
-	name?: string;
-	appointmentDateTime: unknown;
-	formattedDateTime: string;
-	appointmentSlotId?: string;
-	templateKey: string;
-	queuedOn: Date;
-	queueSource: 'scheduled-reminder';
-	deliveryRequestedOn: Date;
-	deliveryState: 'queued';
+function shouldQueueReminderEmail(registration: Registration): boolean {
+	return Boolean(registration.registrationSubmittedOn && !registration.cancelledOn
+		&& !registration.eventReminderSentOn && !registration.eventReminderQueuedOn && qrReady(registration));
 }
-
-const shouldQueueReminderEmail = (
-	registration: ReminderQueueRegistration,
-): boolean => {
-	if (!registration.registrationSubmittedOn || registration.cancelledOn) {
-		return false;
-	}
-
-	if (registration.eventReminderSentOn) {
-		return false;
-	}
-
-	if (registration.eventReminderQueuedOn) {
-		return false;
-	}
-
-	if (
-		!registration.qrCodeStoragePath ||
-		!registration.qrCodeGeneratedOn ||
-		registration.qrCodeGenerationFailedOn
-	) {
-		return false;
-	}
-
-	return true;
-};
 
 // Both preview and execution use durable event-reminder evidence. Old confirmation
 // flags are ambiguous, so they cannot consume the event-reminder allowance.
@@ -114,7 +71,7 @@ export default async function queueReminderEmails(
 }
 
 async function queueReminderEmailRecords(
-	registrations: ReminderQueueRegistration[],
+	registrations: Registration[],
 ): Promise<ReminderQueueResult> {
 	let success = 0;
 	let failed = 0;
@@ -140,7 +97,7 @@ async function queueReminderEmailRecords(
 				const registrationSnapshot =
 					await transaction.get(registrationDocRef);
 				const currentRegistration = registrationSnapshot.data() as
-					ReminderQueueRegistration | undefined;
+					Registration | undefined;
 
 				if (
 					!currentRegistration ||
@@ -154,11 +111,11 @@ async function queueReminderEmailRecords(
 						'Registration appointment date/time is unavailable.',
 					);
 				}
-				const emailDoc = buildReminderEmailDocument(
-					currentRegistration,
-					dateTimeSlot as Timestamp,
+				const emailDoc = appointmentEmail(
+					currentRegistration.uid ?? '', currentRegistration,
+					{ id: currentRegistration.dateTimeSlot?.id, dateTime: dateTimeSlot },
+					new Date(), 'scheduled-reminder',
 				);
-
 				transaction.create(emailDocRef, emailDoc);
 				transaction.set(
 					registrationDocRef,
@@ -200,12 +157,12 @@ async function queueReminderEmailRecords(
 }
 
 async function recordReminderQueueFailure(
-	registrationDocRef: ReturnType<ReturnType<typeof admin.firestore>['doc']>,
+	registrationDocRef: DocumentReference,
 ): Promise<void> {
 	await admin.firestore().runTransaction(async (transaction) => {
 		const registrationSnapshot = await transaction.get(registrationDocRef);
 		const registration = registrationSnapshot.data() as
-			ReminderQueueRegistration | undefined;
+			Registration | undefined;
 		if (!registration || !shouldQueueReminderEmail(registration)) {
 			return;
 		}
@@ -215,26 +172,4 @@ async function recordReminderQueueFailure(
 			{ merge: true },
 		);
 	});
-}
-
-function buildReminderEmailDocument(
-	registration: ReminderQueueRegistration,
-	dateTimeSlot: Timestamp,
-): ReminderEmailDocument {
-	const queuedOn = new Date();
-	return {
-		registrationUid: registration.uid ?? '',
-		code: registration.qrcode,
-		qrCodeStoragePath: registration.qrCodeStoragePath,
-		email: registration.emailAddress,
-		name: registration.firstName,
-		appointmentDateTime: dateTimeSlot,
-		formattedDateTime: formatRegistrationDateTime(dateTimeSlot),
-		appointmentSlotId: registration.dateTimeSlot?.id,
-		templateKey: EMAIL_TEMPLATE_KEYS.eventReminder,
-		queuedOn,
-		queueSource: 'scheduled-reminder',
-		deliveryRequestedOn: queuedOn,
-		deliveryState: 'queued',
-	};
 }

@@ -1,3 +1,4 @@
+import { searchIndex } from '../utility/registration-documents';
 import { assertRegistrationReviewAllowed } from '../utility/registration-review-denylist-access';
 import { createHash } from 'node:crypto';
 import type { App } from 'firebase-admin/app';
@@ -16,7 +17,6 @@ import {
 	isRegistrationReviewReason,
 	type Child,
 	type Registration,
-	type RegistrationSearchIndex,
 } from '../models';
 import { requireRegistrationReviewRequestAccess } from './registrationReviewAccess';
 import {
@@ -211,24 +211,6 @@ function editRosterChild(child: Child, input: ReviewActionInput): Child {
 		lastName: canonical.lastName,
 		dateOfBirth: canonical.dateOfBirth,
 		...(canonical.ageGroup ? { ageGroup: canonical.ageGroup } : {}),
-	};
-}
-
-function searchIndex(
-	registration: Registration,
-	uid: string,
-): RegistrationSearchIndex {
-	const firstName = registration.firstName ?? '';
-	const lastName = registration.lastName ?? '';
-	return {
-		code: registration.qrcode ?? '',
-		customerId: uid,
-		firstName: firstName.toLowerCase(),
-		lastName: lastName.toLowerCase(),
-		displayFirstName: firstName,
-		displayLastName: lastName,
-		emailAddress: registration.emailAddress ?? '',
-		zip: registration.zipCode ?? '',
 	};
 }
 

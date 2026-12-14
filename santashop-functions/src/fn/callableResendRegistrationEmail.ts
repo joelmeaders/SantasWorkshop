@@ -12,40 +12,11 @@ import {
 	Registration,
 } from '../models';
 import admin from '../firebase-admin';
-import { formatRegistrationDateTime } from '../utility/date-time-format';
+import { appointmentEmail, queuedDelivery, qrReady } from '../utility/registration-documents';
 import { createFunctionLogger } from '../utility/observability';
 import { isRegistrationComplete } from '../utility/registrations';
 import { isAdminToken } from '../utility/capabilities';
 import { requireAuthenticatedUid } from '../utility/callable-validation';
-
-interface FirebaseAuthTokenLike {
-	[key: string]: unknown;
-}
-
-interface ResendEmailDocument {
-	registrationUid: string;
-	code?: string;
-	qrCodeStoragePath: string;
-	email?: string;
-	name?: string;
-	appointmentDateTime: unknown;
-	formattedDateTime: string;
-	appointmentSlotId: string;
-	templateKey: string;
-	queuedOn: Date;
-	queueSource: 'manual-resend';
-	deliveryRequestedOn: Date;
-	deliveryState: 'queued';
-	recoveryOfQueueId?: string;
-	failedOn: false;
-	lastErrorMessage: false;
-	lastErrorDetails: false;
-}
-
-const isAdminContext = (request: CallableRequest<unknown>): boolean => {
-	const token = request.auth?.token as FirebaseAuthTokenLike | undefined;
-	return isAdminToken(token);
-};
 
 const log = createFunctionLogger('callableResendRegistrationEmail');
 
@@ -66,7 +37,7 @@ export default async function callableResendRegistrationEmail(
 		: queue.doc();
 	const originalRef = recoveryId ? queue.doc(recoveryId) : undefined;
 	if (data.customerId) adminOrOwnerGuard(data.customerId, request);
-	else if (!recoveryId || !isAdminContext(request))
+	else if (!recoveryId || !isAdminToken(request.auth?.token))
 		throw new HttpsError(
 			'permission-denied',
 			'Only staff can resolve a customer from an email queue ID.',
@@ -196,17 +167,12 @@ export default async function callableResendRegistrationEmail(
 			transaction.create(emailDocRef, {
 				...job,
 				recoveryOfQueueId: recoveryId,
-				queuedOn: requestedOn,
-				deliveryRequestedOn: requestedOn,
-				deliveryState: 'queued',
+				...queuedDelivery(requestedOn),
 				deliveryAttemptCount: 0,
 				deliveryProviderAcceptedOn: false,
 				deliveryProviderMessageId: false,
 				deliveryRequiresReviewOn: false,
 				deliveryRequiresReviewReason: false,
-				failedOn: false,
-				lastErrorMessage: false,
-				lastErrorDetails: false,
 			});
 			transaction.update(originalRef, {
 				recoveryQueueId: emailDocRef.id,
@@ -242,25 +208,8 @@ export default async function callableResendRegistrationEmail(
 			);
 		}
 		const queuedOn = new Date();
-		const emailDoc: ResendEmailDocument = {
-			registrationUid: customerId,
-			code: record.qrcode,
-			qrCodeStoragePath: record.qrCodeStoragePath,
-			email: record.emailAddress,
-			name: record.firstName,
-			appointmentDateTime: dateTimeValue,
-			formattedDateTime: formatRegistrationDateTime(dateTimeValue),
-			appointmentSlotId: record.dateTimeSlot?.id ?? '',
-			templateKey: EMAIL_TEMPLATE_KEYS.registrationConfirmation,
-			queuedOn,
-			queueSource: 'manual-resend',
-			deliveryRequestedOn: queuedOn,
-			deliveryState: 'queued',
-			failedOn: false,
-			lastErrorMessage: false,
-			lastErrorDetails: false,
-		};
-		transaction.create(emailDocRef, emailDoc);
+		const slot = { id: record.dateTimeSlot?.id ?? '', dateTime: dateTimeValue };
+		transaction.create(emailDocRef, appointmentEmail(customerId, record, slot, queuedOn, 'manual-resend'));
 		transaction.set(
 			registrationDocRef,
 			{
@@ -276,11 +225,7 @@ export default async function callableResendRegistrationEmail(
 }
 
 function ensureQrReady(record: Registration): void {
-	if (
-		!record.qrCodeStoragePath ||
-		!record.qrCodeGeneratedOn ||
-		record.qrCodeGenerationFailedOn
-	) {
+	if (!qrReady(record)) {
 		throw new HttpsError(
 			'failed-precondition',
 			'Registration QR code is not ready for email delivery',
@@ -305,7 +250,7 @@ function adminOrOwnerGuard(
 	registrationUid: string,
 	request: CallableRequest<ResendRegistrationEmailRequest>,
 ): void {
-	if (!isAdminContext(request) && registrationUid !== request.auth?.uid) {
+	if (!isAdminToken(request.auth?.token) && registrationUid !== request.auth?.uid) {
 		log.warn('Unauthorized registration email resend attempt', {
 			actorUid: request.auth?.uid ?? null,
 			targetUid: registrationUid,

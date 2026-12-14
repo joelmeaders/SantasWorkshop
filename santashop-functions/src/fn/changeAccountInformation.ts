@@ -1,3 +1,4 @@
+import { searchContact } from '../utility/registration-documents';
 import { ChangeUserInfo, COLLECTION_SCHEMA } from '../models';
 import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import admin from '../firebase-admin';
@@ -49,39 +50,11 @@ export default async function changeAccountInformation(
 		);
 	}
 
-	const batch = admin.firestore().batch();
-
-	const userDocumentRef = admin
-		.firestore()
-		.doc(`${COLLECTION_SCHEMA.users}/${uid}`);
-
-	batch.set(userDocumentRef, data, { merge: true });
-
-	const indexDocRef = admin
-		.firestore()
-		.doc(`${COLLECTION_SCHEMA.registrationSearchIndex}/${uid}`);
-
-	const indexDoc = {
-		firstName: data.firstName.toLowerCase(),
-		lastName: data.lastName.toLowerCase(),
-		displayFirstName: data.firstName,
-		displayLastName: data.lastName,
-		zip: data.zipCode,
-	};
-
-	batch.set(indexDocRef, indexDoc, { merge: true });
-
-	const registrationDocRef = admin
-		.firestore()
-		.doc(`${COLLECTION_SCHEMA.registrations}/${uid}`);
-
-	const registrationDoc = {
-		firstName: data.firstName,
-		lastName: data.lastName,
-		zipCode: data.zipCode,
-	};
-
-	batch.set(registrationDocRef, registrationDoc, { merge: true });
+	const db = admin.firestore();
+	const batch = db.batch();
+	batch.set(db.doc(`${COLLECTION_SCHEMA.users}/${uid}`), data, { merge: true });
+	batch.set(db.doc(`${COLLECTION_SCHEMA.registrationSearchIndex}/${uid}`), searchContact(data), { merge: true });
+	batch.set(db.doc(`${COLLECTION_SCHEMA.registrations}/${uid}`), data, { merge: true });
 
 	try {
 		await batch.commit();

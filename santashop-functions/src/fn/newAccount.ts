@@ -127,9 +127,8 @@ export default async function newAccount(
 	return uid;
 }
 
-const handleAuthError = (error: unknown): never => {
+const handleAuthError = (error: unknown): never =>
 	throwMappedAuthHttpsError(error, 'Unable to create the account.');
-};
 
 const requireName = (value: unknown, label: string): string => {
 	const normalized = requireTrimmedString(value, label);

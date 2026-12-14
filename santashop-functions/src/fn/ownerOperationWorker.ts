@@ -2,7 +2,7 @@ import { AsyncParser } from '@json2csv/node';
 import type { DeleteUsersResult } from 'firebase-admin/auth';
 import {
 	EXPORT_RETENTION_MS, RESET_COLLECTIONS, isSeasonRestricted, marketingAudience,
-	operationQueue, operationRef, registeredAudience, releaseLock, type StoredOperation,
+	operationQueue, operationRef, registeredAudience, releaseLock, updateOperation, failOperation, type StoredOperation,
 } from './ownerOperationStore';
 import {
 	COLLECTION_SCHEMA,
@@ -52,19 +52,6 @@ type CheckInRecord = Pick<CheckIn, 'customerId' | 'registrationCode'> & {
 	checkInDateTime?: admin.firestore.Timestamp | Date;
 	stats?: Partial<CheckInStats>;
 };
-
-const updateOperation = async (
-	operationId: string,
-	update: Record<string, unknown>,
-): Promise<void> => {
-	await operationRef(operationId).set(
-		{ ...update, updatedAt: new Date() },
-		{ merge: true },
-	);
-};
-
-const enqueueContinuation = (operationId: string): Promise<void> =>
-	operationQueue().enqueue({ operationId }, { scheduleDelaySeconds: 30 });
 
 const requireOperationDate = (
 	value: admin.firestore.Timestamp | Date | undefined,
@@ -300,107 +287,66 @@ const deleteRegistrationQrs = async (): Promise<void> => {
 	} while (pageToken);
 };
 
-export const executeYearlyReset = async (
-	operationId: string,
-	operation: WorkerOperation,
-): Promise<WorkerResult> => {
-	const backupLocation =
-		operation.backupLocation ??
-		`${FIRESTORE_BACKUP_BUCKET.replace(
-			/\/$/,
-			'',
-		)}/yearly-reset/${operation.programYear}/${operationId}`;
+async function ensureBackup(
+	operationId: string, operation: WorkerOperation, backupLocation: string,
+): Promise<'ready' | { deferred: true; message: string }> {
+	assertBackupWaitWithinLimit(operation);
+	const client = new admin.firestore.v1.FirestoreAdminClient();
+	const name = operation.backupOperationName;
+	if (name) {
+		const [backup] = await client.operationsClient.getOperation(new BackupStatusRequest(name));
+		if (backup.error) throw new Error(`Firestore backup failed: ${backup.error.message ?? 'unknown error'}`);
+		assertBackupWaitWithinLimit(operation);
+		if (backup.done) return 'ready';
+		await updateOperation(operationId, { status: 'backing-up', stage: 'waiting-for-backup' });
+	} else {
+		await updateOperation(operationId, { status: 'backing-up', stage: 'starting-backup', backupLocation });
+		const [backup] = await client.exportDocuments({
+			name: client.databasePath(operation.projectId, '(default)'),
+			outputUriPrefix: backupLocation,
+			collectionIds: [],
+		});
+		if (!backup.name) throw new Error('Firestore did not return a backup operation name.');
+		// Persist the handle even when starting the export crosses the deadline.
+		await updateOperation(operationId, { backupOperationName: backup.name, stage: 'waiting-for-backup' });
+	}
+
+	// Both starting and polling may take us past the deadline. Only a pending backup can schedule more work.
+	assertBackupWaitWithinLimit(operation);
+	await operationQueue().enqueue({ operationId }, { scheduleDelaySeconds: 30 });
+	return { deferred: true, message: name ? 'Firestore backup is still running.' : 'Firestore backup started.' };
+}
+
+export async function executeYearlyReset(operationId: string, operation: WorkerOperation): Promise<WorkerResult> {
+	const backupLocation = operation.backupLocation ??
+		`${FIRESTORE_BACKUP_BUCKET.replace(/\/$/, '')}/yearly-reset/${operation.programYear}/${operationId}`;
 	if (operation.purgeStartedAt !== undefined) {
 		// A retry must finish an existing purge, even after the backup deadline.
 		requireOperationDate(operation.purgeStartedAt, 'purgeStartedAt');
-		if (!operation.backupOperationName) {
-			throw new Error(
-				'A started purge is missing its backup operation name.',
-			);
-		}
+		if (!operation.backupOperationName) throw new Error('A started purge is missing its backup operation name.');
 	} else {
-		assertBackupWaitWithinLimit(operation);
-		const client = new admin.firestore.v1.FirestoreAdminClient();
-		const databaseName = client.databasePath(
-			operation.projectId,
-			'(default)',
-		);
-		if (!operation.backupOperationName) {
-			await updateOperation(operationId, {
-				status: 'backing-up',
-				stage: 'starting-backup',
-				backupLocation,
-			});
-			const [backupOperation] = await client.exportDocuments({
-				name: databaseName,
-				outputUriPrefix: backupLocation,
-				collectionIds: [],
-			});
-			if (!backupOperation.name) {
-				throw new Error(
-					'Firestore did not return a backup operation name.',
-				);
-			}
-			// Save the external handle even when the export request crosses the deadline.
-			await updateOperation(operationId, {
-				backupOperationName: backupOperation.name,
-				stage: 'waiting-for-backup',
-			});
-			assertBackupWaitWithinLimit(operation);
-			await enqueueContinuation(operationId);
-			return { message: 'Firestore backup started.', deferred: true };
-		}
-
-		const [backupOperation] = await client.operationsClient.getOperation(
-			new BackupStatusRequest(operation.backupOperationName),
-		);
-		if (backupOperation.error) {
-			throw new Error(
-				`Firestore backup failed: ${backupOperation.error.message ?? 'unknown error'}`,
-			);
-		}
-		assertBackupWaitWithinLimit(operation);
-		if (!backupOperation.done) {
-			await updateOperation(operationId, {
-				status: 'backing-up',
-				stage: 'waiting-for-backup',
-			});
-			assertBackupWaitWithinLimit(operation);
-			await enqueueContinuation(operationId);
-			return {
-				message: 'Firestore backup is still running.',
-				deferred: true,
-			};
-		}
-
-		// Persist before any deletion; stage/progress alone cannot identify a partial purge.
+		const backup = await ensureBackup(operationId, operation, backupLocation);
+		if (backup !== 'ready') return backup;
+		// Persist before any deletion. Stage and progress alone cannot identify a partial purge.
 		await updateOperation(operationId, {
-			status: 'running',
-			stage: 'purging-firestore',
-			purgeStartedAt: new Date(),
+			status: 'running', stage: 'purging-firestore', purgeStartedAt: new Date(),
 		});
 	}
-	const progress: OwnerOperationCounts = { ...(operation.progress ?? {}) };
+
+	const db = admin.firestore();
+	const progress = { ...operation.progress };
 	for (const collection of Object.values(RESET_COLLECTIONS)) {
 		const stageKey = `firestore:${collection}`;
 		if (progress[stageKey] === 1) continue;
-		await admin
-			.firestore()
-			.recursiveDelete(admin.firestore().collection(collection));
+		await db.recursiveDelete(db.collection(collection));
 		progress[stageKey] = 1;
-		await updateOperation(operationId, {
-			stage: `purged-${collection}`,
-			progress,
-		});
+		await updateOperation(operationId, { stage: `purged-${collection}`, progress });
 	}
 	if (progress['authComplete'] !== 1) {
 		await deleteCustomerAuthUsers(operationId, progress);
 		progress['authComplete'] = 1;
 	}
-	await updateOperation(operationId, {
-		stage: 'purging-registration-qrs',
-		progress,
-	});
+	await updateOperation(operationId, { stage: 'purging-registration-qrs', progress });
 	if (progress['qrComplete'] !== 1) {
 		await deleteRegistrationQrs();
 		progress['qrComplete'] = 1;
@@ -411,7 +357,7 @@ export const executeYearlyReset = async (
 		deletedAuthUsers: progress['deletedAuthUsers'] ?? 0,
 		backupLocation,
 	};
-};
+}
 
 const executeOperation = async (
 	operationId: string,
@@ -477,26 +423,12 @@ export default async function ownerOperationWorker(request: {
 			...(exportPath ? { exportPath } : {}),
 			completedAt: new Date(),
 		});
-		log.info('Owner operation completed', {
-			operationId,
-			operation: operation.operation,
-		});
+		log.info('Owner operation completed', { operationId, operation: operation.operation });
 	} catch (error) {
 		const backupTimedOut = error instanceof BackupWaitExpiredError;
-		log.error(
-			'Owner operation failed',
-			{ operationId, operation: operation.operation },
-			error,
-		);
-		await updateOperation(operationId, {
-			status: 'failed',
-			stage: backupTimedOut ? 'backup-timeout' : 'failed',
-			errorMessage:
-				error instanceof Error
-					? error.message
-					: 'Owner operation failed.',
-			completedAt: new Date(),
-		});
+		log.error('Owner operation failed', { operationId, operation: operation.operation }, error);
+		const message = error instanceof Error ? error.message : 'Owner operation failed.';
+		await failOperation(operationId, backupTimedOut ? 'backup-timeout' : 'failed', message);
 		if (!backupTimedOut) throw error;
 	} finally {
 		if (shouldReleaseLock) {

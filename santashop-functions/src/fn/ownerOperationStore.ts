@@ -39,6 +39,14 @@ export const isSeasonRestricted = (operation: OwnerOperationType): boolean =>
 export const operationRef = (id: string): DocumentReference =>
 	admin.firestore().collection(COLLECTION_SCHEMA.ownerOperations).doc(id);
 
+export async function updateOperation(id: string, update: Partial<StoredOperation>): Promise<void> {
+	await operationRef(id).set({ ...update, updatedAt: new Date() }, { merge: true });
+}
+
+export async function failOperation(id: string, stage: string, errorMessage: string): Promise<void> {
+	await updateOperation(id, { status: 'failed', stage, errorMessage, completedAt: new Date() });
+}
+
 export const operationQueue = (): TaskQueue<{ operationId: string }> =>
 	getFunctions(admin.app()).taskQueue<{ operationId: string }>(
 		`locations/${FUNCTION_REGION}/functions/ownerOperationWorker`,

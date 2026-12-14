@@ -68,23 +68,18 @@ const SIGNUP_DRAFT_OPTIONS = {
 	maxInstances: 10,
 	timeoutSeconds: 30,
 };
-const SIGNUP_COMPLETION_OPTIONS = {
-	...STANDARD_CUSTOMER_OPTIONS,
-	memory: '512MiB' as const,
-	concurrency: 20,
-	maxInstances: 10,
-	minInstances: DEPLOYED_SIGNUP_MIN_INSTANCES,
-};
 const NEW_ACCOUNT_OPTIONS = {
 	...STANDARD_CUSTOMER_OPTIONS,
 	memory: '512MiB' as const,
 	maxInstances: 10,
 	minInstances: DEPLOYED_SIGNUP_MIN_INSTANCES,
 };
+const SIGNUP_COMPLETION_OPTIONS = {
+	...NEW_ACCOUNT_OPTIONS, ...REMOTE_CONFIG_READER_IDENTITY, concurrency: 20,
+};
 const EVENT_HOT_PATH_OPTIONS = {
 	...STANDARD_CUSTOMER_OPTIONS,
 	concurrency: 20,
-	maxInstances: 5,
 	minInstances: DEPLOYED_EVENT_MIN_INSTANCES,
 	timeoutSeconds: 30,
 };
@@ -94,13 +89,20 @@ const EVENT_STANDARD_OPTIONS = {
 	timeoutSeconds: 30,
 };
 const LOW_VOLUME_OPTIONS = {
-	enforceAppCheck: ENFORCE_APP_CHECK,
-	memory: '256MiB' as const,
+	...STANDARD_CUSTOMER_OPTIONS,
 	cpu: 'gcf_gen1' as const,
 	concurrency: 1,
 	maxInstances: 3,
+};
+
+// Both queues process one item at a time. Retry windows and runtime identities differ.
+const SERIAL_TASK_OPTIONS = {
+	labels: MANAGED_RESOURCE_LABELS,
+	cpu: 1 as const,
+	maxInstances: 1,
 	minInstances: 0,
-	timeoutSeconds: 60,
+	concurrency: 1,
+	rateLimits: { maxConcurrentDispatches: 1, maxDispatchesPerSecond: 1 },
 };
 
 setGlobalOptions({
@@ -171,15 +173,22 @@ export const publicParametersGateway = onRequest(
 
 // Keep the original module boundaries. Handler code loads only after invocation
 // so unrelated triggers do not initialize Firestore clients or mail transports.
-function callable<Data, Result>(
-	name: string,
-	options: CallableOptions<Data>,
-	load: () => Promise<(request: CallableRequest<Data>) => Promise<Result>>,
+type Handler<Data, Result> = (request: CallableRequest<Data>) => Promise<Result>;
+
+function namedCallable<Module, Data, Result>(
+	name: string, load: () => Promise<Module>, select: (module: Module) => Handler<Data, Result>,
+	options: CallableOptions<Data> = LOW_VOLUME_OPTIONS,
 ): CallableFunction<Data, Promise<Result>> {
 	return onCall(options, observeCallableHandler<Data, Result>(name, async (request) => {
-		const handler = await load();
+		const handler = select(await load());
 		return handler(request);
 	}));
+}
+
+function callable<Data, Result>(
+	name: string, load: () => Promise<{ default: Handler<Data, Result> }>, options?: CallableOptions<Data>,
+): CallableFunction<Data, Promise<Result>> {
+	return namedCallable(name, load, (module) => module.default, options);
 }
 
 const DRAFT_OPTIONS = { ...SIGNUP_DRAFT_OPTIONS, ...REMOTE_CONFIG_READER_IDENTITY };
@@ -188,8 +197,7 @@ const READER_OPTIONS = { ...LOW_VOLUME_OPTIONS, ...REMOTE_CONFIG_READER_IDENTITY
 const PUBLISHER_OPTIONS = { ...LOW_VOLUME_OPTIONS, ...REMOTE_CONFIG_PUBLISHER_IDENTITY };
 
 export const changeAccountInformation = callable(
-	'changeAccountInformation', STANDARD_CUSTOMER_OPTIONS,
-	async () => (await import('./fn/changeAccountInformation')).default,
+	'changeAccountInformation', () => import('./fn/changeAccountInformation'), STANDARD_CUSTOMER_OPTIONS,
 );
 
 /**
@@ -201,184 +209,123 @@ export const changeAccountInformation = callable(
  * registration-email, RegistrationSearchIndex
  */
 export const completeRegistration = callable(
-	'completeRegistration', { ...SIGNUP_COMPLETION_OPTIONS, ...REMOTE_CONFIG_READER_IDENTITY },
-	async () => (await import('./fn/completeRegistration')).default,
+	'completeRegistration', () => import('./fn/completeRegistration'), SIGNUP_COMPLETION_OPTIONS,
 );
-
-export const saveDraftChild = callable(
-	'saveDraftChild', DRAFT_OPTIONS, async () => (await import('./fn/saveDraftChild')).default,
-);
-
-export const deleteDraftChild = callable(
-	'deleteDraftChild', DRAFT_OPTIONS, async () => (await import('./fn/deleteDraftChild')).default,
-);
-
+export const saveDraftChild = callable('saveDraftChild', () => import('./fn/saveDraftChild'), DRAFT_OPTIONS);
+export const deleteDraftChild = callable('deleteDraftChild', () => import('./fn/deleteDraftChild'), DRAFT_OPTIONS);
 export const setDraftAppointment = callable(
-	'setDraftAppointment', DRAFT_OPTIONS, async () => (await import('./fn/setDraftAppointment')).default,
+	'setDraftAppointment', () => import('./fn/setDraftAppointment'), DRAFT_OPTIONS,
 );
+export const newAccount = callable('newAccount', () => import('./fn/newAccount'), NEW_ACCOUNT_OPTIONS);
 
-export const newAccount = callable(
-	'newAccount', NEW_ACCOUNT_OPTIONS, async () => (await import('./fn/newAccount')).default,
+const loadShopperAccess = () => import('./fn/shopperAccess');
+export const getShopperAccessStatus = namedCallable(
+	'getShopperAccessStatus', loadShopperAccess, (api) => api.getShopperAccessStatus, STANDARD_CUSTOMER_OPTIONS,
 );
-
-export const getShopperAccessStatus = callable(
-	'getShopperAccessStatus', STANDARD_CUSTOMER_OPTIONS,
-	async () => (await import('./fn/shopperAccess')).getShopperAccessStatus,
+export const callableSetShopperAccess = namedCallable(
+	'callableSetShopperAccess', loadShopperAccess, (api) => api.setShopperAccess,
 );
-
-export const callableSetShopperAccess = callable(
-	'callableSetShopperAccess', LOW_VOLUME_OPTIONS, async () => (await import('./fn/shopperAccess')).setShopperAccess,
+export const callableGetShopperAccess = namedCallable(
+	'callableGetShopperAccess', loadShopperAccess, (api) => api.getAdminShopperAccess,
 );
+export const checkInTiming = callable('checkInTiming', () => import('./fn/callableCheckInTiming'));
 
-export const callableGetShopperAccess = callable(
-	'callableGetShopperAccess', LOW_VOLUME_OPTIONS,
-	async () => (await import('./fn/shopperAccess')).getAdminShopperAccess,
+const loadRegistrationReview = () => import('./fn/registrationReview');
+export const listRegistrationReviewCases = namedCallable(
+	'listRegistrationReviewCases', loadRegistrationReview, (api) => api.listRegistrationReviewCases,
 );
-
-export const checkInTiming = callable(
-	'checkInTiming', LOW_VOLUME_OPTIONS, async () => (await import('./fn/callableCheckInTiming')).default,
+export const getRegistrationReviewCase = namedCallable(
+	'getRegistrationReviewCase', loadRegistrationReview, (api) => api.getRegistrationReviewCase,
 );
-
-export const listRegistrationReviewCases = callable(
-	'listRegistrationReviewCases', LOW_VOLUME_OPTIONS,
-	async () => (await import('./fn/registrationReview')).listRegistrationReviewCases,
+export const setRegistrationReviewStatus = namedCallable(
+	'setRegistrationReviewStatus', loadRegistrationReview, (api) => api.setRegistrationReviewStatus,
 );
-
-export const getRegistrationReviewCase = callable(
-	'getRegistrationReviewCase', LOW_VOLUME_OPTIONS,
-	async () => (await import('./fn/registrationReview')).getRegistrationReviewCase,
+export const addRegistrationReviewNote = namedCallable(
+	'addRegistrationReviewNote', loadRegistrationReview, (api) => api.addRegistrationReviewNote,
 );
-
-export const setRegistrationReviewStatus = callable(
-	'setRegistrationReviewStatus', LOW_VOLUME_OPTIONS,
-	async () => (await import('./fn/registrationReview')).setRegistrationReviewStatus,
-);
-
-export const addRegistrationReviewNote = callable(
-	'addRegistrationReviewNote', LOW_VOLUME_OPTIONS,
-	async () => (await import('./fn/registrationReview')).addRegistrationReviewNote,
-);
-
 export const performRegistrationReviewAction = callable(
-	'performRegistrationReviewAction', LOW_VOLUME_OPTIONS,
-	async () => (await import('./fn/performRegistrationReviewAction')).default,
+	'performRegistrationReviewAction', () => import('./fn/performRegistrationReviewAction'),
 );
 
 export const undoRegistration = callable(
-	'undoRegistration', CUSTOMER_READER_OPTIONS, async () => (await import('./fn/undoRegistration')).default,
+	'undoRegistration', () => import('./fn/undoRegistration'), CUSTOMER_READER_OPTIONS,
 );
-
 export const changeRegistrationDateTime = callable(
-	'changeRegistrationDateTime', CUSTOMER_READER_OPTIONS,
-	async () => (await import('./fn/changeRegistrationDateTime')).default,
+	'changeRegistrationDateTime', () => import('./fn/changeRegistrationDateTime'), CUSTOMER_READER_OPTIONS,
 );
-
 export const updateEmailAddress = callable(
-	'updateEmailAddress', STANDARD_CUSTOMER_OPTIONS, async () => (await import('./fn/updateEmailAddress')).default,
+	'updateEmailAddress', () => import('./fn/updateEmailAddress'), STANDARD_CUSTOMER_OPTIONS,
 );
 
-export const checkIn = callable(
-	'checkIn', EVENT_HOT_PATH_OPTIONS, async () => (await import('./fn/checkIn')).default,
-);
-
+export const checkIn = callable('checkIn', () => import('./fn/checkIn'), EVENT_HOT_PATH_OPTIONS);
 export const resolveRegistrationScan = callable(
-	'resolveRegistrationScan', EVENT_HOT_PATH_OPTIONS,
-	async () => (await import('./fn/resolveRegistrationScan')).default,
+	'resolveRegistrationScan', () => import('./fn/resolveRegistrationScan'), EVENT_HOT_PATH_OPTIONS,
 );
-
 export const checkInWithEdit = callable(
-	'checkInWithEdit', EVENT_STANDARD_OPTIONS, async () => (await import('./fn/checkInWithEdit')).default,
+	'checkInWithEdit', () => import('./fn/checkInWithEdit'), EVENT_STANDARD_OPTIONS,
 );
-
 export const onSiteRegistration = callable(
-	'onSiteRegistration', EVENT_STANDARD_OPTIONS, async () => (await import('./fn/onSiteRegistration')).default,
+	'onSiteRegistration', () => import('./fn/onSiteRegistration'), EVENT_STANDARD_OPTIONS,
 );
-
 export const callableAdminPreRegister = callable(
-	'callableAdminPreRegister', EVENT_STANDARD_OPTIONS,
-	async () => (await import('./fn/callableAdminPreRegister')).default,
+	'callableAdminPreRegister', () => import('./fn/callableAdminPreRegister'), EVENT_STANDARD_OPTIONS,
 );
 
 export const callableResendRegistrationEmail = callable(
-	'callableResendRegistrationEmail', { ...LOW_VOLUME_OPTIONS, maxInstances: 2 },
-	async () => (await import('./fn/callableResendRegistrationEmail')).default,
+	'callableResendRegistrationEmail', () => import('./fn/callableResendRegistrationEmail'),
+	{ ...LOW_VOLUME_OPTIONS, maxInstances: 2 },
 );
-
 export const callableListEmailTemplates = callable(
-	'callableListEmailTemplates', LOW_VOLUME_OPTIONS,
-	async () => (await import('./fn/callableListEmailTemplates')).default,
+	'callableListEmailTemplates', () => import('./fn/callableListEmailTemplates'),
 );
-
 export const callableGetEmailTemplate = callable(
-	'callableGetEmailTemplate', LOW_VOLUME_OPTIONS,
-	async () => (await import('./fn/callableGetEmailTemplate')).default,
+	'callableGetEmailTemplate', () => import('./fn/callableGetEmailTemplate'),
 );
-
 export const callableGetEmailTemplateRevision = callable(
-	'callableGetEmailTemplateRevision', LOW_VOLUME_OPTIONS,
-	async () => (await import('./fn/callableGetEmailTemplateRevision')).default,
+	'callableGetEmailTemplateRevision', () => import('./fn/callableGetEmailTemplateRevision'),
 );
-
 export const callableSaveEmailTemplateRevision = callable(
-	'callableSaveEmailTemplateRevision', LOW_VOLUME_OPTIONS,
-	async () => (await import('./fn/callableSaveEmailTemplateRevision')).default,
+	'callableSaveEmailTemplateRevision', () => import('./fn/callableSaveEmailTemplateRevision'),
 );
-
 export const callableDeleteEmailTemplate = callable(
-	'callableDeleteEmailTemplate', LOW_VOLUME_OPTIONS,
-	async () => (await import('./fn/callableDeleteEmailTemplate')).default,
+	'callableDeleteEmailTemplate', () => import('./fn/callableDeleteEmailTemplate'),
 );
-
 export const callablePublishEmailTemplate = callable(
-	'callablePublishEmailTemplate', LOW_VOLUME_OPTIONS,
-	async () => (await import('./fn/callablePublishEmailTemplate')).default,
+	'callablePublishEmailTemplate', () => import('./fn/callablePublishEmailTemplate'),
 );
-
 export const callableSendTestEmailTemplate = callable(
-	'callableSendTestEmailTemplate', LOW_VOLUME_OPTIONS,
-	async () => (await import('./fn/callableSendTestEmailTemplate')).default,
+	'callableSendTestEmailTemplate', () => import('./fn/callableSendTestEmailTemplate'),
 );
 
 export const callableCreateStaffUser = callable(
-	'callableCreateStaffUser', LOW_VOLUME_OPTIONS, async () => (await import('./fn/callableCreateStaffUser')).default,
+	'callableCreateStaffUser', () => import('./fn/callableCreateStaffUser'),
 );
-
 export const callableUpdateStaffUser = callable(
-	'callableUpdateStaffUser', LOW_VOLUME_OPTIONS, async () => (await import('./fn/callableUpdateStaffUser')).default,
+	'callableUpdateStaffUser', () => import('./fn/callableUpdateStaffUser'),
 );
-
 export const callableDeleteStaffUser = callable(
-	'callableDeleteStaffUser', LOW_VOLUME_OPTIONS, async () => (await import('./fn/callableDeleteStaffUser')).default,
+	'callableDeleteStaffUser', () => import('./fn/callableDeleteStaffUser'),
 );
 
-export const callablePreviewOwnerOperation = callable(
-	'callablePreviewOwnerOperation', { ...LOW_VOLUME_OPTIONS, memory: '512MiB', timeoutSeconds: 120 },
-	async () => (await import('./fn/ownerOperations')).previewOwnerOperation,
+const loadOwnerOperations = () => import('./fn/ownerOperations');
+export const callablePreviewOwnerOperation = namedCallable(
+	'callablePreviewOwnerOperation', loadOwnerOperations, (api) => api.previewOwnerOperation,
+	{ ...LOW_VOLUME_OPTIONS, memory: '512MiB', timeoutSeconds: 120 },
 );
-
-export const callableStartOwnerOperation = callable(
-	'callableStartOwnerOperation', LOW_VOLUME_OPTIONS,
-	async () => (await import('./fn/ownerOperations')).startOwnerOperation,
+export const callableStartOwnerOperation = namedCallable(
+	'callableStartOwnerOperation', loadOwnerOperations, (api) => api.startOwnerOperation,
 );
-
-export const callableGetOwnerOperation = callable(
-	'callableGetOwnerOperation', LOW_VOLUME_OPTIONS,
-	async () => (await import('./fn/ownerOperations')).getOwnerOperation,
+export const callableGetOwnerOperation = namedCallable(
+	'callableGetOwnerOperation', loadOwnerOperations, (api) => api.getOwnerOperation,
 );
-
-export const callableGetOwnerExportUrl = callable(
-	'callableGetOwnerExportUrl', LOW_VOLUME_OPTIONS,
-	async () => (await import('./fn/ownerOperations')).getOwnerExportUrl,
+export const callableGetOwnerExportUrl = namedCallable(
+	'callableGetOwnerExportUrl', loadOwnerOperations, (api) => api.getOwnerExportUrl,
 );
 
 export const ownerOperationWorker = onTaskDispatched(
 	{
-		labels: MANAGED_RESOURCE_LABELS,
-		maxInstances: 1,
-		concurrency: 1,
+		...SERIAL_TASK_OPTIONS,
 		memory: '512MiB',
-		cpu: 1,
-		minInstances: 0,
 		timeoutSeconds: 1800,
 		retryConfig: {
 			maxAttempts: 3,
@@ -386,10 +333,6 @@ export const ownerOperationWorker = onTaskDispatched(
 			maxBackoffSeconds: 300,
 			maxDoublings: 3,
 			maxRetrySeconds: 3600,
-		},
-		rateLimits: {
-			maxConcurrentDispatches: 1,
-			maxDispatchesPerSecond: 1,
 		},
 	},
 	async (request) => {
@@ -399,57 +342,52 @@ export const ownerOperationWorker = onTaskDispatched(
 
 // ------------------------------------- WAITING LIST
 
-export const getWaitingListState = callable(
-	'getWaitingListState', CUSTOMER_READER_OPTIONS, async () => (await import('./fn/waitingList')).getWaitingListState,
+const loadWaitingList = () => import('./fn/waitingList');
+export const getWaitingListState = namedCallable(
+	'getWaitingListState', loadWaitingList, (api) => api.getWaitingListState, CUSTOMER_READER_OPTIONS,
 );
-export const setWaitingListMembership = callable(
-	'setWaitingListMembership', CUSTOMER_READER_OPTIONS,
-	async () => (await import('./fn/waitingList')).setWaitingListMembership,
+export const setWaitingListMembership = namedCallable(
+	'setWaitingListMembership', loadWaitingList, (api) => api.setWaitingListMembership, CUSTOMER_READER_OPTIONS,
 );
-export const readWaitingListSettings = callable(
-	'readWaitingListSettings', READER_OPTIONS,
-	async () => (await import('./fn/waitingListSettings')).readWaitingListSettings,
+
+const loadWaitingListSettings = () => import('./fn/waitingListSettings');
+export const readWaitingListSettings = namedCallable(
+	'readWaitingListSettings', loadWaitingListSettings, (api) => api.readWaitingListSettings, READER_OPTIONS,
 );
-export const publishWaitingListSettings = callable(
-	'publishWaitingListSettings', PUBLISHER_OPTIONS,
-	async () => (await import('./fn/waitingListSettings')).publishWaitingListSettings,
+export const publishWaitingListSettings = namedCallable(
+	'publishWaitingListSettings', loadWaitingListSettings, (api) => api.publishWaitingListSettings,
+	PUBLISHER_OPTIONS,
 );
-export const previewWaitingListCampaign = callable(
-	'previewWaitingListCampaign', READER_OPTIONS,
-	async () => (await import('./fn/waitingListCampaigns')).previewWaitingListCampaign,
+
+const loadWaitingListCampaigns = () => import('./fn/waitingListCampaigns');
+export const previewWaitingListCampaign = namedCallable(
+	'previewWaitingListCampaign', loadWaitingListCampaigns, (api) => api.previewWaitingListCampaign,
+	READER_OPTIONS,
 );
-export const startWaitingListCampaign = callable(
-	'startWaitingListCampaign', READER_OPTIONS,
-	async () => (await import('./fn/waitingListCampaigns')).startWaitingListCampaign,
+export const startWaitingListCampaign = namedCallable(
+	'startWaitingListCampaign', loadWaitingListCampaigns, (api) => api.startWaitingListCampaign, READER_OPTIONS,
 );
-export const getWaitingListCampaign = callable(
-	'getWaitingListCampaign', LOW_VOLUME_OPTIONS,
-	async () => (await import('./fn/waitingListCampaigns')).getWaitingListCampaign,
+export const getWaitingListCampaign = namedCallable(
+	'getWaitingListCampaign', loadWaitingListCampaigns, (api) => api.getWaitingListCampaign,
 );
-export const listWaitingListCampaigns = callable(
-	'listWaitingListCampaigns', LOW_VOLUME_OPTIONS,
-	async () => (await import('./fn/waitingListCampaigns')).listWaitingListCampaigns,
+export const listWaitingListCampaigns = namedCallable(
+	'listWaitingListCampaigns', loadWaitingListCampaigns, (api) => api.listWaitingListCampaigns,
 );
-export const resumeWaitingListCampaign = callable(
-	'resumeWaitingListCampaign', READER_OPTIONS,
-	async () => (await import('./fn/waitingListCampaigns')).resumeWaitingListCampaign,
+export const resumeWaitingListCampaign = namedCallable(
+	'resumeWaitingListCampaign', loadWaitingListCampaigns, (api) => api.resumeWaitingListCampaign, READER_OPTIONS,
 );
+
 export const waitingListEmailWorker = onTaskDispatched(
 	{
+		...SERIAL_TASK_OPTIONS,
 		...REMOTE_CONFIG_READER_IDENTITY,
 		// Match the Admin SDK task OIDC identity without making the worker public.
 		invoker:
 			process.env['SANTASHOP_FUNCTIONS_SERVICE_ACCOUNT'] ??
 			REMOTE_CONFIG_READER_IDENTITY.serviceAccount ??
 			'private',
-		labels: MANAGED_RESOURCE_LABELS,
 		memory: '256MiB',
-		cpu: 1,
-		maxInstances: 1,
-		minInstances: 0,
-		concurrency: 1,
 		timeoutSeconds: 540,
-		rateLimits: { maxConcurrentDispatches: 1, maxDispatchesPerSecond: 1 },
 		retryConfig: {
 			maxAttempts: 5,
 			minBackoffSeconds: 60,
@@ -563,23 +501,22 @@ export const scheduledUserStats = scheduled(
 export const scheduledCheckInStats = scheduled(
 	'scheduledCheckInStats', SCHEDULED_CHECKIN_STATS, 60, () => import('./fn/scheduledCheckInStats'),
 );
-
 export const updatePreferredLanguage = callable(
-	'updatePreferredLanguage', STANDARD_CUSTOMER_OPTIONS,
-	async () => (await import('./fn/updatePreferredLanguage')).default,
+	'updatePreferredLanguage', () => import('./fn/updatePreferredLanguage'), STANDARD_CUSTOMER_OPTIONS,
 );
-
 export const requestPasswordReset = callable(
-	'requestPasswordReset', STANDARD_CUSTOMER_OPTIONS, async () => (await import('./fn/requestPasswordReset')).default,
+	'requestPasswordReset', () => import('./fn/requestPasswordReset'), STANDARD_CUSTOMER_OPTIONS,
 );
 
-export const readPublicParametersSettings = callable(
-	'readPublicParametersSettings', READER_OPTIONS,
-	async () => (await import('./fn/publicParametersSettings')).readPublicParametersSettings,
+
+const loadPublicParametersSettings = () => import('./fn/publicParametersSettings');
+export const readPublicParametersSettings = namedCallable(
+	'readPublicParametersSettings', loadPublicParametersSettings, (api) => api.readPublicParametersSettings,
+	READER_OPTIONS,
 );
-export const publishPublicParametersSettings = callable(
-	'publishPublicParametersSettings', PUBLISHER_OPTIONS,
-	async () => (await import('./fn/publicParametersSettings')).publishPublicParametersSettings,
+export const publishPublicParametersSettings = namedCallable(
+	'publishPublicParametersSettings', loadPublicParametersSettings, (api) => api.publishPublicParametersSettings,
+	PUBLISHER_OPTIONS,
 );
 
 // ------------------------------------- TEST HELPER FUNCTIONS (Emulator Only)

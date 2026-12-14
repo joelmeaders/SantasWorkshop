@@ -175,8 +175,9 @@ export function requireEnabledCurrentSlot(
 }
 
 // A missing review time on a saved draft must block final submission.
-export function requireReviewedAppointment(reviewed: unknown, current: unknown): void {
+export function requireReviewedAppointment(reviewed: unknown, current: unknown): Date {
 	const expected = readDateTime(reviewed);
 	if (!expected || expected.getTime() !== readDateTime(current)?.getTime())
 		throw new HttpsError('failed-precondition', 'Please review the current appointment details.', appointmentReviewRequired);
+	return expected;
 }

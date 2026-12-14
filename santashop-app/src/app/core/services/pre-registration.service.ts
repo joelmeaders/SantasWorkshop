@@ -6,7 +6,7 @@ import {
 	BehaviorSubject, Observable, catchError, combineLatest, defer, distinctUntilChanged, exhaustMap, filter,
 	firstValueFrom, map, of, shareReplay, startWith, switchMap, tap,
 } from 'rxjs';
-import { DateTimeSlot, Registration, Child, COLLECTION_SCHEMA } from '@santashop/models';
+import { DateTimeSlot, Registration, Child, COLLECTION_SCHEMA, reviewedAppointment } from '@santashop/models';
 import {
 	AuthService, AnalyticsWrapper, FireRepoLite, FunctionsWrapper,
 	HttpsCallableResult, dateToCalendarString, timestampDateFix,
@@ -186,11 +186,8 @@ export class PreRegistrationService {
 		return result;
 	}
 
-	public changeRegistrationDateTime(slot: DateTimeSlot, mutationId: string): Promise<HttpsCallableResult<true>> {
-		if (!slot.id) return Promise.reject(new Error('Appointment ID is required.'));
-		return this.afFunctions.changeRegistrationDateTime({
-			mutationId, slotId: slot.id, reviewedDateTime: slot.dateTime.toISOString(),
-		});
+	public async changeRegistrationDateTime(slot: DateTimeSlot, mutationId: string): Promise<HttpsCallableResult<true>> {
+		return this.afFunctions.changeRegistrationDateTime(reviewedAppointment(slot, mutationId));
 	}
 
 	public isRegistrationComplete(registration: Registration): boolean {

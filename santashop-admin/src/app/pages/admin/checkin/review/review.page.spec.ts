@@ -227,6 +227,7 @@ describe('ReviewPage', () => {
 		expect(move).toHaveBeenLastCalledWith({
 			mutationId: expect.any(String),
 			slotId: slot.id,
+			reviewedDateTime: slot.dateTime.toISOString(),
 			registrationUid: registration.uid,
 		});
 		expect(page.registration()?.dateTimeSlot).toEqual(slot);
@@ -235,6 +236,18 @@ describe('ReviewPage', () => {
 		await page.editDateTime();
 		expect(page.registration()?.dateTimeSlot).toBeUndefined();
 		expect(move).toHaveBeenCalledTimes(2);
+	});
+
+	it('keeps the current appointment when the chosen time changes after modal confirmation', async () => {
+		const slot = { id: 'slot-2', dateTime: new Date('2026-12-11T11:00:00Z') };
+		selection.mockResolvedValueOnce({ data: slot });
+		move.mockRejectedValueOnce({ details: { reason: 'appointment-review-required' } });
+		await page.editDateTime();
+		expect(page.registration()).toEqual(registration);
+		expect(page.wasEdited).toBe(false);
+		expect(alert).toHaveBeenCalledWith(expect.objectContaining({
+			message: 'That appointment is no longer available. Please choose another time.',
+		}));
 	});
 
 	it('keeps a manual scan attached to the edited family and appointment', async () => {

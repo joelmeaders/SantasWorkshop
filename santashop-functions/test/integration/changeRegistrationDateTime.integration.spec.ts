@@ -106,6 +106,40 @@ describe.sequential('changeRegistrationDateTime integration', () => {
 			appointmentSlotId: 'slot-new',
 		});
 	});
+	it('distinguishes a changed time from a repeat selection even when the slot ID is unchanged', async () => {
+		const uid = 'updated-time-user', slotId = 'same-id';
+		const original = '2025-12-10T18:00:00.000Z', moved = '2025-12-10T20:00:00.000Z';
+		await seedPublicParameters({ admin: { allowChangeRegistration: true } });
+		await setDocument(COLLECTION_SCHEMA.registrations, uid, {
+			uid, qrcode: 'ABCD2345', qrCodeStoragePath: 'registrations/updated-time-user/code.png',
+			firstName: 'Buddy', emailAddress: 'buddy@example.com', registrationSubmittedOn: new Date('2025-11-30'),
+			dateTimeSlot: { id: slotId, dateTime: createTimestamp(original) },
+		});
+		await setDocument(COLLECTION_SCHEMA.dateTimeSlots, slotId, {
+			programYear: 2025, enabled: true, maxSlots: 10, dateTime: createTimestamp(moved),
+		});
+		const choose = (mutationId: string, reviewedDateTime: string) => changeRegistrationDateTime(
+			createCallableRequest({ mutationId, slotId, reviewedDateTime }, { uid }),
+		);
+		const jobs = getFirestore().collection(COLLECTION_SCHEMA.tmpRegistrationEmails);
+		await expect(choose('first-review', original)).rejects.toMatchObject({
+			code: 'failed-precondition', details: { reason: 'appointment-review-required' },
+		});
+		expect((await jobs.get()).empty).toBe(true);
+		expect(await choose('second-review', moved)).toBe(true);
+		expect(await choose('second-review', moved)).toBe(true);
+		expect(await choose('repeat-review', moved)).toBe(true);
+		expect(await getDocument(COLLECTION_SCHEMA.registrations, uid)).toMatchObject({
+			dateTimeSlot: { id: slotId, dateTime: createTimestamp(moved) },
+			previousDateTimeSlot: { id: slotId, dateTime: createTimestamp(original) },
+		});
+		const emails = await jobs.get();
+		expect(emails.size).toBe(1);
+		expect(emails.docs[0].data()).toMatchObject({
+			appointmentSlotId: slotId, appointmentDateTime: createTimestamp(moved),
+		});
+	});
+
 	it('keeps a newer appointment when an earlier committed change is recovered after a lost response', async () => {
 		const uid = 'reordered-user';
 		await seedPublicParameters({

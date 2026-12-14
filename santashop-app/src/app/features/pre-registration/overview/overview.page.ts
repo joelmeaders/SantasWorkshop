@@ -7,7 +7,7 @@ import { Router } from '@angular/router';
 import {
 	AnalyticsWrapper, trackAnalyticsOperation, AuthService, createMutationId, FireRepoLite, PROGRAM_YEAR, watchAppointmentSlots, validateChild,
 } from '@santashop/core';
-import { Child, DateTimeSlot, requiresAppointmentReview } from '@santashop/models';
+import { Child, DateTimeSlot, requiresAppointmentReview, reviewedAppointment } from '@santashop/models';
 import { BehaviorSubject, catchError, filter, firstValueFrom, of, switchMap, tap, timeout } from 'rxjs';
 import { IonCol, IonButton, IonContent, IonGrid, IonIcon, IonRow, ToastController } from '@ionic/angular/standalone';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
@@ -145,17 +145,15 @@ export class OverviewPage implements AfterViewInit {
 	public async chooseDateTime(slot?: DateTimeSlot): Promise<void> {
 		if (!slot) return;
 		if (!slot.enabled || !slot.id) return this.warn('OVERVIEW.APPOINTMENT_UNAVAILABLE');
-		if (!await this.saveAppointment('appointment_select', slot.id, slot.dateTime)) return;
+		if (!await this.saveAppointment('appointment_select', slot)) return;
 		this.reviewing.set(false);
 		this.analytics.logEvent('workspace_appointment_saved');
 	}
 
-	private saveAppointment(
-		operation: 'appointment_select' | 'registration_review', slotId: string, date: Date,
-	): Promise<boolean> {
-		return this.runWorkspaceAction(operation, () => this.registration.setDraftAppointment({
-			mutationId: createMutationId(), slotId, reviewedDateTime: date.toISOString(),
-		}));
+	private saveAppointment(operation: 'appointment_select' | 'registration_review', slot: DateTimeSlot): Promise<boolean> {
+		return this.runWorkspaceAction(operation, () =>
+			this.registration.setDraftAppointment(reviewedAppointment(slot, createMutationId())),
+		);
 	}
 
 	public async submitRegistration(): Promise<void> {
@@ -191,7 +189,7 @@ export class OverviewPage implements AfterViewInit {
 		if (!slot?.id || this.isSaving()) return;
 		this.slotRefresh.next();
 		const version = this.reviewVersion;
-		const reviewed = await this.saveAppointment('registration_review', slot.id, slot.dateTime);
+		const reviewed = await this.saveAppointment('registration_review', slot);
 		if (!reviewed || version !== this.reviewVersion) return;
 		this.childrenCard()?.collapseEditor();
 		this.scheduleCard()?.collapse();

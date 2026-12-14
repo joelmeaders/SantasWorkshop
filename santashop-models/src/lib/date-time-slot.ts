@@ -6,6 +6,13 @@ export interface AppointmentRequest {
 	reviewedDateTime?: string;
 }
 
+export function reviewedAppointment(
+	{ id, dateTime }: Pick<DateTimeSlot, 'id' | 'dateTime'>, mutationId: string,
+): Required<AppointmentRequest> {
+	if (!id) throw new Error('Appointment ID is required.');
+	return { mutationId, slotId: id, reviewedDateTime: dateTime.toISOString() };
+}
+
 export interface ChangeAppointmentRequest extends AppointmentRequest {
 	registrationUid?: string;
 }

@@ -10,7 +10,10 @@ import {
 	IonContent, IonListHeader, IonNote, IonItemDivider,
 	IonLabel, IonItem, IonText, IonIcon, IonButton,
 } from '@ionic/angular/standalone';
-import type { Child, DateTimeSlot, Registration, ResolveRegistrationScanResult } from '@santashop/models';
+import {
+	requiresAppointmentReview, reviewedAppointment,
+	type Child, type DateTimeSlot, type Registration, type ResolveRegistrationScanResult,
+} from '@santashop/models';
 import { catchError, EMPTY, from, Subject, switchMap } from 'rxjs';
 import { AppStateService, AuthService, createMutationId, FunctionsWrapper } from '@santashop/core/admin/firestore';
 import { CheckInContextService, isBlockedScan } from '../../../../shared/services/check-in-context.service';
@@ -128,16 +131,18 @@ export class ReviewPage extends FamilyEditor {
 		}
 		await this.saveFamily(async (current) => {
 			try {
-				if (!slot.id) throw new Error('Appointment ID is required.');
 				await this.functions.changeRegistrationDateTime({
-					mutationId: createMutationId(), slotId: slot.id, registrationUid: registration.uid,
+					...reviewedAppointment(slot, createMutationId()), registrationUid: registration.uid,
 				});
 				if (current() && this.registration() === registration) {
 					this.applyEdit({ ...registration, dateTimeSlot: { id: slot.id, dateTime: slot.dateTime } });
 				}
 			} catch (error) {
 				if (current() && this.registration() === registration) await presentAdminAlert(this.alertController, () => ({
-					header: 'Error changing date/time', message: (error as Error)?.message ?? String(error), buttons: ['OK'],
+					header: 'Error changing date/time', buttons: ['OK'],
+					message: requiresAppointmentReview(error)
+						? 'That appointment is no longer available. Please choose another time.'
+						: (error as Error)?.message ?? String(error),
 				}));
 			}
 		});

@@ -25,7 +25,3 @@ export function availableAppointments(source: Signal<DateTimeSlot[] | null | und
 	}
 	return { slots, days, choice };
 }
-
-export function requiresAppointmentReview(error: unknown): boolean {
-	return (error as { details?: { reason?: string } })?.details?.reason === 'appointment-review-required';
-}

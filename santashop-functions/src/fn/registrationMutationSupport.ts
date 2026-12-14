@@ -2,7 +2,7 @@ import { readDateTime } from '../utility/date-time-format';
 import { requireDocumentId, requireObject } from '../utility/callable-validation';
 import { HttpsError } from 'firebase-functions/v2/https';
 import type { Child, DateTimeSlot, PublicParameters, Registration } from '../models';
-import { AgeGroup, ToyType, childAgeGroup, getZonedDateKey, hasSlotCapacity, parseCalendarDate } from '../models';
+import { AgeGroup, ToyType, appointmentReviewRequired, childAgeGroup, getZonedDateKey, hasSlotCapacity, parseCalendarDate } from '../models';
 import {
 	PROGRAM_YEAR,
 	SHOP_TIME_ZONE,
@@ -160,16 +160,14 @@ export function appointmentSelection(registration: Registration, slot: DateTimeS
 	};
 }
 
-const reviewRequired = { reason: 'appointment-review-required' };
-
 export function requireEnabledCurrentSlot(
 	slot: DateTimeSlot | undefined, slotId: string, now: Date, customer = true, reviewedDateTime?: unknown,
 ): DateTimeSlot {
-	if (!slot) throw new HttpsError('not-found', 'The selected appointment no longer exists.', reviewRequired);
+	if (!slot) throw new HttpsError('not-found', 'The selected appointment no longer exists.', appointmentReviewRequired);
 	const date = readDateTime(slot.dateTime);
 	if (slot.programYear !== PROGRAM_YEAR || !slot.enabled || !hasSlotCapacity(slot) ||
 		!date || (customer && date <= now)) {
-		throw new HttpsError('failed-precondition', 'The selected appointment is no longer available.', reviewRequired);
+		throw new HttpsError('failed-precondition', 'The selected appointment is no longer available.', appointmentReviewRequired);
 	}
 	if (reviewedDateTime !== undefined) requireReviewedAppointment(reviewedDateTime, date);
 	const { dateTime, programYear, maxSlots, enabled } = slot;
@@ -180,5 +178,5 @@ export function requireEnabledCurrentSlot(
 export function requireReviewedAppointment(reviewed: unknown, current: unknown): void {
 	const expected = readDateTime(reviewed);
 	if (!expected || expected.getTime() !== readDateTime(current)?.getTime())
-		throw new HttpsError('failed-precondition', 'Please review the current appointment details.', reviewRequired);
+		throw new HttpsError('failed-precondition', 'Please review the current appointment details.', appointmentReviewRequired);
 }

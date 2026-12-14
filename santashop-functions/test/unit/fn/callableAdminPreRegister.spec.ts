@@ -36,7 +36,6 @@ describe('callableAdminPreRegister handler', () => {
 
 	beforeEach(async () => {
 		db = createCheckInAdminMock();
-		db.batchCommit.mockResolvedValue(undefined);
 		generateQrCodeMock.mockResolvedValue(undefined);
 		deleteQrCodeMock.mockResolvedValue(undefined);
 		generateIdMock.mockReturnValue('ZXCV2345');
@@ -90,6 +89,38 @@ describe('callableAdminPreRegister handler', () => {
 			'pre-reg-no-slot',
 		);
 	});
+	it('preserves a committed family when the write acknowledgement is lost', async () => {
+		const uid = 'saved-account';
+		const qrCodeStoragePath = 'registrations/' + uid + '/test-asset.png';
+		db.createUser.mockResolvedValue({ uid });
+		db.runTransaction.mockRejectedValueOnce(new Error('Lost acknowledgement'));
+		db.setDocSnapshot('registrations/' + uid, { uid, qrCodeStoragePath, qrcode: 'ZXCV2345' });
+		await expect(register(request())).resolves.toBe(uid);
+		expect(db.deleteUser).not.toHaveBeenCalled();
+		expect(deleteQrCodeMock).not.toHaveBeenCalled();
+	});
+
+	it('keeps a changed registration intact if a write returns an uncertain result', async () => {
+		const uid = 'another-attempt';
+		db.createUser.mockResolvedValue({ uid });
+		db.runTransaction.mockRejectedValueOnce(new Error('Lost acknowledgement'));
+		db.setDocSnapshot('registrations/' + uid, { qrcode: 'NEWCODE1', qrCodeStoragePath: 'replaced.png' });
+		await expect(register(request())).rejects.toMatchObject({ code: 'aborted' });
+		expect(db.deleteUser).not.toHaveBeenCalled();
+		expect(deleteQrCodeMock).not.toHaveBeenCalled();
+	});
+
+	it('never publishes an account or appointment before ticket storage succeeds', async () => {
+		const uid = 'no-qr';
+		db.createUser.mockResolvedValue({ uid });
+		generateQrCodeMock.mockRejectedValueOnce(new Error('Upload interrupted'));
+		await expect(register(request())).rejects.toMatchObject({ code: 'internal' });
+		expect(db.getDocRef('tmp_registrationemails/generated-onsite-id').create).not.toHaveBeenCalled();
+		expect(db.getDocRef('registrations/' + uid).create).not.toHaveBeenCalled();
+		expect(db.batchCommit).not.toHaveBeenCalled();
+		expect(db.deleteUser).toHaveBeenCalledWith(uid);
+	});
+
 	it('persists the selected language and queues the generated ticket for the created identity', async () => {
 		const language = fc.constantFrom(
 			'en' as const,
@@ -104,10 +135,10 @@ describe('callableAdminPreRegister handler', () => {
 				db.createUser.mockResolvedValue({ uid });
 				expect(await register(request(locale))).toBe(uid);
 				expect(db.createUser).toHaveBeenCalledOnce();
-				expect(db.batchCreate).toHaveBeenCalledTimes(2);
-				expect(db.batchSet).toHaveBeenCalledOnce();
-				expect(db.batchCreate).toHaveBeenCalledWith(
-					db.getDocRef('users/' + uid),
+				expect(db.getDocRef('registrationsearchindex/' + uid).set).toHaveBeenCalledWith(
+					expect.objectContaining({ customerId: uid, code: 'ZXCV2345' }), { merge: true },
+				);
+				expect(db.getDocRef('users/' + uid).create).toHaveBeenCalledWith(
 					expect.objectContaining({
 						preferredLanguage: locale ?? 'en',
 					}),
@@ -117,12 +148,11 @@ describe('callableAdminPreRegister handler', () => {
 					path + '/test-asset.png',
 					'ZXCV2345',
 				);
-				expect(db.getDocRef(path).set).toHaveBeenCalledWith(
+				expect(db.getDocRef(path).create).toHaveBeenCalledWith(
 					expect.objectContaining({
 						qrCodeGeneratedOn: expect.any(Date),
 						reminderEmailQueuedOn: expect.any(Date),
 					}),
-					{ merge: true },
 				);
 				const queued = db.getDocRef(
 					'tmp_registrationemails/generated-onsite-id',
@@ -153,16 +183,13 @@ describe('callableAdminPreRegister handler', () => {
 			async (uid, qrFailure) => {
 				vi.clearAllMocks();
 				db.createUser.mockResolvedValue({ uid });
-				const failing = qrFailure ? generateQrCodeMock : db.batchCommit;
+				const failing = qrFailure ? generateQrCodeMock : db.runTransaction;
 				failing.mockRejectedValueOnce(new Error('write failed'));
 				await expect(register(request())).rejects.toMatchObject({
 					code: 'internal',
 				});
 				expect(db.deleteUser).toHaveBeenCalledWith(uid);
-				if (qrFailure)
-					expect(deleteQrCodeMock).toHaveBeenCalledWith(
-						'registrations/' + uid + '/test-asset.png',
-					);
+				expect(deleteQrCodeMock).toHaveBeenCalledWith('registrations/' + uid + '/test-asset.png');
 			},
 		);
 		await fc.assert(check, options);

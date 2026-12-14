@@ -1,4 +1,4 @@
-import type { DocumentReference, Transaction } from 'firebase-admin/firestore';
+import type { DocumentReference, DocumentSnapshot, Transaction } from 'firebase-admin/firestore';
 import {
 	EMAIL_TEMPLATE_KEYS, type Registration, type RegistrationCancellation, type RegistrationEmail, type RegistrationSearchIndex, type User,
 } from '../models';
@@ -107,6 +107,12 @@ export function appointmentEmail(
 		queueSource,
 		...(reminder ? deliveryRequest(queuedOn) : queuedDelivery(queuedOn)),
 	};
+}
+
+export function hasOriginalCode(snapshot: DocumentSnapshot, expected: Pick<Registration, 'qrcode' | 'qrCodeStoragePath'>): boolean {
+	const registration = snapshot.data();
+	return !!registration && registration['qrcode'] === expected.qrcode &&
+		registration['qrCodeStoragePath'] === expected.qrCodeStoragePath;
 }
 
 export function qrReady(record: Registration): boolean {

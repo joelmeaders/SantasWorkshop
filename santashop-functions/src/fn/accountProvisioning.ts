@@ -1,5 +1,4 @@
 import { createHash, randomUUID } from 'node:crypto';
-import type { DocumentSnapshot } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import admin from '../firebase-admin';
 import type { Registration, User } from '../models';
@@ -7,7 +6,7 @@ import { normalizeDateTime } from '../utility/date-time-format';
 import { getErrorCode } from '../utility/errors';
 import { generateId } from '../utility/id-generation';
 import { createQrCodeStoragePath, ensureSignupQrCode } from '../utility/qrcodes';
-import { registrationContact } from '../utility/registration-documents';
+import { hasOriginalCode, registrationContact } from '../utility/registration-documents';
 import { assertRegistrationReviewAllowed } from '../utility/registration-review-denylist-access';
 import { PROGRAM_YEAR } from '../utility/runtime-config';
 
@@ -41,12 +40,6 @@ function signupRecords(uid: string): {
 		db, userRef: db.doc(`users/${uid}`), intentRef: db.doc(`users/${uid}/provisioning/signup`),
 		registrationRef: db.doc(`registrations/${uid}`),
 	};
-}
-
-function hasOriginalCode(snapshot: DocumentSnapshot, expected: Registration): boolean {
-	const registration = snapshot.data();
-	return !!registration && registration['qrcode'] === expected.qrcode &&
-		registration['qrCodeStoragePath'] === expected.qrCodeStoragePath;
 }
 
 export async function prepareAccountProvisioning(

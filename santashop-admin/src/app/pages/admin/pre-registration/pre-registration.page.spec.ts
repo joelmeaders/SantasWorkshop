@@ -131,6 +131,21 @@ describe('PreRegistrationPage', () => {
 		expect(callable).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ emailAddress: 'family@example.test' }));
 	});
 
+	it('keeps the family but requires a fresh choice when the reviewed time has moved', async () => {
+		const emailAddress = 'family@example.test';
+		component.form.patchValue({ emailAddress, dateTimeSlot: slot('early', 12) });
+		await component.addChild(child);
+		callable.mockRejectedValueOnce({ details: { reason: 'appointment-review-required' } });
+		await component.register();
+		expect(component.form.value).toMatchObject({ emailAddress, dateTimeSlot: null });
+		expect(component.children()).toEqual([child]);
+		expect(createAlert).toHaveBeenCalledWith(expect.objectContaining({ message: 'Pick a date and time' }));
+		const choice = slot('early', 14);
+		component.form.patchValue({ dateTimeSlot: choice });
+		await component.register();
+		expect(callable).toHaveBeenLastCalledWith(expect.objectContaining({ dateTimeSlot: choice }));
+	});
+
 	it('sorts available slots, excludes full slots and keeps stable identifiers', () => {
 		expect(component.availableSlots()).toMatchObject([
 			{ id: 'early' },
@@ -222,7 +237,7 @@ describe('PreRegistrationPage', () => {
 					);
 					expect(component.children()).toEqual([]);
 					expect(component.form.value.emailAddress).toBeFalsy();
-					expect(component.chosenReferrer()).toBe('None Selected');
+					expect(component.chosenReferrer()).toBeNull();
 					expect(createAlert).toHaveBeenLastCalledWith(
 						expect.objectContaining({
 							header: 'Registration Complete',

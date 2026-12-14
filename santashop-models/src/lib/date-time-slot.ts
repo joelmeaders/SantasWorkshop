@@ -44,3 +44,9 @@ export function appointmentDays<T extends DateTimeSlot>(slots: readonly T[]): Ap
 export function sameAppointment(current: DateTimeSlot | undefined, slot: DateTimeSlot): boolean {
 	return !!current && current.id === slot.id && current.dateTime.getTime() === slot.dateTime.getTime();
 }
+
+export const appointmentReviewRequired = { reason: 'appointment-review-required' } as const;
+
+export function requiresAppointmentReview(error: unknown): boolean {
+	return (error as { details?: { reason?: string } })?.details?.reason === appointmentReviewRequired.reason;
+}

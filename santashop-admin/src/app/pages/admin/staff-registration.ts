@@ -27,12 +27,12 @@ export const registrationImports = [
 
 export abstract class StaffRegistration extends FamilyEditor {
 	public readonly children = signal<Child[]>([]);
-	public readonly chosenReferrer = signal('None Selected');
 	public readonly form: UntypedFormGroup;
 	public readonly availableSlots: Signal<DateTimeSlot[] | undefined>;
 	protected readonly referral = new FormControl<string | null>(null, [
 		Validators.required, Validators.minLength(4), Validators.maxLength(50),
 	]);
+	public readonly chosenReferrer = toSignal(this.referral.valueChanges, { initialValue: null });
 	protected readonly fields = [
 		...nameFields,
 		{ key: 'emailAddress', label: 'Email', placeholder: 'Parent email',
@@ -75,7 +75,6 @@ export abstract class StaffRegistration extends FamilyEditor {
 	public reset(): void {
 		this.clearFamily();
 		this.children.set([]);
-		this.chosenReferrer.set('None Selected');
 		this.form.reset();
 		this.form.enable();
 	}
@@ -90,9 +89,6 @@ export abstract class StaffRegistration extends FamilyEditor {
 		const modal = await this.modalController.create({ component: ReferralModalComponent });
 		await modal.present();
 		const { data } = await modal.onDidDismiss<string>();
-		if (current() && data && this.form.enabled) {
-			this.referral.setValue(data);
-			this.chosenReferrer.set(data);
-		}
+		if (current() && data && this.form.enabled) this.referral.setValue(data);
 	}
 }

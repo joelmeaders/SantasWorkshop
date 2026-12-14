@@ -7,7 +7,7 @@ import { Router } from '@angular/router';
 import {
 	AnalyticsWrapper, trackAnalyticsOperation, AuthService, createMutationId, FireRepoLite, PROGRAM_YEAR, watchAppointmentSlots, validateChild,
 } from '@santashop/core';
-import { Child, DateTimeSlot } from '@santashop/models';
+import { Child, DateTimeSlot, requiresAppointmentReview } from '@santashop/models';
 import { BehaviorSubject, catchError, filter, firstValueFrom, of, switchMap, tap, timeout } from 'rxjs';
 import { IonCol, IonButton, IonContent, IonGrid, IonIcon, IonRow, ToastController } from '@ionic/angular/standalone';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
@@ -16,7 +16,6 @@ import { alertCircleOutline } from 'ionicons/icons';
 import { PreRegistrationService } from '../../../core';
 import { EmailChangeRecoveryService } from '../../../core/services/email-change-recovery.service';
 import { CustomerDialogs } from '../../../shared/customer-dialogs';
-import { requiresAppointmentReview } from '../appointment-availability';
 import { ChildSaveRequest, ChildrenCardComponent } from './children-card/children-card.component';
 import { ScheduleCardComponent } from './schedule-card/schedule-card.component';
 import { WaitingListComponent } from '../../waiting-list/waiting-list.component';

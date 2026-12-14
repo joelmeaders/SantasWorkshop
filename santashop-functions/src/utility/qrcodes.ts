@@ -4,39 +4,43 @@ import { getErrorCode } from './errors';
 import admin from '../firebase-admin';
 import { getCancelledRegistrationAsset } from './bundled-assets';
 
-const QR_CACHE_CONTROL = 'no-store, max-age=0, must-revalidate';
-const FIREBASE_DOWNLOAD_TOKEN_KEY = 'firebaseStorageDownloadTokens';
-
-const createQrMetadata = (): {
-	cacheControl: string;
-	metadata: Record<string, string>;
-} => ({
-	cacheControl: QR_CACHE_CONTROL,
-	metadata: { [FIREBASE_DOWNLOAD_TOKEN_KEY]: randomUUID() },
-});
+const TOKEN = 'firebaseStorageDownloadTokens';
+const image = (path: string) => admin.storage().bucket().file(path);
 
 export const createQrCodeStoragePath = (uid: string): string =>
 	`registrations/${uid}/${randomUUID()}.png`;
 
-export async function ensureSignupQrCode(
-	uid: string,
-	storagePath: string,
-	code: string,
-): Promise<void> {
-	if (!storagePath.startsWith(`registrations/${uid}/`))
+interface SignupOwner {
+	signupOwnerUid: string;
+	signupCodeHash: string;
+}
+
+// Await Storage completion. The QR encoder's stream API returns before upload.
+async function saveImage(path: string, contents: Buffer, owner?: SignupOwner): Promise<void> {
+	await image(path).save(contents, {
+		resumable: false,
+		contentType: 'image/png',
+		...(owner && { preconditionOpts: { ifGenerationMatch: 0 } }),
+		metadata: {
+			cacheControl: 'no-store, max-age=0, must-revalidate',
+			metadata: { [TOKEN]: randomUUID(), ...owner },
+		},
+	});
+}
+
+function render(code: string): Promise<Buffer> {
+	return qrcode.toBuffer(code, { errorCorrectionLevel: 'high', width: 600, margin: 3 });
+}
+
+export async function ensureSignupQrCode(uid: string, path: string, code: string): Promise<void> {
+	if (!path.startsWith(`registrations/${uid}/`))
 		throw new Error('Signup QR path does not belong to this account.');
-	const file = admin.storage().bucket().file(storagePath);
-	const codeHash = createHash('sha256').update(code).digest('hex');
+	const signupCodeHash = createHash('sha256').update(code).digest('hex');
 	const verifyExisting = async (): Promise<boolean> => {
 		try {
-			const [metadata] = await file.getMetadata();
-			if (
-				metadata.metadata?.['signupOwnerUid'] !== uid ||
-				metadata.metadata?.['signupCodeHash'] !== codeHash
-			)
-				throw new Error(
-					'Signup QR ownership does not match. Contact support.',
-				);
+			const [{ metadata }] = await image(path).getMetadata();
+			if (metadata?.['signupOwnerUid'] !== uid || metadata?.['signupCodeHash'] !== signupCodeHash)
+				throw new Error('Signup QR ownership does not match. Contact support.');
 			return true;
 		} catch (error) {
 			if (getErrorCode(error) === '404') return false;
@@ -45,86 +49,30 @@ export async function ensureSignupQrCode(
 	};
 	if (await verifyExisting()) return;
 	try {
-		const metadata = createQrMetadata();
-		await file.save(
-			await qrcode.toBuffer(code, {
-				errorCorrectionLevel: 'high',
-				width: 600,
-				margin: 3,
-			}),
-			{
-				resumable: false,
-				contentType: 'image/png',
-				preconditionOpts: { ifGenerationMatch: 0 },
-				metadata: {
-					...metadata,
-					metadata: {
-						...metadata.metadata,
-						signupOwnerUid: uid,
-						signupCodeHash: codeHash,
-					},
-				},
-			},
-		);
+		await saveImage(path, await render(code), { signupOwnerUid: uid, signupCodeHash });
 	} catch (error) {
 		if (!(await verifyExisting())) throw error;
 	}
 }
 
-export function generateQrCode(
-	storagePath: string,
-	code: string,
-): Promise<void> {
-	const storage = admin.storage().bucket();
-	const imageToCreate = storage.file(storagePath);
-	const fileStream = imageToCreate.createWriteStream({
-		contentType: 'image/png',
-		resumable: false,
-		metadata: createQrMetadata(),
-	});
-
-	return qrcode.toFileStream(fileStream, code, {
-		errorCorrectionLevel: 'high',
-		width: 600,
-		margin: 3,
-	});
+export async function generateQrCode(path: string, code: string): Promise<void> {
+	await saveImage(path, await render(code));
 }
 
-export async function replaceQrCodeWithCancelled(
-	storagePath: string,
-): Promise<void> {
-	await admin
-		.storage()
-		.bucket()
-		.file(storagePath)
-		.save(getCancelledRegistrationAsset(), {
-			resumable: false,
-			contentType: 'image/png',
-			metadata: createQrMetadata(),
-		});
+export function replaceQrCodeWithCancelled(path: string): Promise<void> {
+	return saveImage(path, getCancelledRegistrationAsset());
 }
 
-export async function getRegistrationQrCodeUrl(
-	storagePath: string,
-): Promise<string> {
+export async function getRegistrationQrCodeUrl(path: string): Promise<string> {
 	const bucket = admin.storage().bucket();
-	const [metadata] = await bucket.file(storagePath).getMetadata();
-	const customMetadata = metadata.metadata as
-		Record<string, string | undefined> | undefined;
-	const token = customMetadata?.[FIREBASE_DOWNLOAD_TOKEN_KEY];
-	if (!token) {
+	const file = bucket.file(path);
+	const [{ metadata }] = await file.getMetadata();
+	const token = metadata?.[TOKEN];
+	if (typeof token !== 'string' || !token)
 		throw new Error('Registration QR image download token is unavailable.');
-	}
-
-	return `https://firebasestorage.googleapis.com/v0/b/${encodeURIComponent(
-		bucket.name,
-	)}/o/${encodeURIComponent(storagePath)}?alt=media&token=${encodeURIComponent(
-		token,
-	)}`;
+	return `https://firebasestorage.googleapis.com/v0/b/${encodeURIComponent(bucket.name)}/o/${encodeURIComponent(path)}?alt=media&token=${encodeURIComponent(token)}`;
 }
 
-export async function deleteQrCode(storagePath: string): Promise<void> {
-	const storage = admin.storage().bucket();
-	const imageToDelete = storage.file(storagePath);
-	await imageToDelete.delete({ ignoreNotFound: true });
+export async function deleteQrCode(path: string): Promise<void> {
+	await image(path).delete({ ignoreNotFound: true });
 }

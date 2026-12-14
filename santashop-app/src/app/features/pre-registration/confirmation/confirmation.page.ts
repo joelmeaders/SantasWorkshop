@@ -8,8 +8,7 @@ import {
 	ModalController, IonContent, IonGrid, IonRow, IonCol, IonCard, IonText, IonButton, IonItem,
 } from '@ionic/angular/standalone';
 import { CustomerDialogs } from '../../../shared/customer-dialogs';
-import { requiresAppointmentReview } from '../appointment-availability';
-import { IError, DateTimeSlot, sameAppointment } from '@santashop/models';
+import { IError, DateTimeSlot, sameAppointment, requiresAppointmentReview } from '@santashop/models';
 import { TranslateService, TranslateModule } from '@ngx-translate/core';
 import { PreRegistrationService } from '../../../core';
 import { LocalizedDatePipe } from '../../../shared/pipes/localized-date.pipe';

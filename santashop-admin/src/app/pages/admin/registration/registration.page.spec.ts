@@ -104,7 +104,7 @@ describe('RegistrationPage', () => {
 
 		expect(component.form.controls['firstName'].value).toBeNull();
 		expect(component.children()).toEqual([]);
-		expect(component.chosenReferrer()).toBe('None Selected');
+		expect(component.chosenReferrer()).toBeNull();
 	});
 	it('retains the submission across lost responses and blocks concurrent clicks', async () => {
 		vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);

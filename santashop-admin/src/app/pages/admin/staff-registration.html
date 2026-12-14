@@ -96,14 +96,14 @@
 						<ion-icon slot="end" name="search-outline" aria-hidden="true" />
 					</ion-button>
 				</ion-item-divider>
-				@let agency = referral.value ? chosenReferrer() : ('None Selected' | adminText);
+				@let agency = chosenReferrer() ?? ('None Selected' | adminText);
 				<ion-item [disabled]="form.disabled" (click)="chooseReferral()" button detail [attr.aria-describedby]="description">
 					@if (onsite) {
 						<ion-label>{{ agency }}</ion-label>
 					} @else {
 						<span>
 							<ion-label>{{ agency }}</ion-label>
-							@if (!referral.value) {
+							@if (!chosenReferrer()) {
 								<ion-note color="danger" slot="error" class="error-note">
 									{{ 'Choose a referring agency' | adminText }}
 								</ion-note>
@@ -112,7 +112,7 @@
 					}
 				</ion-item>
 				@if (onsite) {
-					@if (!referral.value) {
+					@if (!chosenReferrer()) {
 						<ion-note color="danger" slot="error" class="error-note">
 							{{ 'Choose a referring agency' | adminText }}
 						</ion-note>

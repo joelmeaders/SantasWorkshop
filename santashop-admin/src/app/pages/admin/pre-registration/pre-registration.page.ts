@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { LoadingController } from '@ionic/angular/standalone';
 import { FunctionsWrapper } from '@santashop/core/admin/firestore';
-import { Registration } from '@santashop/models';
+import { Registration, requiresAppointmentReview } from '@santashop/models';
 import { firstValueFrom } from 'rxjs';
 import { presentAdminAlert, withAdminLoading } from '../../../shared/preferences/admin-overlays';
 import { registrationChildren } from '../../../shared/helpers/registration-children';
@@ -49,9 +49,13 @@ export class PreRegistrationPage extends StaffRegistration {
 					if (current()) await this.functions.callableWrapper<Registration, string>('callableAdminPreRegister')(registration);
 				});
 			} catch (error) {
-				if (current()) await presentAdminAlert(this.alertController, () => ({
-					header: 'Error registering', subHeader: 'Something went wrong and this customer was not registered.',
-					message: (error as Error)?.message ?? String(error), buttons: ['OK'],
+				if (!current()) return;
+				const changed = requiresAppointmentReview(error);
+				if (changed) this.form.controls['dateTimeSlot'].reset();
+				await presentAdminAlert(this.alertController, () => ({
+					header: 'Error registering',
+					subHeader: changed ? 'The selected appointment has changed.' : 'Something went wrong and this customer was not registered.',
+					message: changed ? 'Pick a date and time' : (error as Error)?.message ?? String(error), buttons: ['OK'],
 				}));
 				return;
 			} finally {

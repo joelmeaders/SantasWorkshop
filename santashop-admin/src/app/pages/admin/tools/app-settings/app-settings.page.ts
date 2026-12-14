@@ -1,32 +1,13 @@
-import { computed } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ReactiveFormsModule } from '@angular/forms';
+import {
+	IonButton, IonContent, IonInput, IonItem, IonList, IonListHeader, IonSpinner, IonTextarea, IonToggle,
+} from '@ionic/angular/standalone';
+import { createDefaultPublicParameters, parsePublicParameters, PublicParametersSettingsResponse } from '@santashop/models';
+import { HeaderComponent } from '../../../../shared/components/header/header.component';
 import { AdminLanguageService } from '../../../../shared/preferences/admin-language.service';
 import { AdminTextPipe } from '../../../../shared/preferences/admin-text.pipe';
-import {
-	ChangeDetectionStrategy,
-	Component,
-	inject,
-	OnInit,
-	signal,
-} from '@angular/core';
-import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
-import {
-	IonButton,
-	IonContent,
-	IonInput,
-	IonItem,
-	IonList,
-	IonListHeader,
-	IonSpinner,
-	IonTextarea,
-	IonToggle,
-} from '@ionic/angular/standalone';
-import {
-	createDefaultPublicParameters,
-	parsePublicParameters,
-	PublicParametersSettingsResponse,
-} from '@santashop/models';
-import { HeaderComponent } from '../../../../shared/components/header/header.component';
-import { AppSettingsService } from '../../../../shared/services/app-settings.service';
+import { SettingsEditor } from './settings-editor';
 import { WaitingListSettingsComponent } from './waiting-list-settings.component';
 
 @Component({
@@ -35,114 +16,53 @@ import { WaitingListSettingsComponent } from './waiting-list-settings.component'
 	styleUrl: './app-settings.page.scss',
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	imports: [
-		WaitingListSettingsComponent,
-		AdminTextPipe,
-		ReactiveFormsModule,
-		HeaderComponent,
-		IonButton,
-		IonContent,
-		IonInput,
-		IonItem,
-		IonList,
-		IonListHeader,
-		IonSpinner,
-		IonTextarea,
-		IonToggle,
+		WaitingListSettingsComponent, AdminTextPipe, ReactiveFormsModule, HeaderComponent,
+		IonButton, IonContent, IonInput, IonItem, IonList, IonListHeader, IonSpinner, IonTextarea, IonToggle,
 	],
 })
-export class AppSettingsPage implements OnInit {
+export class AppSettingsPage extends SettingsEditor {
 	public readonly language = inject(AdminLanguageService);
-	private readonly service = inject(AppSettingsService);
-	private readonly builder = inject(NonNullableFormBuilder);
 	private readonly defaults = createDefaultPublicParameters();
-	private etag = '';
-	public readonly busy = signal(false);
-	public readonly loaded = signal(false);
-	public readonly error = signal('');
-	private readonly statusSource = signal<string | (() => string)>('');
-	public readonly status = computed(() => {
-		const value = this.statusSource();
-		return typeof value === 'function'
-			? value()
-			: this.language.text(value);
-	});
-	public readonly version = signal('');
 	public readonly form = this.builder.group({
-		registrationEnabled: this.defaults.registrationEnabled,
-		maintenanceModeEnabled: this.defaults.maintenanceModeEnabled,
-		weatherModeEnabled: this.defaults.weatherModeEnabled,
-		createAccountEnabled: this.defaults.createAccountEnabled,
-		messageEn: this.defaults.messageEn,
-		messageEs: this.defaults.messageEs,
+		...this.defaults,
 		admin: this.builder.group(this.defaults.admin),
 		globalAlert: this.builder.group(this.defaults.globalAlert),
 	});
-	public ngOnInit(): void {
-		void this.reload();
+	public readonly status = computed(() =>
+		this.saved() ? this.language.text('Published version {{v0}}.', { v0: this.version() }) : '',
+	);
+
+	protected readonly customerFlags = [
+		['registrationEnabled', 'Registration enabled'],
+		['createAccountEnabled', 'Account creation enabled'],
+		['maintenanceModeEnabled', 'Maintenance mode enabled'],
+		['weatherModeEnabled', 'Weather mode enabled'],
+	] as const;
+	protected readonly adminFlags = [
+		['checkinEnabled', 'Check-in enabled'],
+		['onsiteRegistrationEnabled', 'On-site registration enabled'],
+		['preRegistrationEnabled', 'Pre-registration enabled'],
+		['allowCancelRegistration', 'Allow registration cancellation'],
+		['allowChangeRegistration', 'Allow appointment changes'],
+	] as const;
+	protected readonly languages = [
+		{ message: 'messageEn', title: 'titleEn', customer: 'Customer message (English)', alert: 'Alert message (English)', heading: 'Alert title (English)' },
+		{ message: 'messageEs', title: 'titleEs', customer: 'Customer message (Spanish)', alert: 'Alert message (Spanish)', heading: 'Alert title (Spanish)' },
+	];
+
+	protected async request(expectedEtag?: string): Promise<PublicParametersSettingsResponse> {
+		const response = expectedEtag === undefined
+			? await this.service.read()
+			: await this.service.publish({ settings: parsePublicParameters(this.form.getRawValue()), expectedEtag });
+		this.form.reset(parsePublicParameters(response.settings));
+		return response;
 	}
-	public async reload(): Promise<void> {
-		if (this.busy()) return;
-		this.begin();
-		try {
-			this.accept(await this.service.read());
-		} catch (error: unknown) {
-			this.showError(error);
-		} finally {
-			this.end();
-		}
-	}
-	public async publish(): Promise<void> {
-		if (
-			this.busy() ||
-			!this.loaded() ||
-			!this.form.dirty ||
-			this.form.invalid
-		)
-			return;
-		this.begin();
-		try {
-			const settings = parsePublicParameters(this.form.getRawValue());
-			const result = await this.service.publish({
-				settings,
-				expectedEtag: this.etag,
-			});
-			this.accept(result);
-			this.statusSource.set(() =>
-				this.language.text('Published version {{v0}}.', {
-					v0: result.version,
-				}),
-			);
-		} catch (error: unknown) {
-			this.showError(error);
-		} finally {
-			this.end();
-		}
-	}
-	private begin(): void {
-		this.busy.set(true);
-		this.error.set('');
-		this.statusSource.set('');
-		this.form.disable();
-	}
-	private end(): void {
-		this.busy.set(false);
-		this.form.enable();
-	}
-	private accept(result: PublicParametersSettingsResponse): void {
-		const settings = parsePublicParameters(result.settings);
-		this.form.reset(settings);
-		this.etag = result.etag;
-		this.version.set(result.version);
-		this.loaded.set(true);
-	}
-	private showError(error: unknown): void {
+
+	protected failure(error: unknown): string {
 		const code = (error as { code?: string } | null)?.code;
-		this.error.set(
-			code === 'functions/aborted' || code === 'aborted'
-				? 'Settings changed since you loaded them. Your edits remain here. Copy your edits before selecting Discard edits and reload.'
-				: error instanceof Error
-					? error.message
-					: 'Settings could not be saved or loaded. Your edits remain here.',
-		);
+		if (code === 'functions/aborted' || code === 'aborted') {
+			return 'Settings changed since you loaded them. Your edits remain here. Copy your edits before selecting Discard edits and reload.';
+		}
+		return error instanceof Error ? error.message : 'Settings could not be saved or loaded. Your edits remain here.';
 	}
 }

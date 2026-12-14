@@ -23,114 +23,44 @@
 			</p>
 			<form [formGroup]="form" (ngSubmit)="publish()">
 				<ion-list>
-					<ion-list-header>
-						{{ 'Customer controls' | adminText }}
-					</ion-list-header>
-					<ion-item
-						><ion-toggle formControlName="registrationEnabled">
-							{{ 'Registration enabled' | adminText }}
-						</ion-toggle></ion-item
-					>
-					<ion-item
-						><ion-toggle formControlName="createAccountEnabled">
-							{{ 'Account creation enabled' | adminText }}
-						</ion-toggle></ion-item
-					>
-					<ion-item
-						><ion-toggle formControlName="maintenanceModeEnabled">
-							{{ 'Maintenance mode enabled' | adminText }}
-						</ion-toggle></ion-item
-					>
-					<ion-item
-						><ion-toggle formControlName="weatherModeEnabled">
-							{{ 'Weather mode enabled' | adminText }}
-						</ion-toggle></ion-item
-					>
-					<ion-item
-						><ion-textarea
-							label="{{
-								'Customer message (English)' | adminText
-							}}"
-							labelPlacement="stacked"
-							formControlName="messageEn"
-							[autoGrow]="true"
-					/></ion-item>
-					<ion-item
-						><ion-textarea
-							label="{{
-								'Customer message (Spanish)' | adminText
-							}}"
-							labelPlacement="stacked"
-							formControlName="messageEs"
-							[autoGrow]="true"
-					/></ion-item>
+					<ion-list-header>{{ 'Customer controls' | adminText }}</ion-list-header>
+					@for (flag of customerFlags; track flag[0]) {
+						<ion-item>
+							<ion-toggle [formControlName]="flag[0]" [attr.formControlName]="flag[0]">{{ flag[1] | adminText }}</ion-toggle>
+						</ion-item>
+					}
+					@for (lang of languages; track lang.message) {
+						<ion-item>
+							<ion-textarea [label]="lang.customer | adminText" labelPlacement="stacked"
+								[formControlName]="lang.message" [attr.formControlName]="lang.message" [autoGrow]="true" />
+						</ion-item>
+					}
 				</ion-list>
 				<ion-list formGroupName="admin">
-					<ion-list-header>
-						{{ 'Admin controls' | adminText }}
-					</ion-list-header>
-					<ion-item
-						><ion-toggle formControlName="checkinEnabled">
-							{{ 'Check-in enabled' | adminText }}
-						</ion-toggle></ion-item
-					>
-					<ion-item
-						><ion-toggle
-							formControlName="onsiteRegistrationEnabled">
-							{{ 'On-site registration enabled' | adminText }}
-						</ion-toggle></ion-item
-					>
-					<ion-item
-						><ion-toggle formControlName="preRegistrationEnabled">
-							{{ 'Pre-registration enabled' | adminText }}
-						</ion-toggle></ion-item
-					>
-					<ion-item
-						><ion-toggle formControlName="allowCancelRegistration">
-							{{ 'Allow registration cancellation' | adminText }}
-						</ion-toggle></ion-item
-					>
-					<ion-item
-						><ion-toggle formControlName="allowChangeRegistration">
-							{{ 'Allow appointment changes' | adminText }}
-						</ion-toggle></ion-item
-					>
+					<ion-list-header>{{ 'Admin controls' | adminText }}</ion-list-header>
+					@for (flag of adminFlags; track flag[0]) {
+						<ion-item>
+							<ion-toggle [formControlName]="flag[0]" [attr.formControlName]="flag[0]">{{ flag[1] | adminText }}</ion-toggle>
+						</ion-item>
+					}
 				</ion-list>
 				<ion-list formGroupName="globalAlert">
-					<ion-list-header>
-						{{ 'Global alert' | adminText }}
-					</ion-list-header>
-					<ion-item
-						><ion-toggle formControlName="displayAlert">
-							{{ 'Display alert' | adminText }}
-						</ion-toggle></ion-item
-					>
-					<ion-item
-						><ion-input
-							label="{{ 'Alert title (English)' | adminText }}"
-							labelPlacement="stacked"
-							formControlName="titleEn"
-					/></ion-item>
-					<ion-item
-						><ion-input
-							label="{{ 'Alert title (Spanish)' | adminText }}"
-							labelPlacement="stacked"
-							formControlName="titleEs"
-					/></ion-item>
-					<ion-item
-						><ion-textarea
-							label="{{ 'Alert message (English)' | adminText }}"
-							labelPlacement="stacked"
-							formControlName="messageEn"
-							[autoGrow]="true"
-					/></ion-item>
-					<ion-item
-						><ion-textarea
-							label="{{ 'Alert message (Spanish)' | adminText }}"
-							labelPlacement="stacked"
-							formControlName="messageEs"
-							[autoGrow]="true"
-					/></ion-item>
+					<ion-list-header>{{ 'Global alert' | adminText }}</ion-list-header>
+					<ion-item>
+						<ion-toggle formControlName="displayAlert">{{ 'Display alert' | adminText }}</ion-toggle>
+					</ion-item>
+					@for (lang of languages; track lang.title) {
+						<ion-item>
+							<ion-input [label]="lang.heading | adminText" labelPlacement="stacked"
+								[formControlName]="lang.title" [attr.formControlName]="lang.title" />
+						</ion-item>
+					}
+					@for (lang of languages; track lang.message) {
+						<ion-item>
+							<ion-textarea [label]="lang.alert | adminText" labelPlacement="stacked"
+								[formControlName]="lang.message" [attr.formControlName]="lang.message" [autoGrow]="true" />
+						</ion-item>
+					}
 				</ion-list>
 				<ion-button
 					type="submit"

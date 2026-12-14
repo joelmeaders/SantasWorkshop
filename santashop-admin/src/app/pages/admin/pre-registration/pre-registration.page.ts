@@ -1,9 +1,10 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { LoadingController } from '@ionic/angular/standalone';
-import { FunctionsWrapper, dateToCalendarString } from '@santashop/core/admin/firestore';
+import { FunctionsWrapper } from '@santashop/core/admin/firestore';
 import { Registration } from '@santashop/models';
 import { firstValueFrom } from 'rxjs';
 import { createAdminAlert } from '../../../shared/preferences/admin-overlays';
+import { registrationChildren } from '../../../shared/helpers/registration-children';
 import { SearchService } from '../search/search.service';
 import { StaffRegistration, registrationImports } from '../staff-registration';
 
@@ -39,12 +40,7 @@ export class PreRegistrationPage extends StaffRegistration {
 		try {
 			const registration = {
 				...this.form.value,
-				children: this.children().map((child) => ({
-					...child,
-					dateOfBirth: new Date(
-						`${dateToCalendarString(child.dateOfBirth)}T00:00:00.000Z`,
-					),
-				})),
+				children: registrationChildren(this.children()),
 			} as Registration;
 
 			await this.functions.callableWrapper<Registration, number>('callableAdminPreRegister')(registration);

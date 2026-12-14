@@ -1,5 +1,5 @@
-import { Injectable, inject } from '@angular/core';
-import { FunctionsWrapper, HttpsCallableResult } from '@santashop/core/admin/firestore';
+import { Injectable } from '@angular/core';
+import { AdminCallables } from '../../../../shared/services/admin-callables';
 import type {
 	EmailTemplateDetail,
 	EmailTemplateSummary,
@@ -15,78 +15,33 @@ import type {
 	SendTestEmailTemplateResponse,
 } from '@santashop/models';
 
-@Injectable({
-	providedIn: 'root',
-})
-export class EmailTemplateService {
-	private readonly functions = inject(FunctionsWrapper);
-
-	public async listEmailTemplates(): Promise<EmailTemplateSummary[]> {
-		const result = await this.functions
-			.callableWrapper<unknown, EmailTemplateSummary[]>(
-				'callableListEmailTemplates',
-			)({});
-		return result.data;
+@Injectable({ providedIn: 'root' })
+export class EmailTemplateService extends AdminCallables {
+	public listEmailTemplates(): Promise<EmailTemplateSummary[]> {
+		return this.invoke('callableListEmailTemplates', {});
 	}
 
-	public async getEmailTemplate(
-		key: string,
-	): Promise<EmailTemplateDetail> {
-		const result = await this.functions.callableWrapper<
-			GetEmailTemplateRequest,
-			EmailTemplateDetail
-		>('callableGetEmailTemplate')({ key });
-		return result.data;
+	public getEmailTemplate(key: string): Promise<EmailTemplateDetail> {
+		return this.invoke('callableGetEmailTemplate', { key } satisfies GetEmailTemplateRequest);
 	}
 
-	public async getEmailTemplateRevision(
-		payload: GetEmailTemplateRevisionRequest,
-	): Promise<GetEmailTemplateRevisionResponse> {
-		const result: HttpsCallableResult<GetEmailTemplateRevisionResponse> =
-			await this.functions.callableWrapper<
-				GetEmailTemplateRevisionRequest,
-				GetEmailTemplateRevisionResponse
-			>('callableGetEmailTemplateRevision')(payload);
-		return result.data;
+	public getEmailTemplateRevision(request: GetEmailTemplateRevisionRequest): Promise<GetEmailTemplateRevisionResponse> {
+		return this.invoke('callableGetEmailTemplateRevision', request);
 	}
 
-	public async saveEmailTemplateRevision(
-		payload: SaveEmailTemplateRevisionRequest,
-	): Promise<SaveEmailTemplateRevisionResponse> {
-		const result: HttpsCallableResult<SaveEmailTemplateRevisionResponse> =
-			await this.functions.callableWrapper<
-				SaveEmailTemplateRevisionRequest,
-				SaveEmailTemplateRevisionResponse
-			>('callableSaveEmailTemplateRevision')(payload);
-		return result.data;
+	public saveEmailTemplateRevision(request: SaveEmailTemplateRevisionRequest): Promise<SaveEmailTemplateRevisionResponse> {
+		return this.invoke('callableSaveEmailTemplateRevision', request);
 	}
 
-	public async publishEmailTemplate(
-		payload: PublishEmailTemplateRequest,
-	): Promise<PublishEmailTemplateResponse> {
-		const result: HttpsCallableResult<PublishEmailTemplateResponse> =
-			await this.functions.callableWrapper<
-				PublishEmailTemplateRequest,
-				PublishEmailTemplateResponse
-			>('callablePublishEmailTemplate')(payload);
-		return result.data;
+	public publishEmailTemplate(request: PublishEmailTemplateRequest): Promise<PublishEmailTemplateResponse> {
+		return this.invoke('callablePublishEmailTemplate', request);
 	}
 
 	public async deleteEmailTemplate(key: string): Promise<void> {
-		const payload: DeleteEmailTemplateRequest = { key };
-		await this.functions.callableWrapper<DeleteEmailTemplateRequest, void>(
-			'callableDeleteEmailTemplate',
-		)(payload);
+		await this.functions.callableWrapper<DeleteEmailTemplateRequest, void>('callableDeleteEmailTemplate')({ key });
 	}
 
-	public async sendTestEmailTemplate(
-		payload: SendTestEmailTemplateRequest,
-	): Promise<SendTestEmailTemplateResponse> {
-		const result: HttpsCallableResult<SendTestEmailTemplateResponse> =
-			await this.functions.callableWrapper<
-				SendTestEmailTemplateRequest,
-				SendTestEmailTemplateResponse
-			>('callableSendTestEmailTemplate')(payload);
-		return result.data;
+	public sendTestEmailTemplate(request: SendTestEmailTemplateRequest): Promise<SendTestEmailTemplateResponse> {
+		return this.invoke('callableSendTestEmailTemplate', request);
 	}
 }

@@ -1,3 +1,4 @@
+import type { DocumentReference, Transaction } from 'firebase-admin/firestore';
 import {
 	EMAIL_TEMPLATE_KEYS, type Registration, type RegistrationCancellation, type RegistrationEmail, type RegistrationSearchIndex, type User,
 } from '../models';
@@ -112,4 +113,25 @@ export function appointmentEmail(
 
 export function qrReady(record: Registration): boolean {
 	return Boolean(record.qrCodeStoragePath && record.qrCodeGeneratedOn && !record.qrCodeGenerationFailedOn);
+}
+
+type AccessChange = {
+	disabled: boolean;
+	reason: string | null;
+	evidenceId: string | null;
+	updatedBy: string;
+	updatedAt: Date;
+};
+
+/** Keep the public access flag and both protected audit records atomic. */
+export function recordShopperAccess(
+	tx: Transaction, ref: DocumentReference, change: AccessChange, mode: 'replace' | 'merge',
+): void {
+	const { disabled } = change;
+	const audit = ref.collection('audit');
+	const record = { ...change, disposition: disabled ? 'disabled' : 'reviewed-and-cleared' };
+	if (mode === 'merge') tx.set(ref, { disabled }, { merge: true });
+	else tx.set(ref, { disabled });
+	tx.set(audit.doc('current'), record);
+	tx.create(audit.doc(), record);
 }

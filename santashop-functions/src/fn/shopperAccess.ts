@@ -12,6 +12,7 @@ import {
 import { requireAuthenticatedUid } from '../utility/callable-validation';
 import { canCheckInToken, isAdminToken } from '../utility/capabilities';
 import { getErrorCode } from '../utility/errors';
+import { recordShopperAccess } from '../utility/registration-documents';
 import { requireObject } from './registrationMutationSupport';
 
 const accessRef = (uid: string): admin.firestore.DocumentReference =>
@@ -23,13 +24,8 @@ export async function getShopperAccessStatus(
 	const uid = requireAuthenticatedUid(request);
 	const disabled = (await accessRef(uid).get()).data()?.['disabled'] === true;
 	if (!disabled) return { disabled, hasActiveRegistration: false };
-	const registration = (
-		await admin
-			.firestore()
-			.collection(COLLECTION_SCHEMA.registrations)
-			.doc(uid)
-			.get()
-	).data() as Registration | undefined;
+	const snapshot = await admin.firestore().collection(COLLECTION_SCHEMA.registrations).doc(uid).get();
+	const registration = snapshot.data() as Registration | undefined;
 	return {
 		disabled,
 		hasActiveRegistration: Boolean(
@@ -142,63 +138,29 @@ export async function setShopperAccess(
 	const ref = accessRef(uid);
 	const audit = ref.collection('audit').doc('current');
 	await db.runTransaction(async (transaction) => {
-		const [current, priorAudit, user, staff, registration] =
-			await Promise.all([
-				transaction.get(ref),
-				transaction.get(audit),
-				transaction.get(
-					db.collection(COLLECTION_SCHEMA.users).doc(uid),
-				),
-				transaction.get(
-					db.collection(COLLECTION_SCHEMA.staff).doc(uid),
-				),
-				transaction.get(
-					db.collection(COLLECTION_SCHEMA.registrations).doc(uid),
-				),
-			]);
-		if (staff.exists) {
-			throw new HttpsError(
-				'permission-denied',
-				'Staff accounts must use staff account tools.',
-			);
-		}
-		if (!user.exists) {
-			throw new HttpsError('not-found', 'Shopper profile not found.');
-		}
-		if (disabled && !registration.data()?.['registrationSubmittedOn']) {
-			throw new HttpsError(
-				'failed-precondition',
-				'A submitted registration is required.',
-			);
-		}
+		const [current, priorAudit, user, staff, registration] = await Promise.all([
+			transaction.get(ref),
+			transaction.get(audit),
+			transaction.get(db.collection(COLLECTION_SCHEMA.users).doc(uid)),
+			transaction.get(db.collection(COLLECTION_SCHEMA.staff).doc(uid)),
+			transaction.get(db.collection(COLLECTION_SCHEMA.registrations).doc(uid)),
+		]);
+		if (staff.exists) throw new HttpsError('permission-denied', 'Staff accounts must use staff account tools.');
+		if (!user.exists) throw new HttpsError('not-found', 'Shopper profile not found.');
+		if (disabled && !registration.data()?.['registrationSubmittedOn'])
+			throw new HttpsError('failed-precondition', 'A submitted registration is required.');
 		if ((current.data()?.['disabled'] === true) === disabled) return;
 		if (evidenceId) {
-			const evidence = await transaction.get(
-				db
-					.collection(COLLECTION_SCHEMA.registrationScanAttempts)
-					.doc(evidenceId),
-			);
-			if (evidence.data()?.['customerId'] !== uid) {
-				throw new HttpsError(
-					'invalid-argument',
-					'The evidence does not belong to this shopper.',
-				);
-			}
+			const evidence = await transaction.get(db.collection(COLLECTION_SCHEMA.registrationScanAttempts).doc(evidenceId));
+			if (evidence.data()?.['customerId'] !== uid)
+				throw new HttpsError('invalid-argument', 'The evidence does not belong to this shopper.');
 		}
 		const previous = priorAudit.data();
-		const record = {
-			disabled,
+		recordShopperAccess(transaction, ref, {
+			disabled, updatedBy: actorUid, updatedAt: new Date(),
 			reason: disabled ? reason : (previous?.['reason'] ?? null),
-			evidenceId: disabled
-				? evidenceId
-				: (previous?.['evidenceId'] ?? null),
-			disposition: disabled ? 'disabled' : 'reviewed-and-cleared',
-			updatedBy: actorUid,
-			updatedAt: new Date(),
-		};
-		transaction.set(ref, { disabled });
-		transaction.set(audit, record);
-		transaction.create(ref.collection('audit').doc(), record);
+			evidenceId: disabled ? evidenceId : (previous?.['evidenceId'] ?? null),
+		}, 'replace');
 	});
 	return { disabled };
 }

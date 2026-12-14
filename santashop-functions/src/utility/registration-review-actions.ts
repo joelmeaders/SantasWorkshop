@@ -75,6 +75,9 @@ interface ReviewAction extends ShopperRefs {
 	caseRef: DocumentReference;
 	receiptRef: DocumentReference;
 	digest: string;
+	requireMatchingDigest(snapshot: DocumentSnapshot): void;
+	requireShopper(staff: DocumentSnapshot, registration?: Registration): void;
+	cancellation(tx: Transaction, id: string, message: string): Promise<DocumentSnapshot>;
 	record(tx: Transaction, outcome: ReviewOutcome): void;
 }
 
@@ -90,6 +93,20 @@ export function reviewAction(
 	const event = { type: 'action-taken', at: now.toISOString(), actorUid, action, registrationId };
 	return {
 		...reviewShopper(db, registrationId), caseRef, receiptRef, digest,
+		requireMatchingDigest(snapshot): void {
+			if (snapshot.get('digest') !== digest)
+				throw new HttpsError('already-exists', 'This action ID has already been used.');
+		},
+		requireShopper(staff, registration): void {
+			if (staff.exists || (registration?.uid && registration.uid !== registrationId))
+				throw new HttpsError('permission-denied', 'Select a shopper account.');
+		},
+		async cancellation(tx, id, message): Promise<DocumentSnapshot> {
+			const snapshot = await tx.get(db.collection(COLLECTION_SCHEMA.cancellations).doc(id));
+			if (!snapshot.exists || snapshot.get('uid') !== registrationId || snapshot.get('programYear') !== PROGRAM_YEAR)
+				throw new HttpsError('failed-precondition', message);
+			return snapshot;
+		},
 		record(tx, { result, registration, profile, waitingForShopper, audit, delivery }): void {
 			tx.create(receiptRef, { digest, result, actorUid, action, registrationId, at: now, reason, ...audit });
 			tx.update(caseRef, {

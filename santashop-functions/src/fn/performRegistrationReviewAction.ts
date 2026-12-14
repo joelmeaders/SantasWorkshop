@@ -1,4 +1,4 @@
-import { cancellationDocuments, searchIndex } from '../utility/registration-documents';
+import { cancellationDocuments, recordShopperAccess, searchIndex } from '../utility/registration-documents';
 import { assertRegistrationReviewAllowed } from '../utility/registration-review-denylist-access';
 import type { App } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
@@ -164,11 +164,7 @@ export default async function performRegistrationReviewAction(
 				);
 			requireCaseMember(caseSnapshot, registrationId);
 			if (prior.exists) {
-				if (prior.get('digest') !== digest)
-					throw new HttpsError(
-						'already-exists',
-						'This action ID has already been used.',
-					);
+				operation.requireMatchingDigest(prior);
 				return prior.get('result') as ReviewActionResult;
 			}
 			if (!isRegistrationReviewReason(action, input.reason))
@@ -176,20 +172,9 @@ export default async function performRegistrationReviewAction(
 			if (notification && isRegistrationReviewChildAction(action))
 				return invalid('Child changes do not send shopper email.');
 			const registration = current.data() as Registration | undefined;
-			if (
-				!registration ||
-				registration.programYear !== PROGRAM_YEAR ||
-				!profile.exists
-			)
+			if (!registration || registration.programYear !== PROGRAM_YEAR || !profile.exists)
 				return blocked('Select a current shopper registration.');
-			if (
-				staff.exists ||
-				(registration.uid && registration.uid !== registrationId)
-			)
-				throw new HttpsError(
-					'permission-denied',
-					'Select a shopper account.',
-				);
+			operation.requireShopper(staff, registration);
 			requireReviewRevision(current, input.expectedRevision);
 			if (checkedIn.exists || registration.hasCheckedIn)
 				return blocked('This registration has checked in.');
@@ -235,68 +220,21 @@ export default async function performRegistrationReviewAction(
 					break;
 				}
 				case 'reinstate': {
-					await assertRegistrationReviewAllowed(
-						db,
-						{
-							uid: registrationId,
-							email: registration.emailAddress,
-						},
-						transaction,
-					);
-					const cancellationId = registration.cancellationLogId;
-					if (
-						!registration.cancelledOn ||
-						registration.registrationSubmittedOn ||
-						!cancellationId ||
-						!registration.qrcode ||
-						!registration.qrCodeStoragePath
-					) {
-						return blocked(
-							'A current canceled registration is required.',
-						);
-					}
-					const cancellation = await transaction.get(
-						db
-							.collection(COLLECTION_SCHEMA.cancellations)
-							.doc(cancellationId),
-					);
-					const originalSlotId = cancellation.get(
-						'previousDateTimeSlot.id',
-					) as string | undefined;
-					if (
-						!cancellation.exists ||
-						cancellation.get('uid') !== registrationId ||
-						cancellation.get('programYear') !== PROGRAM_YEAR ||
-						!originalSlotId
-					) {
-						return blocked(
-							'The original appointment is unavailable.',
-						);
-					}
-					const originalSlot = await transaction.get(
-						db.collection('dateTimeSlots').doc(originalSlotId),
-					);
-					if (
-						!originalSlot.exists ||
-						originalSlot.get('programYear') !== PROGRAM_YEAR ||
-						!originalSlot.get('dateTime')
-					) {
-						return blocked(
-							'The original appointment is unavailable.',
-						);
-					}
+					await assertRegistrationReviewAllowed(db, { uid: registrationId, email: registration.emailAddress }, transaction);
+					const { cancellationLogId, cancelledOn, registrationSubmittedOn, qrcode, qrCodeStoragePath } = registration;
+					if (!cancelledOn || registrationSubmittedOn || !cancellationLogId || !qrcode || !qrCodeStoragePath)
+						return blocked('A current canceled registration is required.');
+					const unavailable = 'The original appointment is unavailable.';
+					const cancellation = await operation.cancellation(transaction, cancellationLogId, unavailable);
+					const originalSlotId = cancellation.get('previousDateTimeSlot.id') as string | undefined;
+					if (!originalSlotId) return blocked(unavailable);
+					const originalSlot = await transaction.get(db.collection('dateTimeSlots').doc(originalSlotId));
+					if (!originalSlot.exists || originalSlot.get('programYear') !== PROGRAM_YEAR || !originalSlot.get('dateTime'))
+						return blocked(unavailable);
+
 					// Reserve a single immutable replacement before writing to Storage.
-					// A lost reply or concurrent retry uses the same QR intent.
 					const qrSnapshot = await transaction.get(qrIntentRef);
-					if (
-						qrSnapshot.exists &&
-						qrSnapshot.get('digest') !== digest
-					) {
-						throw new HttpsError(
-							'already-exists',
-							'This action ID has already been used.',
-						);
-					}
+					if (qrSnapshot.exists) operation.requireMatchingDigest(qrSnapshot);
 					const qrIntent: ReviewQrIntent = qrSnapshot.exists
 						? {
 								qrIntent: true,
@@ -362,25 +300,9 @@ export default async function performRegistrationReviewAction(
 						return blocked(
 							'Shopper access is already in that state.',
 						);
-					transaction.set(accessRef, { disabled }, { merge: true });
-					const accessAudit = {
-						disabled,
-						reason: disabled ? input.reason : null,
-						evidenceId: null,
-						disposition: disabled
-							? 'disabled'
-							: 'reviewed-and-cleared',
-						updatedBy: actorUid,
-						updatedAt: now,
-					};
-					transaction.set(
-						accessRef.collection('audit').doc('current'),
-						accessAudit,
-					);
-					transaction.create(
-						accessRef.collection('audit').doc(),
-						accessAudit,
-					);
+					recordShopperAccess(transaction, accessRef, {
+						disabled, reason: disabled ? input.reason : null, evidenceId: null, updatedBy: actorUid, updatedAt: now,
+					}, 'merge');
 					// Refresh the optimistic version even though access lives in its own protected document.
 					transaction.update(registrationRef, {
 						registrationReviewChangedOn: now,

@@ -2,7 +2,6 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { Firestore } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import {
-	COLLECTION_SCHEMA,
 	isRegistrationReviewReason,
 	type ReviewMutationResult,
 	type Registration,
@@ -49,13 +48,9 @@ export async function performRegistrationReviewDenylistAction(
 		authAccess: isBlock ? 'disabled-and-revoked' : 'requires-manual-review',
 	};
 
-	const preflight = await db.getAll(caseRef, registrationRef);
-	const members: unknown = preflight[0]?.get('registrations');
-	if (!Array.isArray(members) || !members.includes(registrationId))
-		throw new HttpsError('not-found', 'Registration is not in this case.');
-	const email = String(preflight[1]?.get('emailAddress') ?? '')
-		.trim()
-		.toLowerCase();
+	const [review, shopper] = await db.getAll(caseRef, registrationRef);
+	requireCaseMember(review, registrationId);
+	const email = String(shopper.get('emailAddress') ?? '').trim().toLowerCase();
 	if (!email || (notification && email !== notification.recipient))
 		throw new HttpsError('aborted', 'The shopper email changed.');
 	const target = { uid: registrationId, email, actorUid };
@@ -85,188 +80,67 @@ export async function performRegistrationReviewDenylistAction(
 			);
 			requireCaseMember(caseDoc, registrationId);
 			const data = current.data() as Registration | undefined;
+			operation.requireShopper(staff, data);
 			const cancellationId = data?.cancellationLogId;
-			if (staff.exists || (data?.uid && data.uid !== registrationId))
-				throw new HttpsError(
-					'permission-denied',
-					'Select a shopper account.',
-				);
 			if (
-				!profile.exists ||
-				!data ||
-				!cancellationId ||
-				!data.cancelledOn ||
-				data.registrationSubmittedOn ||
-				data.programYear !== PROGRAM_YEAR ||
-				checkIn.exists ||
-				data.hasCheckedIn
+				!profile.exists || !data || !cancellationId || !data.cancelledOn || data.registrationSubmittedOn ||
+				data.programYear !== PROGRAM_YEAR || checkIn.exists || data.hasCheckedIn
 			) {
-				throw new HttpsError(
-					'failed-precondition',
-					'The shopper must have a current canceled registration.',
-				);
+				throw new HttpsError('failed-precondition', 'The shopper must have a current canceled registration.');
 			}
 			if (data.emailAddress?.trim().toLowerCase() !== email)
 				throw new HttpsError('aborted', 'The shopper email changed.');
-			const cancellation = await tx.get(
-				db
-					.collection(COLLECTION_SCHEMA.cancellations)
-					.doc(cancellationId),
-			);
-			if (
-				!cancellation.exists ||
-				cancellation.get('uid') !== registrationId ||
-				cancellation.get('programYear') !== PROGRAM_YEAR
-			) {
-				throw new HttpsError(
-					'failed-precondition',
-					'The current cancellation could not be verified.',
-				);
-			}
-			const bindingMatches =
-				marker.get('caseId') === caseId &&
-				marker.get('cancellationId') === cancellationId;
+			await operation.cancellation(tx, cancellationId, 'The current cancellation could not be verified.');
+
 			const [emailBlocked, uidBlocked] = await Promise.all([
-				list.isEmailBlocked(email, tx),
-				list.isUidBlocked(registrationId, tx),
+				list.isEmailBlocked(email, tx), list.isUidBlocked(registrationId, tx),
 			]);
-			const state = marker.get('state') as
-				'applying' | 'failed' | 'confirmed' | 'cleared' | undefined;
+			const state: unknown = marker.get('state');
+			const sameOperation = marker.get('operationId') === operationId;
+			const matches = marker.get('caseId') === caseId && marker.get('cancellationId') === cancellationId;
+			const linked = matches && emailBlocked && uidBlocked;
+			const active = emailBlocked || uidBlocked;
 			if (receipt.exists) {
-				if (receipt.get('digest') !== digest)
-					throw new HttpsError(
-						'already-exists',
-						'This action ID has already been used.',
-					);
-				if (
-					isBlock
-						? !(
-								bindingMatches &&
-								emailBlocked &&
-								uidBlocked &&
-								state === 'confirmed' &&
-								marker.get('operationId') === operationId
-							)
-						: emailBlocked || uidBlocked
-				) {
-					throw new HttpsError(
-						'aborted',
-						'The account block changed after that action.',
-					);
-				}
+				operation.requireMatchingDigest(receipt);
+				const unchanged = isBlock ? linked && state === 'confirmed' && sameOperation : !active;
+				if (!unchanged) throw new HttpsError('aborted', 'The account block changed after that action.');
 				return receipt.get('result') as ReviewDenylistActionResult;
 			}
-			// Only an exact retry of a legacy block may finish an existing operation.
-			if (
-				!isRegistrationReviewReason(action, reason) &&
-				!(
-					isBlock &&
-					bindingMatches &&
-					marker.get('operationId') === operationId &&
-					marker.get('digest') === digest &&
-					(state === 'failed' || (finishAuth && state === 'applying'))
-				)
-			) {
-				throw new HttpsError(
-					'invalid-argument',
-					'Choose a valid reason for this action.',
-				);
-			}
+			// An old reason is valid only for the exact in-flight or failed block.
+			const retry = isBlock && matches && sameOperation && marker.get('digest') === digest &&
+				(state === 'failed' || (finishAuth && state === 'applying'));
+			if (!isRegistrationReviewReason(action, reason) && !retry)
+				throw new HttpsError('invalid-argument', 'Choose a valid reason for this action.');
 			requireReviewRevision(current, expectedRevision);
-			const binding = {
-				caseId,
-				cancellationId,
-				actorUid,
-				shopperUid: registrationId,
-			};
-			if (!finishAuth && isBlock) {
-				if (state === 'applying')
-					throw new HttpsError(
-						'aborted',
-						'An account-disable attempt is still in progress. Do not retry until it has settled.',
-					);
-				if (emailBlocked || uidBlocked) {
-					if (
-						!emailBlocked ||
-						!uidBlocked ||
-						!bindingMatches ||
-						state !== 'failed'
-					) {
-						throw new HttpsError(
-							'failed-precondition',
-							'An email block is already active.',
-						);
-					}
-					if (
-						marker.get('operationId') === operationId &&
-						marker.get('digest') !== digest
-					) {
-						throw new HttpsError(
-							'already-exists',
-							'This action ID has already been used.',
-						);
-					}
+
+			const binding = { caseId, cancellationId, actorUid, shopperUid: registrationId };
+			const policy = { ...binding, email, operationId, reason };
+			if (isBlock && !finishAuth) {
+				if (state === 'applying') throw new HttpsError(
+					'aborted', 'An account-disable attempt is still in progress. Do not retry until it has settled.',
+				);
+				if (active) {
+					if (!linked || state !== 'failed')
+						throw new HttpsError('failed-precondition', 'An email block is already active.');
+					if (sameOperation) operation.requireMatchingDigest(marker);
 				} else {
-					const policy = await list.apply(tx, {
-						...binding,
-						email,
-						operationId,
-						kind: 'block',
-						reason,
-					});
-					if (policy.replayed)
-						throw new HttpsError(
-							'aborted',
-							'That block operation was superseded. Review the account again.',
-						);
+					const applied = await list.apply(tx, { ...policy, kind: 'block' });
+					if (applied.replayed) throw new HttpsError(
+						'aborted', 'That block operation was superseded. Review the account again.',
+					);
 				}
-				tx.set(markerRef, {
-					...binding,
-					operationId,
-					digest,
-					attemptId,
-					state: 'applying',
-					updatedAt: now,
-				});
+				tx.set(markerRef, { ...binding, operationId, digest, attemptId, state: 'applying', updatedAt: now });
 				return 'apply-auth' as const;
 			}
 			if (finishAuth) {
-				if (
-					!bindingMatches ||
-					!emailBlocked ||
-					!uidBlocked ||
-					state !== 'applying' ||
-					marker.get('attemptId') !== attemptId
-				) {
-					throw new HttpsError(
-						'aborted',
-						'The account block changed before completion.',
-					);
-				}
+				if (!linked || state !== 'applying' || marker.get('attemptId') !== attemptId)
+					throw new HttpsError('aborted', 'The account block changed before completion.');
 			} else {
 				if (state === 'applying')
-					throw new HttpsError(
-						'failed-precondition',
-						'An account-disable attempt is still in progress.',
-					);
-				if (
-					!bindingMatches ||
-					!emailBlocked ||
-					!uidBlocked ||
-					state !== 'confirmed'
-				) {
-					throw new HttpsError(
-						'failed-precondition',
-						'No active block is linked to this cancellation.',
-					);
-				}
-				await list.apply(tx, {
-					...binding,
-					email,
-					kind: 'unblock',
-					operationId,
-					reason,
-				});
+					throw new HttpsError('failed-precondition', 'An account-disable attempt is still in progress.');
+				if (!linked || state !== 'confirmed')
+					throw new HttpsError('failed-precondition', 'No active block is linked to this cancellation.');
+				await list.apply(tx, { ...policy, kind: 'unblock' });
 			}
 
 			tx.update(markerRef, {

@@ -192,6 +192,18 @@ describe('ScheduleEditorService', () => {
 		);
 	});
 
+	it('rejects an invalid row before starting any writes in the bulk edit', async () => {
+		const first = {
+			id: 'first', programYear: 2025, dateTime: new Date(2025, 11, 12), maxSlots: 10, enabled: true,
+		};
+		for (const invalid of [{ id: '' }, { dateTime: new Date(NaN) }, { maxSlots: -1 }]) {
+			await expect(service.bulkUpdate([first, { ...first, id: 'second', ...invalid }], {
+				enabled: false,
+			})).rejects.toThrow(TypeError);
+			expect(collection.update).not.toHaveBeenCalled();
+		}
+	});
+
 	it('rejects negative and fractional capacities before writing', async () => {
 		const slot = {
 			id: 'first',

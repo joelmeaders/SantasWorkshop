@@ -4,9 +4,8 @@ import {
 } from '@ionic/angular/standalone';
 import { TranslateModule } from '@ngx-translate/core';
 import { TimeSlotPipe } from '@santashop/core';
-import type { DateTimeSlot } from '@santashop/models';
+import { type DateTimeSlot, type AppointmentDay, sameAppointment } from '@santashop/models';
 import { LocalizedDatePipe } from '../../shared/pipes/localized-date.pipe';
-import { type AppointmentDay, sameAppointment } from './appointment-availability';
 
 @Component({
 	selector: 'app-appointment-options',

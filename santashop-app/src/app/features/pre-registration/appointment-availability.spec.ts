@@ -149,7 +149,7 @@ describe('appointment availability before and after booking', () => {
 			const denver = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Denver' });
 			const expected = groups.map((list, i) => list.map((h) => i + '-' + h));
 			for (const days of [schedule.availableSlotDays(), change.availableDays()]) {
-				expect(days.map((d) => d.key)).toEqual(dates);
+				expect(days.map((d) => d.dateKey)).toEqual(dates);
 				expect(days.map((d) => denver.format(d.dateTime))).toEqual(dates);
 				expect(days.map((d) => d.slots.map((s) => s.id))).toEqual(expected);
 			}

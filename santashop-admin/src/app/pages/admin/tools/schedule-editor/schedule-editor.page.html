@@ -7,7 +7,7 @@
 <ion-content class="schedule-editor-content">
 	<div class="limited-container schedule-editor">
 		@if (statusMessage) {
-			<p id="scheduleEditorStatus" class="status-message">{{ statusMessage | adminText }}</p>
+			<p id="scheduleEditorStatus" class="status-message" role="status">{{ statusMessage }}</p>
 		}
 		<section class="editor-shell">
 			<div class="editor-shell__intro">
@@ -151,7 +151,7 @@
 							<section class="day-group">
 								<div class="day-group__header">
 									<div>
-										<h3>{{ group.slots[0].dateTime | adminDate: 'fullDate' }}</h3>
+										<h3>{{ group.dateTime | adminDate: 'fullDate' }}</h3>
 										<p>
 											{{ group.slots.length }} {{ (group.slots.length === 1 ? 'slot' : 'slots') | adminText }}
 											@if (countSelectedSlots(group.slots); as selected) {

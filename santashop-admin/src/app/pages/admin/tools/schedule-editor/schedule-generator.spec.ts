@@ -117,6 +117,13 @@ describe('schedule-generator', () => {
 			},
 		);
 	});
+	it('rejects impossible dates instead of previewing a different day', () => {
+		for (const date of ['2025-02-29', '2026-04-31', '2026-13-01']) {
+			expect(() => parseLocalDateInput(date)).toThrow(/Invalid date/);
+		}
+		expect(parseLocalDateInput('2028-02-29')).toEqual(new Date(2028, 1, 29));
+	});
+
 	it('rejects incomplete dates and invalid schedule ranges before creating any slots', () => {
 		const base = {
 			programYear: 2026,

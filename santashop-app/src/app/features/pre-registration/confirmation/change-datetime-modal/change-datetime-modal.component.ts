@@ -6,12 +6,12 @@ import {
 	IonCard, IonCardHeader, IonCardContent,
 } from '@ionic/angular/standalone';
 import { TranslateModule } from '@ngx-translate/core';
-import type { DateTimeSlot } from '@santashop/models';
+import { type DateTimeSlot, sameAppointment } from '@santashop/models';
 import { Observable, catchError, map, of, startWith, switchMap } from 'rxjs';
 import { TimeSlotPipe, timestampToDate } from '@santashop/core';
 import { LocalizedDatePipe } from '../../../../shared/pipes/localized-date.pipe';
 import { AppointmentOptionsComponent } from '../../appointment-options.component';
-import { availableAppointments, sameAppointment } from '../../appointment-availability';
+import { availableAppointments } from '../../appointment-availability';
 
 function toSlot(slot: DateTimeSlot): DateTimeSlot {
 	return { ...slot, dateTime: timestampToDate(slot.dateTime) };

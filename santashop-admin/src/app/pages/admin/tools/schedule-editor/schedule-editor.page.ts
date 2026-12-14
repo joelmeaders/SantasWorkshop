@@ -1,9 +1,11 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { FormsModule, ReactiveFormsModule, UntypedFormControl, UntypedFormGroup, Validators } from '@angular/forms';
+import { FormControl, FormsModule, NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { AuthService, PROGRAM_YEAR, shopSchedule } from '@santashop/core/admin/firestore';
-import { groupByDay, DateTimeSlot, EVENT_TIME_ZONE, createZonedDate, getZonedDateKey, getZonedDateParts } from '@santashop/models';
+import {
+	appointmentDays, DateTimeSlot, EVENT_TIME_ZONE, createZonedDate, getZonedDateKey, getZonedDateParts, isClockHour,
+} from '@santashop/models';
 import {
 	AlertController, IonBadge, IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle,
 	IonCheckbox, IonContent, IonIcon, IonInput, IonItem, IonNote, IonSelect, IonSelectOption, IonToggle,
@@ -12,7 +14,6 @@ import { addIcons } from 'ionicons';
 import {
 	addCircleOutline, calendarOutline, createOutline, saveOutline, removeCircleOutline, trashOutline,
 } from 'ionicons/icons';
-import { firstValueFrom, map, shareReplay } from 'rxjs';
 import { HeaderComponent } from '../../../../shared/components/header/header.component';
 import { AdminDatePipe } from '../../../../shared/preferences/admin-date.pipe';
 import { AdminTimeSlotPipe } from '../../../../shared/preferences/admin-time-slot.pipe';
@@ -26,6 +27,11 @@ interface ScheduleEditorRow extends DateTimeSlot {
 	capacityState: 'available' | 'at-capacity' | 'over-capacity';
 	remaining: number;
 	slotsReserved: number;
+}
+
+interface SlotDraft {
+	date?: string;
+	hour?: number;
 }
 
 type CapacityInputValue = string | number | null | undefined;
@@ -62,59 +68,40 @@ export class ScheduleEditorPage {
 	private readonly authService = inject(AuthService);
 
 	public readonly availableYears = this.buildYearOptions();
-	public readonly isOwner = toSignal(this.authService.isOwner$, {
-		initialValue: false,
-	});
+	public readonly isOwner = toSignal(this.authService.isOwner$, { initialValue: false });
 	public readonly hourOptions = Array.from({ length: 24 }, (_, hour) => hour);
 
 	public year = this.defaultProgramYear;
-	private statusSource: string | (() => string) = '';
+	private status: string | (() => string) = '';
 	public get statusMessage(): string {
-		return this.language.text(
-			typeof this.statusSource === 'function'
-				? this.statusSource()
-				: this.statusSource,
-		);
+		return typeof this.status === 'function' ? this.status() : this.language.text(this.status);
 	}
-	public set statusMessage(value: string | (() => string)) {
-		this.statusSource = value;
-	}
+
 	public selectedSlotIds = new Set<string>();
-	private readonly slotDateDrafts = new Map<string, string>();
-	private readonly slotHourDrafts = new Map<string, number>();
-
-	public readonly generatorForm = new UntypedFormGroup({
-		startDate: new UntypedFormControl('', Validators.required),
-		endDate: new UntypedFormControl('', Validators.required),
-		capacity: new UntypedFormControl(0, [
-			Validators.required,
-			Validators.min(0),
-		]),
-		startHour: new UntypedFormControl(10, Validators.required),
-		endHour: new UntypedFormControl(14, Validators.required),
+	private readonly drafts = new Map<string, SlotDraft>();
+	private readonly builder = inject(NonNullableFormBuilder);
+	public readonly generatorForm = this.builder.group({
+		startDate: ['', Validators.required],
+		endDate: ['', Validators.required],
+		capacity: [0, [Validators.required, Validators.min(0)]],
+		startHour: [10, Validators.required],
+		endHour: [14, Validators.required],
+	});
+	public readonly bulkEditForm = this.builder.group({
+		capacity: new FormControl<number | string | null>(null, Validators.min(0)),
+		enabled: '',
 	});
 
-	public readonly bulkEditForm = new UntypedFormGroup({
-		capacity: new UntypedFormControl(null, [Validators.min(0)]),
-		enabled: new UntypedFormControl(''),
-	});
-
-	private readonly slots$ = this.scheduleEditorService.slots$.pipe(
-		map((slots) => slots.map((slot): ScheduleEditorRow => {
-			const slotsReserved = slot.slotsReserved ?? 0;
-			const remaining = slot.maxSlots - slotsReserved;
-			return {
-				...slot, slotsReserved, remaining,
-				capacityState: remaining < 0 ? 'over-capacity' : remaining === 0 ? 'at-capacity' : 'available',
-			};
-		})),
-		shareReplay({ bufferSize: 1, refCount: true }),
-	);
-	public readonly slots = toSignal(this.slots$, { initialValue: [] });
-	public readonly groupedSlots = computed(() => {
-		const groups = groupByDay(this.slots(), (slot) => getZonedDateKey(slot.dateTime));
-		return Array.from(groups, ([dateKey, slots]) => ({ dateKey, slots }));
-	});
+	private readonly source = toSignal(this.scheduleEditorService.slots$, { initialValue: [] });
+	public readonly slots = computed(() => this.source().map((slot): ScheduleEditorRow => {
+		const slotsReserved = slot.slotsReserved ?? 0;
+		const remaining = slot.maxSlots - slotsReserved;
+		return {
+			...slot, slotsReserved, remaining,
+			capacityState: remaining < 0 ? 'over-capacity' : remaining === 0 ? 'at-capacity' : 'available',
+		};
+	}));
+	public readonly groupedSlots = computed(() => appointmentDays(this.slots()));
 	protected readonly boundaries = [
 		{ date: 'startDate', dateId: 'generateStartDate', dateLabel: 'Start date',
 			hour: 'startHour', hourId: 'generateStartHour', hourLabel: 'Start hour' },
@@ -134,12 +121,8 @@ export class ScheduleEditorPage {
 		return this.selectedCount > 0;
 	}
 
-	public get totalSlotCount(): number {
-		return this.slots().length;
-	}
-
 	public get allLoadedSlotsSelected(): boolean {
-		return this.hasSelections && this.selectedCount === this.totalSlotCount;
+		return this.slots().length > 0 && this.slots().every((slot) => this.isSelected(slot.id));
 	}
 
 	public async generateSlots(): Promise<void> {
@@ -159,7 +142,7 @@ export class ScheduleEditorPage {
 			if (!confirmation) return;
 			await this.authService.reauthenticate(confirmation.password);
 			const { created, skipped } = await this.scheduleEditorService.startCreateSlots(preview.previewId, confirmation.phrase);
-			this.statusMessage = (): string => skipped
+			this.status = (): string => skipped
 				? this.language.text('Created {{created}} schedules and skipped {{skipped}} duplicates.', { created, skipped })
 				: this.language.text('Created {{created}} schedules.', { created });
 		} catch (error) {
@@ -204,10 +187,10 @@ export class ScheduleEditorPage {
 	}
 
 	public async applyBulkEdit(): Promise<void> {
-		if (!this.hasSelections) {
+		const slots = this.editableSlots();
+		if (!slots.length) {
 			return this.showError('No schedules selected', 'Select one or more rows before applying a bulk edit.');
 		}
-		const slots = await this.editableSlots();
 		const { capacity, enabled } = this.bulkEditForm.getRawValue();
 		const changes: BulkSlotUpdate = {};
 		if (capacity !== '' && capacity != null) {
@@ -229,7 +212,7 @@ export class ScheduleEditorPage {
 
 	public onYearChange(): void {
 		this.clearSelection();
-		this.statusMessage = '';
+		this.status = '';
 		this.scheduleEditorService.setYear(this.year);
 	}
 
@@ -257,28 +240,25 @@ export class ScheduleEditorPage {
 	public setSlotDateDraft(slotId: string | undefined, event: Event): void {
 		if (!slotId) return;
 		const value = inputValue(event);
-		if (value) this.slotDateDrafts.set(slotId, String(value));
-		else this.slotDateDrafts.delete(slotId);
+		this.drafts.set(slotId, { ...this.drafts.get(slotId), date: value ? String(value) : undefined });
 	}
 
 	public setSlotHourDraft(slotId: string | undefined, event: Event): void {
 		if (!slotId) return;
 		const value = inputValue(event);
 		const hour = value === '' || value == null ? Number.NaN : Number(value);
-		if (Number.isInteger(hour) && hour >= 0 && hour <= 23) this.slotHourDrafts.set(slotId, hour);
-		else this.slotHourDrafts.delete(slotId);
+		this.drafts.set(slotId, { ...this.drafts.get(slotId), hour: isClockHour(hour) ? hour : undefined });
 	}
 
-	private async editableSlots(row?: ScheduleEditorRow): Promise<ScheduleEditorRow[]> {
+	private editableSlots(row?: ScheduleEditorRow): ScheduleEditorRow[] {
 		if (row && (this.selectedCount <= 1 || !this.isSelected(row.id))) return [row];
-		const slots = await firstValueFrom(this.slots$);
-		return slots.filter((slot) => this.isSelected(slot.id));
+		return this.slots().filter((slot) => this.isSelected(slot.id));
 	}
 
 	private async saveChanges(slots: ScheduleEditorRow[], changes: BulkSlotUpdate, status: () => string): Promise<boolean> {
 		try {
 			await this.scheduleEditorService.bulkUpdate(slots, changes);
-			this.statusMessage = status;
+			this.status = status;
 			return true;
 		} catch (error) {
 			await this.showError('Unable to update schedules', this.errorMessage(error));
@@ -295,7 +275,7 @@ export class ScheduleEditorPage {
 		} catch (error) {
 			return this.showError('Invalid capacity', this.errorMessage(error));
 		}
-		const slots = await this.editableSlots(slot);
+		const slots = this.editableSlots(slot);
 		await this.saveChanges(slots, { maxSlots }, () =>
 			this.language.text('Updated capacity on {{v0}} schedule{{v1}}.', {
 				v0: slots.length, v1: slots.length === 1 ? '' : 's',
@@ -305,7 +285,7 @@ export class ScheduleEditorPage {
 
 	public async updateEnabled(slot: ScheduleEditorRow, event: Event): Promise<void> {
 		const enabled = isChecked(event);
-		const slots = await this.editableSlots(slot);
+		const slots = this.editableSlots(slot);
 		await this.saveChanges(slots, { enabled }, () =>
 			this.language.text('{{v0}} {{v1}} schedule{{v2}}.', {
 				v0: this.language.text(enabled ? 'Enabled' : 'Disabled'),
@@ -316,16 +296,12 @@ export class ScheduleEditorPage {
 
 	public async saveSlotDateTime(slot: ScheduleEditorRow): Promise<void> {
 		if (!slot.id) return;
-		const hour = this.getSlotDraftHour(slot);
-		if (!Number.isInteger(hour) || hour < 0 || hour > 23) {
-			return this.showError('Invalid time', 'Hour must be between 0 and 23.');
-		}
+		const draft = this.drafts.get(slot.id);
 		try {
-			const dateTime = createZonedDate(this.getSlotDraftDate(slot), hour);
+			const dateTime = createZonedDate(this.getSlotDraftDate(slot), this.getSlotDraftHour(slot));
 			await this.scheduleEditorService.updateSlotDateTime(slot.id, dateTime);
-			this.slotDateDrafts.delete(slot.id);
-			this.slotHourDrafts.delete(slot.id);
-			this.statusMessage = 'Updated schedule time slot.';
+			if (this.drafts.get(slot.id) === draft) this.drafts.delete(slot.id);
+			this.status = 'Updated schedule time slot.';
 		} catch (error) {
 			await this.showError('Unable to update schedule time slot', this.errorMessage(error));
 		}
@@ -350,8 +326,9 @@ export class ScheduleEditorPage {
 					handler: async (): Promise<void> => {
 						try {
 							await this.scheduleEditorService.deleteSlot(id);
+							this.drafts.delete(id);
 							this.selectedSlotIds = new Set([...this.selectedSlotIds].filter((key) => key !== id));
-							this.statusMessage = 'Schedule deleted.';
+							this.status = 'Schedule deleted.';
 						} catch (error) {
 							await this.showError('Unable to delete schedule', this.errorMessage(error));
 						}
@@ -375,10 +352,12 @@ export class ScheduleEditorPage {
 		return typeof error === 'string' ? error : 'An unexpected error occurred.';
 	}
 
+	private readonly hourFormat = computed(() => new Intl.DateTimeFormat(this.language.locale(), {
+		hour: 'numeric', minute: '2-digit', timeZone: 'UTC',
+	}));
+
 	public formatHour(hour: number): string {
-		return new Intl.DateTimeFormat(this.language.locale(), {
-			hour: 'numeric', minute: '2-digit', timeZone: 'UTC',
-		}).format(new Date(Date.UTC(2000, 0, 1, hour)));
+		return this.hourFormat().format(Date.UTC(2000, 0, 1, hour));
 	}
 
 	public countSelectedSlots(slots: ScheduleEditorRow[]): number {
@@ -386,10 +365,10 @@ export class ScheduleEditorPage {
 	}
 
 	public getSlotDraftDate(slot: ScheduleEditorRow): string {
-		return (slot.id ? this.slotDateDrafts.get(slot.id) : undefined) ?? getZonedDateKey(slot.dateTime);
+		return (slot.id ? this.drafts.get(slot.id)?.date : undefined) ?? getZonedDateKey(slot.dateTime);
 	}
 
 	public getSlotDraftHour(slot: ScheduleEditorRow): number {
-		return (slot.id ? this.slotHourDrafts.get(slot.id) : undefined) ?? getZonedDateParts(slot.dateTime).hour;
+		return (slot.id ? this.drafts.get(slot.id)?.hour : undefined) ?? getZonedDateParts(slot.dateTime).hour;
 	}
 }

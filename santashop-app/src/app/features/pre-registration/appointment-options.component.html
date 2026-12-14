@@ -3,8 +3,8 @@
 	[class.booking]="!changing()"
 	[attr.aria-label]="'OVERVIEW.CURRENT_AVAILABILITY' | translate"
 >
-	@for (day of days(); track day.key) {
-		<ion-accordion [value]="day.key">
+	@for (day of days(); track day.dateKey) {
+		<ion-accordion [value]="day.dateKey">
 			<ion-item slot="header" [lines]="changing() ? undefined : 'full'">
 				<ion-label>
 					@if (changing()) {

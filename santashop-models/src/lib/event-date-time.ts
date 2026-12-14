@@ -42,13 +42,17 @@ export const getZonedDateParts = (
 	};
 };
 
-export const getZonedDateKey = (
-	date: Date,
-	timeZone = EVENT_TIME_ZONE,
-): string => {
-	const { year, month, day } = getZonedDateParts(date, timeZone);
+export function calendarDateKey({ year, month, day }: Pick<ZonedDateParts, 'year' | 'month' | 'day'>): string {
 	return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-};
+}
+
+export function getZonedDateKey(date: Date, timeZone = EVENT_TIME_ZONE): string {
+	return calendarDateKey(getZonedDateParts(date, timeZone));
+}
+
+export function isClockHour(hour: number): boolean {
+	return Number.isInteger(hour) && hour >= 0 && hour <= 23;
+}
 
 const offsetMinutes = (date: Date, timeZone: string): number => {
 	const { year, month, day, hour, minute, second } = getZonedDateParts(
@@ -80,9 +84,7 @@ export const createZonedDate = (
 ): Date => {
 	if (
 		!/^\d{4}-\d{2}-\d{2}$/.test(calendarDate) ||
-		!Number.isInteger(hour) ||
-		hour < 0 ||
-		hour > 23
+		!isClockHour(hour)
 	) {
 		throw new RangeError(
 			'Expected a yyyy-mm-dd calendar date and an hour from 0 to 23.',

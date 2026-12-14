@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { FireRepoLite, IFireRepoCollection, PROGRAM_YEAR, watchAppointmentSlots } from '@santashop/core/admin/firestore';
 import { COLLECTION_SCHEMA, DateTimeSlot, OwnerOperation, PreviewOwnerOperationResponse } from '@santashop/models';
-import { BehaviorSubject, combineLatest, firstValueFrom, map, shareReplay, switchMap } from 'rxjs';
+import { BehaviorSubject, firstValueFrom, map, shareReplay, switchMap } from 'rxjs';
 import { OwnerOperationsService } from '../owner-operations/owner-operations.service';
 
 export interface BulkSlotUpdate {
@@ -32,11 +32,9 @@ export class ScheduleEditorService {
 	private readonly fireRepo = inject(FireRepoLite);
 	private readonly ownerOperations = inject(OwnerOperationsService);
 	private readonly year = new BehaviorSubject(inject(PROGRAM_YEAR));
-	private readonly refreshTrigger = new BehaviorSubject<void>(undefined);
-	public readonly year$ = this.year.asObservable().pipe(shareReplay(1));
-
-	public readonly slots$ = combineLatest([this.year, this.refreshTrigger]).pipe(
-		switchMap(([year]) => watchAppointmentSlots(this.fireRepo, year, 'all')),
+	public readonly year$ = this.year.asObservable();
+	public readonly slots$ = this.year$.pipe(
+		switchMap((year) => watchAppointmentSlots(this.fireRepo, year, 'all')),
 		map((slots) => slots.map((slot) => ({ ...slot, slotsReserved: slot.slotsReserved ?? 0 }))),
 		shareReplay({ bufferSize: 1, refCount: true }),
 	);
@@ -50,7 +48,7 @@ export class ScheduleEditorService {
 	}
 
 	public refresh(): void {
-		this.refreshTrigger.next();
+		this.year.next(this.year.value);
 	}
 
 	public async previewCreateSlots(slots: DateTimeSlot[]): Promise<PreviewOwnerOperationResponse> {
@@ -104,16 +102,17 @@ export class ScheduleEditorService {
 		const patch: BulkSlotUpdate = {};
 		if (changes.maxSlots !== undefined) patch.maxSlots = checkedCapacity(changes.maxSlots);
 		if (changes.enabled !== undefined) patch.enabled = changes.enabled;
-		await Promise.all(slots.map(async (slot) => {
-			checkDate(slot.dateTime);
-			if (patch.maxSlots === undefined) checkedCapacity(slot.maxSlots);
-			await this.persistSlotPatch(slot.id, patch);
-		}));
+		const ids = slots.map(({ id, dateTime, maxSlots }) => {
+			if (!id) throw new TypeError('Slot id is required.');
+			checkDate(dateTime);
+			if (patch.maxSlots === undefined) checkedCapacity(maxSlots);
+			return id;
+		});
+		await Promise.all(ids.map((id) => this.persistSlotPatch(id, patch)));
 		if (slots.length) this.refresh();
 	}
 
-	private async persistSlotPatch(slotId: string | undefined, patch: Partial<DateTimeSlot>): Promise<void> {
-		if (!slotId) throw new TypeError('Slot id is required.');
+	private async persistSlotPatch(slotId: string, patch: Partial<DateTimeSlot>): Promise<void> {
 		await firstValueFrom(this.collection().update(slotId, { ...patch, lastUpdated: new Date() } as DateTimeSlot, true));
 	}
 

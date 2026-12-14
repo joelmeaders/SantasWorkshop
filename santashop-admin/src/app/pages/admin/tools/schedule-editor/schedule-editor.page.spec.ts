@@ -475,6 +475,20 @@ describe('ScheduleEditorPage', () => {
 		expect(component.formatHour(13)).toBe('1:00 PM');
 	});
 
+	it('preserves newer changes when an earlier time edit finishes', async () => {
+		const slot = createRow({ id: 'slot-1' });
+		const update = deferred<void>();
+		editor.updateSlotDateTime.mockReturnValueOnce(update.promise);
+		component.setSlotHourDraft(slot.id, valueEvent(14));
+		const saving = component.saveSlotDateTime(slot);
+		component.setSlotHourDraft(slot.id, valueEvent(18));
+		component.setSlotDateDraft(slot.id, valueEvent('2025-12-15'));
+		update.resolve();
+		await saving;
+		expect(component.getSlotDraftHour(slot)).toBe(18);
+		expect(component.getSlotDraftDate(slot)).toBe('2025-12-15');
+	});
+
 	it('deletes a confirmed schedule and removes it from the selection', async () => {
 		component.selectedSlotIds = new Set(['slot-1']);
 

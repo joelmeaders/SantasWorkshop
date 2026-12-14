@@ -114,13 +114,10 @@ describe('email template revisions', () => {
 		expect(sent.TextPart).toBe('');
 		expect(result.renderedHtml).toContain('{{firstName}}');
 		expect(result.renderedHtml).toContain('src="{{qrCodeUrl}}"');
-		expect(metadata).toHaveBeenCalledWith(
-			expect.objectContaining({
-				publishedRevisionId: revision.id,
-				publishedRevisionNumber: 1,
-			}),
-			{ merge: true },
-		);
+		expect((await db.getDocRef(path).get()).data()).toMatchObject({
+			publishedRevisionId: revision.id, publishedRevisionNumber: 1,
+		});
+		expect(result.revision.publishedOn).toEqual(result.template.publishedOn);
 	});
 
 	it('renders sample values only for the preview recipient', async () => {
@@ -347,15 +344,8 @@ describe('email template revisions', () => {
 			SubjectPart: 'Tu visita',
 			TextPart: 'Hola',
 		});
-		expect(
-			db.getDocRef('emailTemplates/seasonal').set,
-		).toHaveBeenCalledWith(
-			expect.objectContaining({
-				currentRevisionId: 'r2',
-				subjectPart: 'New unsaved publication draft',
-				publishedRevisionId: 'r1',
-			}),
-			{ merge: true },
-		);
+		expect((await db.getDocRef('emailTemplates/seasonal').get()).data()).toMatchObject({
+			currentRevisionId: 'r2', subjectPart: 'New unsaved publication draft', publishedRevisionId: 'r1',
+		});
 	});
 });

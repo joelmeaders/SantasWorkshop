@@ -12,7 +12,7 @@ import type {
 } from '@santashop/models';
 import admin from '../firebase-admin';
 import {
-	getEmailTemplateDocPath, getEmailTemplateRevisionDocPath, normalizeEmailTemplateDeliveryProfile,
+	templateRef, templateRevisions, normalizeEmailTemplateDeliveryProfile,
 	normalizeEmailLanguage, prepareEmailTemplateHtmlForSes, readEmailTemplateHtml, validateEmailTemplateFieldMappings,
 } from '../utility/email-templates';
 import { sesConfig } from '../utility/email-transport';
@@ -110,17 +110,21 @@ export default async function callablePublishEmailTemplate(
 	}
 
 	const publishedOn = new Date();
-	const publishedTemplate: EmailTemplateSummary = {
-		...template,
-		publishedRevisionId: revision.id,
-		publishedRevisionNumber: revision.revisionNumber,
-		publishedOn,
-		updatedOn: publishedOn,
+	const publication = {
+		publishedRevisionId: revision.id, publishedRevisionNumber: revision.revisionNumber,
+		publishedOn, updatedOn: publishedOn,
 	};
-	const db = admin.firestore();
-	await Promise.all([
-		db.doc(getEmailTemplateDocPath(key)).set(publishedTemplate, { merge: true }),
-		db.doc(getEmailTemplateRevisionDocPath(key, revision.id)).set({ publishedOn }, { merge: true }),
-	]);
-	return { template: publishedTemplate, revision: { ...revision, publishedOn }, renderedHtml };
+	// SES can take longer than another editor's save. Change only the publication fields.
+	const ref = templateRef(key);
+	const selected = templateRevisions(key).doc(revision.id);
+	const published = await admin.firestore().runTransaction(async (transaction) => {
+		const current = (await transaction.get(ref)).data() as EmailTemplateSummary | undefined;
+		if (!current || current.awsTemplateName !== template.awsTemplateName || !(await transaction.get(selected)).exists) {
+			throw new HttpsError('failed-precondition', 'The template or revision was removed during publication.');
+		}
+		transaction.update(ref, publication);
+		transaction.update(selected, { publishedOn });
+		return { ...current, ...publication };
+	});
+	return { template: published, revision: { ...revision, publishedOn }, renderedHtml };
 }

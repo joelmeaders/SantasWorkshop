@@ -28,9 +28,13 @@ export function templateKey(data: Record<string, unknown>): string {
 	return normalizeEmailTemplateKey(requireTrimmedString(data['key'], 'Template key'));
 }
 
-export async function requestedTemplate(request: Request): Promise<{ key: string; template: EmailTemplateSummary }> {
+export function requestedTemplateKey(request: Request): string {
 	templateAdmin(request);
-	const key = withCallableValidation(() => templateKey(requireCallableData(request.data)));
+	return withCallableValidation(() => templateKey(requireCallableData(request.data)));
+}
+
+export async function requestedTemplate(request: Request): Promise<{ key: string; template: EmailTemplateSummary }> {
+	const key = requestedTemplateKey(request);
 	return { key, template: await loadTemplate(key) };
 }
 

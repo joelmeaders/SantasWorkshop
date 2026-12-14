@@ -1,64 +1,33 @@
 import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import type { DeleteEmailTemplateRequest } from '@santashop/models';
 import admin from '../firebase-admin';
-import {
-	deleteEmailTemplateHtml,
-	getEmailTemplateDocPath,
-	getEmailTemplateRevisionCollectionPath,
-	normalizeEmailTemplateKey,
-} from '../utility/email-templates';
-import { templateAdmin } from '../utility/email-template-requests';
+import { deleteEmailTemplateHtml, templateRef, templateRevisions, templateNameRef } from '../utility/email-templates';
+import { requestedTemplateKey } from '../utility/email-template-requests';
 
 export default async function callableDeleteEmailTemplate(
 	request: CallableRequest<DeleteEmailTemplateRequest>,
 ): Promise<void> {
-	templateAdmin(request);
-	const keyValue = request.data?.key;
-	if (typeof keyValue !== 'string' || !keyValue.trim()) {
-		throw new HttpsError('invalid-argument', 'Template key is required.');
-	}
+	const key = requestedTemplateKey(request);
+	const ref = templateRef(key);
+	const template = await ref.get();
+	if (!template.exists) throw new HttpsError('not-found', 'Email template not found.');
 
-	let key: string;
-	try {
-		key = normalizeEmailTemplateKey(keyValue);
-	} catch (error) {
-		throw new HttpsError(
-			'invalid-argument',
-			error instanceof Error ? error.message : 'Invalid template key.',
-		);
-	}
-
-	const db = admin.firestore();
-	const templateRef = db.doc(getEmailTemplateDocPath(key));
-	const templateSnapshot = await templateRef.get();
-	if (!templateSnapshot.exists) {
-		throw new HttpsError('not-found', 'Email template not found.');
-	}
-
-	const revisionsSnapshot = await db
-		.collection(getEmailTemplateRevisionCollectionPath(key))
-		.get();
-	await Promise.all(
-		revisionsSnapshot.docs.map(async (revision) => {
-			const data = revision.data() as { htmlStoragePath?: string };
-			if (data.htmlStoragePath) {
-				await deleteEmailTemplateHtml(data.htmlStoragePath).catch(
-					() => undefined,
-				);
-			}
-		}),
-	);
-
-	const batch = db.batch();
-	for (const revision of revisionsSnapshot.docs) {
-		batch.delete(revision.ref);
-	}
-	batch.delete(templateRef);
-	const awsTemplateName = templateSnapshot.data()?.['awsTemplateName'];
-	if (typeof awsTemplateName === 'string') {
-		const nameRef = db.doc('emailTemplateNames/' + awsTemplateName);
-		const nameSnapshot = await nameRef.get();
-		if (nameSnapshot.data()?.['templateKey'] === key) batch.delete(nameRef);
+	// A concurrent save or publish changes the parent. Reject the whole delete if it did.
+	const { docs } = await templateRevisions(key).get();
+	const batch = admin.firestore().batch();
+	for (const revision of docs) batch.delete(revision.ref);
+	batch.delete(ref, { lastUpdateTime: template.updateTime });
+	const name = template.data()?.['awsTemplateName'];
+	if (typeof name === 'string') {
+		const reservation = templateNameRef(name);
+		const owner = await reservation.get();
+		if (owner.data()?.['templateKey'] === key) batch.delete(reservation, { lastUpdateTime: owner.updateTime });
 	}
 	await batch.commit();
+
+	// These files belong to unique revision IDs. Never remove a draft still referenced in Firestore.
+	await Promise.allSettled(docs.map((revision) => {
+		const path = revision.data()['htmlStoragePath'];
+		return typeof path === 'string' && path ? deleteEmailTemplateHtml(path) : undefined;
+	}));
 }

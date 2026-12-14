@@ -1,3 +1,4 @@
+import type { CollectionReference, DocumentReference } from 'firebase-admin/firestore';
 import {
 	AWS_TEMPLATE_NAME_PATTERN, COLLECTION_SCHEMA, EMAIL_TEMPLATE_RUNTIME_FIELDS, TEMPLATE_KEY_PATTERN,
 	customerLanguageOrEnglish, getTemplateValue, interpolateTemplate, isCustomerLanguage, isEmailTemplateDeliveryProfile,
@@ -32,26 +33,19 @@ export interface ResolvedPublishedEmailTemplate {
 	fallbackReason?: string;
 }
 
-const EMAIL_TEMPLATE_STORAGE_ROOT = 'emailTemplates';
-
 export { isEmailTemplateDeliveryProfile };
 
-export const getEmailTemplateDocPath = (key: string): string =>
-	`${COLLECTION_SCHEMA.emailTemplates}/${key}`;
+export function templateRef(key: string): DocumentReference {
+	return admin.firestore().doc(COLLECTION_SCHEMA.emailTemplates + '/' + key);
+}
 
-export const getEmailTemplateRevisionCollectionPath = (key: string): string =>
-	`${getEmailTemplateDocPath(key)}/revisions`;
+export function templateRevisions(key: string): CollectionReference {
+	return admin.firestore().collection(templateRef(key).path + '/revisions');
+}
 
-export const getEmailTemplateRevisionDocPath = (
-	key: string,
-	revisionId: string,
-): string => `${getEmailTemplateRevisionCollectionPath(key)}/${revisionId}`;
-
-export const getEmailTemplateRevisionStoragePath = (
-	key: string,
-	revisionId: string,
-): string =>
-	`${EMAIL_TEMPLATE_STORAGE_ROOT}/${key}/revisions/${revisionId}.html`;
+export function templateNameRef(name: string): DocumentReference {
+	return admin.firestore().doc('emailTemplateNames/' + name);
+}
 
 export const normalizeEmailTemplateKey = (value: string): string => {
 	const normalized = value.trim().toLowerCase();
@@ -260,20 +254,9 @@ export const listEmailTemplateSummaries = async (): Promise<
 		);
 };
 
-export const getEmailTemplateSummary = async (
-	key: string,
-): Promise<EmailTemplateSummary | undefined> => {
-	const snapshot = await admin
-		.firestore()
-		.doc(getEmailTemplateDocPath(key))
-		.get();
-
-	if (!snapshot.exists) {
-		return undefined;
-	}
-
-	return snapshot.data() as EmailTemplateSummary;
-};
+export async function getEmailTemplateSummary(key: string): Promise<EmailTemplateSummary | undefined> {
+	return (await templateRef(key).get()).data() as EmailTemplateSummary | undefined;
+}
 
 export const listEmailTemplateSummariesByDeliveryProfile = async (
 	deliveryProfile: EmailTemplateDeliveryProfile,
@@ -285,34 +268,14 @@ export const listEmailTemplateSummariesByDeliveryProfile = async (
 		.sort(newestPublicationFirst);
 };
 
-export const listEmailTemplateRevisions = async (
-	key: string,
-): Promise<EmailTemplateRevision[]> => {
-	const snapshot = await admin
-		.firestore()
-		.collection(getEmailTemplateRevisionCollectionPath(key))
-		.get();
+export async function listEmailTemplateRevisions(key: string): Promise<EmailTemplateRevision[]> {
+	const { docs } = await templateRevisions(key).get();
+	return docs.map((doc) => doc.data() as EmailTemplateRevision).sort((a, b) => b.revisionNumber - a.revisionNumber);
+}
 
-	return snapshot.docs
-		.map((doc) => doc.data() as EmailTemplateRevision)
-		.sort((left, right) => right.revisionNumber - left.revisionNumber);
-};
-
-export const getEmailTemplateRevision = async (
-	key: string,
-	revisionId: string,
-): Promise<EmailTemplateRevision | undefined> => {
-	const snapshot = await admin
-		.firestore()
-		.doc(getEmailTemplateRevisionDocPath(key, revisionId))
-		.get();
-
-	if (!snapshot.exists) {
-		return undefined;
-	}
-
-	return snapshot.data() as EmailTemplateRevision;
-};
+export async function getEmailTemplateRevision(key: string, revisionId: string): Promise<EmailTemplateRevision | undefined> {
+	return (await templateRevisions(key).doc(revisionId).get()).data() as EmailTemplateRevision | undefined;
+}
 
 const ensureMetaCharset = (html: string): string => {
 	if (/<meta\s+charset\s*=\s*["']?utf-8/i.test(html)) {

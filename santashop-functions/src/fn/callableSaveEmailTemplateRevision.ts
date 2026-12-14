@@ -4,8 +4,8 @@ import type {
 } from '@santashop/models';
 import admin from '../firebase-admin';
 import {
-	deleteEmailTemplateHtml, getEmailTemplateDocPath, getEmailTemplateRevisionCollectionPath,
-	getEmailTemplateRevisionStoragePath, normalizeAwsTemplateName, normalizeEmailLanguage, writeEmailTemplateHtml,
+	templateRef, templateRevisions, templateNameRef, deleteEmailTemplateHtml,
+	normalizeAwsTemplateName, normalizeEmailLanguage, writeEmailTemplateHtml,
 } from '../utility/email-templates';
 import {
 	requireCallableData, requireOptionalTrimmedString, requireTrimmedString, withCallableValidation,
@@ -59,9 +59,9 @@ export default async function callableSaveEmailTemplateRevision(
 	const draft = readDraft(request.data);
 	const { key, awsTemplateName, displayName, html, description, notes } = draft;
 	const db = admin.firestore();
-	const templateRef = db.doc(getEmailTemplateDocPath(key));
-	const revisionRef = db.collection(getEmailTemplateRevisionCollectionPath(key)).doc();
-	const storagePath = getEmailTemplateRevisionStoragePath(key, revisionRef.id);
+	const ref = templateRef(key);
+	const revisionRef = templateRevisions(key).doc();
+	const storagePath = revisionRef.path + '.html';
 	try {
 		await writeEmailTemplateHtml(storagePath, html);
 		const matches = await db.collection('emailTemplates').where('awsTemplateName', '==', awsTemplateName).get();
@@ -69,9 +69,9 @@ export default async function callableSaveEmailTemplateRevision(
 
 		const now = new Date();
 		// Reserve the SES name atomically, including concurrent draft creation.
-		const nameRef = db.doc('emailTemplateNames/' + awsTemplateName);
+		const nameRef = templateNameRef(awsTemplateName);
 		const result = await db.runTransaction(async (transaction) => {
-			const snapshot = await transaction.get(templateRef);
+			const snapshot = await transaction.get(ref);
 			const name = await transaction.get(nameRef);
 			if (name.exists && name.data()?.['templateKey'] !== key) throw nameConflict();
 			const previous = snapshot.exists ? snapshot.data() as EmailTemplateSummary : undefined;
@@ -107,7 +107,7 @@ export default async function callableSaveEmailTemplateRevision(
 			};
 			transaction.set(nameRef, { templateKey: key });
 			transaction.set(revisionRef, revision);
-			transaction.set(templateRef, template);
+			transaction.set(ref, template);
 			return { revision, template };
 		});
 		return { ...result, html };

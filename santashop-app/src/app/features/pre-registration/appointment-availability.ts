@@ -1,7 +1,9 @@
 import { computed, type Signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { getZonedDateKey, groupByDay, type DateTimeSlot } from '@santashop/models';
-import { interval, map } from 'rxjs';
+import { getZonedDateKey, groupByDay, hasSlotCapacity, type DateTimeSlot } from '@santashop/models';
+import { interval, map, share } from 'rxjs';
+
+const bookingClock = interval(1000).pipe(map(() => Date.now()), share());
 
 interface AppointmentDay {
 	key: string;
@@ -21,9 +23,9 @@ export function availableAppointments(source: Signal<DateTimeSlot[] | null | und
 	slots: Signal<DateTimeSlot[]>;
 	days: Signal<AppointmentDay[]>;
 } {
-	const now = toSignal(interval(1000).pipe(map(() => Date.now())), { initialValue: Date.now() });
+	const now = toSignal(bookingClock, { initialValue: Date.now() });
 	const slots = computed(() => (source() ?? []).filter((slot) =>
-		isUpcoming(slot, now()) && remainingCapacity(slot) > 0,
+		isUpcoming(slot, now()) && hasSlotCapacity(slot),
 	));
 	const days = computed(() => {
 		const groups = groupByDay(slots(), (slot) => getZonedDateKey(slot.dateTime));

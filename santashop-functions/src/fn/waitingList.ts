@@ -2,7 +2,7 @@ import type { Transaction } from 'firebase-admin/firestore';
 import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import admin from '../firebase-admin';
 import {
-	COLLECTION_SCHEMA, WAITING_LIST_SOURCES, type Registration, type WaitingListSettings,
+	COLLECTION_SCHEMA, WAITING_LIST_SOURCES, hasSlotCapacity, waitingListState, type DateTimeSlot, type Registration, type WaitingListSettings,
 	type WaitingListSource, type WaitingListState,
 } from '../models';
 import { getBookingNow } from '../utility/booking-clock';
@@ -14,17 +14,9 @@ import { mutateRegistration, mutationRequest } from './registrationMutation';
 
 export const waitingListEligibility = (
 	registration: Registration | undefined, settings: WaitingListSettings, hasCapacity: boolean,
-): WaitingListState => {
-	const state = (reason: WaitingListState['reason']): WaitingListState => ({
-		reason, active: reason === 'joined', canJoin: reason === 'eligible',
-	});
-	if (!registration || registration.programYear !== PROGRAM_YEAR) return state('account-unavailable');
-	if (registration.registrationSubmittedOn || registration.hasCheckedIn) return state('registered');
-	if (registration.dateTimeSlot) return state('appointment-selected');
-	if (registration.waitingList?.active) return state('joined');
-	if (!settings.joiningEnabled) return state('disabled');
-	return state(hasCapacity ? 'capacity-available' : 'eligible');
-};
+): WaitingListState => waitingListState(
+	registration?.programYear === PROGRAM_YEAR ? registration : undefined, settings, hasCapacity,
+);
 
 /** Only read schedule pages. A join transaction also guards against concurrent slot edits. */
 export async function hasWaitingListCapacity(now: Date, transaction?: Transaction): Promise<boolean> {
@@ -37,10 +29,7 @@ export async function hasWaitingListCapacity(now: Date, transaction?: Transactio
 	let query = base;
 	for (;;) {
 		const page = transaction ? await transaction.get(query) : await query.get();
-		for (const doc of page.docs) {
-			const { maxSlots, slotsReserved } = doc.data();
-			if (Number.isFinite(maxSlots) && (slotsReserved ?? 0) < maxSlots) return true;
-		}
+		if (page.docs.some((doc) => hasSlotCapacity(doc.data() as DateTimeSlot))) return true;
 		if (page.size < 50) return false;
 		query = base.startAfter(page.docs[page.docs.length - 1]);
 	}

@@ -1,4 +1,4 @@
-import { COLLECTION_SCHEMA, type DateTimeSlot } from '@santashop/models';
+import { COLLECTION_SCHEMA, hasSlotCapacity, type DateTimeSlot } from '@santashop/models';
 import { where } from 'firebase/firestore';
 import { map, type Observable } from 'rxjs';
 import { timestampToDate } from '../helpers/date-time';
@@ -14,7 +14,7 @@ export function watchAppointmentSlots(
 	return repo.collection<DateTimeSlot>(COLLECTION_SCHEMA.dateTimeSlots)
 		.readMany(constraints, 'id')
 		.pipe(map((slots) => slots
-			.filter((slot) => scope !== 'open' || (slot.slotsReserved ?? 0) < slot.maxSlots)
+			.filter((slot) => scope !== 'open' || hasSlotCapacity(slot))
 			.map((slot) => ({ ...slot, dateTime: timestampToDate(slot.dateTime) }))
 			.sort((a, b) => a.dateTime.valueOf() - b.dateTime.valueOf()),
 		));

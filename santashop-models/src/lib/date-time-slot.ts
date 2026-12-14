@@ -13,3 +13,7 @@ export interface DateTimeSlot {
 
 	lastUpdated?: Date;
 }
+
+export function hasSlotCapacity({ maxSlots, slotsReserved }: Pick<DateTimeSlot, 'maxSlots' | 'slotsReserved'>): boolean {
+	return Number.isFinite(maxSlots) && (slotsReserved ?? 0) < maxSlots;
+}

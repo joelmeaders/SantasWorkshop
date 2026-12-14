@@ -32,8 +32,7 @@ import {
 } from '@ionic/angular/standalone';
 import { Observable, map, of, switchMap, distinctUntilChanged } from 'rxjs';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
-import type { DateTimeSlot } from '@santashop/models';
-import { groupByDay, createZonedDate, getZonedDateKey } from '@santashop/models';
+import { type DateTimeSlot, groupByDay, createZonedDate, getZonedDateKey, hasSlotCapacity } from '@santashop/models';
 
 @Component({
 	selector: 'admin-date-time-modal',
@@ -76,12 +75,7 @@ export class DateTimeModalComponent {
 	public readonly selectedSlot = signal<DateTimeSlot | undefined>(undefined);
 	private readonly slotsStream$ = toObservable(this.slotsInput).pipe(
 		switchMap((slots) => slots),
-		map((slots: DateTimeSlot[]) =>
-			slots.filter(
-				(slot) =>
-					slot.enabled && (slot.slotsReserved ?? 0) < slot.maxSlots,
-			),
-		),
+		map((slots) => slots.filter((slot) => slot.enabled && hasSlotCapacity(slot))),
 		distinctUntilChanged(
 			(prev, curr) => JSON.stringify(prev) === JSON.stringify(curr),
 		),

@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { AppStateService, AuthService } from '@santashop/core/customer';
 import { TranslateService } from '@ngx-translate/core';
-import { BehaviorSubject } from 'rxjs';
+import { BehaviorSubject, of } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { OperationalNoticeComponent } from './operational-notice.component';
 
@@ -25,7 +25,7 @@ describe('OperationalNoticeComponent', () => {
 					provide: AuthService,
 					useValue: { currentUser$: new BehaviorSubject(null) },
 				},
-				{ provide: AppStateService, useValue: { messageDoc$ } },
+				{ provide: AppStateService, useValue: { messageDoc$, waitingListSettings$: of({ joiningEnabled: false, emailSendingEnabled: false }) } },
 				{
 					provide: TranslateService,
 					useValue: {

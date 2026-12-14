@@ -14,7 +14,6 @@ import { AppStateService,
 } from '@santashop/core/customer';
 import { ReactiveFormsModule } from '@angular/forms';
 import { defaultWaitingListSettings } from '@santashop/models';
-import { of } from 'rxjs';
 import { WaitingListComponent } from '../waiting-list/waiting-list.component';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { IonButton, IonContent,
@@ -52,7 +51,7 @@ export class OperationalNoticeComponent {
 		initialValue: null,
 	});
 	public readonly waitingListSettings = toSignal(
-		this.appState.waitingListSettings$ ?? of(defaultWaitingListSettings()),
+		this.appState.waitingListSettings$,
 		{ initialValue: defaultWaitingListSettings() },
 	);
 	public readonly signInForm = newAuthForm();

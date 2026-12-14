@@ -29,4 +29,6 @@ export * from './lib/language';
 export * from './lib/waiting-list';
 export * from './lib/shopper-access';
 
+export * from './lib/email-address';
+export * from './lib/registration-review';
 export * from './lib/registration-review-reasons';

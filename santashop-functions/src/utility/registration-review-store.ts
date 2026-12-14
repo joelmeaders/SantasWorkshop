@@ -5,10 +5,7 @@ import {
 	type Firestore,
 } from 'firebase-admin/firestore';
 import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
-import {
-	CallableValidationError,
-	requireEmailAddress,
-} from './callable-validation';
+import { normalizeReviewSearch, type ReviewListRequest } from '../models';
 import { requireRegistrationReviewAccess } from './capabilities';
 import {
 	changeRegistrationReviewStatus,
@@ -33,15 +30,7 @@ type StoredCase = ReviewCase & {
 	searchReferences: readonly string[];
 };
 
-type ReviewScope = 'open' | 'resolved' | 'all';
-
-export type ReviewQueueRequest = {
-	scope?: ReviewScope;
-	limit?: number;
-	after?: string;
-	search?: string;
-	searchMode?: 'exact' | 'email-prefix';
-};
+export type ReviewQueueRequest = Partial<ReviewListRequest>;
 
 export function getRegistrationReviewSeason(
 	db: Firestore,
@@ -111,46 +100,19 @@ function parseQueueSearch(value: unknown, mode: unknown): QueueSearch | null {
 			'Choose a valid registration review search mode.',
 		);
 	}
+	const search = typeof value === 'string' ? normalizeReviewSearch(value, mode) : null;
 	if (mode === 'email-prefix') {
-		const prefix =
-			typeof value === 'string' ? value.trim().toLowerCase() : '';
-		if (
-			prefix.length < 3 ||
-			prefix.length > 254 ||
-			!/^[a-z0-9][a-z0-9._+@-]*$/u.test(prefix) ||
-			prefix.indexOf('@') !== prefix.lastIndexOf('@')
-		) {
-			throw new HttpsError(
-				'invalid-argument',
-				'Enter at least three characters from the start of the shopper email.',
-			);
-		}
-		return { type: 'email-prefix', value: prefix };
+		if (!search) throw new HttpsError('invalid-argument',
+			'Enter at least three characters from the start of the shopper email.');
+		return { type: mode, value: search };
 	}
-
-	if (value === undefined) return null;
-	if (typeof value === 'string') {
-		const search = value.trim();
-		if (!search) return null;
-		if (search.includes('@')) {
-			try {
-				return { type: 'email', value: requireEmailAddress(search) };
-			} catch (error: unknown) {
-				if (!(error instanceof CallableValidationError)) throw error;
-				throw new HttpsError(
-					'invalid-argument',
-					'Enter a complete shopper email address.',
-				);
-			}
-		}
-		if (search.length <= 80 && /^[A-Za-z0-9_-]+$/u.test(search)) {
-			return { type: 'reference', value: search };
-		}
+	if (value === undefined || search === '') return null;
+	if (!search) {
+		throw new HttpsError('invalid-argument', typeof value === 'string' && value.includes('@')
+			? 'Enter a complete shopper email address.'
+			: 'Enter a complete shopper email, case reference, or registration reference.');
 	}
-	throw new HttpsError(
-		'invalid-argument',
-		'Enter a complete shopper email, case reference, or registration reference.',
-	);
+	return { type: search.includes('@') ? 'email' : 'reference', value: search };
 }
 
 async function shopperRegistrationReferences(

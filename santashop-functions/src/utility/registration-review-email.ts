@@ -1,21 +1,10 @@
+import { REGISTRATION_REVIEW_REASON_CODES, type ReviewMutationAction } from '../models';
 import { escapeEmailHtml } from './email-links';
 
 export const REVIEW_REPLY_TO = 'president@denversantaclausshop.org';
 
-export const reviewEmailActions = [
-	'contact',
-	'editChild',
-	'removeChild',
-	'restoreChild',
-	'disable',
-	'enable',
-	'cancel',
-	'reinstate',
-	'blacklist',
-	'unblacklist',
-] as const;
-
-export type ReviewEmailAction = (typeof reviewEmailActions)[number];
+export const reviewEmailActions = Object.keys(REGISTRATION_REVIEW_REASON_CODES) as ReviewMutationAction[];
+export type ReviewEmailAction = ReviewMutationAction;
 type Language = 'en' | 'es';
 
 const english: Record<ReviewEmailAction, readonly [string, string]> = {

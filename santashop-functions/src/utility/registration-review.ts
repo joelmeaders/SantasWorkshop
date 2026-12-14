@@ -1,4 +1,10 @@
 import { createHash, createHmac } from 'node:crypto';
+import {
+	reviewNoteMaxLength, reviewTiers, type ReviewCaseEvent, type ReviewMatchTier as ReviewTier,
+	type ReviewQueueStatus as ReviewStatus, type ReviewQueueSummary,
+} from '../models';
+
+export { reviewNoteMaxLength as REGISTRATION_REVIEW_NOTE_MAX_LENGTH, reviewTiers, type ReviewStatus };
 
 type ChildIdentity = {
 	firstName: string;
@@ -31,58 +37,8 @@ export type PreparedRegistration = Pick<
 	zip: string;
 };
 
-export const reviewTiers = [
-	'strict',
-	'balanced',
-	'broader',
-	'partial-roster',
-] as const;
-type ReviewTier = (typeof reviewTiers)[number];
-
-type MatchEvidence = {
-	firstNameMatches: number;
-	exactDateMatches: number;
-	fullNameMatches: number;
-	dobConflicts: number;
-	missingDobComparisons: number;
-	sameAdultName: boolean;
-	reliableContact: boolean;
-	sameZip: boolean;
-	rosterSizes: readonly [number, number];
-};
-
-export type ReviewStatus =
-	'new' | 'pending-shopper-response' | 'hold' | 'resolved';
-
-type ReviewEvent =
-	| { type: 'flagged'; at: string }
-	| {
-			type: 'action-taken';
-			at: string;
-			actorUid: string;
-			action: string;
-			registrationId: string;
-	  }
-	| {
-			type: 'status-changed';
-			at: string;
-			actorUid: string;
-			from: ReviewStatus;
-			to: ReviewStatus;
-	  };
-
-export type ReviewCase = {
-	id: string;
-	season: number;
-	registrations: readonly [string, string];
-	tier: ReviewTier;
-	evidence: MatchEvidence;
-	status: ReviewStatus;
-	lastActionAt: string;
-	history: readonly ReviewEvent[];
-};
-
-export const REGISTRATION_REVIEW_NOTE_MAX_LENGTH = 1000;
+type MatchEvidence = ReviewQueueSummary['evidence'];
+export type ReviewCase = ReviewQueueSummary & { history: readonly ReviewCaseEvent[] };
 
 export type ReviewNote = {
 	id: string;
@@ -94,7 +50,7 @@ export type ReviewNote = {
 export function normalizeRegistrationReviewNote(value: unknown): string | null {
 	if (typeof value !== 'string') return null;
 	const text = value.replace(/\r\n?/gu, '\n').trim();
-	return text.length <= REGISTRATION_REVIEW_NOTE_MAX_LENGTH &&
+	return text.length <= reviewNoteMaxLength &&
 		/[\p{L}\p{N}\p{S}]/u.test(text) &&
 		!/(?![\n\t])\p{Cc}/u.test(text)
 		? text

@@ -1,5 +1,6 @@
-import { InjectionToken } from '@angular/core';
-import type { Observable } from 'rxjs';
+import { DestroyRef, InjectionToken, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { defer, finalize, take, type Observable, type Subscription } from 'rxjs';
 import type {
 	ReviewCase, ReviewCaseChild, ReviewCaseResponse, ReviewListRequest, ReviewMutationRequest,
 	ReviewMutationResult, ReviewNote, ReviewNoteRequest, ReviewQueuePage, ReviewStatusRequest,
@@ -38,3 +39,22 @@ export const REGISTRATION_REVIEW_READER =
 	new InjectionToken<RegistrationReviewReader>('Registration review reader');
 
 export { canManageRegistrationReviewToken as canReadRegistrationReview, type StaffClaims as ReviewClaims } from '@santashop/models';
+
+// Leaving a case detaches its receipts, including when the same case is reopened.
+export class ReviewWrite {
+	private readonly destroyRef = inject(DestroyRef);
+	private receipt?: Subscription;
+	public readonly pending = signal(false);
+
+	public run<T>(request: () => Observable<T>, next: (result: T) => void, error: (reason: unknown) => void): void {
+		if (this.pending()) return;
+		this.pending.set(true);
+		this.receipt = defer(request).pipe(
+			take(1), takeUntilDestroyed(this.destroyRef), finalize(() => this.pending.set(false)),
+		).subscribe({ next, error });
+	}
+
+	public reset(): void {
+		this.receipt?.unsubscribe();
+	}
+}

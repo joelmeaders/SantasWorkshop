@@ -24,7 +24,7 @@
 				</header>
 				<p class="case-reference">{{ 'Registration ID' | adminText }}: {{ record.id }}</p>
 				@if (entry.states.length) {
-					<ul class="record-states" aria-label="Registration status">
+					<ul class="record-states" [attr.aria-label]="'Registration status' | adminText">
 						@for (state of entry.states; track state) {
 							<li>{{ state | adminText }}</li>
 						}
@@ -34,9 +34,9 @@
 					<dt>{{ 'Email' | adminText }}</dt>
 					<dd>{{ record.email }}</dd>
 					<dt>{{ 'Appointment' | adminText }}</dt>
-					<dd>{{ formatAppointment(record.appointment) }}</dd>
+					<dd>{{ language.eventTime(record.appointment, 'appointment') }}</dd>
 					<dt>{{ 'Submitted' | adminText }}</dt>
-					<dd>{{ formatTime(record.submitted ?? '') | adminText }}</dd>
+					<dd>{{ language.eventTime(record.submitted) }}</dd>
 				</dl>
 				<h4 class="roster-heading">{{ 'Children on this registration' | adminText }}</h4>
 				<ul class="roster">

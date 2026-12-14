@@ -1,10 +1,14 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { parseCalendarDate } from '@santashop/models';
+import { EVENT_TIME_ZONE, parseCalendarDate } from '@santashop/models';
 import { TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { readPreference, savePreference } from '@santashop/core/admin';
 
 export type AdminLanguage = 'en' | 'es';
+
+export function eventDateTime(locale: string): Intl.DateTimeFormat {
+	return new Intl.DateTimeFormat(locale, { timeZone: EVENT_TIME_ZONE, dateStyle: 'medium', timeStyle: 'short' });
+}
 
 @Injectable({ providedIn: 'root' })
 export class AdminLanguageService {
@@ -12,6 +16,7 @@ export class AdminLanguageService {
 	public readonly language = signal<AdminLanguage>('en');
 	public readonly locale = computed(() => this.language() === 'es' ? 'es-US' : 'en-US');
 	public readonly numberFormat = computed(() => new Intl.NumberFormat(this.locale()));
+	public readonly eventDateTime = computed(() => eventDateTime(this.locale()));
 	private readonly calendar = computed(() => new Intl.DateTimeFormat(this.locale(), {
 		dateStyle: 'medium', timeZone: 'UTC',
 	}));
@@ -74,6 +79,13 @@ export class AdminLanguageService {
 
 	public source(value: string): string {
 		return this.sources.get(value) ?? value;
+	}
+
+	public eventTime(value?: string, kind: 'timestamp' | 'appointment' = 'timestamp'): string {
+		// Older appointments contain the original display label instead of a timestamp.
+		if (kind === 'appointment' && value && !/^\d{4}-\d{2}-\d{2}T/u.test(value)) return value;
+		const time = Date.parse(value ?? '');
+		return Number.isFinite(time) ? this.eventDateTime().format(time) + ' MT' : this.text('Not available');
 	}
 
 	public calendarDate(key: string): string {

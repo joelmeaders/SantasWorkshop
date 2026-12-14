@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed } from '@angular/core';
+import { eventDateTime } from '../../../../shared/preferences/admin-language.service';
 import { reportLabel, reportDate, type ReportCell } from '../../../../shared/helpers/report-export';
 import { AnnualReport, reportImports } from '../annual-report';
 import { chartHour, chartTotal, reportColors, reportLabels, sortByCount, totalCount } from '../report-chart';
@@ -110,15 +111,12 @@ export class RegistrationPage extends AnnualReport {
 		'Total', totalCount(this.zipCodes()), this.zipCodes().reduce((sum, row) => sum + row.childCount, 0),
 	]);
 
-	private appointments(locale: string): ReportCell[][] {
-		const formatter = new Intl.DateTimeFormat(locale, {
-			timeZone: EVENT_TIME_ZONE, dateStyle: 'medium', timeStyle: 'short',
-		});
+	private appointments(formatter: Intl.DateTimeFormat): ReportCell[][] {
 		return this.familiesBySlots().map((row) => [formatter.format(row.date), row.count]);
 	}
 
-	public readonly appointmentRows = computed(() => this.appointments('en-US'));
-	public readonly appointmentDisplayRows = computed(() => this.appointments(this.language.locale()));
+	public readonly appointmentRows = computed(() => this.appointments(eventDateTime('en-US')));
+	public readonly appointmentDisplayRows = computed(() => this.appointments(this.language.eventDateTime()));
 	public readonly appointmentTotals = computed(() => ['Total', totalCount(this.familiesBySlots())]);
 
 	public readonly registrationExportContext = computed(() =>

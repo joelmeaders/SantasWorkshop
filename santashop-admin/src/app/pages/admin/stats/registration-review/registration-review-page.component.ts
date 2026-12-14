@@ -1,14 +1,15 @@
+import { AdminLanguageService } from '../../../../shared/preferences/admin-language.service';
 import {
-	ChangeDetectionStrategy, DestroyRef, Component, ElementRef, computed, inject,
-	input, signal, viewChild, type Signal, type WritableSignal,
+	ChangeDetectionStrategy, Component, ElementRef, computed, inject,
+	input, signal, viewChild, type Signal,
 } from '@angular/core';
-import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
-import { catchError, defer, finalize, map, of, startWith, switchMap, take, type Observable } from 'rxjs';
-import { RegistrationReviewComparisonComponent, formatTime } from './registration-review-comparison.component';
+import { toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { catchError, defer, map, of, startWith, switchMap, type Observable } from 'rxjs';
+import { RegistrationReviewComparisonComponent } from './registration-review-comparison.component';
 import { reviewActionLabels } from './registration-review-tools.component';
 import { AdminTextPipe } from '../../../../shared/preferences/admin-text.pipe';
 import {
-	REGISTRATION_REVIEW_READER, canReadRegistrationReview, normalizeReviewNote,
+	REGISTRATION_REVIEW_READER, ReviewWrite, canReadRegistrationReview, normalizeReviewNote,
 	normalizeReviewSearch, reviewNoteMaxLength, reviewStatuses, type ReviewNoteRequest, reviewSearchMaxLength,
 	type ReviewCaseDetail, type ReviewClaims,
 	type ReviewQueuePage, type ReviewQueueScope, type ReviewQueueStatus, type ReviewSearchMode,
@@ -63,7 +64,7 @@ export class RegistrationReviewPageComponent {
 		{ title: 'Compare registrations', text: 'Check the children’s names and birth dates on both registrations.' },
 		{ title: 'Record the outcome', text: 'Leave a staff note and update the review status. If you’re unsure, put the case on hold.' },
 	];
-	protected readonly formatTime = formatTime;
+	protected readonly language = inject(AdminLanguageService);
 	public readonly labels = labels;
 	public readonly actionLabels = reviewActionLabels;
 	public readonly statusOptions = reviewStatuses;
@@ -85,7 +86,11 @@ export class RegistrationReviewPageComponent {
 	private readonly queueTitle = viewChild<ElementRef<HTMLElement>>('queueTitle');
 	public readonly finishNoteFirst = computed(() => {
 		const status = this.statusDraft();
-		return !!status && this.leavesScope(status) && !!this.note().trim();
+		return !!status && this.leavesScope(status) && (this.noteSaving() || !!this.note().trim());
+	});
+	protected readonly movingCase = computed(() => {
+		const status = this.statusDraft();
+		return this.statusSaving() && !!status && this.leavesScope(status);
 	});
 	public readonly searchDraft = signal('');
 	public readonly searchError = signal(false);
@@ -98,16 +103,17 @@ export class RegistrationReviewPageComponent {
 	private readonly listAttempt = signal(0);
 	private readonly detailAttempt = signal(0);
 	public readonly selectedId = signal<string | undefined>(undefined);
-	private readonly destroyRef = inject(DestroyRef);
+	private readonly addNote = new ReviewWrite();
+	private readonly changeStatus = new ReviewWrite();
 	public readonly notesWritable = computed(() => this.available() && !!this.reader?.appendNote);
 	public readonly noteMaxLength = reviewNoteMaxLength;
 	public readonly note = signal('');
 	private noteIntent: ReviewNoteRequest | null = null;
 	public readonly statusWritable = computed(() => this.available() && !!this.reader?.setStatus);
-	public readonly statusSaving = signal(false);
+	public readonly statusSaving = this.changeStatus.pending;
 	public readonly statusError = signal(false);
 	public readonly feedback = signal('');
-	public readonly noteSaving = signal(false);
+	public readonly noteSaving = this.addNote.pending;
 	public readonly noteError = signal(false);
 	private readonly noteText = computed(() => normalizeReviewNote(this.note()));
 	public readonly noteValid = computed(() => this.noteText() !== null);
@@ -181,7 +187,7 @@ export class RegistrationReviewPageComponent {
 
 	private resetQueue(trail: readonly string[] = []): void {
 		this.selectedId.set(undefined);
-		this.clearNote();
+		this.resetCase();
 		this.cursorTrail.set(trail);
 	}
 
@@ -197,7 +203,7 @@ export class RegistrationReviewPageComponent {
 	}
 
 	public open(id: string): void {
-		if (id !== this.selectedId()) this.clearNote();
+		if (id !== this.selectedId()) this.resetCase();
 		this.selectedId.set(id);
 	}
 
@@ -209,41 +215,27 @@ export class RegistrationReviewPageComponent {
 		this.detailAttempt.update((current) => current + 1);
 	}
 
-	// Only the case that initiated a write may receive its feedback.
-	private save(
-		id: string, pending: WritableSignal<boolean>, failed: WritableSignal<boolean>,
-		command: () => Observable<unknown>, done: () => void,
-	): void {
-		failed.set(false);
-		pending.set(true);
-		const current = (): boolean => id === this.selectedId() && this.available();
-		defer(command).pipe(
-			take(1),
-			takeUntilDestroyed(this.destroyRef),
-			finalize(() => pending.set(false)),
-		).subscribe({
-			next: () => { if (current()) done(); },
-			error: () => { if (current()) failed.set(true); },
-		});
-	}
-
 	public appendNote(): void {
 		const reader = this.reader;
 		const id = this.selectedId();
 		const text = this.noteText();
-		if (!id || !text || !reader?.appendNote || !this.notesWritable() || this.noteSaving()) return;
+		if (!id || !text || !reader?.appendNote || !this.notesWritable() || this.noteSaving() || this.movingCase()) return;
 
 		const previous = this.noteIntent;
 		const intent = previous?.id === id && previous.text === text
 			? previous : { id, text, noteId: crypto.randomUUID() };
 		this.noteIntent = intent;
-		this.save(id, this.noteSaving, this.noteError,
+		const draft = this.note();
+		this.noteError.set(false);
+		this.addNote.run(
 			() => reader.appendNote?.(intent) ?? of(),
 			() => {
-				this.note.set('');
+				if (!this.available()) return;
+				if (this.note() === draft) this.note.set('');
 				this.noteIntent = null;
 				this.retryDetail();
 			},
+			() => this.noteError.set(this.available()),
 		);
 	}
 
@@ -261,11 +253,13 @@ export class RegistrationReviewPageComponent {
 		if (this.statusSaving() || this.finishNoteFirst() || current.state !== 'ready') return;
 		if (current.value.id !== id || current.value.status === status) return;
 
-		this.save(id, this.statusSaving, this.statusError,
+		this.statusError.set(false);
+		this.changeStatus.run(
 			() => reader.setStatus?.({ id, status }) ?? of(),
 			() => {
+				if (!this.available()) return;
 				this.statusDraft.set(null);
-				if (this.leavesScope(status)) {
+				if (this.leavesScope(status) && !this.note().trim()) {
 					this.resetQueue();
 					this.queueTitle()?.nativeElement.focus();
 				}
@@ -273,6 +267,7 @@ export class RegistrationReviewPageComponent {
 					? 'Review resolved. Find this case under Resolved or All.'
 					: 'Review status updated.');
 			},
+			() => this.statusError.set(this.available()),
 		);
 	}
 
@@ -286,7 +281,9 @@ export class RegistrationReviewPageComponent {
 		return this.scope() === (status === 'resolved' ? 'open' : 'resolved');
 	}
 
-	private clearNote(): void {
+	private resetCase(): void {
+		this.changeStatus.reset();
+		this.addNote.reset();
 		this.statusDraft.set(null);
 		this.noteIntent = null;
 		this.feedback.set('');

@@ -174,6 +174,24 @@ describe('RegistrationReviewToolsComponent', () => {
 		expect(component.error()).toContain('reload the case');
 	});
 
+	it.each(['case', 'shopper', 'access'])('discards late action feedback after changing %s', (change) => {
+		const response = new Subject<ReviewMutationResult>();
+		performAction.mockReturnValue(response);
+		const updated = vi.fn();
+		component.updated.subscribe(updated);
+		component.open(component.steps()[0]);
+		component.reason.set('verify-registration');
+		component.confirm(new Event('submit'));
+		expect(performAction).toHaveBeenCalledOnce();
+		if (change === 'case') fixture.setInput('caseId', 'NEXT');
+		if (change === 'shopper') fixture.setInput('record', { ...record, id: 'NEXT' });
+		if (change === 'access') fixture.setInput('claims', { roles: ['admin'] });
+		response.next({ action: 'contact', registrationId: record.id, notification: 'queued' });
+		expect(component.pending()).toBe(false);
+		expect(component.prompt()).toBeNull();
+		expect(updated).not.toHaveBeenCalled();
+	});
+
 	it('rejects a stale selection before sending and retains the mutation ID for an identical retry', () => {
 		performAction
 			.mockReturnValueOnce(

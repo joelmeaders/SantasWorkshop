@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { AdminLanguageService } from '../../../../shared/preferences/admin-language.service';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 import { AdminTextPipe } from '../../../../shared/preferences/admin-text.pipe';
 import { RegistrationReviewToolsComponent } from './registration-review-tools.component';
 import {
@@ -19,24 +20,8 @@ function registrationStates(record: ReviewCaseRegistration): string[] {
 	return states;
 }
 
-const mountainTime = new Intl.DateTimeFormat('en-US', {
-	dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Denver',
-});
-
 export function includedChildCount(children: readonly ReviewCaseChild[]): number {
 	return children.filter((child) => !isRemoved(child)).length;
-}
-
-export function formatAppointment(value: string): string {
-	if (!value) return 'Not available';
-	return /^\d{4}-\d{2}-\d{2}T/u.test(value)
-		? formatTime(value)
-		: value;
-}
-
-export function formatTime(iso: string): string {
-	const time = new Date(iso);
-	return Number.isFinite(time.getTime()) ? mountainTime.format(time) + ' MT' : 'Not available';
 }
 
 export function compareRegistrations({ registrations, records }: ReviewCaseDetail): {
@@ -69,8 +54,7 @@ export class RegistrationReviewComparisonComponent {
 	public readonly updated = output<string>();
 	protected readonly isRemoved = isRemoved;
 	protected readonly includedChildCount = includedChildCount;
-	protected readonly formatAppointment = formatAppointment;
-	protected readonly formatTime = formatTime;
+	protected readonly language = inject(AdminLanguageService);
 
 	protected readonly comparisonRecords = computed(() => compareRegistrations(this.review()));
 }

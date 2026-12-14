@@ -6,7 +6,7 @@
 	@if (!available()) {
 		<p>{{ 'Registration review is unavailable.' | adminText }}</p>
 	} @else {
-		<ol class="review-steps" aria-label="How to review a case">
+		<ol class="review-steps" [attr.aria-label]="'How to review a case' | adminText">
 			@for (step of steps; track step.title) {
 				<li><strong>{{ step.title | adminText }}</strong><span>{{ step.text | adminText }}</span></li>
 			}
@@ -14,7 +14,7 @@
 		<div class="review-layout">
 			<section class="panel queue-panel" aria-labelledby="queue-title">
 				<h2 id="queue-title" tabindex="-1" #queueTitle>{{ 'Find a case' | adminText }}</h2>
-				<div role="group" aria-label="Case filter">
+				<div role="group" [attr.aria-label]="'Case filter' | adminText">
 					@for (filter of scopes; track filter.id) {
 						<button type="button" [attr.aria-pressed]="scope() === filter.id" (click)="changeScope(filter.id)">
 							{{ filter.label | adminText }}
@@ -84,7 +84,7 @@
 											<strong>{{ labels[entry.status] | adminText }}</strong>
 											<span>{{ 'Open case' | adminText }}</span>
 											<small class="case-reference">{{ entry.id }}</small>
-											<small>{{ 'Last action' | adminText }} {{ formatTime(entry.lastActionAt) }}</small>
+											<small>{{ 'Last action' | adminText }} {{ language.eventTime(entry.lastActionAt) }}</small>
 										</button>
 									</li>
 								}
@@ -99,7 +99,7 @@
 						}
 					}
 				}
-				<nav class="queue-paging" aria-label="Case queue pagination">
+				<nav class="queue-paging" [attr.aria-label]="'Case queue pagination' | adminText">
 					<button type="button" [disabled]="pageNumber() === 1 || queue.state === 'loading'" (click)="previous()">
 						{{ 'Previous page' | adminText }}
 					</button>
@@ -183,7 +183,7 @@
 										@for (entry of review.notes; track entry.id) {
 											<li>
 												<strong>{{ entry.author }}</strong>
-												<time [attr.datetime]="entry.at">{{ formatTime(entry.at) }}</time>
+												<time [attr.datetime]="entry.at">{{ language.eventTime(entry.at) }}</time>
 												<p>{{ entry.text }}</p>
 											</li>
 										}
@@ -194,7 +194,7 @@
 								@if (notesWritable()) {
 									<form (submit)="$event.preventDefault(); appendNote()">
 										<label for="case-note">{{ 'Add an internal note' | adminText }}</label>
-										<textarea id="case-note" [value]="note()" [maxLength]="noteMaxLength"
+										<textarea id="case-note" [value]="note()" [readOnly]="movingCase()" [maxLength]="noteMaxLength"
 											[attr.aria-invalid]="noteInvalid() || null" [attr.aria-describedby]="noteInvalid() ? 'case-note-help' : null"
 											(input)="note.set($any($event.target).value)" rows="3"></textarea>
 										@if (noteInvalid()) {
@@ -221,7 +221,7 @@
 									} @else {
 										{{ 'Status changed' | adminText }}: {{ labels[event.from] | adminText }} → {{ labels[event.to] | adminText }}
 									}
-									<time [attr.datetime]="event.at">{{ formatTime(event.at) }}</time>
+									<time [attr.datetime]="event.at">{{ language.eventTime(event.at) }}</time>
 								</li>
 							}
 						</ol>

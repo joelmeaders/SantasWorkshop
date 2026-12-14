@@ -4,6 +4,7 @@ import {
 } from 'firebase-admin/remote-config';
 import admin from '../firebase-admin';
 import {
+	assertSettingsGateway, PUBLIC_PARAMETERS_GATEWAY_URL_ENV,
 	createDefaultPublicParameters,
 	parsePublicParameters,
 	parsePublicParametersJson,
@@ -18,9 +19,7 @@ import { GoogleAuth } from 'google-auth-library';
 import { HttpsError } from 'firebase-functions/v2/https';
 import type { PublicParametersGatewayResponse } from './public-parameters-gateway';
 
-export { withPublicParametersDeadline };
-export const PUBLIC_PARAMETERS_GATEWAY_URL_ENV =
-	'SANTASHOP_REMOTE_CONFIG_GATEWAY_URL';
+export { withPublicParametersDeadline, PUBLIC_PARAMETERS_GATEWAY_URL_ENV };
 
 const log = createFunctionLogger('publicParameters');
 export const isLocalPublicParameters = (): boolean => {
@@ -50,20 +49,7 @@ export const publicParametersGatewayUrl = (): string => {
 	} catch {
 		throw new Error(`${PUBLIC_PARAMETERS_GATEWAY_URL_ENV} must be an HTTPS URL.`);
 	}
-	if (
-		url.protocol !== 'https:' ||
-		url.username ||
-		url.password ||
-		url.port ||
-		url.search ||
-		url.hash
-	)
-		throw new Error(`${PUBLIC_PARAMETERS_GATEWAY_URL_ENV} must be a private HTTPS gateway URL.`);
-	const isCloudRunUrl =
-	/^publicparametersgateway-[a-z0-9-]+\.a\.run\.app$/u.test(url.hostname) &&
-		url.pathname === '/';
-	if (!isCloudRunUrl)
-		throw new Error(`${PUBLIC_PARAMETERS_GATEWAY_URL_ENV} does not identify the public settings gateway.`);
+	assertSettingsGateway(url);
 	return url.origin;
 };
 

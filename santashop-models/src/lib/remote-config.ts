@@ -4,6 +4,16 @@ import type { PublicParameters } from './parameters';
 export const PUBLIC_PARAMETERS_REMOTE_CONFIG_KEY = 'santashop_public_parameters';
 export const EMAIL_SENDING_PARAMETER = 'santashop_email_sending_enabled';
 
+export const PUBLIC_PARAMETERS_GATEWAY_URL_ENV = 'SANTASHOP_REMOTE_CONFIG_GATEWAY_URL';
+
+/** The client and release check must agree on the exact origin used as the token audience. */
+export function assertSettingsGateway(url: URL): void {
+	if (url.protocol !== 'https:' || url.username || url.password || url.port || url.search || url.hash)
+		throw new Error(`${PUBLIC_PARAMETERS_GATEWAY_URL_ENV} must be a private HTTPS gateway URL.`);
+	if (url.pathname !== '/' || !/^publicparametersgateway-[a-z0-9-]+\.a\.run\.app$/u.test(url.hostname))
+		throw new Error(`${PUBLIC_PARAMETERS_GATEWAY_URL_ENV} does not identify the public settings gateway.`);
+}
+
 type Schema<T> = {
 	[K in keyof T]: T[K] extends boolean ? 'boolean' : T[K] extends string ? 'string' : Schema<T[K]>;
 };

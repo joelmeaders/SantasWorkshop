@@ -1,5 +1,7 @@
 const { getToken, requireProject } = require('./remote-config.cjs');
 
+const { hasUnconditionalRole } = require('./remote-config-inspection.cjs');
+
 const FUNCTION_ID = 'callableGetOwnerExportUrl';
 const REGION = 'us-central1';
 const SIGNING_ROLE = 'roles/iam.serviceAccountTokenCreator';
@@ -58,14 +60,7 @@ const inspectOwnerExportReadiness = async (projectId, request) => {
 		'POST',
 	);
 	const self = `serviceAccount:${runtime}`;
-	if (
-		!policy.bindings?.some(
-			(binding) =>
-				binding.role === SIGNING_ROLE &&
-				!binding.condition &&
-				binding.members?.includes(self),
-		)
-	)
+	if (!hasUnconditionalRole(policy, self, SIGNING_ROLE))
 		throw new Error(
 			`Owner export signing does not match the supported configuration: ${runtime} needs an unconditional ${SIGNING_ROLE} binding to itself on its service-account resource. Other grants may provide iam.serviceAccounts.signBlob but are not evaluated by this check.`,
 		);

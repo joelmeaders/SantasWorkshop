@@ -6,8 +6,8 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { defer, finalize, of, take } from 'rxjs';
 import {
 	REGISTRATION_REVIEW_REASON_CODES, isRegistrationReviewChildAction, isRegistrationReviewReason,
-	type RegistrationReviewReasonCode,
 } from '@santashop/models';
+import { reasonLabels } from '../../../../shared/helpers/review-reasons';
 import { AdminTextPipe } from '../../../../shared/preferences/admin-text.pipe';
 import {
 	REGISTRATION_REVIEW_READER, canReadRegistrationReview, isRemoved, type ReviewCaseChild, type ReviewCaseRegistration,
@@ -27,25 +27,8 @@ export const reviewActionLabels: Record<ReviewMutationAction, string> = {
 	unblacklist: 'Remove email block',
 };
 
-const reasonLabels: Record<RegistrationReviewReasonCode, string> = {
-	'duplicate-registration': 'Duplicate registration',
-	'both-parents-registered-same-children':
-		'Same children registered by both parents',
-	'suspected-automated-signup': 'Suspected automated signup',
-	'registration-information-unverified':
-		"Registration information couldn't be verified",
-	'reviewed-and-cleared': 'Reviewed and cleared',
-	'verify-registration': 'Verify registration information',
-	'follow-up': 'Follow up on this review',
-	'correct-child-information': 'Correct child information',
-	'duplicate-child-entry': 'Duplicate child entry',
-	'child-removed-in-error': 'Child removed in error',
-	'cancellation-requested-by-shopper': 'Cancellation requested by shopper',
-	'cancellation-in-error': 'Registration canceled in error',
-	'block-in-error': 'Email blocked in error',
-};
-
 interface ActionOption {
+	readonly caseId: string;
 	readonly action: ReviewMutationAction;
 	readonly record: ReviewCaseRegistration;
 	readonly child?: ReviewCaseChild;
@@ -163,16 +146,17 @@ export class RegistrationReviewToolsComponent {
 		const record = this.record();
 		if (!record?.expectedRevision) return [];
 
+		const caseId = this.caseId();
 		const choices: ActionOption[] = [];
 		for (const action of actions) {
 			if (!record.availableActions?.includes(action) || (action === 'contact' && !record.email)) continue;
 			if (!this.isChildAction(action)) {
-				choices.push({ action, record });
+				choices.push({ caseId, action, record });
 				continue;
 			}
 			for (const child of record.children) {
 				if (child.childIndex !== undefined && isRemoved(child) === (action === 'restoreChild')) {
-					choices.push({ action, record, child });
+					choices.push({ caseId, action, record, child });
 				}
 			}
 		}
@@ -185,9 +169,7 @@ export class RegistrationReviewToolsComponent {
 
 	public open(option: ActionOption): void {
 		this.prompt.set(option);
-		this.reason.set(
-			option.action === 'enable' ? 'reviewed-and-cleared' : '',
-		);
+		this.reason.set(option.action === 'enable' ? 'reviewed-and-cleared' : '');
 		this.notify.set(option.action === 'contact');
 		this.message.set('');
 		this.error.set('');
@@ -210,19 +192,18 @@ export class RegistrationReviewToolsComponent {
 		const option = this.prompt();
 		const reader = this.reader;
 		const current = this.record();
-		if (!option || current.id !== option.record.id || !current.expectedRevision || !reader?.performAction) return;
-		if (!this.canConfirm() || !canReadRegistrationReview(this.claims())) return;
-		if (current.expectedRevision !== option.record.expectedRevision || !current.availableActions?.includes(option.action)) {
+		if (!option || !reader?.performAction || !this.canConfirm() || !canReadRegistrationReview(this.claims())) return;
+		if (this.caseId() !== option.caseId || current.id !== option.record.id ||
+			!current.expectedRevision || current.expectedRevision !== option.record.expectedRevision ||
+			!current.availableActions?.includes(option.action)) {
 			this.error.set('Registration changed. Close this dialog and reload the case.');
 			return;
 		}
-		const notification =
-			!this.isChildAction(option.action) &&
-			(option.action === 'contact' || this.notify());
+		const notification = !this.isChildAction(option.action) && (option.action === 'contact' || this.notify());
 		if (notification && !current.email) return;
 		const customMessage = this.message().trim();
 		const request: Omit<ReviewMutationRequest, 'mutationId'> = {
-			caseId: this.caseId(),
+			caseId: option.caseId,
 			registrationId: current.id,
 			expectedRevision: current.expectedRevision,
 			action: option.action,

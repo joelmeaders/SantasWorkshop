@@ -2,11 +2,10 @@ import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import admin from '../firebase-admin';
 import {
 	COLLECTION_SCHEMA,
-	SHOPPER_ACCESS_REASONS,
+	isShopperAccessReason,
 	type AdminShopperAccessStatus,
 	type Registration,
 	type ShopperAccessAudit,
-	type ShopperAccessReason,
 	type ShopperAccessStatus,
 } from '../models';
 import { requireObject, requireAuthenticatedUid } from '../utility/callable-validation';
@@ -96,21 +95,12 @@ export async function setShopperAccess(
 			'Choose whether to disable shopper access.',
 		);
 	}
-	const reason = data['reason'] as ShopperAccessReason;
-	if (
-		(disabled && !SHOPPER_ACCESS_REASONS.includes(reason)) ||
-		(!disabled &&
-			(reason !== undefined || data['evidenceId'] !== undefined))
-	) {
-		throw new HttpsError(
-			'invalid-argument',
-			'Choose a valid disable reason.',
-		);
+	const reason = isShopperAccessReason(data['reason']) ? data['reason'] : null;
+	const hasEvidence = data['evidenceId'] !== undefined;
+	if (disabled ? !reason : data['reason'] !== undefined || hasEvidence) {
+		throw new HttpsError('invalid-argument', 'Choose a valid disable reason.');
 	}
-	const evidenceId =
-		data['evidenceId'] === undefined
-			? null
-			: requireDocumentId(data['evidenceId']);
+	const evidenceId = hasEvidence ? requireDocumentId(data['evidenceId']) : null;
 	const target = await admin
 		.auth()
 		.getUser(uid)

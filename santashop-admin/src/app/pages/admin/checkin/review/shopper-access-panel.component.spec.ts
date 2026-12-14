@@ -77,6 +77,22 @@ describe('Shopper access panel', () => {
 		}
 		expect(update).not.toHaveBeenCalled();
 	});
+	it('requires a fresh confirmation if access is being rechecked', async () => {
+		const { instance: shopper } = await loadShopper(true);
+		read.mockRejectedValueOnce(new Error('offline'));
+		createAlert.mockResolvedValue({
+			present: vi.fn(),
+			onDidDismiss: async () => {
+				shopper.loadAgain();
+				return { role: 'confirm' };
+			},
+		});
+		await shopper.changeAccess(false);
+		expect(update).not.toHaveBeenCalled();
+		await vi.waitFor(() => expect(shopper.access()?.kind).toBe('error'));
+		expect(shopper.busy()).toBe(false);
+	});
+
 	it('requires an allowed reason and updates only the selected shopper account', async () => {
 		const fixture = await loadShopper();
 		expect(read).toHaveBeenCalledWith({ uid: 'shopper-1' });
@@ -85,6 +101,7 @@ describe('Shopper access panel', () => {
 				present: () => Promise.resolve(),
 				onDidDismiss: () => {
 					expect(buttons[1].handler(undefined)).toBe(false);
+					expect(buttons[1].handler('both-parents-registered-same-children')).toBe(false);
 					expect(buttons[1].handler('duplicate-registration')).toBe(
 						true,
 					);

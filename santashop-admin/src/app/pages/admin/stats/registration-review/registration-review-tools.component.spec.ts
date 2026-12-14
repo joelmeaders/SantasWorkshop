@@ -162,6 +162,15 @@ describe('RegistrationReviewToolsComponent', () => {
 		]);
 	});
 
+	it('does not carry an authorization across cases containing the same registration', () => {
+		component.open(component.steps()[0]);
+		component.reason.set('verify-registration');
+		fixture.setInput('caseId', 'ANOTHER-CASE');
+		component.confirm(new Event('submit'));
+		expect(performAction).not.toHaveBeenCalled();
+		expect(component.error()).toContain('reload the case');
+	});
+
 	it('rejects a stale selection before sending and retains the mutation ID for an identical retry', () => {
 		performAction
 			.mockReturnValueOnce(

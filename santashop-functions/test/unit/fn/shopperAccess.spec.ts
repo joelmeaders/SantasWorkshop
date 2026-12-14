@@ -156,6 +156,7 @@ describe('shopper access', () => {
 		{ uid: 'bad/id' },
 		{ disabled: 1 },
 		{ reason: 'unknown' },
+		{ reason: 'both-parents-registered-same-children' },
 		{ disabled: false },
 		{ evidenceId: 'other/scan' },
 	])('rejects invalid access changes %j', async (changes) => {

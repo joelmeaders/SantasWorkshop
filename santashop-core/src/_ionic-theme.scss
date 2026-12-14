@@ -1,0 +1,21 @@
+@use 'sass:color';
+
+@function channels($value) {
+	@return color.channel($value, 'red'), color.channel($value, 'green'), color.channel($value, 'blue');
+}
+
+// Keep each theme's chosen contrast and interaction colors. Derive the Ionic RGB companions.
+@mixin palette($colors, $contrast-rgb: true) {
+	@each $name, $base, $contrast, $shade, $tint in $colors {
+		--ion-color-#{$name}: #{$base};
+		--ion-color-#{$name}-rgb: #{channels($base)};
+		--ion-color-#{$name}-contrast: #{$contrast};
+		@if $contrast-rgb or $name == 'primary' {
+			--ion-color-#{$name}-contrast-rgb: #{channels($contrast)};
+		}
+		@if $shade {
+			--ion-color-#{$name}-shade: #{$shade};
+			--ion-color-#{$name}-tint: #{$tint};
+		}
+	}
+}

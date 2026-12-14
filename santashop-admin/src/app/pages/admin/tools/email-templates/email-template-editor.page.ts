@@ -73,7 +73,8 @@ export class EmailTemplateEditorPage implements AfterViewInit {
 			label: value.replaceAll('-', ' ') + ' · ' + (language === 'es' ? 'Español' : 'English'),
 		})),
 	);
-	private loadId = 0;
+	private draftId = 0;
+	private writeId?: number;
 	private reviewedContent?: string;
 	private savedContent?: string;
 	public readonly html = signal('');
@@ -120,13 +121,21 @@ export class EmailTemplateEditorPage implements AfterViewInit {
 	}
 
 	public async ionViewWillEnter(): Promise<void> {
-		const id = ++this.loadId;
 		const incoming = this.router.getCurrentNavigation()?.extras.state?.['emailTemplateDraft'] ??
 			window.history.state?.['emailTemplateDraft'];
-		if (!incoming) return this.loadTemplate(id);
-		const draft = parseTemplatePackage(serializeTemplatePackage(incoming));
-		window.history.replaceState({ ...window.history.state, emailTemplateDraft: undefined }, '');
-		this.applyImportedDraft(draft);
+		if (incoming) {
+			const draft = parseTemplatePackage(serializeTemplatePackage(incoming));
+			window.history.replaceState({ ...window.history.state, emailTemplateDraft: undefined }, '');
+			return this.beginDraft(draft);
+		}
+		const key = this.route.snapshot.paramMap.get('key');
+		if (!key) return this.beginDraft();
+		await this.request('read', 'Loading template…', 'Could not load that template.',
+			() => this.emailTemplateService.getEmailTemplate(key), (detail) => this.applyTemplateDetail(detail));
+	}
+
+	public ionViewWillLeave(): void {
+		this.draftId++;
 	}
 
 	public ngAfterViewInit(): void {
@@ -156,13 +165,12 @@ export class EmailTemplateEditorPage implements AfterViewInit {
 	public async loadRevision(revision: EmailTemplateRevision): Promise<void> {
 		const key = this.form.controls.key.value;
 		if (!key) return;
-		const id = ++this.loadId;
-		await this.run('Loading revision…', 'Could not load that revision.', async () => {
-			const result = await this.emailTemplateService.getEmailTemplateRevision({ key, revisionId: revision.id });
-			if (id !== this.loadId) return;
-			this.selectedRevisionId.set(result.revision.id);
-			this.applyContent(result.revision, result.html, result.revision.notes);
-		});
+		await this.request('read', 'Loading revision…', 'Could not load that revision.',
+			() => this.emailTemplateService.getEmailTemplateRevision({ key, revisionId: revision.id }),
+			({ revision: selected, html }) => {
+				this.selectedRevisionId.set(selected.id);
+				this.applyContent(selected, html, selected.notes);
+			});
 	}
 
 	public onHtmlChange(html: string): void {
@@ -184,12 +192,12 @@ export class EmailTemplateEditorPage implements AfterViewInit {
 			return this.showMessage('Validation',
 				'Enter a valid recipient email and make sure the template has HTML before sending a test email.');
 		}
-		await this.run('Sending test email…', 'Could not send a test email.', async () => {
-			const result = await this.emailTemplateService.sendTestEmailTemplate({ recipientEmail, ...this.content() });
-			await this.showMessage('Test email sent', () => this.language.text(
+		const preview = { recipientEmail, ...this.content() };
+		await this.request('write', 'Sending test email…', 'Could not send a test email.',
+			() => this.emailTemplateService.sendTestEmailTemplate(preview),
+			(result) => this.showMessage('Test email sent', () => this.language.text(
 				'A rendered draft email was sent to {{v0}}.', { v0: result.recipientEmail },
-			));
-		});
+			)));
 	}
 
 	public async saveRevision(): Promise<void> {
@@ -197,17 +205,19 @@ export class EmailTemplateEditorPage implements AfterViewInit {
 			this.form.markAllAsTouched();
 			return this.showMessage('Validation', 'Complete the required fields and add HTML before saving.');
 		}
-		await this.run('Saving revision…', 'Could not save this revision.', async () => {
-			const { template, revision, html } = await this.emailTemplateService.saveEmailTemplateRevision(this.buildSavePayload());
-			this.applyTemplateDetail({
-				template, currentHtml: html,
-				revisions: [revision, ...this.revisions().filter((row) => row.id !== revision.id)],
+		const draft = this.buildSavePayload();
+		await this.request('write', 'Saving revision…', 'Could not save this revision.',
+			() => this.emailTemplateService.saveEmailTemplateRevision(draft),
+			async ({ template, revision, html }) => {
+				this.applyTemplateDetail({
+					template, currentHtml: html,
+					revisions: [revision, ...this.revisions().filter((row) => row.id !== revision.id)],
+				});
+				await this.showMessage('Saved', () => this.language.text('Revision r{{v0}} saved.', { v0: revision.revisionNumber }));
+				if (draft.createOnly && this.currentTemplate() === template) {
+					await this.router.navigate(['/admin/email-templates', template.key], { replaceUrl: true });
+				}
 			});
-			await this.showMessage('Saved', () => this.language.text('Revision r{{v0}} saved.', { v0: revision.revisionNumber }));
-			if (!this.route.snapshot.paramMap.get('key')) {
-				await this.router.navigate(['/admin/email-templates', template.key], { replaceUrl: true });
-			}
-		});
 	}
 
 	public async publishTemplate(): Promise<void> {
@@ -216,12 +226,13 @@ export class EmailTemplateEditorPage implements AfterViewInit {
 		}
 		const { key, deliveryProfile, language } = this.form.getRawValue();
 		const revisionId = this.selectedRevisionId();
-		const profile = this.deliveryProfileOptions.find((option) => option.value === deliveryProfile)?.label;
+		const profile = deliveryProfileLabels[deliveryProfile];
 		if (!key || !revisionId || !profile) return;
 
 		const locale = language === 'es' ? 'Spanish' : 'English';
 		const fallbackNotice = locale === 'English' && deliveryProfile !== DELIVERY_PROFILES.waitingListCapacity
 			? ' Spanish messages also use this template when no Spanish template is published.' : '';
+		const id = this.draftId;
 		const confirmed = await confirmAdminAction(this.alerts, () => ({
 			header: 'Publish and activate template?',
 			subHeader: this.language.text('{{v0}} · {{v1}}', {
@@ -232,67 +243,56 @@ export class EmailTemplateEditorPage implements AfterViewInit {
 				{ v0: this.language.text(profile.toLowerCase()), v1: this.language.text(locale), v2: this.language.text(fallbackNotice) },
 			),
 		}), 'Publish and activate');
-		if (!confirmed || this.hasUnsavedContent() || key !== this.form.controls.key.value ||
+		if (!confirmed || id !== this.draftId || this.hasUnsavedContent() || key !== this.form.controls.key.value ||
 			revisionId !== this.selectedRevisionId()) return;
 
-		await this.run('Publishing to AWS SES…', 'Publish failed.', async () => {
-			const { template, revision } = await this.emailTemplateService.publishEmailTemplate({ key, revisionId });
-			this.currentTemplate.set(template);
-			this.revisions.update((rows) => rows.map((row) => row.id === revision.id ? revision : row));
-			await this.showMessage('Published', () => this.language.text(
-				'{{v0}} is now published to AWS SES as {{v1}}.',
-				{ v0: template.displayName, v1: template.awsTemplateName },
-			));
-		});
+		await this.request('write', 'Publishing to AWS SES…', 'Publish failed.',
+			() => this.emailTemplateService.publishEmailTemplate({ key, revisionId }),
+			async ({ template, revision }) => {
+				this.currentTemplate.set(template);
+				this.revisions.update((rows) => rows.map((row) => row.id === revision.id ? revision : row));
+				await this.showMessage('Published', () => this.language.text(
+					'{{v0}} is now published to AWS SES as {{v1}}.',
+					{ v0: template.displayName, v1: template.awsTemplateName },
+				));
+			});
 	}
 
 	public async deleteTemplate(): Promise<void> {
 		const key = this.form.controls.key.value;
 		if (!key || this.isCreateMode()) return;
+		const id = this.draftId;
 		const confirmed = await confirmAdminAction(this.alerts, () => ({
 			header: 'Delete email template?',
 			message: this.language.text(
 				'Delete {{v0}} and all of its saved revisions? This cannot be undone.', { v0: key },
 			),
 		}), 'Delete', 'destructive');
-		if (!confirmed) return;
-
-		try {
-			await withAdminLoading(this.loadingController, 'Deleting template…', () =>
-				this.emailTemplateService.deleteEmailTemplate(key));
-			const alert = await adminMessage(this.alerts, 'Deleted', () =>
-				this.language.text('{{v0}} was deleted.', { v0: key }));
-			await alert.onDidDismiss();
-			await this.router.navigate(['/admin/email-templates']);
-		} catch (error) {
-			await this.showError(error, 'Could not delete this template.');
-		}
+		if (!confirmed || id !== this.draftId || key !== this.currentTemplate()?.key) return;
+		await this.request('write', 'Deleting template…', 'Could not delete this template.',
+			() => this.emailTemplateService.deleteEmailTemplate(key),
+			async () => {
+				const deletedDraft = this.draftId;
+				const alert = await adminMessage(this.alerts, 'Deleted', () => this.language.text('{{v0}} was deleted.', { v0: key }));
+				await alert.onDidDismiss();
+				if (deletedDraft === this.draftId) await this.router.navigate(['/admin/email-templates']);
+			});
 	}
 
-	private async loadTemplate(id: number): Promise<void> {
-		const key = this.route.snapshot.paramMap.get('key');
-		if (!key) {
-			this.beginDraft();
-			this.form.reset(undefined, { emitEvent: false });
-			this.testEmailForm.reset();
-			this.html.set('');
-			this.fieldMappings.clear({ emitEvent: false });
-			this.refreshPreview();
-			return;
-		}
-		await this.run('Loading template…', 'Could not load that template.', async () => {
-			const detail = await this.emailTemplateService.getEmailTemplate(key);
-			if (id === this.loadId) this.applyTemplateDetail(detail);
-		});
-	}
-
-	private beginDraft(): void {
+	private beginDraft(draft?: SaveEmailTemplateRevisionRequest): void {
+		this.draftId++;
 		this.currentTemplate.set(undefined);
 		this.revisions.set([]);
 		this.selectedRevisionId.set(undefined);
 		this.savedContent = undefined;
 		this.reviewedContent = undefined;
 		this.form.enable({ emitEvent: false });
+		this.form.reset({ ...draft, seasonalDetailsReviewed: false }, { emitEvent: false });
+		this.testEmailForm.reset();
+		this.html.set(draft?.html ?? '');
+		this.setFieldMappings(draft?.fieldMappings ?? []);
+		this.refreshPreview();
+		this.changeDetector.markForCheck();
 	}
 
 	private applyTemplateDetail({ template, revisions, currentHtml }: EmailTemplateDetail): void {
@@ -348,34 +348,45 @@ export class EmailTemplateEditorPage implements AfterViewInit {
 		const input = event.target as HTMLInputElement;
 		const file = input.files?.[0];
 		if (!file) return;
-		try {
-			if (file.size > MAX_TEMPLATE_FILE_BYTES)
-				throw new Error('Template files must not exceed 1 MB.');
-			const content = await file.text();
-			if (/\.json$/i.test(file.name)) {
-				await this.importPackage(content);
-			} else if (/\.html?$/i.test(file.name)) {
-				validateTemplateHtml(content);
-				if (await this.confirmImport()) this.onHtmlChange(content);
-			} else throw new Error('Choose a JSON or HTML template file.');
-		} catch (error) {
-			await this.showError(error, 'Could not import the template.');
-		} finally {
-			input.value = '';
-			this.changeDetector.markForCheck();
-		}
+		input.value = '';
+		await this.importDraft('Could not import the template.', async () => {
+			if (file.size > MAX_TEMPLATE_FILE_BYTES) throw new Error('Template files must not exceed 1 MB.');
+			if (/\.json$/i.test(file.name)) return parseTemplatePackage(await file.text());
+			if (!/\.html?$/i.test(file.name)) throw new Error('Choose a JSON or HTML template file.');
+			const html = await file.text();
+			validateTemplateHtml(html);
+			return html;
+		});
 	}
+
 	public async loadStarter(key: string): Promise<void> {
 		if (!this.starterOptions.some((option) => option.key === key)) return;
-		try {
+		const failure = 'Could not load the starter template.';
+		await this.importDraft(failure, async () => {
 			const response = await fetch('assets/email-templates/2026/' + key + '.json');
-			if (!response.ok) throw new Error('Could not load the starter template.');
-			await this.importPackage(await response.text());
+			if (!response.ok) throw new Error(failure);
+			return parseTemplatePackage(await response.text());
+		});
+	}
+
+	private async importDraft(failure: string, read: () => Promise<string | SaveEmailTemplateRevisionRequest>): Promise<void> {
+		const id = ++this.draftId;
+		try {
+			const draft = await read();
+			if (id !== this.draftId) return;
+			const confirmed = await this.confirmImport();
+			if (!confirmed || id !== this.draftId) return;
+			if (typeof draft === 'string') this.onHtmlChange(draft);
+			else if (this.route.snapshot.paramMap.get('key')) {
+				// A refresh of an imported copy must never reopen its source record.
+				await this.router.navigate(['/admin/email-templates/create'], { state: { emailTemplateDraft: draft } });
+			} else this.beginDraft(draft);
 		} catch (error) {
-			await this.showError(error, 'Could not load the starter template.');
+			if (id === this.draftId) await this.showError(error, failure);
 		}
 		this.changeDetector.markForCheck();
 	}
+
 	private async confirmImport(): Promise<boolean> {
 		if (!this.html() && !this.form.controls.subjectPart.value && !this.form.dirty) return true;
 		return confirmAdminAction(this.alerts, () => ({
@@ -384,23 +395,7 @@ export class EmailTemplateEditorPage implements AfterViewInit {
 		}), 'Replace draft', 'confirm', 'Keep editing');
 	}
 
-	private async importPackage(content: string): Promise<void> {
-		const draft = parseTemplatePackage(content);
-		if (!(await this.confirmImport())) return;
-		// Navigate first so refreshing an imported draft cannot reopen the source record.
-		if (this.route.snapshot.paramMap.get('key')) {
-			await this.router.navigate(['/admin/email-templates/create'], { state: { emailTemplateDraft: draft } });
-		} else this.applyImportedDraft(draft);
-	}
 
-	private applyImportedDraft(draft: SaveEmailTemplateRevisionRequest): void {
-		this.beginDraft();
-		this.form.reset({ ...draft, seasonalDetailsReviewed: false }, { emitEvent: false });
-		this.html.set(draft.html);
-		this.setFieldMappings(draft.fieldMappings);
-		this.refreshPreview();
-		this.changeDetector.markForCheck();
-	}
 	public exportTemplate(format: 'json' | 'html'): void {
 		try {
 			const content = format === 'json' ? serializeTemplatePackage(this.buildSavePayload()) : this.html();
@@ -443,11 +438,22 @@ export class EmailTemplateEditorPage implements AfterViewInit {
 		this.fieldMappings.push(groups, { emitEvent: false });
 	}
 
-	private async run(message: string, failure: string, work: () => Promise<void>): Promise<void> {
+	/** New selections supersede reads. Only one write may leave the current draft. */
+	private async request<T>(
+		mode: 'read' | 'write', message: string, failure: string,
+		work: () => Promise<T>, apply: (result: T) => void | Promise<void>,
+	): Promise<void> {
+		if (mode === 'write' && this.writeId === this.draftId) return;
+		const id = ++this.draftId;
+		if (mode === 'write') this.writeId = id;
 		try {
-			await withAdminLoading(this.loadingController, message, work);
+			const result = await withAdminLoading(this.loadingController, message, async () =>
+				id === this.draftId ? { value: await work() } : undefined);
+			if (result && id === this.draftId) await apply(result.value);
 		} catch (error) {
-			await this.showError(error, failure);
+			if (id === this.draftId) await this.showError(error, failure);
+		} finally {
+			if (this.writeId === id) this.writeId = undefined;
 		}
 	}
 

@@ -108,6 +108,64 @@ describe('EmailTemplateEditorPage', () => {
 		component = TestBed.inject(EmailTemplateEditorPage);
 	});
 
+	it('sends one preview when the same request is submitted twice', async () => {
+		await component.ionViewWillEnter();
+		component.testEmailForm.controls.recipientEmail.setValue(recipientEmail);
+		await Promise.all([component.sendTestEmail(), component.sendTestEmail()]);
+		expect(api.sendTestEmailTemplate).toHaveBeenCalledTimes(1);
+	});
+
+	it('keeps the last starter selected when the earlier download finishes later', async () => {
+		Object.assign(TestBed.inject(ActivatedRoute).snapshot, { paramMap: convertToParamMap({}) });
+		await component.ionViewWillEnter();
+		const first = deferred<Response>();
+		const fetchStarter = vi.spyOn(globalThis, 'fetch').mockReturnValueOnce(first.promise)
+			.mockResolvedValueOnce(Response.json(starter));
+		const other = { ...starter.template, key: 'event-reminder-2026-es', language: 'es' };
+		try {
+			const pending = component.loadStarter(other.key);
+			await component.loadStarter(starter.template.key);
+			reply('confirm');
+			first.resolve(Response.json({ ...starter, template: other }));
+			await pending;
+			expect(component.form.controls.key.value).toBe(starter.template.key);
+			expect(alerts.create).not.toHaveBeenCalled();
+		} finally {
+			fetchStarter.mockRestore();
+		}
+	});
+
+	it('leaves the next template alone if an earlier deletion dialog closes after navigation', async () => {
+		await component.ionViewWillEnter();
+		const decision = deferred<{ role: string }>();
+		const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+		vi.mocked(alerts.create, { partial: true }).mockResolvedValueOnce({
+			present: vi.fn(), onDidDismiss: () => decision.promise,
+		});
+		const pending = component.deleteTemplate();
+		Object.assign(TestBed.inject(ActivatedRoute).snapshot, { paramMap: convertToParamMap({}) });
+		await component.ionViewWillEnter();
+		decision.resolve({ role: 'destructive' });
+		await pending;
+		expect(api.deleteEmailTemplate).not.toHaveBeenCalled();
+		expect(navigate).not.toHaveBeenCalled();
+	});
+
+	it('does not replace a newly opened draft with the result of a previous save', async () => {
+		await component.ionViewWillEnter();
+		const save = deferred<{ template: typeof template; revision: typeof revision; html: string }>();
+		api.saveEmailTemplateRevision.mockReturnValueOnce(save.promise);
+		const pending = component.saveRevision();
+		await vi.waitFor(() => expect(api.saveEmailTemplateRevision).toHaveBeenCalled());
+		Object.assign(TestBed.inject(ActivatedRoute).snapshot, { paramMap: convertToParamMap({}) });
+		await component.ionViewWillEnter();
+		component.onHtmlChange('<p>My new draft</p>');
+		save.resolve({ template, revision, html });
+		await pending;
+		expect(component.html()).toBe('<p>My new draft</p>');
+		expect(component.isCreateMode()).toBe(true);
+	});
+
 	it('sends the current draft with detected fields from both the subject and HTML', async () => {
 		await component.ionViewWillEnter();
 		expect(component.fieldMappings.value).toMatchObject([

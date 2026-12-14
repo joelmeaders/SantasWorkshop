@@ -6,6 +6,14 @@
 
 - Add authenticated shopper status reads and admin/owner status and audit callables for the shopper-access UI. Existing Firestore and Storage rules and registration permissions are unchanged.
 
+## [2026.10.38] - 2026-12-14
+
+### Changed
+
+- Consolidate check-in transactions, registration and search records, review decisions, reporting, staff access, and waiting list delivery.
+- Await QR uploads and bulk writes, keep email retries tied to existing queue records, and retain replacement locks during recovery.
+- Recheck the reviewed appointment before saving a booking and preserve retry receipts after a lost acknowledgement.
+
 ## [2026.10.37] - 2026-12-13
 
 ### Changed

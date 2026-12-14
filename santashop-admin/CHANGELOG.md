@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [2026.12.6] - 2026-12-14
+
+### Changed
+
+- Share family editing, scan and search results, schedule editing, registration review, staff permissions, and report controls.
+- Keep chart data available as text and CSV, and show attendance above the usual chart range.
+- Preserve keyboard operation, focus, translated descriptions, and unsaved work when an earlier request finishes late.
+
 ## [2026.12.5] - 2026-12-13
 
 ### Changed

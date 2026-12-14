@@ -2,6 +2,13 @@
 
 All notable changes to the E2E testing suite will be documented in this file.
 
+## [2026.10.37] - 2026-12-14
+
+### Changed
+
+- Exercise keyboard and language changes across account access, child editing, check-in, search, and registration review.
+- Check staff permission changes and schedule edits against persisted records and current controls.
+
 ## [2026.10.36] - 2026-12-13
 
 ### Changed

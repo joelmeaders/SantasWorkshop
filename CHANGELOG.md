@@ -7,6 +7,14 @@ and this project adheres to a versioning scheme of `year.minor.patch`.
 
 ## [Unreleased]
 
+## [2026.12.6] - 2026-12-14
+
+### Changed
+
+- Consolidate shared registration, reporting, accessibility, and delivery code across the customer app, staff app, and Functions.
+- Share configuration checks, CI selection, email template generation, service worker checks, and load scenarios.
+- Give each simulated on-site registration a unique submission ID and keep account credentials out of the family record.
+
 ## [2026.12.5] - 2026-12-13
 
 ### Changed

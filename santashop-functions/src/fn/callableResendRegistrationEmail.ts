@@ -7,7 +7,7 @@ import {
 import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import {
 	COLLECTION_SCHEMA,
-	Registration,
+	type Registration,
 } from '../models';
 import admin from '../firebase-admin';
 import { appointmentEmail, queuedDelivery, qrReady } from '../utility/registration-documents';

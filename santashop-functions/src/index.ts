@@ -609,7 +609,7 @@ export const testInspectRegistrationBoundary = emulatorOnly(() =>
 		{ enforceAppCheck: false },
 		observeCallableHandler(
 			'testInspectRegistrationBoundary',
-			async (request) => {
+			async (request: CallableRequest<{ emailAddress: string }>) => {
 				assertEmulatorOnly();
 				const { inspectRegistrationBoundary } =
 					await import('./fn/testBoundaryHelpers');
@@ -622,7 +622,9 @@ export const testInspectRegistrationBoundary = emulatorOnly(() =>
 export const testUpdateDateTimeSlot = emulatorOnly(() =>
 	onCall(
 		{ enforceAppCheck: false },
-		observeCallableHandler('testUpdateDateTimeSlot', async (request) => {
+		observeCallableHandler('testUpdateDateTimeSlot', async (request: CallableRequest<{
+			id: string; changes?: import('./fn/testBoundaryHelpers').TestDateTimeSlotUpdate;
+		}>) => {
 			assertEmulatorOnly();
 			const { updateDateTimeSlot } =
 				await import('./fn/testBoundaryHelpers');
@@ -638,7 +640,7 @@ export const testUpdateDateTimeSlot = emulatorOnly(() =>
 export const testSetBookingClock = emulatorOnly(() =>
 	onCall(
 		{ enforceAppCheck: false },
-		observeCallableHandler('testSetBookingClock', async (request) => {
+		observeCallableHandler('testSetBookingClock', async (request: CallableRequest<{ now: string | null }>) => {
 			assertEmulatorOnly();
 			return (await import('./fn/testBookingClock')).testSetBookingClock(
 				request,
@@ -766,7 +768,7 @@ export const testSeedAdminUser = emulatorOnly(() =>
 				emailAddress,
 				password,
 				uid,
-				incompleteSignup: data.incompleteSignup === true,
+				incompleteSignup: 'incompleteSignup' in data && data.incompleteSignup === true,
 				owner: ownerClaim,
 				roles,
 			});
@@ -992,7 +994,7 @@ export const testSeedScheduleStats = emulatorOnly(() =>
 						})
 					: {};
 			if (
-				!Number.isInteger(data.programYear) ||
+				typeof data.programYear !== 'number' || !Number.isInteger(data.programYear) ||
 				!Array.isArray(data.dateTimeCounts)
 			) {
 				throw new HttpsError(

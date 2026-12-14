@@ -1,5 +1,5 @@
 import { searchContact } from '../utility/registration-documents';
-import { ChangeUserInfo, COLLECTION_SCHEMA } from '../models';
+import { type ChangeUserInfo, COLLECTION_SCHEMA } from '../models';
 import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import admin from '../firebase-admin';
 import { createFunctionLogger } from '../utility/observability';

@@ -1,6 +1,6 @@
 import type { CustomerLanguage } from './language';
-import { Child } from './child';
-import { DateTimeSlot } from './date-time-slot';
+import type { Child } from './child';
+import type { DateTimeSlot } from './date-time-slot';
 import type { WaitingListMembership } from './waiting-list';
 
 export interface Registration {

@@ -1,6 +1,6 @@
 import admin from '../firebase-admin';
 import type { QueryDocumentSnapshot } from 'firebase-admin/firestore';
-import { DateTimeSlot, ScheduleStats } from '../models';
+import type { DateTimeSlot, ScheduleStats } from '../models';
 import { createFunctionLogger } from '../utility/observability';
 import { getStatsDocumentId, PROGRAM_YEAR } from '../utility/runtime-config';
 

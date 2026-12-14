@@ -1,4 +1,4 @@
-import { DateTimeSlot } from './date-time-slot';
+import type { DateTimeSlot } from './date-time-slot';
 
 /** Immutable operational record of a registration cancellation. */
 export interface RegistrationCancellation {

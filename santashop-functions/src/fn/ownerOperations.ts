@@ -1,4 +1,7 @@
-import { getFunctions } from 'firebase-admin/functions';
+import {
+	EXPORT_RETENTION_MS, RESET_COLLECTIONS, isSeasonRestricted, marketingAudience,
+	operationQueue, operationRef, registeredAudience, releaseLock, type StoredOperation,
+} from './ownerOperationStore';
 import {
 	HttpsError,
 	type CallableRequest,
@@ -6,17 +9,17 @@ import {
 import {
 	COLLECTION_SCHEMA,
 	getZonedDateParts,
-	GetOwnerExportUrlResponse,
-	GetOwnerOperationRequest,
+	type GetOwnerExportUrlResponse,
+	type GetOwnerOperationRequest,
 	OWNER_OPERATION_TYPES,
-	OwnerOperation,
-	OwnerOperationCounts,
-	OwnerOperationType,
-	OwnerScheduleSlotInput,
-	PreviewOwnerOperationRequest,
-	PreviewOwnerOperationResponse,
-	StartOwnerOperationRequest,
-	StartOwnerOperationResponse,
+	type OwnerOperation,
+	type OwnerOperationCounts,
+	type OwnerOperationType,
+	type OwnerScheduleSlotInput,
+	type PreviewOwnerOperationRequest,
+	type PreviewOwnerOperationResponse,
+	type StartOwnerOperationRequest,
+	type StartOwnerOperationResponse,
 } from '../models';
 import admin from '../firebase-admin';
 import {
@@ -24,49 +27,21 @@ import {
 	requireRecentAuthentication,
 } from '../utility/capabilities';
 import { createFunctionLogger } from '../utility/observability';
-import { FUNCTION_REGION } from '../utility/function-region';
 import { SHOP_TIME_ZONE } from '../utility/runtime-config';
 import { customerAuthUserBatches } from './ownerOperationAuthUsers';
 import { loadReminderCandidates } from './queueReminderEmails';
 
 const PREVIEW_TTL_MS = 10 * 60 * 1000;
 const EXPORT_URL_TTL_MS = 15 * 60 * 1000;
-const EXPORT_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_SCHEDULE_SLOTS = 250;
 const EXPORT_CHECK_PAGE_SIZE = 100;
 const log = createFunctionLogger('ownerOperations');
 
-interface StoredPreview {
+interface StoredPreview extends Omit<PreviewOwnerOperationResponse, 'previewId' | 'expiresAt'> {
 	actorUid: string;
-	operation: OwnerOperationType;
-	projectId: string;
-	programYear?: number;
 	slots?: OwnerScheduleSlotInput[];
-	counts: OwnerOperationCounts;
-	confirmationPhrase: string;
-	seasonRestricted: boolean;
 	expiresAt: Date | admin.firestore.Timestamp;
 	consumedAt?: Date | admin.firestore.Timestamp;
-}
-
-interface StoredOperation {
-	operation: OwnerOperationType;
-	status: OwnerOperation['status'];
-	projectId: string;
-	programYear?: number;
-	slots?: OwnerScheduleSlotInput[];
-	actorUid: string;
-	counts: OwnerOperationCounts;
-	progress: OwnerOperationCounts;
-	stage: string;
-	createdAt: Date | admin.firestore.Timestamp;
-	updatedAt: Date | admin.firestore.Timestamp;
-	completedAt?: Date | admin.firestore.Timestamp;
-	result?: OwnerOperation['result'];
-	errorMessage?: string;
-	backupOperationName?: string;
-	backupLocation?: string;
-	exportPath?: string;
 }
 
 const projectId = (): string => {
@@ -87,10 +62,6 @@ export const isOwnerOperationSeasonOpen = (now = new Date()): boolean => {
 	const { month, day } = getZonedDateParts(now, SHOP_TIME_ZONE);
 	return month < 10 || (month === 10 && day <= 15);
 };
-
-const isSeasonRestricted = (operation: OwnerOperationType): boolean =>
-	operation === 'yearly-reset' ||
-	operation === 'rebuild-checkin-stats';
 
 const assertSeasonOpen = (operation: OwnerOperationType, now: Date): void => {
 	if (isSeasonRestricted(operation) && !isOwnerOperationSeasonOpen(now)) {
@@ -116,6 +87,7 @@ const requireProgramYear = (
 	value: unknown,
 	now: Date,
 ): number | undefined => {
+	const { year } = getZonedDateParts(now, SHOP_TIME_ZONE);
 	const needsYear =
 		operation !== 'export-marketing-emails' &&
 		operation !== 'repair-checkin-flags';
@@ -126,7 +98,7 @@ const requireProgramYear = (
 		typeof value !== 'number' ||
 		!Number.isInteger(value) ||
 		value < 2000 ||
-		value > getZonedDateParts(now, SHOP_TIME_ZONE).year + 1
+		value > year + 1
 	) {
 		throw new HttpsError(
 			'invalid-argument',
@@ -135,7 +107,7 @@ const requireProgramYear = (
 	}
 	if (
 		operation === 'yearly-reset' &&
-		value !== getZonedDateParts(now, SHOP_TIME_ZONE).year - 1
+		value !== year - 1
 	) {
 		throw new HttpsError(
 			'failed-precondition',
@@ -144,7 +116,7 @@ const requireProgramYear = (
 	}
 	if (
 		operation === 'initialize-schedule' &&
-		value !== getZonedDateParts(now, SHOP_TIME_ZONE).year
+		value !== year
 	) {
 		throw new HttpsError(
 			'failed-precondition',
@@ -269,90 +241,30 @@ const countCustomerAuthUsers = async (): Promise<number> => {
 	return count;
 };
 
-const loadRegistrationsForYear = async (
-	programYear: number,
-): Promise<Array<Record<string, unknown>>> => {
-	const snapshot = await admin
-		.firestore()
-		.collection(COLLECTION_SCHEMA.registrations)
-		.where('programYear', '==', programYear)
-		.get();
-	return snapshot.docs.map((doc) => doc.data());
-};
-
 const buildCounts = async (
 	operation: OwnerOperationType,
 	programYear: number | undefined,
 	slots: OwnerScheduleSlotInput[] | undefined,
 ): Promise<OwnerOperationCounts> => {
 	switch (operation) {
-		case 'queue-reminder-emails': {
-			const registrations = await loadReminderCandidates(
-				programYear as number,
-			);
-			return {
-				eligibleRegistrations: registrations.length,
-			};
-		}
+		case 'queue-reminder-emails':
+			return { eligibleRegistrations: (await loadReminderCandidates(programYear as number)).length };
 		case 'export-marketing-emails':
-			return {
-				users: await admin
-					.firestore()
-					.collection(COLLECTION_SCHEMA.users)
-					.where('newsletter', '==', true)
-					.count()
-					.get()
-					.then((snapshot) => snapshot.data().count),
-			};
+			return { users: (await marketingAudience().count().get()).data().count };
 		case 'export-registered-emails':
-			return {
-				registrations: (
-					await loadRegistrationsForYear(programYear as number)
-				).filter((record) => Boolean(record['registrationSubmittedOn']))
-					.length,
-			};
+			return { registrations: (await registeredAudience(programYear as number)).length };
 		case 'rebuild-checkin-stats':
 		case 'repair-checkin-flags':
-			return {
-				checkins: await countCollection(COLLECTION_SCHEMA.checkins),
-			};
+			return { checkins: await countCollection(COLLECTION_SCHEMA.checkins) };
 		case 'initialize-schedule':
 			return { requestedSlots: slots?.length ?? 0 };
-		case 'yearly-reset':
-			return {
-				waitingListCampaigns: await countCollection(COLLECTION_SCHEMA.waitingListCampaigns),
-				authUsers: await countCustomerAuthUsers(),
-				users: await countCollection(COLLECTION_SCHEMA.users),
-				registrations: await countCollection(
-					COLLECTION_SCHEMA.registrations,
-				),
-				registrationSearchIndex: await countCollection(
-					COLLECTION_SCHEMA.registrationSearchIndex,
-				),
-				children: await countCollection(COLLECTION_SCHEMA.children),
-				checkins: await countCollection(COLLECTION_SCHEMA.checkins),
-				cancellations: await countCollection(
-					COLLECTION_SCHEMA.cancellations,
-				),
-				registrationScanAttempts: await countCollection(
-					COLLECTION_SCHEMA.registrationScanAttempts,
-				),
-				registrationScanRiskSummaries: await countCollection(
-					COLLECTION_SCHEMA.registrationScanRiskSummaries,
-				),
-				editedRegistrations: await countCollection(
-					COLLECTION_SCHEMA.editedRegistrations,
-				),
-				onSiteRegistrations: await countCollection(
-					COLLECTION_SCHEMA.onSiteRegistrations,
-				),
-				emailQueue: await countCollection(
-					COLLECTION_SCHEMA.tmpRegistrationEmails,
-				),
-				dateTimeSlots: await countCollection(
-					COLLECTION_SCHEMA.dateTimeSlots,
-				),
-			};
+		case 'yearly-reset': {
+			const counts: OwnerOperationCounts = { authUsers: await countCustomerAuthUsers() };
+			for (const [key, collection] of Object.entries(RESET_COLLECTIONS)) {
+				counts[key] = await countCollection(collection);
+			}
+			return counts;
+		}
 	}
 };
 
@@ -445,47 +357,20 @@ export async function previewOwnerOperation(
 		await assertRecentMarketingExport(now);
 	}
 	const targetProjectId = projectId();
-	const counts = await buildCounts(
-		parsed.operation,
-		parsed.programYear,
-		parsed.slots,
-	);
+	const { operation, programYear, slots } = parsed;
+	const summary = {
+		operation, projectId: targetProjectId,
+		...(programYear !== undefined ? { programYear } : {}),
+		counts: await buildCounts(operation, programYear, slots),
+		confirmationPhrase: confirmationPhrase(operation, targetProjectId, programYear),
+		seasonRestricted: isSeasonRestricted(operation),
+	};
 	const expiresAt = new Date(now.getTime() + PREVIEW_TTL_MS);
-	const phrase = confirmationPhrase(
-		parsed.operation,
-		targetProjectId,
-		parsed.programYear,
-	);
-	const previewRef = admin
-		.firestore()
-		.collection(COLLECTION_SCHEMA.ownerOperationPreviews)
-		.doc();
-	const preview: StoredPreview = {
-		actorUid: actor.uid,
-		operation: parsed.operation,
-		projectId: targetProjectId,
-		...(parsed.programYear !== undefined
-			? { programYear: parsed.programYear }
-			: {}),
-		...(parsed.slots ? { slots: parsed.slots } : {}),
-		counts,
-		confirmationPhrase: phrase,
-		seasonRestricted: isSeasonRestricted(parsed.operation),
-		expiresAt,
-	};
-	await previewRef.create(preview);
-	return {
-		previewId: previewRef.id,
-		operation: parsed.operation,
-		projectId: targetProjectId,
-		...(parsed.programYear !== undefined
-			? { programYear: parsed.programYear }
-			: {}),
-		expiresAt: expiresAt.toISOString(),
-		confirmationPhrase: phrase,
-		counts,
-		seasonRestricted: preview.seasonRestricted,
-	};
+	const previewRef = admin.firestore().collection(COLLECTION_SCHEMA.ownerOperationPreviews).doc();
+	await previewRef.create({
+		...summary, actorUid: actor.uid, expiresAt, ...(slots ? { slots } : {}),
+	} satisfies StoredPreview);
+	return { ...summary, previewId: previewRef.id, expiresAt: expiresAt.toISOString() };
 }
 
 export async function startOwnerOperation(
@@ -519,14 +404,12 @@ export async function startOwnerOperation(
 	const operationRef = db
 		.collection(COLLECTION_SCHEMA.ownerOperations)
 		.doc();
-	let operationType: OwnerOperationType = 'yearly-reset';
-	await db.runTransaction(async (transaction) => {
+	const operationType = await db.runTransaction(async (transaction) => {
 		const previewSnapshot = await transaction.get(previewRef);
 		if (!previewSnapshot.exists) {
 			throw new HttpsError('not-found', 'Operation preview not found.');
 		}
 		const preview = previewSnapshot.data() as StoredPreview;
-		operationType = preview.operation;
 		if (
 			preview.actorUid !== actor.uid ||
 			preview.projectId !== projectId()
@@ -586,13 +469,10 @@ export async function startOwnerOperation(
 			createdAt: now,
 		});
 		transaction.update(previewRef, { consumedAt: now });
+		return preview.operation;
 	});
 	try {
-		await getFunctions(admin.app())
-			.taskQueue<{ operationId: string }>(
-				`locations/${FUNCTION_REGION}/functions/ownerOperationWorker`,
-			)
-			.enqueue({ operationId: operationRef.id });
+		await operationQueue().enqueue({ operationId: operationRef.id });
 	} catch (error) {
 		log.error(
 			'Failed to enqueue owner operation',
@@ -610,10 +490,7 @@ export async function startOwnerOperation(
 				},
 				{ merge: true },
 			),
-			db
-				.collection(COLLECTION_SCHEMA.ownerOperationLocks)
-				.doc(operationType)
-				.delete(),
+			releaseLock(operationType, operationRef.id),
 		]);
 		throw new HttpsError('internal', 'Unable to enqueue the operation.');
 	}
@@ -625,11 +502,7 @@ export async function getOwnerOperation(
 ): Promise<OwnerOperation> {
 	requireOwner(request);
 	const operationId = parseOperationIdRequest(request.data);
-	const snapshot = await admin
-		.firestore()
-		.collection(COLLECTION_SCHEMA.ownerOperations)
-		.doc(operationId)
-		.get();
+	const snapshot = await operationRef(operationId).get();
 	if (!snapshot.exists) {
 		throw new HttpsError('not-found', 'Owner operation not found.');
 	}
@@ -668,11 +541,7 @@ export async function getOwnerExportUrl(
 ): Promise<GetOwnerExportUrlResponse> {
 	requireOwner(request);
 	const operationId = parseOperationIdRequest(request.data);
-	const snapshot = await admin
-		.firestore()
-		.collection(COLLECTION_SCHEMA.ownerOperations)
-		.doc(operationId)
-		.get();
+	const snapshot = await operationRef(operationId).get();
 	const operation = snapshot.data() as StoredOperation | undefined;
 	if (
 		!operation ||

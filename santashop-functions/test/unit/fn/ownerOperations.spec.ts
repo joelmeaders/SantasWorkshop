@@ -84,8 +84,9 @@ describe('owner operation callables', () => {
 		for (const collection of Object.values(COLLECTION_SCHEMA))
 			db.setCollectionCount(collection, 0);
 		db.setCollectionCount('tmp_registrationemails', 3);
+		db.setCollectionCount('shopperAccess', 2);
 		const result = await preview('yearly-reset', 2025);
-		expect(result.counts).toMatchObject({ authUsers: 1, emailQueue: 3 });
+		expect(result.counts).toMatchObject({ authUsers: 1, emailQueue: 3, shopperAccess: 2 });
 		expect(result.counts).not.toHaveProperty('qrImages');
 		expect(getFiles).not.toHaveBeenCalled();
 		expect(
@@ -415,7 +416,10 @@ describe('owner operation callables', () => {
 	});
 	it('marks the operation failed and releases its lock when the queue rejects it', async () => {
 		prepareStart();
-		enqueue.mockRejectedValueOnce(new Error('queue down'));
+		enqueue.mockImplementationOnce(({ operationId }: { operationId: string }) => {
+			db.setDocSnapshot('ownerOperationLocks/' + reminder, { operationId });
+			throw new Error('queue down');
+		});
 		await expect(start()).rejects.toMatchObject({ code: 'internal' });
 		const [{ operationId }] = enqueue.mock.calls[0];
 		expect(
@@ -430,6 +434,17 @@ describe('owner operation callables', () => {
 		expect(
 			db.getDocRef('ownerOperationLocks/' + reminder).delete,
 		).toHaveBeenCalledOnce();
+	});
+
+	it('preserves a replacement lock when task submission fails after ownership changes', async () => {
+		prepareStart();
+		const path = 'ownerOperationLocks/' + reminder;
+		enqueue.mockImplementationOnce(() => {
+			db.setDocSnapshot(path, { operationId: 'replacement' });
+			throw new Error('queue down');
+		});
+		await expect(start()).rejects.toMatchObject({ code: 'internal' });
+		expect(db.getDocRef(path).delete).not.toHaveBeenCalled();
 	});
 
 	it('allows a statistics rebuild preview in the extended October window', async () => {

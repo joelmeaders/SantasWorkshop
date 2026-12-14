@@ -3,7 +3,7 @@ import { getPublicParametersForMutation } from '../utility/public-parameters';
 import { normalizeEmailLanguage } from '../utility/email-templates';
 import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import {
-	OnboardUser,
+	type OnboardUser,
 	SIGNUP_PASSWORD_MIN_LENGTH,
 	SIGNUP_PASSWORD_MAX_LENGTH,
 } from '../models';

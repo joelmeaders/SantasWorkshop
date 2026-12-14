@@ -1,4 +1,4 @@
-import { AgeGroup, CheckInStats, Registration, ToyType } from '../models';
+import { AgeGroup, type CheckInStats, type Registration, ToyType } from '../models';
 
 const hasValue = (value: unknown): boolean => {
 	return value !== undefined && value !== null && value !== '';

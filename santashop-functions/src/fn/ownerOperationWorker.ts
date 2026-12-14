@@ -1,16 +1,17 @@
 import { AsyncParser } from '@json2csv/node';
 import type { DeleteUsersResult } from 'firebase-admin/auth';
-import { getFunctions } from 'firebase-admin/functions';
+import {
+	EXPORT_RETENTION_MS, RESET_COLLECTIONS, isSeasonRestricted, marketingAudience,
+	operationQueue, operationRef, registeredAudience, releaseLock, type StoredOperation,
+} from './ownerOperationStore';
 import {
 	COLLECTION_SCHEMA,
-	OwnerOperationCounts,
-	OwnerOperationResult,
-	OwnerOperationType,
-	OwnerScheduleSlotInput,
+	type OwnerOperationCounts,
+	type OwnerOperationResult,
+	type OwnerScheduleSlotInput,
 } from '../models';
 import admin from '../firebase-admin';
 import { createFunctionLogger } from '../utility/observability';
-import { FUNCTION_REGION } from '../utility/function-region';
 import { FIRESTORE_BACKUP_BUCKET } from '../utility/runtime-config';
 import { checkInHour, countVisit } from '../utility/checkin-stats';
 import {
@@ -20,7 +21,6 @@ import {
 import { customerAuthUserBatches } from './ownerOperationAuthUsers';
 
 const log = createFunctionLogger('ownerOperationWorker');
-const EXPORT_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 const BACKUP_WAIT_LIMIT_MS = 60 * 60 * 1000;
 // Firebase Auth permits one batch deletion request per second.
 // https://firebase.google.com/docs/auth/limits#account_creation_and_deletion_limits
@@ -31,26 +31,15 @@ const QR_DELETE_CONCURRENCY = 10;
 
 class BackupWaitExpiredError extends Error {}
 
-interface WorkerRequest {
-	operationId: string;
+// The SDK's long-running operation client expects a serializable protobuf request.
+class BackupStatusRequest {
+	constructor(public readonly name: string) {}
+	public toJSON(): { name: string } {
+		return { name: this.name };
+	}
 }
 
-interface StoredOperation {
-	operation: OwnerOperationType;
-	status: 'queued' | 'backing-up' | 'running' | 'succeeded' | 'failed';
-	projectId: string;
-	programYear?: number;
-	slots?: OwnerScheduleSlotInput[];
-	actorUid: string;
-	counts: OwnerOperationCounts;
-	progress: OwnerOperationCounts;
-	stage: string;
-	createdAt: admin.firestore.Timestamp | Date;
-	purgeStartedAt?: admin.firestore.Timestamp | Date;
-	backupOperationName?: string;
-	backupLocation?: string;
-	exportPath?: string;
-}
+type WorkerOperation = Omit<StoredOperation, 'updatedAt'>;
 
 type WorkerResult = OwnerOperationResult & {
 	exportPath?: string;
@@ -68,12 +57,6 @@ interface CheckInRecord {
 	};
 }
 
-const operationRef = (operationId: string) =>
-	admin
-		.firestore()
-		.collection(COLLECTION_SCHEMA.ownerOperations)
-		.doc(operationId);
-
 const updateOperation = async (
 	operationId: string,
 	update: Record<string, unknown>,
@@ -84,29 +67,8 @@ const updateOperation = async (
 	);
 };
 
-const enqueueContinuation = async (operationId: string): Promise<void> => {
-	await getFunctions(admin.app())
-		.taskQueue<WorkerRequest>(
-			`locations/${FUNCTION_REGION}/functions/ownerOperationWorker`,
-		)
-		.enqueue({ operationId }, { scheduleDelaySeconds: 30 });
-};
-
-const releaseLock = async (
-	operation: OwnerOperationType,
-	operationId: string,
-): Promise<void> => {
-	const db = admin.firestore();
-	const lockRef = db
-		.collection(COLLECTION_SCHEMA.ownerOperationLocks)
-		.doc(operation);
-	await db.runTransaction(async (transaction) => {
-		const lock = await transaction.get(lockRef);
-		if (lock.exists && lock.data()?.['operationId'] === operationId) {
-			await transaction.delete(lockRef);
-		}
-	});
-};
+const enqueueContinuation = (operationId: string): Promise<void> =>
+	operationQueue().enqueue({ operationId }, { scheduleDelaySeconds: 30 });
 
 const requireOperationDate = (
 	value: admin.firestore.Timestamp | Date | undefined,
@@ -119,7 +81,7 @@ const requireOperationDate = (
 	return date;
 };
 
-const assertBackupWaitWithinLimit = (operation: StoredOperation): void => {
+const assertBackupWaitWithinLimit = (operation: WorkerOperation): void => {
 	const createdAt = requireOperationDate(operation.createdAt, 'createdAt');
 	if (Date.now() - createdAt.getTime() >= BACKUP_WAIT_LIMIT_MS) {
 		throw new BackupWaitExpiredError(
@@ -136,7 +98,7 @@ const toDate = (
 };
 
 const executeReminderQueue = async (
-	operation: StoredOperation,
+	operation: WorkerOperation,
 ): Promise<OwnerOperationResult> => {
 	const result = await (
 		await import('./queueReminderEmails')
@@ -173,27 +135,12 @@ const cleanupExpiredExports = async (): Promise<void> => {
 
 const executeExport = async (
 	operationId: string,
-	operation: StoredOperation,
+	operation: WorkerOperation,
 ): Promise<OwnerOperationResult & { exportPath: string }> => {
 	const isMarketing = operation.operation === 'export-marketing-emails';
-	let rows: Array<Record<string, unknown>>;
-	if (isMarketing) {
-		const snapshot = await admin
-			.firestore()
-			.collection(COLLECTION_SCHEMA.users)
-			.where('newsletter', '==', true)
-			.get();
-		rows = snapshot.docs.map((doc) => doc.data());
-	} else {
-		const snapshot = await admin
-			.firestore()
-			.collection(COLLECTION_SCHEMA.registrations)
-			.where('programYear', '==', operation.programYear)
-			.get();
-		rows = snapshot.docs
-			.map((doc) => doc.data())
-			.filter((record) => Boolean(record['registrationSubmittedOn']));
-	}
+	const rows = isMarketing
+		? (await marketingAudience().get()).docs.map((doc) => doc.data())
+		: await registeredAudience(operation.programYear as number);
 	const parser = new AsyncParser({
 		fields: ['emailAddress', 'firstName', 'lastName', 'zipCode'],
 	});
@@ -415,7 +362,7 @@ const deleteRegistrationQrs = async (): Promise<void> => {
 
 export const executeYearlyReset = async (
 	operationId: string,
-	operation: StoredOperation,
+	operation: WorkerOperation,
 ): Promise<WorkerResult> => {
 	const backupLocation =
 		operation.backupLocation ??
@@ -464,9 +411,9 @@ export const executeYearlyReset = async (
 			return { message: 'Firestore backup started.', deferred: true };
 		}
 
-		const [backupOperation] = await client.operationsClient.getOperation({
-			name: operation.backupOperationName,
-		});
+		const [backupOperation] = await client.operationsClient.getOperation(
+			new BackupStatusRequest(operation.backupOperationName),
+		);
 		if (backupOperation.error) {
 			throw new Error(
 				`Firestore backup failed: ${backupOperation.error.message ?? 'unknown error'}`,
@@ -493,24 +440,8 @@ export const executeYearlyReset = async (
 			purgeStartedAt: new Date(),
 		});
 	}
-	const collections = [
-		COLLECTION_SCHEMA.waitingListCampaigns,
-		COLLECTION_SCHEMA.users,
-		COLLECTION_SCHEMA.registrations,
-		COLLECTION_SCHEMA.registrationSearchIndex,
-		COLLECTION_SCHEMA.children,
-		COLLECTION_SCHEMA.checkins,
-		COLLECTION_SCHEMA.cancellations,
-		COLLECTION_SCHEMA.registrationScanAttempts,
-		COLLECTION_SCHEMA.shopperAccess,
-		COLLECTION_SCHEMA.registrationScanRiskSummaries,
-		COLLECTION_SCHEMA.editedRegistrations,
-		COLLECTION_SCHEMA.onSiteRegistrations,
-		COLLECTION_SCHEMA.tmpRegistrationEmails,
-		COLLECTION_SCHEMA.dateTimeSlots,
-	];
 	const progress: OwnerOperationCounts = { ...(operation.progress ?? {}) };
-	for (const collection of collections) {
+	for (const collection of Object.values(RESET_COLLECTIONS)) {
 		const stageKey = `firestore:${collection}`;
 		if (progress[stageKey] === 1) continue;
 		await admin
@@ -544,7 +475,7 @@ export const executeYearlyReset = async (
 
 const executeOperation = async (
 	operationId: string,
-	operation: StoredOperation,
+	operation: WorkerOperation,
 ): Promise<WorkerResult> => {
 	switch (operation.operation) {
 		case 'queue-reminder-emails':
@@ -564,14 +495,14 @@ const executeOperation = async (
 };
 
 export default async function ownerOperationWorker(request: {
-	data: WorkerRequest;
+	data: { operationId: string };
 }): Promise<void> {
 	const operationId = request.data.operationId;
 	const snapshot = await operationRef(operationId).get();
 	if (!snapshot.exists) {
 		throw new Error(`Owner operation ${operationId} does not exist.`);
 	}
-	const operation = snapshot.data() as StoredOperation;
+	const operation = snapshot.data() as WorkerOperation;
 	if (
 		operation.status === 'succeeded' ||
 		(operation.status === 'failed' && operation.stage === 'backup-timeout')
@@ -581,12 +512,7 @@ export default async function ownerOperationWorker(request: {
 	}
 	let shouldReleaseLock = true;
 	try {
-		if (
-			['yearly-reset', 'rebuild-checkin-stats'].includes(
-				operation.operation,
-			) &&
-			!isOwnerOperationSeasonOpen()
-		) {
+		if (isSeasonRestricted(operation.operation) && !isOwnerOperationSeasonOpen()) {
 			throw new Error(
 				'The owner-operation execution window closed before work began.',
 			);

@@ -3,7 +3,7 @@ import type { DocumentReference } from 'firebase-admin/firestore';
 import {
 	COLLECTION_SCHEMA,
 	EMAIL_TEMPLATE_KEYS,
-	Registration,
+	type Registration,
 } from '../models';
 import { appointmentEmail, qrReady } from '../utility/registration-documents';
 import { createFunctionLogger } from '../utility/observability';

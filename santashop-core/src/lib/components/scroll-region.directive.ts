@@ -16,8 +16,7 @@ export class ScrollRegionDirective {
 		event.preventDefault();
 		const direction = event.key === 'PageDown' ? 1 : -1;
 		void this.content.getScrollElement().then((element) => {
-			// Leave some text in view to keep the reader's place between pages.
-			element.scrollBy({ top: direction * Math.max(1, Math.floor(element.clientHeight * 0.9)) });
+			element.scrollBy({ top: direction * element.clientHeight });
 		});
 	}
 }

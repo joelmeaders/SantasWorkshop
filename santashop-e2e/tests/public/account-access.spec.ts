@@ -106,6 +106,48 @@ test.describe('customer account and session access', () => {
 		).toHaveValue('01234');
 	});
 
+	test('AUTH-023 saves contact and credential changes from the keyboard and signs in again', async ({ page }) => {
+		const account = randomAccount();
+		const next = randomAccount();
+		await createAccountViaUi(page, account);
+		await page.goto('/pre-registration/profile');
+		const contact = page.getByRole('form', { name: /Change Name/ });
+		const zip = contact.getByRole('textbox', { name: /zip code/i, disabled: false });
+		await contact.getByRole('textbox', { name: /first name/i }).fill('Robin');
+		await zip.fill('01234');
+		await expect(contact.getByRole('button', { name: 'Save Changes' })).toBeEnabled();
+		await zip.press('Enter');
+		await expect(page.getByText('Robin User · 01234')).toBeVisible();
+
+		await page.getByText('Change Email', { exact: true }).click();
+		const email = page.getByRole('form', { name: 'Change Email' });
+		await email.getByRole('textbox', { name: 'New Email' }).fill(next.emailAddress);
+		const confirm = email.getByLabel('Password', { exact: true }).and(page.locator('input:enabled'));
+		await confirm.fill(account.password);
+		await expect(email.getByRole('button', { name: 'Save Changes' })).toBeEnabled();
+		await confirm.press('Enter');
+		await expect(page.getByText('Your email address was updated')).toBeVisible();
+		await page.getByRole('button', { name: /^ok$/i }).click();
+		await expect(page.getByText(next.emailAddress, { exact: true })).toBeVisible();
+
+		await page.getByText('Change Password', { exact: true }).click();
+		const credentials = page.getByRole('form', { name: 'Change Password' });
+		await credentials.getByLabel('Current Password', { exact: true }).fill(account.password);
+		const password = credentials.getByLabel('New Password', { exact: true }).and(page.locator('input:enabled'));
+		await password.fill(next.password);
+		await expect(credentials.getByRole('button', { name: 'Save Changes' })).toBeEnabled();
+		await password.press('Enter');
+		await expect(page.getByText('Password Changed', { exact: true })).toBeVisible();
+		await page.getByRole('button', { name: /^ok$/i }).click();
+
+		await signOutViaUi(page);
+		await signInViaUi(page, next);
+		await page.goto('/pre-registration/profile');
+		await expect(zip).toHaveValue('01234');
+		await expect(page.getByText('Robin User · 01234')).toBeVisible();
+		await expect(page.getByText(next.emailAddress, { exact: true })).toBeVisible();
+	});
+
 	test('AUTH-002 requires valid fields and policy acceptance', async ({
 		page,
 	}) => {

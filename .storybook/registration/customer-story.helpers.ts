@@ -616,6 +616,7 @@ function createProfilePageService(
 	controls: CustomerStoryControls,
 ): Pick<
 	ProfilePageService,
+	| 'saving'
 	| 'profileForm'
 	| 'changeEmailForm'
 	| 'recoveringEmail'
@@ -628,6 +629,7 @@ function createProfilePageService(
 	const profileForm = newChangeInfoForm();
 	profileForm.patchValue(controls.userProfile$.value);
 	return {
+		saving: signal(false),
 		profileForm,
 		changeEmailForm: newAuthForm(),
 		recoveringEmail: signal(false),

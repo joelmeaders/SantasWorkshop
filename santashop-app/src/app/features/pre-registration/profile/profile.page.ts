@@ -1,29 +1,18 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ProfilePageService } from './profile.page.service';
-
-import { RouterLink } from '@angular/router';
 import { ReactiveFormsModule } from '@angular/forms';
-import { NiceFormErrorPipe } from '@santashop/core';
+import { RouterLink } from '@angular/router';
+import {
+	IonButton, IonCol, IonContent, IonGrid, IonIcon, IonInput, IonItem, IonLabel, IonList, IonRow,
+} from '@ionic/angular/standalone';
 import { TranslateModule } from '@ngx-translate/core';
+import { NiceFormErrorPipe, SubmitOnEnterDirective } from '@santashop/core';
 import { addIcons } from 'ionicons';
 import { arrowBackSharp } from 'ionicons/icons';
-import {
-	IonContent,
-	IonGrid,
-	IonRow,
-	IonCol,
-	IonButton,
-	IonItem,
-	IonList,
-	IonInput,
-	IonIcon,
-	IonLabel,
-} from '@ionic/angular/standalone';
-
 import { ContactFieldsComponent } from '../../../shared/contact-fields.component';
 import { CredentialFieldsComponent } from '../../../shared/credential-fields.component';
 import { PasswordToggleDirective } from '../../../shared/password-toggle.directive';
+import { ProfilePageService } from './profile.page.service';
 
 @Component({
 	selector: 'app-profile',
@@ -31,48 +20,29 @@ import { PasswordToggleDirective } from '../../../shared/password-toggle.directi
 	styleUrls: ['./profile.page.scss'],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	imports: [
-		ContactFieldsComponent, CredentialFieldsComponent, PasswordToggleDirective,
-		RouterLink,
-		ReactiveFormsModule,
-		NiceFormErrorPipe,
-		TranslateModule,
-		IonContent,
-		IonGrid,
-		IonRow,
-		IonCol,
-		IonButton,
-		IonIcon,
-		IonLabel,
-		IonItem,
-		IonList,
-		IonInput,
+		ContactFieldsComponent, CredentialFieldsComponent, PasswordToggleDirective, SubmitOnEnterDirective,
+		RouterLink, ReactiveFormsModule, NiceFormErrorPipe, TranslateModule,
+		IonContent, IonGrid, IonRow, IonCol, IonButton, IonIcon, IonLabel, IonItem, IonList, IonInput,
 	],
 })
 export class ProfilePage {
+	private readonly account = inject(ProfilePageService);
+	public readonly userProfile = toSignal(this.account.userProfile$);
+	protected readonly saving = this.account.saving;
+	protected readonly recoveringEmail = this.account.recoveringEmail;
+	public readonly updateProfile = (): Promise<void> => this.account.updatePublicProfile();
+	public readonly changeEmailAddress = (): Promise<void> => this.account.changeEmailAddress();
+	public readonly changePassword = (): Promise<void> => this.account.changePassword();
+
+	protected readonly panels = [
+		{ key: 'info', title: 'PROFILE.CHANGE_INFO', form: this.account.profileForm, save: this.updateProfile },
+		{ key: 'email', title: 'PROFILE.CHANGE_EMAIL', form: this.account.changeEmailForm, save: this.changeEmailAddress },
+		{ key: 'password', title: 'PROFILE.CHANGE_PASSWORD', form: this.account.changePasswordForm, save: this.changePassword },
+	] as const;
 	protected readonly passwordFields = [
 		{ key: 'oldPassword', label: 'PROFILE.CURRENT_PASSWORD', autocomplete: 'current-password' },
 		{ key: 'newPassword', label: 'PROFILE.NEW_PASSWORD', autocomplete: 'new-password' },
 	] as const;
-	private readonly viewService = inject(ProfilePageService);
-
-	public readonly profileForm = this.viewService.profileForm;
-
-	public readonly changeEmailForm = this.viewService.changeEmailForm;
-	public readonly recoveringEmail = this.viewService.recoveringEmail;
-
-	public readonly changePasswordForm = this.viewService.changePasswordForm;
-
-	public readonly userProfile = toSignal(this.viewService.userProfile$, {
-		initialValue: undefined,
-	});
-	public readonly updateProfile = (): Promise<void> =>
-		this.viewService.updatePublicProfile();
-
-	public readonly changeEmailAddress = (): Promise<void> =>
-		this.viewService.changeEmailAddress();
-
-	public readonly changePassword = (): Promise<void> =>
-		this.viewService.changePassword();
 
 	constructor() {
 		addIcons({ arrowBackSharp });

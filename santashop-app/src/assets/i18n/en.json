@@ -208,6 +208,7 @@
 		"VISIT_BUTTON": "Message us on Facebook"
 	},
 	"PROFILE": {
+		"UPDATING": "Updating account...",
 		"SETTINGS_INTRO": "Manage your contact information, email address, and password in one place.",
 		"CHANGE_EMAIL": "Change Email",
 		"SAVE_CHANGES": "Save Changes",

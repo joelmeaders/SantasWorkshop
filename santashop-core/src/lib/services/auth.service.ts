@@ -89,30 +89,41 @@ export class AuthService {
 		const user = this.authWrapper.currentUser();
 		if (!user) throw new Error('User must be signed in.');
 		await this.authWrapper.reauthenticateWithPassword(user, password);
+		await this.confirmSession(user);
+	}
+
+	private requireAccount(uid: string, user = this.authWrapper.currentUser()): User {
+		if (user?.uid !== uid) throw new Error('The signed-in account changed. Sign in again.');
+		return user;
+	}
+
+	private async confirmSession(user: User): Promise<void> {
 		await user.getIdToken(true);
+		this.requireAccount(user.uid);
 	}
 
 	public async resetPassword(emailAddress: string): Promise<void> {
 		await this.functionsWrapper.requestPasswordReset(emailAddress);
 	}
 
-	private async verifyPassword(password: string): Promise<{ current: User; credential: UserCredential }> {
+	private async verifyPassword(password: string): Promise<User> {
 		const user = this.authWrapper.currentUser();
 		if (!user) throw new Error('User cannot be null');
-		const current = (await this.refreshCurrentUser()) ?? user;
+		const current = this.requireAccount(user.uid, await this.refreshCurrentUser());
 		const credential = await this.login({ emailAddress: current.email!, password });
-		return { current, credential };
+		this.requireAccount(current.uid);
+		return this.requireAccount(current.uid, credential.user);
 	}
 
 	public async changePassword(oldPassword: string, newPassword: string): Promise<void> {
-		const { credential, current } = await this.verifyPassword(oldPassword);
-		await this.authWrapper.updatePassword(credential.user ?? this.authWrapper.currentUser() ?? current, newPassword);
+		const current = await this.verifyPassword(oldPassword);
+		await this.authWrapper.updatePassword(current, newPassword);
 	}
 
 	public async changeEmailAddress(password: string, newEmailAddress: string): Promise<void> {
 		this.recoveredEmail = undefined;
-		const { current, credential } = await this.verifyPassword(password);
-		await credential.user.getIdToken(true);
+		const current = await this.verifyPassword(password);
+		await this.confirmSession(current);
 		const emailAddress = newEmailAddress.trim().toLowerCase();
 		if (this.pendingEmailChange?.uid !== current.uid || this.pendingEmailChange.request.emailAddress !== emailAddress) {
 			this.pendingEmailChange = {
@@ -126,8 +137,10 @@ export class AuthService {
 		} catch (error) {
 			return this.recoverEmail(change, password, error);
 		}
-		await this.login({ emailAddress: newEmailAddress, password });
-		await this.refreshCurrentUser();
+		this.requireAccount(change.uid);
+		const signedIn = await this.login({ emailAddress: newEmailAddress, password });
+		this.requireAccount(change.uid, signedIn.user);
+		this.requireAccount(change.uid, await this.refreshCurrentUser());
 		if (this.pendingEmailChange === change) this.pendingEmailChange = undefined;
 	}
 
@@ -147,7 +160,8 @@ export class AuthService {
 			const code = (reloadError as { code?: string })?.code;
 			retry = code === 'auth/user-token-expired' || code === 'auth/invalid-user-token';
 		}
-		if (!retry) throw error;
+		const active = this.authWrapper.currentUser();
+		if (!retry || (active && active.uid !== uid)) throw error;
 		let recovered: UserCredential;
 		try {
 			recovered = await this.login({ emailAddress, password });

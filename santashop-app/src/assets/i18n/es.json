@@ -208,6 +208,7 @@
 		"VISIT_BUTTON": "Envíenos un mensaje en Facebook"
 	},
 	"PROFILE": {
+		"UPDATING": "Actualizando la cuenta...",
 		"SETTINGS_INTRO": "Administre su información de contacto, correo electrónico y contraseña en un solo lugar.",
 		"CHANGE_EMAIL": "Cambiar correo electrónico",
 		"SAVE_CHANGES": "Guardar cambios",

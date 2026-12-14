@@ -1,5 +1,5 @@
 <ion-content color="light" class="profile-page">
-	<ion-grid class="account-grid profile-shell">
+	<ion-grid class="profile-shell">
 		<ion-row class="ion-justify-content-center">
 			<ion-col class="profile-column" size="12" sizeMd="9" sizeLg="7">
 				<ion-button class="remove-shadow customer-back-button" color="white" [routerLink]="['../overview']">
@@ -11,55 +11,49 @@
 				<p>{{ 'PROFILE.SETTINGS_INTRO' | translate }}</p>
 
 				@if (userProfile(); as user) {
-				<details class="settings-panel" open>
-					<summary>
-						<span>{{ 'PROFILE.CHANGE_INFO' | translate }}</span>
-						<small>{{ user.firstName }} {{ user.lastName }} · {{ user.zipCode }}</small>
-					</summary>
-					<form [formGroup]="profileForm" (ngSubmit)="updateProfile()" novalidate>
-						<ion-list lines="none">
-							<app-contact-fields [controls]="profileForm.controls" />
-						</ion-list>
-						<ion-button type="submit" color="xmasred" [disabled]="profileForm.invalid">{{ 'PROFILE.SAVE_CHANGES' | translate }}</ion-button>
-					</form>
-				</details>
-
-				<details class="settings-panel" [open]="recoveringEmail()">
-					<summary>
-						<span>{{ 'PROFILE.CHANGE_EMAIL' | translate }}</span>
-						<small>{{ user.emailAddress }}</small>
-					</summary>
-					<form [formGroup]="changeEmailForm" (ngSubmit)="changeEmailAddress()" autocomplete="off" novalidate>
-						<ion-list lines="none">
-							<app-credential-fields context="profile" [controls]="changeEmailForm.controls" />
-						</ion-list>
-						<ion-button type="submit" color="xmasred" [disabled]="changeEmailForm.invalid">{{ 'PROFILE.SAVE_CHANGES' | translate }}</ion-button>
-					</form>
-				</details>
-
-				<details class="settings-panel">
-					<summary><span>{{ 'PROFILE.CHANGE_PASSWORD' | translate }}</span></summary>
-					<form [formGroup]="changePasswordForm" (ngSubmit)="changePassword()" novalidate>
-						<ion-list lines="none">
-							@for (field of passwordFields; track field.key) {
-								@let control = changePasswordForm.controls[field.key];
-								<ion-item>
-									<ion-input #input fill="outline" type="password" labelPlacement="floating"
-										[label]="field.label | translate" [autocomplete]="field.autocomplete"
-										[formControlName]="field.key" [attr.formControlName]="field.key"
-										autocapitalize="off" [spellcheck]="false"
-										[errorText]="control | niceFormError | translate: (control.errors?.['minlength'] ?? control.errors?.['maxlength'])">
-										<button [appPasswordToggle]="input" #toggle="appPasswordToggle"
-											[attr.aria-label]="(toggle.action + '_PASSWORD') | translate">
-											{{ toggle.action | translate }}
-										</button>
-									</ion-input>
-								</ion-item>
-							}
-						</ion-list>
-						<ion-button type="submit" color="xmasred" [disabled]="changePasswordForm.invalid">{{ 'PROFILE.SAVE_CHANGES' | translate }}</ion-button>
-					</form>
-				</details>
+					@for (panel of panels; track panel.key) {
+						@let title = panel.title | translate;
+						<details class="settings-panel" [open]="panel.key === 'info' || (panel.key === 'email' && recoveringEmail())">
+							<summary>
+								<span>{{ title }}</span>
+								@if (panel.key === 'info') {
+									<small>{{ user.firstName }} {{ user.lastName }} · {{ user.zipCode }}</small>
+								} @else if (panel.key === 'email') {
+									<small>{{ user.emailAddress }}</small>
+								}
+							</summary>
+							<form coreSubmitOnEnter [formGroup]="panel.form" (ngSubmit)="panel.save()" novalidate
+								[attr.autocomplete]="panel.key === 'email' ? 'off' : null"
+								[attr.aria-label]="title" [attr.aria-busy]="saving()">
+								<ion-list lines="none">
+									@switch (panel.key) {
+										@case ('info') { <app-contact-fields [controls]="panel.form.controls" /> }
+										@case ('email') { <app-credential-fields context="profile" [controls]="panel.form.controls" /> }
+										@case ('password') {
+											@for (field of passwordFields; track field.key) {
+												@let control = panel.form.controls[field.key];
+												<ion-item>
+													<ion-input #input fill="outline" type="password" labelPlacement="floating"
+														[label]="field.label | translate" [autocomplete]="field.autocomplete"
+														[formControlName]="field.key" [attr.formControlName]="field.key"
+														autocapitalize="off" [spellcheck]="false"
+														[errorText]="control | niceFormError | translate: (control.errors?.['minlength'] ?? control.errors?.['maxlength'])">
+														<button [appPasswordToggle]="input" #toggle="appPasswordToggle"
+															[attr.aria-label]="(toggle.action + '_PASSWORD') | translate">
+															{{ toggle.action | translate }}
+														</button>
+													</ion-input>
+												</ion-item>
+											}
+										}
+									}
+								</ion-list>
+								<ion-button type="submit" color="xmasred" [disabled]="saving() || panel.form.invalid">
+									{{ 'PROFILE.SAVE_CHANGES' | translate }}
+								</ion-button>
+							</form>
+						</details>
+					}
 				}
 			</ion-col>
 		</ion-row>

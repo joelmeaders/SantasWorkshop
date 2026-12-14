@@ -1,33 +1,8 @@
-h1 {
-	font-size: 1.6em;
-	font-weight: 600;
-}
+@use '../../../../shared/registration-form' as form;
 
-h2 {
-	font-size: 1.2em;
-	font-weight: 600;
-}
-
-ion-list {
-	background: none;
-}
-
-.form-list {
-	padding-block: 8px;
-}
-
-ion-item-divider {
-	color: var(--ion-color-dark);
-}
-
-ion-item-option {
-	width: 74px;
-
-	ion-icon {
-		font-size: 24px;
-		margin-bottom: 6px;
-	}
-}
+@include form.headings;
+@include form.fields;
+@include form.actions;
 
 .review-instructions {
 	margin-bottom: 16px;

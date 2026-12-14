@@ -1,29 +1,12 @@
-h1 {
-	font-size: 1.6em;
-	font-weight: 600;
-}
+@use '../../registration-form' as form;
 
-h2 {
-	font-size: 1.2em;
-	font-weight: 600;
-}
-
-ion-list {
-	background: none;
-}
+@include form.headings;
 
 ion-item-divider {
 	color: var(--ion-color-dark);
 }
 
-ion-item-option {
-	width: 74px;
-
-	ion-icon {
-		font-size: 24px;
-		margin-bottom: 6px;
-	}
-}
+@include form.actions;
 
 .review-instructions {
 	margin-bottom: 16px;

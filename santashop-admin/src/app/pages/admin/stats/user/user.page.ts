@@ -1,3 +1,4 @@
+import { reportLabels } from '../report-chart';
 import {
 	AdminChartPipe,
 	AdminChartOptionsPipe,
@@ -221,87 +222,39 @@ export class UserPage {
 			.map((ref) => ({ label: ref.zip, data: [ref.count] })),
 	);
 
-	public barChartOptions: ChartConfiguration['options'] = {
-		responsive: true,
-		maintainAspectRatio: false,
-		indexAxis: 'y',
-		scales: {
-			x: {
-				min: 0,
-			},
-			y: {
-				min: 0,
-			},
-		},
-		layout: {
-			padding: 0,
-		},
-		plugins: {
-			legend: {
-				display: false,
-			},
-			datalabels: {
-				clamp: false,
-				color: '#FFF',
-				align: 'end',
-				anchor: 'start',
-				textAlign: 'start',
-				textShadowColor: '#000',
-				textShadowBlur: 5,
-				textStrokeColor: '#000',
-				textStrokeWidth: 2,
-				font: {
-					size: 20,
-					weight: 'bold',
-				},
-				formatter: (_, ctx) => {
-					const value = ctx.dataset.data[0];
-					const count = typeof value === 'number' ? new Intl.NumberFormat(this.language.locale()).format(value) : '';
-					return `${count} - ${ctx.dataset.label}`;
-				},
-			},
-		},
-	};
+	public barChartOptions = this.horizontalChart(false);
+	public zipCodeChartOptions = this.horizontalChart(true);
 
-	public zipCodeChartOptions: ChartConfiguration['options'] = {
-		responsive: true,
-		maintainAspectRatio: false,
-		indexAxis: 'y',
-		scales: {
-			x: {
-				min: 0,
-			},
-			y: {
-				min: 0,
-			},
-		},
-		layout: {
-			padding: 0,
-		},
-		plugins: {
-			legend: {
-				display: false,
-			},
-			datalabels: {
-				clamp: false,
-				color: '#FFF',
-				align: 'end',
-				anchor: 'start',
-				textAlign: 'start',
-				textShadowColor: '#000',
-				textShadowBlur: 5,
-				textStrokeColor: '#000',
-				textStrokeWidth: 2,
-				font: {
-					size: 20,
-					weight: 'bold',
+	private horizontalChart(showShoppers: boolean): ChartConfiguration['options'] {
+		return {
+			responsive: true,
+			maintainAspectRatio: false,
+			indexAxis: 'y',
+			scales: {
+				x: {
+					min: 0,
 				},
-				formatter: (_, ctx) => {
-					const value = ctx.dataset.data[0];
-					const count = typeof value === 'number' ? new Intl.NumberFormat(this.language.locale()).format(value) : '';
-					return `${count} ${this.language.text('Shoppers')} - ${ctx.dataset.label}`;
+				y: {
+					min: 0,
 				},
 			},
-		},
-	};
+			layout: {
+				padding: 0,
+			},
+			plugins: {
+				legend: {
+					display: false,
+				},
+				datalabels: {
+					...reportLabels,
+					formatter: (_, ctx) => {
+						const value = ctx.dataset.data[0];
+						const count = typeof value === 'number' ? new Intl.NumberFormat(this.language.locale()).format(value) : '';
+						const suffix = showShoppers ? ` ${this.language.text('Shoppers')}` : '';
+						return `${count}${suffix} - ${ctx.dataset.label}`;
+					},
+				},
+			},
+		};
+	}
 }

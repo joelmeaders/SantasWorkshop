@@ -1,3 +1,4 @@
+import { reportColors, reportLabels } from '../report-chart';
 import { AdminLanguageService } from '../../../../shared/preferences/admin-language.service';
 import {
 	AdminChartPipe,
@@ -475,27 +476,7 @@ export class RegistrationPage {
 		return stats.reduce((total, entry) => total + entry[group].total, 0);
 	}
 
-	public readonly colorSettings = {
-		backgroundColor: [
-			'rgba(255, 99, 132, 0.2)',
-			'rgba(255, 159, 64, 0.2)',
-			'rgba(255, 205, 86, 0.2)',
-			'rgba(75, 192, 192, 0.2)',
-			'rgba(54, 162, 235, 0.2)',
-			'rgba(153, 102, 255, 0.2)',
-			'rgba(201, 203, 207, 0.2)',
-		],
-		borderColor: [
-			'rgb(255, 99, 132)',
-			'rgb(255, 159, 64)',
-			'rgb(255, 205, 86)',
-			'rgb(75, 192, 192)',
-			'rgb(54, 162, 235)',
-			'rgb(153, 102, 255)',
-			'rgb(201, 203, 207)',
-		],
-		borderWidth: 1,
-	};
+	public readonly colorSettings = reportColors();
 
 	private readonly capacityColorSettings = {
 		used: 'rgba(63, 81, 181, 0.85)',
@@ -512,19 +493,7 @@ export class RegistrationPage {
 		responsive: true,
 		plugins: {
 			datalabels: {
-				clamp: false,
-				color: '#FFF',
-				align: 'end',
-				anchor: 'start',
-				textAlign: 'start',
-				textShadowColor: '#000',
-				textShadowBlur: 5,
-				textStrokeColor: '#000',
-				textStrokeWidth: 2,
-				font: {
-					size: 20,
-					weight: 'bold',
-				},
+				...reportLabels,
 				formatter: (_, ctx) => {
 					if (ctx.chart.data.labels) {
 						return ctx.chart.data.labels[ctx.dataIndex] ?? '';
@@ -539,19 +508,7 @@ export class RegistrationPage {
 		responsive: true,
 		plugins: {
 			datalabels: {
-				clamp: false,
-				color: '#FFF',
-				align: 'end',
-				anchor: 'start',
-				textAlign: 'start',
-				textShadowColor: '#000',
-				textShadowBlur: 5,
-				textStrokeColor: '#000',
-				textStrokeWidth: 2,
-				font: {
-					size: 20,
-					weight: 'bold',
-				},
+				...reportLabels,
 				formatter: (value, ctx) => {
 					const label = ctx.chart?.data?.labels?.[ctx.dataIndex];
 					let labelText = '';
@@ -584,19 +541,9 @@ export class RegistrationPage {
 				display: false,
 			},
 			datalabels: {
+				...reportLabels,
 				anchor: 'end',
 				align: 'bottom',
-				clamp: false,
-				color: '#FFF',
-				textAlign: 'start',
-				textShadowColor: '#000',
-				textShadowBlur: 5,
-				textStrokeColor: '#000',
-				textStrokeWidth: 2,
-				font: {
-					size: 20,
-					weight: 'bold',
-				},
 			},
 		},
 	};

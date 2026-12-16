@@ -1,10 +1,6 @@
+import { ModalController } from '@santashop/core/ui';
 import { ChangeDetectionStrategy, Component, Input, computed, inject, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
-import {
-	ModalController, IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonContent,
-	IonListHeader, IonLabel, IonText,
-	IonCard, IonCardHeader, IonCardContent,
-} from '@ionic/angular/standalone';
 import { TranslateModule } from '@ngx-translate/core';
 import { type DateTimeSlot, sameAppointment } from '@santashop/models';
 import { Observable, catchError, map, of, startWith, switchMap } from 'rxjs';
@@ -24,9 +20,7 @@ function toSlot(slot: DateTimeSlot): DateTimeSlot {
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	imports: [
 		AppointmentOptionsComponent,
-		IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonContent,
-		IonListHeader, IonLabel, IonText,
-		IonCard, IonCardHeader, IonCardContent, LocalizedDatePipe, TranslateModule, TimeSlotPipe,
+		LocalizedDatePipe, TranslateModule, TimeSlotPipe,
 	],
 })
 export class ChangeDatetimeModalComponent {

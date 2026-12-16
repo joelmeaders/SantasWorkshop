@@ -1,5 +1,6 @@
+import { AlertController, FieldDirective, SelectDirective, OptionDirective, LoadingController } from '@santashop/core/ui';
 import {
-	ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, computed, effect, inject, signal, viewChild,
+	ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, computed, effect, inject, signal, viewChild, OnInit, OnDestroy,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { merge } from 'rxjs';
@@ -11,15 +12,6 @@ import {
 	type EmailTemplateFieldDefinition, type EmailTemplateRevision, type EmailTemplateSummary,
 	type SaveEmailTemplateRevisionRequest,
 } from '@santashop/models';
-import {
-	AlertController, IonCheckbox, IonBadge, IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle,
-	IonContent, IonIcon, IonInput, IonItem, IonLabel, IonList, IonNote, IonSelect, IonSelectOption, IonTextarea,
-	LoadingController,
-} from '@ionic/angular/standalone';
-import { addIcons } from 'ionicons';
-import {
-	cloudUploadOutline, documentTextOutline, mailOutline, refreshOutline, saveOutline, trashOutline,
-} from 'ionicons/icons';
 import { downloadText } from '../../../../shared/helpers/download';
 import { HeaderComponent } from '../../../../shared/components/header/header.component';
 import { AdminLanguageService } from '../../../../shared/preferences/admin-language.service';
@@ -40,11 +32,9 @@ type MappingGroup = FormGroup<Record<keyof EmailTemplateFieldDefinition, FormCon
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	imports: [
 		AdminTextPipe, HeaderComponent, ReactiveFormsModule, EmailTemplateCodeEditorComponent,
-		IonCheckbox, IonBadge, IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonContent,
-		IonIcon, IonInput, IonItem, IonLabel, IonList, IonNote, IonSelect, IonSelectOption, IonTextarea,
-	],
+		FieldDirective, SelectDirective, OptionDirective, ],
 })
-export class EmailTemplateEditorPage {
+export class EmailTemplateEditorPage implements OnInit, OnDestroy {
 	public readonly language = inject(AdminLanguageService);
 	private readonly changeDetector = inject(ChangeDetectorRef);
 	private readonly route = inject(ActivatedRoute);
@@ -124,10 +114,13 @@ export class EmailTemplateEditorPage {
 			this.invalidateReview();
 			this.refreshPreview();
 		});
-		addIcons({ cloudUploadOutline, documentTextOutline, mailOutline, refreshOutline, saveOutline, trashOutline });
 	}
 
-	public async ionViewWillEnter(): Promise<void> {
+	public ngOnInit(): void {
+		void this.loadEditor();
+	}
+
+	public async loadEditor(): Promise<void> {
 		const incoming = this.router.getCurrentNavigation()?.extras.state?.['emailTemplateDraft'] ??
 			window.history.state?.['emailTemplateDraft'];
 		if (incoming) {
@@ -142,7 +135,7 @@ export class EmailTemplateEditorPage {
 			() => this.emailTemplateService.getEmailTemplate(key), (detail) => this.applyTemplateDetail(detail));
 	}
 
-	public ionViewWillLeave(): void {
+	public ngOnDestroy(): void {
 		this.draftId++;
 		this.editorState.set('loading');
 	}
@@ -404,7 +397,6 @@ export class EmailTemplateEditorPage {
 		}), 'Replace draft', 'confirm', 'Keep editing');
 	}
 
-
 	public exportTemplate(format: 'json' | 'html'): void {
 		try {
 			const content = format === 'json' ? serializeTemplatePackage(this.buildSavePayload()) : this.html();
@@ -456,7 +448,7 @@ export class EmailTemplateEditorPage {
 		const id = ++this.draftId;
 		if (mode === 'write') this.writeId = id;
 		try {
-			// Ionic places loaders above alerts. Close the loader before awaiting a success dialog.
+
 			const result = await withAdminLoading(this.loadingController, message, async () =>
 				id === this.draftId ? { value: await work() } : undefined);
 			if (result && id === this.draftId) await apply(result.value);

@@ -1,5 +1,5 @@
+import { AlertController } from '@santashop/core/ui';
 import { TestBed } from '@angular/core/testing';
-import { AlertController } from '@ionic/angular/standalone';
 import { firstValueFrom } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ScannerService } from './scanner.service';
@@ -42,7 +42,7 @@ describe('ScannerService', () => {
 
 		service.onCamerasFound(cameras);
 		service.onHasPermission(true);
-		service.onDeviceSelectChange({ detail: { value: 'rear' } });
+		service.onDeviceSelectChange('rear');
 
 		await expect(
 			firstValueFrom(service.$availableDevices),
@@ -59,9 +59,9 @@ describe('ScannerService', () => {
 	it('ignores an absent selection and preserves the current camera', async () => {
 		const service = TestBed.inject(ScannerService);
 		service.onCamerasFound([camera('front')]);
-		service.onDeviceSelectChange({ detail: { value: 'front' } });
+		service.onDeviceSelectChange('front');
 
-		service.onDeviceSelectChange({ detail: {} });
+		service.onDeviceSelectChange();
 
 		await expect(firstValueFrom(service.$deviceId)).resolves.toBe('front');
 	});
@@ -85,7 +85,7 @@ describe('ScannerService', () => {
 		service.selectInitialDevice();
 		await expect(firstValueFrom(service.$deviceId)).resolves.toBe('rear');
 		expect(localStorage.getItem(preferenceKey)).toBe('rear');
-		service.onDeviceSelectChange({ detail: { value: 'front' } });
+		service.onDeviceSelectChange('front');
 		expect(localStorage.getItem(preferenceKey)).toBe('front');
 		service.setCurrentDevice(undefined);
 		service.onDeviceChange(camera('rear'));
@@ -100,7 +100,7 @@ describe('ScannerService', () => {
 		service.onDeviceChange(camera('front'));
 		service.selectInitialDevice();
 		await expect(firstValueFrom(service.$deviceId)).resolves.toBe('front');
-		service.onDeviceSelectChange({ detail: { value: 'unknown' } });
+		service.onDeviceSelectChange('unknown');
 		await expect(firstValueFrom(service.$deviceId)).resolves.toBe('front');
 		expect(localStorage.getItem(preferenceKey)).toBe('missing');
 	});
@@ -114,7 +114,7 @@ describe('ScannerService', () => {
 		});
 		const service = TestBed.inject(ScannerService);
 		service.onCamerasFound([camera('front'), camera('rear')]);
-		service.onDeviceSelectChange({ detail: { value: 'rear' } });
+		service.onDeviceSelectChange('rear');
 		service.setCurrentDevice(undefined);
 		service.onDeviceChange(camera('front'));
 		service.selectInitialDevice();
@@ -133,7 +133,7 @@ describe('ScannerService', () => {
 	it('shows scan errors and clears the selected device', async () => {
 		const service = TestBed.inject(ScannerService);
 		service.onCamerasFound([camera('front')]);
-		service.onDeviceSelectChange({ detail: { value: 'front' } });
+		service.onDeviceSelectChange('front');
 
 		await service.onScanError({
 			name: 'NotReadableError',

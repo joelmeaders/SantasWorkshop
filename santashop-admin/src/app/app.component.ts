@@ -1,3 +1,4 @@
+import { RouterOutlet } from '@angular/router';
 import { AdminLanguageService } from './shared/preferences/admin-language.service';
 import {
 	Component,
@@ -5,7 +6,6 @@ import {
 	computed,
 	inject,
 } from '@angular/core';
-import { IonApp, IonRouterOutlet } from '@ionic/angular/standalone';
 import {
 	AppUpdatePromptComponent,
 	DEFAULT_APP_UPDATE_PROMPT_COPY,
@@ -16,7 +16,7 @@ import {
 	templateUrl: 'app.component.html',
 	styleUrls: ['app.component.scss'],
 	changeDetection: ChangeDetectionStrategy.OnPush,
-	imports: [IonApp, IonRouterOutlet, AppUpdatePromptComponent],
+	imports: [RouterOutlet, AppUpdatePromptComponent],
 })
 export class AppComponent {
 	private readonly language = inject(AdminLanguageService);

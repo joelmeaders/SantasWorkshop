@@ -40,7 +40,7 @@ test('LANG-001 saves signup language and restores later changes in a fresh brows
 		await otherPage.getByRole('button', { name: 'Cancelar', exact: true }).click();
 		await expect(editor).toBeHidden();
 		await otherPage.getByRole('button', { name: 'Abrir el menú de cuenta y ayuda' }).click();
-		const toggle = otherPage.locator('ion-popover #languageToggle');
+		const toggle = otherPage.locator('shop-modal.popover #languageToggle');
 		await expect(toggle).toHaveJSProperty('checked', false);
 		await expect(otherPage.locator('html')).toHaveAttribute('lang', 'es');
 		const saved = otherPage.waitForResponse(
@@ -61,7 +61,7 @@ test('LANG-001 saves signup language and restores later changes in a fresh brows
 	await expect(page.getByRole('button', { name: 'Open account and help menu' })).toBeVisible();
 	await page.locator('#menuButton').click();
 	await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-	await expect(page.locator('ion-popover #languageToggle')).toHaveJSProperty(
+	await expect(page.locator('shop-modal.popover #languageToggle')).toHaveJSProperty(
 		'checked',
 		true,
 	);

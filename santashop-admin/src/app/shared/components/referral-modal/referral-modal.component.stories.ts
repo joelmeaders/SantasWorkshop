@@ -28,7 +28,7 @@ const meta = {
 		await userEvent.click(canvas.getByText('Other', { exact: true }));
 		await expect(canvas.getByText('Choose Referring Agency')).toBeVisible();
 		await expect(
-			canvas.getByText('Save').closest('ion-button'),
+			canvas.getByText('Save').closest('button'),
 		).toHaveAttribute('disabled');
 	},
 } satisfies Meta<typeof ReferralModalComponent>;

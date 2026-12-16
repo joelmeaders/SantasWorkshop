@@ -6,7 +6,7 @@ Extend the nearest story for the real component. If the outcome depends on a rea
 
 ## Exercise the interaction
 
-- Use a play function and scope queries to the canvas. Prefer accessible roles and names. Locate a portaled Ionic overlay by its named dialog in the owning document, then query within that dialog.
+- Use a play function and scope queries to the canvas. Prefer accessible roles and names. Locate an overlay outside the canvas by its named dialog in the owning document, then query within that dialog.
 - Drive input through user events. Check the intended state before the next action. For example, wait for a role checkbox to change, switch language, and verify the pending choice before canceling. Then check that the saved role is unchanged.
 - Exercise meaningful transitions such as retry, keyboard submit, validation, and focus restoration. Assert the observable outcome. Avoid sleeps and direct manipulation of component internals to force a pass.
 - Clean up opened overlays and modified providers, clocks, language, and spies even on failure. Keep the final visible state consistent with the story's name.

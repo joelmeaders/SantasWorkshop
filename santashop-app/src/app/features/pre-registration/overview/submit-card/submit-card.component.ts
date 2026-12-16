@@ -5,12 +5,6 @@ import { newAuthForm, TimeSlotPipe } from '@santashop/core/customer';
 import { TranslateModule } from '@ngx-translate/core';
 import { CredentialFieldsComponent } from '../../../../shared/credential-fields.component';
 import { LocalizedDatePipe } from '../../../../shared/pipes/localized-date.pipe';
-import {
-	IonBadge, IonButton, IonCard, IonCardContent, IonCardHeader, IonCardSubtitle, IonCardTitle,
-	IonIcon, IonItem, IonLabel, IonList,
-} from '@ionic/angular/standalone';
-import { addIcons } from 'ionicons';
-import { checkmarkCircleOutline } from 'ionicons/icons';
 import { RegistrationChildrenComponent } from '../../registration-children.component';
 
 export type EmailUpdateRequest = Auth;
@@ -22,8 +16,7 @@ export type EmailUpdateRequest = Auth;
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	imports: [
 		ReactiveFormsModule, CredentialFieldsComponent, RegistrationChildrenComponent, LocalizedDatePipe,
-		TimeSlotPipe, TranslateModule, IonBadge, IonButton, IonCard, IonCardContent, IonCardHeader,
-		IonCardSubtitle, IonCardTitle, IonIcon, IonItem, IonLabel, IonList,
+		TimeSlotPipe, TranslateModule,
 	],
 })
 export class SubmitCardComponent {
@@ -41,7 +34,6 @@ export class SubmitCardComponent {
 	public readonly changeEmailForm = newAuthForm();
 
 	constructor() {
-		addIcons({ checkmarkCircleOutline });
 		effect(() => {
 			if (
 				typeof window !== 'undefined' &&

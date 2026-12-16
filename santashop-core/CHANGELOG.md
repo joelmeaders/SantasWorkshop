@@ -2,6 +2,12 @@
 
 All notable changes to the core library will be documented in this file.
 
+## [2026.12.3] - 2026-12-16
+
+### Changed
+
+- Provide reactive fields, staged selections, swipe actions, dialogs and notifications through the shared Lit UI entry point. Register only the controls each app uses and dismiss session dialogs on account changes.
+
 ## [2026.12.2] - 2026-12-14
 
 ### Changed

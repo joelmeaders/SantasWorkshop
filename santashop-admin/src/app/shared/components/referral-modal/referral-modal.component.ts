@@ -1,8 +1,5 @@
+import { FieldDirective, ModalController } from '@santashop/core/ui';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import {
-	IonButton, IonContent, IonHeader, IonInput, IonItem, IonItemDivider, IonItemGroup,
-	IonLabel, IonList, IonSearchbar, IonTitle, IonToolbar, ModalController,
-} from '@ionic/angular/standalone';
 import { matchingReferrals, referringAgencies } from '@santashop/core/admin';
 import { validOtherReferral } from '@santashop/models';
 import { AdminTextPipe } from '../../preferences/admin-text.pipe';
@@ -13,8 +10,8 @@ import { AdminTextPipe } from '../../preferences/admin-text.pipe';
 	styleUrls: ['./referral-modal.component.scss'],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	imports: [
-		AdminTextPipe, IonHeader, IonToolbar, IonTitle, IonButton, IonContent, IonList,
-		IonSearchbar, IonItemGroup, IonItemDivider, IonLabel, IonItem, IonInput,
+		AdminTextPipe,
+		FieldDirective,
 	],
 })
 export class ReferralModalComponent {
@@ -26,8 +23,8 @@ export class ReferralModalComponent {
 	public readonly otherName = signal('');
 	public readonly validOtherName = computed(() => validOtherReferral(this.otherName()));
 
-	public filter(event: { detail?: { value?: string | null } }): void {
-		this.searchText.set(event.detail?.value ?? '');
+	public filter(value: string): void {
+		this.searchText.set(value);
 	}
 
 	public async setValue(ref: string): Promise<void> {

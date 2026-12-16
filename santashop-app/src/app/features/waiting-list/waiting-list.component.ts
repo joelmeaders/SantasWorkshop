@@ -19,7 +19,6 @@ import {
 	type WaitingListSource,
 	type WaitingListState,
 } from '@santashop/models';
-import { IonButton, IonSpinner } from '@ionic/angular/standalone';
 import { TranslateModule } from '@ngx-translate/core';
 import { availableAppointments } from '../pre-registration/appointment-availability';
 import { WaitingListService } from './waiting-list.service';
@@ -27,7 +26,7 @@ import { WaitingListService } from './waiting-list.service';
 @Component({
 	selector: 'app-waiting-list',
 	changeDetection: ChangeDetectionStrategy.OnPush,
-	imports: [TranslateModule, IonButton, IonSpinner],
+	imports: [TranslateModule],
 	templateUrl: './waiting-list.component.html',
 	styleUrls: ['./waiting-list.component.scss'],
 })

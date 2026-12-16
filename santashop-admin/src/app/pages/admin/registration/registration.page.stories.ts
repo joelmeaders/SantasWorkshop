@@ -45,7 +45,7 @@ const meta = {
 		await userEvent.click(newsletter);
 		await waitFor(() => expect(newsletter).toBeChecked());
 		component.reset();
-		await waitFor(() => expect(newsletter).toHaveAttribute('aria-checked', 'false'));
+		await waitFor(() => expect(newsletter).not.toBeChecked());
 		await component.addChild(demoChildren[0]);
 		await expect(await canvas.findByText('Ava Rivera')).toBeVisible();
 		await component.removeChild(demoChildren[0].id);
@@ -54,7 +54,7 @@ const meta = {
 		);
 		await userEvent.click(canvas.getByText('Pick Agency'));
 		await expect(
-			canvas.getByText('Yes, continue').closest('ion-item'),
+			canvas.getByText('Yes, continue').closest('.shop-item'),
 		).toHaveAttribute('disabled');
 	},
 } satisfies Meta<typeof RegistrationPage>;

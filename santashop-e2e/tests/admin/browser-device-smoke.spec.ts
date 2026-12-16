@@ -138,7 +138,7 @@ test.describe('staff browser and device compatibility', () => {
 				resolutions.push(request.postDataJSON());
 		});
 		await page.locator('#manualCheckInCodeButton').click();
-		const alert = page.locator('ion-alert').last();
+		const alert = page.locator('shop-alert > dialog[open]').last();
 		await expect(alert).toBeVisible();
 		await expect(alert.locator('input')).toBeEditable();
 		await alert

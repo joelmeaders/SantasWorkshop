@@ -1,10 +1,7 @@
-import { ChangeDetectionStrategy, Component, Input, computed, inject, signal } from '@angular/core';
+import { FieldDirective, ModalController } from '@santashop/core/ui';
+import { afterRenderEffect, ElementRef, viewChild,  ChangeDetectionStrategy, Component, Input, computed, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, type ValidatorFn } from '@angular/forms';
 import { TranslateModule } from '@ngx-translate/core';
-import {
-	IonButton, IonButtons, IonContent, IonHeader, IonInput, IonItem, IonLabel, IonList,
-	IonNote, IonSearchbar, IonText, IonTitle, IonToolbar, ModalController,
-} from '@ionic/angular/standalone';
 import { matchingReferrals, referringAgencies } from '@santashop/core/customer';
 import {
 	OTHER_REFERRAL_MIN_LENGTH as min, OTHER_REFERRAL_MAX_LENGTH as max, validOtherReferral,
@@ -29,8 +26,7 @@ const alphabetical = referringAgencies.filter((name) => name !== '----------' &&
 	styleUrls: ['./referral-selection-modal.component.scss'],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	imports: [
-		ReactiveFormsModule, TranslateModule, IonButton, IonButtons, IonContent, IonHeader, IonInput,
-		IonItem, IonLabel, IonList, IonNote, IonSearchbar, IonText, IonTitle, IonToolbar,
+		ReactiveFormsModule, TranslateModule, FieldDirective,
 	],
 })
 export class ReferralSelectionModalComponent {
@@ -61,8 +57,14 @@ export class ReferralSelectionModalComponent {
 		}
 	}
 
-	public filter(event: CustomEvent<{ value?: string | null }>): void {
-		this.searchText.set(event.detail?.value?.trim() ?? '');
+	private readonly otherInput = viewChild<ElementRef<HTMLInputElement>>('otherInput');
+
+	constructor() {
+		afterRenderEffect(() => this.otherInput()?.nativeElement.focus());
+	}
+
+	public filter(value: string): void {
+		this.searchText.set(value.trim());
 	}
 
 	public setChoice(choice?: string): void {

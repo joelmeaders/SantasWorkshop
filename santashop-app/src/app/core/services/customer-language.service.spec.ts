@@ -1,5 +1,5 @@
+import { AlertController } from '@santashop/core/ui';
 import { TestBed } from '@angular/core/testing';
-import { AlertController } from '@ionic/angular/standalone';
 import { TranslateService } from '@ngx-translate/core';
 import { AuthService, FunctionsWrapper } from '@santashop/core/customer';
 import {

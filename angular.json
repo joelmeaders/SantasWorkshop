@@ -108,22 +108,13 @@
 								"output": "assets"
 							},
 							{
-								"glob": "**/*.svg",
-								"input": "node_modules/ionicons/dist/ionicons/svg",
-								"output": "./svg"
+								"glob": "icons.svg",
+								"input": "santashop-core/src/assets",
+								"output": "assets"
 							}
 						],
 						"styles": [
-							"node_modules/@ionic/angular/css/core.css",
-							"node_modules/@ionic/angular/css/normalize.css",
-							"node_modules/@ionic/angular/css/structure.css",
-							"node_modules/@ionic/angular/css/typography.css",
-							"node_modules/@ionic/angular/css/display.css",
-							"node_modules/@ionic/angular/css/padding.css",
-							"node_modules/@ionic/angular/css/float-elements.css",
-							"node_modules/@ionic/angular/css/text-alignment.css",
-							"node_modules/@ionic/angular/css/text-transformation.css",
-							"node_modules/@ionic/angular/css/flex-utils.css",
+							"santashop-core/ui/styles.scss",
 							"santashop-admin/src/global.scss",
 							"santashop-admin/src/theme/variables.scss"
 						],
@@ -137,8 +128,8 @@
 							"budgets": [
 								{
 									"type": "initial",
-									"maximumWarning": "1450kb",
-									"maximumError": "1500kb"
+									"maximumWarning": "700kb",
+									"maximumError": "750kb"
 								},
 								{
 									"type": "anyComponentStyle",
@@ -151,8 +142,8 @@
 							"budgets": [
 								{
 									"type": "initial",
-									"maximumWarning": "1450kb",
-									"maximumError": "1500kb"
+									"maximumWarning": "700kb",
+									"maximumError": "750kb"
 								},
 								{
 									"type": "anyComponentStyle",
@@ -269,22 +260,13 @@
 								"output": "./"
 							},
 							{
-								"glob": "**/*.svg",
-								"input": "node_modules/ionicons/dist/ionicons/svg",
-								"output": "./svg"
+								"glob": "icons.svg",
+								"input": "santashop-core/src/assets",
+								"output": "assets"
 							}
 						],
 						"styles": [
-							"node_modules/@ionic/angular/css/core.css",
-							"node_modules/@ionic/angular/css/normalize.css",
-							"node_modules/@ionic/angular/css/structure.css",
-							"node_modules/@ionic/angular/css/typography.css",
-							"node_modules/@ionic/angular/css/display.css",
-							"node_modules/@ionic/angular/css/padding.css",
-							"node_modules/@ionic/angular/css/float-elements.css",
-							"node_modules/@ionic/angular/css/text-alignment.css",
-							"node_modules/@ionic/angular/css/text-transformation.css",
-							"node_modules/@ionic/angular/css/flex-utils.css",
+							"santashop-core/ui/styles.scss",
 							"santashop-app/src/global.scss",
 							"santashop-app/src/theme/variables.scss"
 						],
@@ -296,8 +278,8 @@
 						"budgets": [
 								{
 									"type": "initial",
-									"maximumWarning": "1350kb",
-									"maximumError": "1400kb"
+									"maximumWarning": "775kb",
+									"maximumError": "825kb"
 								},
 								{
 									"type": "anyComponentStyle",
@@ -311,8 +293,8 @@
 							"budgets": [
 								{
 									"type": "initial",
-									"maximumWarning": "1350kb",
-									"maximumError": "1400kb"
+									"maximumWarning": "775kb",
+									"maximumError": "825kb"
 								},
 								{
 									"type": "anyComponentStyle",
@@ -374,8 +356,7 @@
 		}
 	},
 	"cli": {
-		"analytics": "fa8b7a02-8b82-49e4-8561-3c9e78ed7e13",
-		"schematicCollections": ["@ionic/angular-toolkit"]
+		"analytics": "fa8b7a02-8b82-49e4-8561-3c9e78ed7e13"
 	},
 	"schematics": {
 		"@schematics/angular:component": {

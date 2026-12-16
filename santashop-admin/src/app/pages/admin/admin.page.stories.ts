@@ -18,13 +18,14 @@ const meta = {
 	play: async ({ canvasElement }): Promise<void> => {
 		const canvas = within(canvasElement);
 		await waitFor(() => {
-			const outlet = canvasElement.querySelector('ion-router-outlet');
-			const footer = canvasElement.querySelector('ion-footer');
+			const outlet = canvasElement.querySelector('.admin-router-shell');
+			const footer = canvasElement.querySelector('.shop-footer');
 			expect(outlet).not.toBeNull();
 			expect(footer).not.toBeNull();
 			if (!outlet || !footer) {
 				throw new Error('Admin outlet and footer must be rendered.');
 			}
+			expect(outlet.querySelector('router-outlet')).toBeInTheDocument();
 			const outletBounds = outlet.getBoundingClientRect();
 			const footerBounds = footer.getBoundingClientRect();
 			expect(outletBounds.height).toBeGreaterThan(0);
@@ -55,9 +56,9 @@ export const RegistrationAndCheckInClosed: Story = {
 		await expect(canvas.getByText('Search')).toBeInTheDocument();
 		const checkInTab = canvas
 			.getByText('Check-In')
-			.closest('ion-tab-button');
+			.closest('button');
 
-		await expect((checkInTab as HTMLIonTabButtonElement).disabled).toBe(
+		await expect((checkInTab as HTMLButtonElement).disabled).toBe(
 			true,
 		);
 	},

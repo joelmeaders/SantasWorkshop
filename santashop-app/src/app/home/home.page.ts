@@ -1,18 +1,13 @@
+import { FieldDirective } from '@santashop/core/ui';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import {
-	IonContent, IonGrid, IonRow, IonCol, IonButton, IonIcon, IonNote, IonSpinner, IonCard,
-	IonCardContent, IonCardHeader, IonCardTitle, IonInput,
-} from '@ionic/angular/standalone';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import {
 	AnalyticsWrapper, AppStateService, AuthService, ErrorHandlerService, newAuthForm,
 	PasswordResetForm, SubmitOnEnterDirective, trackAnalyticsOperation,
 } from '@santashop/core/customer';
-import { addIcons } from 'ionicons';
-import { arrowBackSharp } from 'ionicons/icons';
 import { map } from 'rxjs';
 import { config } from '../../config';
 import { LanguageToggleComponent } from '../shared/components/language-toggle/language-toggle.component';
@@ -27,8 +22,8 @@ import { SocialLinksComponent } from '../shared/social-links.component';
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	imports: [
 		SubmitOnEnterDirective, SocialLinksComponent, PasswordToggleDirective, LanguageToggleComponent, RouterLink, ReactiveFormsModule,
-		TranslateModule, IonContent, IonGrid, IonRow, IonCol, IonButton, IonIcon, IonNote, IonSpinner, IonCard,
-		IonCardContent, IonCardHeader, IonCardTitle, IonInput,
+		TranslateModule,
+		FieldDirective,
 	],
 })
 export class HomePage {
@@ -63,10 +58,6 @@ export class HomePage {
 		}),
 	), { initialValue: 'choose' as const });
 
-	constructor() {
-		addIcons({ arrowBackSharp });
-	}
-
 	public async onSignIn(): Promise<void> {
 		const { emailAddress, password } = this.signInForm.getRawValue();
 		if (this.signInForm.invalid || this.signingIn() || !emailAddress || !password) return;
@@ -76,7 +67,7 @@ export class HomePage {
 			await this.dialogs.whileLoading(this.translate.instant('SIGNIN.SIGNING_IN'), () =>
 				trackAnalyticsOperation(this.analytics, 'sign_in', () => this.authService.login({ emailAddress, password })),
 			);
-			// Dismiss before mounting the next page's inline dialogs so Ionic restores the accessibility tree.
+
 			await this.router.navigateByUrl(url?.startsWith('/pre-registration/') ? url : '/pre-registration/overview');
 		} catch {
 			await this.errorHandler.handleError({

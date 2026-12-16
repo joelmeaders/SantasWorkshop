@@ -39,23 +39,17 @@ export const fillCreateAccountForm = async (
 	page: Page,
 	account: TestAccount,
 ): Promise<void> => {
-	await expect(page.locator('#firstName input')).toBeVisible({
+	await expect(page.locator('#firstName')).toBeVisible({
 		timeout: 15000,
 	});
-	await fillIonicInput(page, '#firstName input', account.firstName);
-	await fillIonicInput(page, '#lastName input', account.lastName);
-	await fillIonicInput(page, '#zipCode input', account.zipCode);
-	await fillIonicInput(page, '#emailAddress input', account.emailAddress);
-	await fillIonicInput(page, '#password input', account.password);
+	await fillInput(page, '#firstName', account.firstName);
+	await fillInput(page, '#lastName', account.lastName);
+	await fillInput(page, '#zipCode', account.zipCode);
+	await fillInput(page, '#emailAddress', account.emailAddress);
+	await fillInput(page, '#password', account.password);
 };
 
-/**
- * Fills an Ionic input and verifies the value registered. Ionic's `ion-input`
- * proxies to an inner native input, and Angular's form binding can lag behind a
- * plain `fill`, so asserting the value forces the control to settle before the
- * next interaction.
- */
-export const fillIonicInput = async (
+export const fillInput = async (
 	page: Page,
 	selector: string,
 	value: string,
@@ -66,10 +60,8 @@ export const fillIonicInput = async (
 };
 
 const confirmCreateAccountEmail = async (page: Page): Promise<void> => {
-	// Ionic encodes the button role in a CSS class (not a role attribute), so
-	// the confirm action is targeted via `alert-button-role-confirm`.
 	const confirmButton = page.locator(
-		'ion-alert button.alert-button-role-confirm',
+		'shop-alert button[data-role="confirm"]',
 	);
 
 	await expect(confirmButton).toBeVisible({ timeout: 10000 });
@@ -86,12 +78,7 @@ export const createAccountViaUi = async (
 	await fillCreateAccountForm(page, account);
 	await selectReferralViaUi(page, referralChoice, otherAnswer);
 	await page.click('#legalCheckbox');
-	// ion-button reflects its disabled state via the `button-disabled` class;
-	// waiting for it to clear also allows the input debounce to flush.
-	await expect(page.locator('#submitButton')).not.toHaveClass(
-		/button-disabled/,
-		{ timeout: 15000 },
-	);
+	await expect(page.locator('#submitButton')).toBeEnabled({ timeout: 15000 });
 	await page.click('#submitButton');
 	await confirmCreateAccountEmail(page);
 	// Firebase realtime listeners keep the network busy, so `networkidle` never
@@ -107,11 +94,11 @@ export const selectReferralViaUi = async (
 	otherAnswer = 'Neighborhood friend',
 ): Promise<void> => {
 	await page.click('#referralSelector');
-	const modal = page.locator('ion-modal');
+	const modal = page.locator('shop-modal:not(.popover) > dialog[open]');
 	await expect(modal).toBeVisible({ timeout: 10000 });
 
 	if (choice === 'Other') {
-		const searchInput = modal.locator('#referralSearchbar input');
+		const searchInput = modal.locator('#referralSearchbar');
 		await searchInput.fill(choice);
 		await searchInput.press('Tab');
 	}
@@ -124,12 +111,12 @@ export const selectReferralViaUi = async (
 	await referralOption.click();
 
 	if (choice === 'Other') {
-		await modal.locator('#referralOther input').fill(otherAnswer);
+		await modal.locator('#referralOther').fill(otherAnswer);
 	}
 
 	const saveButton = modal.locator('#saveReferralButton');
 	await expect(saveButton).toBeVisible({ timeout: 10000 });
-	await expect(saveButton).not.toHaveClass(/button-disabled/, {
+	await expect(saveButton).toBeEnabled({
 		timeout: 10000,
 	});
 	await saveButton.click();
@@ -141,15 +128,12 @@ export const signInViaUi = async (
 	account: Pick<TestAccount, 'emailAddress' | 'password'>,
 ): Promise<void> => {
 	await page.goto('/?mode=sign-in');
-	await expect(page.locator('#signInEmail input')).toBeVisible({
+	await expect(page.locator('#signInEmail')).toBeVisible({
 		timeout: 15000,
 	});
-	await page.fill('#signInEmail input', account.emailAddress);
-	await page.fill('#signInPassword input', account.password);
-	await expect(page.locator('#signInButton')).not.toHaveClass(
-		/button-disabled/,
-		{ timeout: 15000 },
-	);
+	await page.fill('#signInEmail', account.emailAddress);
+	await page.fill('#signInPassword', account.password);
+	await expect(page.locator('#signInButton')).toBeEnabled({ timeout: 15000 });
 	await page.click('#signInButton');
 	await page.waitForURL('**/pre-registration/overview', { timeout: 30000 });
 	// The overview header exposes the account menu after sign-in.

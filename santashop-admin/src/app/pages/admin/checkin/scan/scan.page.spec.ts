@@ -1,6 +1,7 @@
+import { AlertController } from '@santashop/core/ui';
 import * as fc from 'fast-check';
 import { AuthService } from '@santashop/core/admin';
-import { of } from 'rxjs';
+import { firstValueFrom, of } from 'rxjs';
 import {
 	afterEach,
 	beforeEach,
@@ -17,14 +18,12 @@ import {
 	createScannerServiceMock,
 	requireDefined,
 } from '../../../../../test-helpers';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { ScannerService } from './scanner.service';
 import { RegistrationScanService } from '../../../../shared/services/registration-scan.service';
 import { AnalyticsWrapper } from '@santashop/core/admin/firestore';
-import { firstValueFrom } from 'rxjs';
 import { CheckInContextService } from '../../../../shared/services/check-in-context.service';
-import { Router } from '@angular/router';
-import { AlertController } from '@ionic/angular/standalone';
+
 class TestScanPage extends ScanPage {
 	public readonly scanCode = this.submitCameraScan;
 }
@@ -52,9 +51,8 @@ describe('ScanPage', () => {
 		code: string,
 		input: 'manual' | 'camera',
 	): Promise<void> {
-		component.ionViewWillLeave();
-
-		component.ionViewWillEnter();
+		component.ngOnDestroy();
+		component = TestBed.runInInjectionContext(() => new TestScanPage());
 		if (input === 'camera') {
 			component.scanCode(code);
 		} else {
@@ -96,7 +94,7 @@ describe('ScanPage', () => {
 		scanner = TestBed.inject(ScannerService);
 	});
 
-	afterEach(() => component.ionViewWillLeave());
+	afterEach(() => component.ngOnDestroy());
 
 	it('normalizes a scan code while safely accepting an absent code', async () => {
 		await expect(
@@ -128,14 +126,12 @@ describe('ScanPage', () => {
 		const onHasPermission = vi.spyOn(scanner, 'onHasPermission');
 
 		component.onCamerasFound(cameras);
-		component.onDeviceSelectChange({ detail: { value: 'rear' } });
+		component.onDeviceSelectChange('rear');
 		component.onDeviceChange(cameras[0]);
 		component.onHasPermission(true);
 
 		expect(onCamerasFound).toHaveBeenCalledWith(cameras);
-		expect(onDeviceSelectChange).toHaveBeenCalledWith({
-			detail: { value: 'rear' },
-		});
+		expect(onDeviceSelectChange).toHaveBeenCalledWith('rear');
 		expect(onDeviceChange).toHaveBeenCalledWith(cameras[0]);
 		expect(onHasPermission).toHaveBeenCalledWith(true);
 	});
@@ -254,8 +250,8 @@ describe('ScanPage', () => {
 
 		await fc.assert(
 			fc.asyncProperty(codes, fc.boolean(), async (code, padded) => {
-				component.ionViewWillLeave();
-				component.ionViewWillEnter();
+				component.ngOnDestroy();
+				component = TestBed.runInInjectionContext(() => new TestScanPage());
 				vi.clearAllMocks();
 				component.enterCodeManually();
 				await alerts().mock.results.at(-1)?.value;
@@ -329,7 +325,6 @@ describe('ScanPage', () => {
 		const onScanError = vi
 			.spyOn(scanner, 'onScanError')
 			.mockResolvedValue(undefined);
-		component.ionViewWillEnter();
 		expect(component.cameraEnabled()).toBe(false);
 		component.enableCamera();
 		component.scanError.next(new Error('Camera unavailable'));
@@ -339,11 +334,11 @@ describe('ScanPage', () => {
 		);
 		expect(component.cameraEnabled()).toBe(true);
 
-		component.ionViewWillLeave();
+		component.ngOnDestroy();
 		expect(component.cameraEnabled()).toBe(false);
 		component.scanError.next(new Error('after leaving'));
 		expect(onScanError).toHaveBeenCalledOnce();
-		component.ionViewWillEnter();
+		component = TestBed.runInInjectionContext(() => new TestScanPage());
 		expect(component.cameraEnabled()).toBe(false);
 	});
 });

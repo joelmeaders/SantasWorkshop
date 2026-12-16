@@ -1,18 +1,14 @@
-ion-toggle {
+.shop-toggle {
 	margin-inline: 0.45rem;
-	width: 3.3rem;
-	--background-checked: var(--ion-color-white);
-	--handle-box-shadow: none;
+	width: 3.2rem;
+	height: 1.95rem;
+	--background-checked: var(--shop-color-white);
 	--handle-background: var(--santa-red);
 	--handle-background-checked: var(--santa-evergreen);
 	--handle-height: 1.35rem;
 	--handle-width: 1.35rem;
-	--handle-spacing: 0.25rem;
 	padding-inline: 0.25rem;
-}
-
-ion-toggle::part(track) {
-	background: var(--ion-color-white);
+	background: var(--shop-color-white);
 	border: 1px solid rgba(31, 49, 44, 0.28);
 	box-sizing: border-box;
 }

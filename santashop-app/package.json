@@ -1,6 +1,6 @@
 {
 	"name": "@santashop/app",
-	"version": "2026.12.2",
+	"version": "2026.12.3",
 	"description": "Coming soon.",
 	"main": "index.js",
 	"scripts": {
@@ -33,7 +33,6 @@
 		"@angular/platform-browser": "catalog:",
 		"@angular/service-worker": "catalog:",
 		"@angular/router": "catalog:",
-		"@ionic/angular": "catalog:",
 		"@ngx-translate/core": "catalog:",
 		"@ngx-translate/http-loader": "catalog:",
 		"firebase": "catalog:",

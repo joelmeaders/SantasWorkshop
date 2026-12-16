@@ -3,11 +3,11 @@ form {
 	gap: 16px;
 	align-items: start;
 }
-form > ion-list {
+form > .shop-list {
 	padding: 8px;
 	background: transparent;
 }
-form > ion-button {
+form > .shop-button {
 	justify-self: start;
 	margin: 0;
 }
@@ -18,16 +18,16 @@ h1 {
 	form {
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 	}
-	form > ion-list[formGroupName='globalAlert'],
-	form > ion-button {
+	form > .shop-list[formGroupName='globalAlert'],
+	form > .shop-button {
 		grid-column: 1 / -1;
 	}
-	ion-list[formGroupName='globalAlert'] {
+	.shop-list[formGroupName='globalAlert'] {
 		display: grid;
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 	}
-	ion-list[formGroupName='globalAlert'] > ion-list-header,
-	ion-list[formGroupName='globalAlert'] > ion-item:has(ion-toggle) {
+	.shop-list[formGroupName='globalAlert'] > .shop-list-header,
+	.shop-list[formGroupName='globalAlert'] > .shop-item:has(.shop-toggle) {
 		grid-column: 1 / -1;
 	}
 }

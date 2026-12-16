@@ -8,6 +8,7 @@
 		"declarationMap": true,
 		"inlineSources": true,
 		"paths": {
+			"@santashop/core/ui": ["./santashop-core/ui/index.ts"],
 			"@santashop/models": ["dist/@santashop/models"],
 			"@santashop/core": ["dist/@santashop/core"],
 			"@santashop/core/admin": ["santashop-core/src/admin.ts"],

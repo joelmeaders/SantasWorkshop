@@ -13,7 +13,7 @@
 	margin: 0;
 	font-weight: 650;
 }
-ion-accordion-group {
+.shop-accordion-group {
 	margin: 8px 0;
 }
 .time-options {
@@ -22,17 +22,17 @@ ion-accordion-group {
 	gap: 8px;
 	padding: 12px;
 }
-.time-options ion-item {
+.time-options .shop-item {
 	--background: var(--admin-surface);
 	border: 1px solid var(--admin-border);
 	border-radius: 8px;
 }
-.time-options ion-label {
+.time-options .shop-label {
 	display: flex;
 	flex-wrap: wrap;
 	gap: 4px 12px;
 	justify-content: space-between;
 }
-.time-options ion-text {
+.time-options .shop-text {
 	font-size: 0.875rem;
 }

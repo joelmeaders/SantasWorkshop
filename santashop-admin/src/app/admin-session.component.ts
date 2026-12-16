@@ -1,3 +1,5 @@
+import { dismissSessionOverlays } from '@santashop/core/ui';
+import { Router, RouterOutlet } from '@angular/router';
 import {
 	ChangeDetectionStrategy,
 	Component,
@@ -5,8 +7,6 @@ import {
 	signal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Router } from '@angular/router';
-import { IonRouterOutlet } from '@ionic/angular/standalone';
 import { AuthService } from '@santashop/core/admin';
 import { distinctUntilChanged, map, pairwise } from 'rxjs';
 import { CheckInContextService } from './shared/services/check-in-context.service';
@@ -14,10 +14,10 @@ import { AdminNavigationComponent } from './shared/components/navigation/admin-n
 
 @Component({
 	selector: 'admin-session',
-	imports: [IonRouterOutlet, AdminNavigationComponent],
+	imports: [RouterOutlet, AdminNavigationComponent],
 	providers: [CheckInContextService],
 	template:
-		'@if (sessionActive()) { <aside><admin-navigation /></aside><div class="workspace"><ion-router-outlet /></div> }',
+		'@if (sessionActive()) { <aside><admin-navigation /></aside><div class="workspace"><router-outlet /></div> }',
 	styles: `
 		:host {
 			display: flex;
@@ -56,6 +56,7 @@ export class AdminSessionComponent {
 			)
 			.subscribe(() => {
 				this.sessionActive.set(false);
+				dismissSessionOverlays();
 				void this.router.navigateByUrl('/', { replaceUrl: true });
 			});
 	}

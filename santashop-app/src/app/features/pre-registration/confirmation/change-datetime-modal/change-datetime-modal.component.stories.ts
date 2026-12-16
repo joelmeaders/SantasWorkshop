@@ -7,7 +7,7 @@ import { Component, getDebugNode, type DebugElement } from '@angular/core';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import {
 	customerStoryDecorators,
-	getIonButton,
+	getAction,
 	storySlots,
 } from '../../../../../../../.storybook/registration/customer-story.helpers';
 import { BehaviorSubject, of } from 'rxjs';
@@ -112,7 +112,7 @@ export const AvailableAppointments: Story = {
 		expect(
 			canvas.getByText(/your current appointment stays booked/i),
 		).toBeVisible();
-		const cancel = getIonButton(canvasElement, /cancel/i);
+		const cancel = getAction(canvasElement, /cancel/i);
 		await userEvent.click(cancel);
 		expect(cancel).toBeEnabled();
 	},
@@ -128,14 +128,14 @@ export const AllOtherAppointmentsFull: Story = {
 	play: async ({ canvasElement }) => {
 		const canvas = within(canvasElement);
 		expect(canvas.getByText(/all other spots are full/i)).toBeVisible();
-		const facebook = getIonButton(canvasElement, /^\s*Facebook\s*$/);
+		const facebook = getAction(canvasElement, /^\s*Facebook\s*$/);
 		expect(facebook).toHaveAttribute(
 			'href',
 			'https://www.facebook.com/denversantaclausshop',
 		);
 		expect(facebook).toHaveAttribute('target', '_blank');
 		expect(facebook).toHaveAttribute('rel', 'noopener noreferrer');
-		expect(canvasElement.querySelector('ion-accordion-group')).toBeNull();
+		expect(canvasElement.querySelector('.shop-accordion-group')).toBeNull();
 	},
 };
 
@@ -157,7 +157,7 @@ export const AllOtherAppointmentsFullSpanish: Story = {
 				),
 			).toBeVisible(),
 		);
-		expect(getIonButton(canvasElement, /^\s*Facebook\s*$/)).toHaveAttribute(
+		expect(getAction(canvasElement, /^\s*Facebook\s*$/)).toHaveAttribute(
 			'target',
 			'_blank',
 		);

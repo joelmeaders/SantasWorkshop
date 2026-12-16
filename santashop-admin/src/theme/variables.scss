@@ -1,33 +1,29 @@
-@use '../../../santashop-core/src/ionic-theme' as theme;
+@use '../../../santashop-core/src/shop-theme' as theme;
 
 :root {
-	--ion-font-family:
+	--shop-font-family:
 		-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 	--admin-surface: #ffffff;
 	--admin-success-soft: #e6eee7;
 	--admin-surface-muted: #e1e2de;
 	--admin-border: #c6c8c2;
 	--admin-muted: #565b57;
-	--admin-shadow-dark: #c6c8c3;
-	--admin-shadow-light: #ffffff;
 	--admin-edge: #d8dad5;
 	--admin-accent: #a52336;
 	--admin-accent-soft: #eee0e1;
-	--ion-background-color: #f5f5f2;
-	--ion-background-color-rgb: 245, 245, 242;
-	--ion-text-color: #242321;
-	--ion-text-color-rgb: 36, 35, 33;
+	--shop-background-color: #f5f5f2;
+	--shop-text-color: #242321;
 	@include theme.palette((
-		'primary' #a52336 #ffffff #911f30 #ae394a,
-		'secondary' #475d65 #ffffff #3e5259 #596d74,
-		'tertiary' #5c5269 #ffffff #51485c #6c6378,
-		'success' #226646 #ffffff #1e5a3e #387557,
-		'warning' #f0c766 #242321 #d3af5a #f2cd75,
-		'danger' #ad2632 #ffffff #98212c #b53c47,
-		'medium' #565b57 #ffffff #55524d #716d69,
-		'light' #e1e2de #242321 #d2d1cf #f1f0ed,
-		'dark' #242321 #ffffff #201f1d #3a3937,
-	), $contrast-rgb: false);
+		'primary' #a52336 #ffffff #911f30,
+		'secondary' #475d65 #ffffff,
+		'tertiary' #5c5269 #ffffff,
+		'success' #226646 #ffffff,
+		'warning' #f0c766 #242321,
+		'danger' #ad2632 #ffffff,
+		'medium' #565b57 #ffffff #55524d,
+		'light' #e1e2de #242321 #d2d1cf,
+		'dark' #242321 #ffffff,
+	));
 }
 
 :root[data-admin-theme='dark'],
@@ -37,25 +33,21 @@ body.dark {
 	--admin-surface-muted: #24282b;
 	--admin-border: #51585c;
 	--admin-muted: #bfc6c7;
-	--admin-shadow-dark: #1d2022;
-	--admin-shadow-light: #353b3e;
 	--admin-edge: #3c4346;
 	--admin-accent: #ff9aaa;
 	--admin-accent-soft: #3c2d33;
-	--ion-background-color: #292d30;
-	--ion-background-color-rgb: 41, 45, 48;
-	--ion-text-color: #f4f1ed;
-	--ion-text-color-rgb: 244, 241, 237;
+	--shop-background-color: #292d30;
+	--shop-text-color: #f4f1ed;
 	@include theme.palette((
-		'primary' #ff9aaa #291015 #e08896 #ffa4b3,
-		'secondary' #accbd4 #14272c #97b3bb #b4d0d8,
-		'tertiary' #cfc1e0 #291f35 #b6aac5 #d4c7e3,
-		'success' #95d7b1 #11281c #83bd9c #a0dbb9,
-		'danger' #ff9c9f #330d11 #e0898c #ffa6a9,
-		'medium' #bfc6c7 #191817 #a9a49e #c6c1bb,
-		'light' #24282b #f4f1ed #202020 #3a3a3a,
+		'primary' #ff9aaa #291015 #e08896,
+		'secondary' #accbd4 #14272c,
+		'tertiary' #cfc1e0 #291f35,
+		'success' #95d7b1 #11281c,
+		'danger' #ff9c9f #330d11,
+		'medium' #bfc6c7 #191817 #a9a49e,
+		'light' #24282b #f4f1ed #202020,
 		'dark' #f4f1ed #171717,
-	), $contrast-rgb: false);
+	));
 }
 
 :root,
@@ -64,16 +56,9 @@ body.dark {
 	--admin-raised: 0 2px 8px rgb(0 0 0 / 5%);
 	--admin-raised-small: none;
 	--admin-inset: none;
-	--ion-item-background: var(--admin-surface);
-	--ion-card-background: var(--admin-surface);
-	--ion-toolbar-background: var(--admin-surface);
-	--ion-tab-bar-background: var(--admin-surface);
-	--ion-border-color: var(--admin-border);
-	--ion-color-step-50: var(--admin-surface);
-	--ion-color-step-100: var(--admin-surface-muted);
-	--ion-color-step-150: var(--admin-surface-muted);
-	--ion-color-step-200: var(--admin-border);
-	--ion-color-step-400: var(--admin-muted);
-	--ion-color-step-600: var(--admin-muted);
-	--ion-color-step-850: var(--ion-text-color);
+	--shop-item-background: var(--admin-surface);
+	--shop-card-background: var(--admin-surface);
+	--shop-toolbar-background: var(--admin-surface);
+	--shop-tab-bar-background: var(--admin-surface);
+	--shop-border-color: var(--admin-border);
 }

@@ -74,7 +74,7 @@ export class EmailTemplateCodeEditorComponent
 			EditorView.theme(
 				{
 					'&': {
-						color: 'var(--ion-text-color)',
+						color: 'var(--shop-text-color)',
 						backgroundColor: 'var(--admin-surface)',
 					},
 					'.cm-gutters': {
@@ -85,7 +85,7 @@ export class EmailTemplateCodeEditorComponent
 					'.cm-activeLine, .cm-activeLineGutter': {
 						backgroundColor: 'var(--admin-surface-muted)',
 					},
-					'.cm-cursor': { borderLeftColor: 'var(--ion-text-color)' },
+					'.cm-cursor': { borderLeftColor: 'var(--shop-text-color)' },
 				},
 				{ dark: this.theme.dark() },
 			),
@@ -151,10 +151,6 @@ export class EmailTemplateCodeEditorComponent
 					}),
 				],
 			}),
-			// Ionic projects light-DOM content through shadow slots. CodeMirror's
-			// slot-aware inference can mount styles in the wrong shadow root.
-			root: this.editorHost.nativeElement.getRootNode() as
-				Document | ShadowRoot,
 			parent: this.editorHost.nativeElement,
 		});
 	}

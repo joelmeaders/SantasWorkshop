@@ -1,7 +1,7 @@
+import { ModalController } from '@santashop/core/ui';
 import fc from 'fast-check';
 import { beforeEach, describe, expect, it, type Mocked } from 'vitest';
 import { TestBed } from '@angular/core/testing';
-import { ModalController } from '@ionic/angular/standalone';
 import { ReferralModalComponent } from './referral-modal.component';
 import { provideModalControllerMock } from '../../../../test-helpers';
 
@@ -30,7 +30,7 @@ describe('ReferralModalComponent', () => {
 				fc.boolean(),
 				(name, useLowerCase) => {
 					const query = useLowerCase ? name.toLowerCase() : name;
-					component.filter({ detail: { value: query } });
+					component.filter(query);
 					expect(component.referrals()).toEqual(
 						component.allReferrals.filter((referral) =>
 							referral

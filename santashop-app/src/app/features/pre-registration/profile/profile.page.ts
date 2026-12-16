@@ -1,14 +1,10 @@
+import { FieldDirective } from '@santashop/core/ui';
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ReactiveFormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import {
-	IonButton, IonCol, IonContent, IonGrid, IonIcon, IonInput, IonItem, IonLabel, IonList, IonRow,
-} from '@ionic/angular/standalone';
 import { TranslateModule } from '@ngx-translate/core';
 import { NiceFormErrorPipe, SubmitOnEnterDirective } from '@santashop/core';
-import { addIcons } from 'ionicons';
-import { arrowBackSharp } from 'ionicons/icons';
 import { ContactFieldsComponent } from '../../../shared/contact-fields.component';
 import { CredentialFieldsComponent } from '../../../shared/credential-fields.component';
 import { PasswordToggleDirective } from '../../../shared/password-toggle.directive';
@@ -22,7 +18,7 @@ import { ProfilePageService } from './profile.page.service';
 	imports: [
 		ContactFieldsComponent, CredentialFieldsComponent, PasswordToggleDirective, SubmitOnEnterDirective,
 		RouterLink, ReactiveFormsModule, NiceFormErrorPipe, TranslateModule,
-		IonContent, IonGrid, IonRow, IonCol, IonButton, IonIcon, IonLabel, IonItem, IonList, IonInput,
+		FieldDirective,
 	],
 })
 export class ProfilePage {
@@ -43,8 +39,4 @@ export class ProfilePage {
 		{ key: 'oldPassword', label: 'PROFILE.CURRENT_PASSWORD', autocomplete: 'current-password' },
 		{ key: 'newPassword', label: 'PROFILE.NEW_PASSWORD', autocomplete: 'new-password' },
 	] as const;
-
-	constructor() {
-		addIcons({ arrowBackSharp });
-	}
 }

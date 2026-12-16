@@ -203,7 +203,7 @@ describe('Staff search', () => {
 		page.refresh();
 		expect(page.searchResults()).toEqual([]);
 		expect(reads.mock.calls[1]).toEqual(reads.mock.calls[0]);
-		page.ionViewWillLeave();
+		page.ngOnDestroy();
 		expect(page.state().status).toBe('idle');
 		service.searchByCode('another');
 		expect(reads).toHaveBeenCalledTimes(3);

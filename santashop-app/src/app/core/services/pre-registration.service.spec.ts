@@ -1,10 +1,10 @@
+import { AlertController } from '@santashop/core/ui';
 import { deferred } from '../../../../../test-helpers/vitest';
 import * as fc from 'fast-check';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RegistrationCompleteGuard } from '../guards/registration-complete.guard';
-import { AlertController } from '@ionic/angular/standalone';
 import type { User as FirebaseUser } from 'firebase/auth';
 import { Timestamp } from 'firebase/firestore';
 import {

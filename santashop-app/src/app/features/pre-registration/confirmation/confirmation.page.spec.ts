@@ -1,3 +1,4 @@
+import { AlertController, LoadingController, ModalController } from '@santashop/core/ui';
 import * as fc from 'fast-check';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
@@ -6,11 +7,6 @@ import { provideTranslateService, TranslateService } from '@ngx-translate/core';
 import en from '../../../../assets/i18n/en.json';
 import es from '../../../../assets/i18n/es.json';
 import { provideAnalyticsMock } from '../../../../test-helpers';
-import {
-	AlertController,
-	LoadingController,
-	ModalController,
-} from '@ionic/angular/standalone';
 import {
 	AnalyticsWrapper,
 	AppStateService,
@@ -211,6 +207,27 @@ describe('ConfirmationPage', () => {
 			{ seed: 20261213, numRuns: 8, examples: [[0], [1], [3]] },
 		);
 	});
+	it('leaves the original ticket intact when either dialog is dismissed without confirming', async () => {
+		dialog.onDidDismiss.mockResolvedValue({ role: 'cancel' });
+		await component.undoRegistration();
+		await component.changeRegistration();
+		expect(alerts.create).toHaveBeenCalledOnce();
+		expect(modals.create).toHaveBeenCalledOnce();
+		expect(cancel).not.toHaveBeenCalled();
+		expect(change).not.toHaveBeenCalled();
+		expect(loader.present).not.toHaveBeenCalled();
+	});
+
+	it('explains a late check-in instead of reopening the appointment picker', async () => {
+		checkedIn$.next(true);
+		await component.changeRegistration();
+		expect(alerts.create).toHaveBeenCalledWith(expect.objectContaining({
+			message: en.CONFIRMATION.CANNOT_CHANGE_AFTER_CHECKIN,
+		}));
+		expect(modals.create).not.toHaveBeenCalled();
+		expect(change).not.toHaveBeenCalled();
+	});
+
 	it('changes the appointment only after confirmation and reports success', async () => {
 		const analytics = TestBed.inject(AnalyticsWrapper);
 		dialog.onDidDismiss.mockResolvedValueOnce({ role: 'cancel' });

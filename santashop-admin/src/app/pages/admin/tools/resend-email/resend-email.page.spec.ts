@@ -1,7 +1,7 @@
+import { AlertController, LoadingController } from '@santashop/core/ui';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { ResendEmailPage } from './resend-email.page';
-import { AlertController, LoadingController } from '@ionic/angular/standalone';
 import { FunctionsWrapper } from '@santashop/core/admin/firestore';
 import { LookupService } from '../../../../shared/services/lookup.service';
 import { of, throwError } from 'rxjs';

@@ -18,20 +18,20 @@
 	max-width: 46rem;
 }
 
-.sign-up-card ion-card-content,
+.sign-up-card .shop-card-content,
 .account-form,
-.account-form ion-list,
-.account-form ion-item-group {
+.account-form .shop-list,
+.account-form .shop-item-group {
 	background: #fff;
 }
 
-.account-form ion-item,
-.account-form ion-item-divider,
-.account-form ion-input {
+.account-form .shop-item,
+.account-form .shop-item-divider,
+.account-form shop-field {
 	--background: #fff;
 }
 
-.sign-up-card ion-card-header {
+.sign-up-card .shop-card-header {
 	background:
 		radial-gradient(circle at 92% 10%, rgba(229, 169, 47, 0.24) 0 1.4rem, transparent 1.45rem),
 		linear-gradient(135deg, rgba(23, 100, 71, 0.1), rgba(255, 255, 255, 0));
@@ -50,7 +50,7 @@
 	width: clamp(5.25rem, 13vw, 6.5rem);
 }
 
-.sign-up-card ion-card-subtitle {
+.sign-up-card .shop-card-subtitle {
 	color: var(--santa-evergreen);
 	margin-top: 0.5rem;
 }
@@ -60,11 +60,9 @@
 	margin-block: 0.5rem 1.5rem;
 }
 
-.form-section ion-item-divider {
+.form-section .shop-item-divider {
 	--background: #fff;
 	--color: #000;
-	--ion-color-base: #fff;
-	--ion-color-contrast: #000;
 	margin-bottom: 0.75rem;
 }
 
@@ -85,7 +83,7 @@
 	appearance: none;
 	background: none;
 	border: 0;
-	color: var(--ion-color-primary);
+	color: var(--shop-color-primary);
 	cursor: pointer;
 	font: inherit;
 	padding: 0.25rem;
@@ -93,7 +91,7 @@
 
 .legal-link:focus-visible {
 	border-radius: 0.25rem;
-	outline: 2px solid var(--ion-color-primary);
+	outline: 2px solid var(--shop-color-primary);
 	outline-offset: 2px;
 }
 
@@ -102,8 +100,7 @@
 }
 
 .check {
-	--border-color-checked: var(--santa-evergreen);
-	--checkbox-background-checked: var(--santa-evergreen);
+	accent-color: var(--santa-evergreen);
 	--size: 1.5rem;
 }
 
@@ -127,7 +124,6 @@
 .submit-account {
 	min-width: min(100%, 16rem);
 }
-
 
 .referral-selector-item {
 	margin-block: 0.6rem;
@@ -155,7 +151,7 @@
 }
 
 .referral-selector:focus-visible {
-	outline: 3px solid var(--ion-color-primary);
+	outline: 3px solid var(--shop-color-primary);
 	outline-offset: 2px;
 }
 
@@ -178,20 +174,20 @@
 }
 
 .referral-selector-required {
-	color: var(--ion-color-danger);
+	color: var(--shop-color-danger);
 	font-size: 0.875em;
 	font-weight: 500;
 	margin-inline-start: 0.25rem;
 }
 
 .referral-selector-chevron {
-	color: var(--ion-color-medium);
+	color: var(--shop-color-medium);
 	font-size: 1.5rem;
 	line-height: 1;
 }
 
 .referral-selector-placeholder {
-	color: var(--ion-color-medium);
+	color: var(--shop-color-medium);
 }
 
 .referral-selector-error {
@@ -217,10 +213,10 @@
 	}
 
 	.submit-account {
-		width: 100%;
+		width: calc(100% - 2rem);
 	}
 
-	.sign-up-card ion-card-header {
+	.sign-up-card .shop-card-header {
 		min-height: 6.5rem;
 		padding-inline-end: 5.75rem;
 	}

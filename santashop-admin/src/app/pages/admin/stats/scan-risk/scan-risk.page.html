@@ -1,16 +1,13 @@
-<admin-header
-	title="{{ 'Scan Risk Review' | adminText }}"
-	backRoute="/admin/landing"
-/>
+<admin-header title="{{ 'Scan Risk Review' | adminText }}" backRoute="/admin/landing" />
 
-<ion-content class="ion-padding">
-	<ion-button fill="outline" (click)="refresh()">
+<main class="shop-content shop-padding">
+	<button class="shop-button" type="button" data-fill="outline" (click)="refresh()">
 		{{ 'Refresh scan risks' | adminText }}
-	</ion-button>
+	</button>
 	@if (state(); as state) {
 		@if (state.status === 'loading') {
 			<div class="state">
-				<ion-spinner />
+				<span class="shop-spinner" role="status"></span>
 				<p>{{ 'Loading scan risks…' | adminText }}</p>
 			</div>
 		} @else if (state.status === 'error') {
@@ -24,63 +21,64 @@
 			<div class="state">
 				<h2>{{ 'No suspicious scans this season' | adminText }}</h2>
 				<p>
-					{{
-						'Refresh to check for late duplicate and canceled-code attempts.'
-							| adminText
-					}}
+					{{ 'Refresh to check for late duplicate and canceled-code attempts.' | adminText }}
 				</p>
 			</div>
 		} @else {
-			<ion-list
-				aria-label="{{ 'Shoppers with suspicious scans' | adminText }}"
-			>
+			<ul class="shop-list" aria-label="{{ 'Shoppers with suspicious scans' | adminText }}">
 				@for (summary of state.data.summaries; track summary.customerId) {
-					<ion-item
-						button
-						detail
-						[routerLink]="['./', summary.customerId]"
-					>
-						<ion-label>
-							<h2>
-								{{ summary.firstName }} {{ summary.lastName }}
-							</h2>
-							<p>{{ summary.emailAddress }}</p>
-							<p>
-								{{ 'Latest attempt: {{v0}}' | adminText: {v0:
-								(summary.latestRiskOn | adminDate:'short')} }}
-							</p>
-							@if (summary.originalCheckInOn) {
+					<li>
+						<a
+							class="shop-item"
+							data-detail="true"
+							[routerLink]="['./', summary.customerId]"
+							[state]="{ scanRiskLimit: pageSize }">
+							<div class="shop-label">
+								<h2>{{ summary.firstName }} {{ summary.lastName }}</h2>
+								<p>{{ summary.emailAddress }}</p>
 								<p>
-									{{ 'Original check-in: {{v0}}' | adminText:
-									{v0: (summary.originalCheckInOn |
-									adminDate:'short')} }}
+									{{
+										'Latest attempt: {{v0}}'
+											| adminText: { v0: (summary.latestRiskOn | adminDate: 'short') }
+									}}
 								</p>
-							}
-							<ion-badge color="danger">
-								{{ '{{v0}} risk attempt(s)' | adminText: {v0:
-								(summary.totalRiskAttemptCount)} }}
-							</ion-badge>
-							@if (summary.lateDuplicateAttemptCount) {
-								<ion-badge color="warning">
-									{{ 'Late duplicate {{v0}}' | adminText: {v0:
-									(summary.lateDuplicateAttemptCount)} }}
-								</ion-badge>
-							}
-							@if (summary.cancelledCodeAttemptCount) {
-								<ion-badge color="danger">
-									{{ 'Canceled code {{v0}}' | adminText: {v0:
-									(summary.cancelledCodeAttemptCount)} }}
-								</ion-badge>
-							}
-						</ion-label>
-					</ion-item>
+								@if (summary.originalCheckInOn) {
+									<p>
+										{{
+											'Original check-in: {{v0}}'
+												| adminText: { v0: (summary.originalCheckInOn | adminDate: 'short') }
+										}}
+									</p>
+								}
+								<span class="shop-badge" data-color="danger">
+									{{ '{{v0}} risk attempt(s)' | adminText: { v0: summary.totalRiskAttemptCount } }}
+								</span>
+								@if (summary.lateDuplicateAttemptCount) {
+									<span class="shop-badge" data-color="warning">
+										{{
+											'Late duplicate {{v0}}'
+												| adminText: { v0: summary.lateDuplicateAttemptCount }
+										}}
+									</span>
+								}
+								@if (summary.cancelledCodeAttemptCount) {
+									<span class="shop-badge" data-color="danger">
+										{{
+											'Canceled code {{v0}}'
+												| adminText: { v0: summary.cancelledCodeAttemptCount }
+										}}
+									</span>
+								}
+							</div>
+						</a>
+					</li>
 				}
-			</ion-list>
+			</ul>
 			@if (state.data.hasMore) {
-				<ion-button expand="block" fill="outline" (click)="loadMore()">
+				<button class="shop-button" type="button" data-expand="block" data-fill="outline" (click)="loadMore()">
 					{{ 'Load more' | adminText }}
-				</ion-button>
+				</button>
 			}
 		}
 	}
-</ion-content>
+</main>

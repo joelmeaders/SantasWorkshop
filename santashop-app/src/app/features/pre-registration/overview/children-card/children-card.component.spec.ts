@@ -5,6 +5,7 @@ import {
 import * as fc from 'fast-check';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ToyType } from '@santashop/models';
 import { ChildrenCardComponent } from './children-card.component';
 
 describe('ChildrenCardComponent', () => {
@@ -117,6 +118,37 @@ describe('ChildrenCardComponent', () => {
 		} finally {
 			random.mockRestore();
 		}
+	});
+
+	it('keeps the original child identity and registration year through a busy edit', () => {
+		fixture.setInput('programYear', 2026);
+		const original = {
+			id: 0, firstName: 'Sky', lastName: 'Garcia', dateOfBirth: new Date(2020, 10, 2),
+			toyType: ToyType.girl, enabled: false, programYearAdded: 2025,
+		};
+		const save = vi.fn();
+		const remove = vi.fn();
+		component.saveRequested.subscribe(save);
+		component.deleteRequested.subscribe(remove);
+		component.editChild(original);
+		component.form.controls.firstName.setValue('Skye');
+
+		fixture.setInput('busy', true);
+		component.saveChild();
+		component.deleteCurrentChild();
+		expect(save).not.toHaveBeenCalled();
+		expect(remove).not.toHaveBeenCalled();
+
+		fixture.setInput('busy', false);
+		component.saveChild();
+		expect(save).toHaveBeenCalledExactlyOnceWith({
+			isNew: false,
+			child: expect.objectContaining({ ...original, firstName: 'Skye' }),
+		});
+		component.deleteCurrentChild();
+		expect(remove).toHaveBeenCalledExactlyOnceWith(original);
+		component.collapseEditor();
+		expect(component.editorOpen()).toBe(false);
 	});
 
 	it('opens a cleared add-child modal', () => {

@@ -1,8 +1,8 @@
+import { AlertController, ModalController } from '@santashop/core/ui';
 import * as fc from 'fast-check';
 import { beforeEach, describe, expect, it, type Mocked, vi } from 'vitest';
 import { ChangeDetectorRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { AlertController, ModalController } from '@ionic/angular/standalone';
 import { AgeGroup, ToyType, type Child } from '@santashop/models';
 import { PROGRAM_YEAR } from '@santashop/core/admin/firestore';
 import { AddEditChildModalComponent } from './add-edit-child-modal.component';
@@ -84,9 +84,9 @@ describe('AddEditChildModalComponent', () => {
 	});
 
 	it('does not carry an eligible age into a nonexistent date', async () => {
-		await component.birthdaySelected({ detail: { value: '2029-02-28' } });
+		await component.birthdaySelected('2029-02-28');
 		component.form.patchValue({ firstName: 'Taylor', lastName: 'Tester', dateOfBirth: '2029-02-29' });
-		await component.birthdaySelected({ detail: { value: '2029-02-29' } });
+		await component.birthdaySelected('2029-02-29');
 		await component.saveChild();
 		expect(TestBed.inject(ModalController).dismiss).not.toHaveBeenCalled();
 		expect(component.isInfant()).toBe(false);
@@ -141,11 +141,7 @@ describe('AddEditChildModalComponent', () => {
 				fc.integer({ min: 0, max: 11 }),
 				fc.constantFrom('01-01', '02-28', '06-01', '12-31'),
 				async (age, monthAndDay) => {
-					await component.birthdaySelected({
-						detail: {
-							value: `${programYear - age}-${monthAndDay}`,
-						},
-					});
+					await component.birthdaySelected(`${programYear - age}-${monthAndDay}`);
 
 					expect(component.form.controls['ageGroup'].value).toBe(
 						groups[Math.floor(age / 3)],
@@ -182,14 +178,10 @@ describe('AddEditChildModalComponent', () => {
 	it('clears the infant toy type when the child becomes school age', async () => {
 		const year = programYear;
 
-		await component.birthdaySelected({
-			detail: { value: `${year - 1}-06-01` },
-		});
+		await component.birthdaySelected(`${year - 1}-06-01`);
 		expect(component.form.controls['toyType'].value).toBe(ToyType.infant);
 
-		await component.birthdaySelected({
-			detail: { value: `${year - 4}-06-01` },
-		});
+		await component.birthdaySelected(`${year - 4}-06-01`);
 
 		expect(component.form.controls['ageGroup'].value).toBe(AgeGroup.age35);
 		expect(component.form.controls['toyType'].value).toBeUndefined();
@@ -201,9 +193,7 @@ describe('AddEditChildModalComponent', () => {
 			AlertController,
 		) as Mocked<AlertController>;
 
-		await component.birthdaySelected({
-			detail: { value: `${programYear - 12}-12-31` },
-		});
+		await component.birthdaySelected(`${programYear - 12}-12-31`);
 
 		expect(alerts.create).toHaveBeenCalledWith(
 			expect.objectContaining({ header: 'This child is too old' }),

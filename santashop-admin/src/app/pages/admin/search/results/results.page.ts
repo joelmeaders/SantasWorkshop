@@ -1,18 +1,11 @@
 import { AdminTextPipe } from '../../../../shared/preferences/admin-text.pipe';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal, OnDestroy } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { RegistrationSearchIndex } from '@santashop/models';
 import { LookupService } from '../../../../shared/services/lookup.service';
 import { HeaderComponent } from '../../../../shared/components/header/header.component';
 
 import { RouterLink } from '@angular/router';
-
-import { addIcons } from 'ionicons';
-import { backspaceOutline } from 'ionicons/icons';
-import {
-	IonRouterLink, IonContent, IonButton, IonSpinner, IonCardSubtitle, IonCardHeader,
-	IonCardTitle, IonChip, IonList, IonItem, IonLabel, IonIcon,
-} from '@ionic/angular/standalone';
 
 type SortFnType = (a: RegistrationSearchIndex, b: RegistrationSearchIndex) => number;
 
@@ -32,11 +25,10 @@ function orderBy(...fields: (keyof RegistrationSearchIndex)[]): SortFnType {
 	styleUrls: ['./results.page.scss'],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	imports: [
-		AdminTextPipe, HeaderComponent, RouterLink, IonRouterLink, IonContent, IonButton, IonSpinner,
-		IonCardSubtitle, IonCardHeader, IonCardTitle, IonChip, IonList, IonItem, IonLabel, IonIcon,
+		AdminTextPipe, HeaderComponent, RouterLink,
 	],
 })
-export class ResultsPage {
+export class ResultsPage implements OnDestroy {
 	private readonly searchService = inject(LookupService);
 
 	public readonly sortLast = orderBy('lastName', 'firstName', 'zip');
@@ -59,15 +51,11 @@ export class ResultsPage {
 			: undefined;
 	});
 
-	constructor() {
-		addIcons({ backspaceOutline });
-	}
-
 	public refresh(): void {
 		this.searchService.refresh();
 	}
 
-	public ionViewWillLeave(): void {
+	public ngOnDestroy(): void {
 		this.searchService.reset();
 	}
 

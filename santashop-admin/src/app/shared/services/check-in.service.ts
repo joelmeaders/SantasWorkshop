@@ -1,6 +1,6 @@
+import { LoadingController } from '@santashop/core/ui';
 import { Injectable, inject } from '@angular/core';
 import { withAdminLoading } from '../preferences/admin-overlays';
-import { LoadingController } from '@ionic/angular/standalone';
 import type { CheckInRequest, OnSiteRegistrationRequest, Registration, ScanInputMethod } from '@santashop/models';
 import { AdminCallables } from './admin-callables';
 import { registrationChildren } from '../helpers/registration-children';

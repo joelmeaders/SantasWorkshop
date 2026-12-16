@@ -12,27 +12,32 @@
 			<p>{{ state.reason | adminText }}</p>
 		}
 		@if (state.updatedBy) {
-			<ion-note>
+			<span class="shop-note">
 				{{ 'Changed by {{v0}}' | adminText: { v0: state.updatedBy } }}
-				@if (state.updatedAt) { · {{ state.updatedAt | adminDate:'medium' }} }
-			</ion-note>
+				@if (state.updatedAt) {
+					· {{ state.updatedAt | adminDate: 'medium' }}
+				}
+			</span>
 		}
 		@if (canManageAccess()) {
 			<div>
-				<ion-button
+				<button
+					class="shop-button"
+					type="button"
 					[disabled]="busy()"
 					data-testid="change-shopper-access"
-					[color]="state.disabled ? 'primary' : 'danger'"
-					fill="outline"
-					(click)="changeAccess(!state.disabled)"
-				>
+					[attr.data-color]="state.disabled ? 'primary' : 'danger'"
+					data-fill="outline"
+					(click)="changeAccess(!state.disabled)">
 					{{ (state.disabled ? 'Re-enable access' : 'Disable access') | adminText }}
-				</ion-button>
+				</button>
 			</div>
 		}
 	} @else if (state?.uid === uid() && state.kind === 'error') {
 		<p role="alert">{{ 'Could not load shopper access.' | adminText }}</p>
-		<ion-button fill="clear" (click)="loadAgain()">{{ 'Try Again' | adminText }}</ion-button>
+		<button class="shop-button" type="button" data-fill="clear" (click)="loadAgain()">
+			{{ 'Try Again' | adminText }}
+		</button>
 	} @else {
 		<p role="status">{{ 'Loading shopper access…' | adminText }}</p>
 	}

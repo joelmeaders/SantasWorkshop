@@ -1,3 +1,13 @@
+.sheet-handle {
+	position: absolute;
+	left: calc(50% - 18px);
+	top: 6px;
+	width: 36px;
+	height: 4px;
+	border-radius: 2px;
+	background: var(--santa-line);
+}
+
 .help-shell {
 	max-width: 46rem;
 	width: 100%;
@@ -34,10 +44,10 @@ h1 {
 }
 
 .help-contact {
-	border-top: 1px solid var(--ion-color-light-shade);
+	border-top: 1px solid var(--santa-line);
 	padding-top: 1rem;
 }
 
-.help-contact ion-button {
+.help-contact .shop-button {
 	margin-top: 1rem;
 }

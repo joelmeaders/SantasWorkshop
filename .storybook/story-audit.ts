@@ -122,7 +122,7 @@ function hasRenderedContent(root: HTMLElement): boolean {
 
 	return Boolean(
 		root.querySelector(
-			'img, svg, canvas, video, audio, input, textarea, select, button, a[href], ion-icon, ion-spinner, ion-skeleton-text, [role], [aria-label]',
+			'img, svg, canvas, video, audio, input, textarea, select, button, a[href], .shop-spinner, [role], [aria-label]',
 		),
 	);
 }
@@ -359,12 +359,12 @@ export function installStoryAudit(): () => void {
 
 export function verifyStoryAudit(root: HTMLElement): void {
 	checkResources(document);
-	for (const content of root.querySelectorAll('ion-content')) {
-		if (content.closest('.ion-page-hidden, [hidden]')) continue;
+	for (const content of root.querySelectorAll('.shop-content')) {
+		if (content.closest('[hidden], dialog:not([open])')) continue;
 		const bounds = content.getBoundingClientRect();
 		if (bounds.width <= 0 || bounds.height <= 0) {
 			recordIssue(
-				'An Ionic content region has no visible area. Give the story a page-sized container.',
+				'A page content region has no visible area. Give the story a page-sized container.',
 			);
 		}
 	}

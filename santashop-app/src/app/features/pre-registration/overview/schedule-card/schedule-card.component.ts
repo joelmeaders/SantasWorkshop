@@ -1,13 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, effect, input, output, signal } from '@angular/core';
-import {
-	IonBadge, IonButton, IonCard, IonCardContent, IonCardHeader,
-	IonCardTitle, IonIcon, IonItem, IonLabel, IonNote, IonSpinner,
-} from '@ionic/angular/standalone';
 import type { DateTimeSlot } from '@santashop/models';
 import { TimeSlotPipe } from '@santashop/core';
 import { TranslateModule } from '@ngx-translate/core';
-import { addIcons } from 'ionicons';
-import { calendarOutline, chevronDownOutline, createOutline } from 'ionicons/icons';
 import { LocalizedDatePipe } from '../../../../shared/pipes/localized-date.pipe';
 import { AppointmentOptionsComponent } from '../../appointment-options.component';
 import { availableAppointments } from '../../appointment-availability';
@@ -19,8 +13,7 @@ import { availableAppointments } from '../../appointment-availability';
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	imports: [
 		AppointmentOptionsComponent,
-		LocalizedDatePipe, TimeSlotPipe, TranslateModule, IonBadge, IonButton, IonCard, IonCardContent,
-		IonCardHeader, IonCardTitle, IonIcon, IonItem, IonLabel, IonNote, IonSpinner,
+		LocalizedDatePipe, TimeSlotPipe, TranslateModule,
 	],
 })
 export class ScheduleCardComponent {
@@ -37,7 +30,6 @@ export class ScheduleCardComponent {
 	public readonly availableSlotDays = this.availability.days;
 
 	constructor() {
-		addIcons({ calendarOutline, chevronDownOutline, createOutline });
 		effect(() => {
 			if (typeof window !== 'undefined' && window.location.hash === '#appointment') this.open();
 		});

@@ -327,7 +327,7 @@ describe('RegistrationPage', () => {
 		collection.read.mockClear().mockReturnValue(of(undefined));
 		collection.readMany.mockClear().mockReturnValue(of([]) as never);
 		component.year = 2025;
-		component.ionViewWillEnter();
+		component.refresh();
 		expect(collection.read).toHaveBeenCalledTimes(2);
 		expect(collection.read).toHaveBeenCalledWith('registration-2025');
 		expect(collection.read).toHaveBeenCalledWith('schedule-2025');

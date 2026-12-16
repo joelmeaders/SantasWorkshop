@@ -1,11 +1,8 @@
+import { AlertController, ModalController, FieldDirective } from '@santashop/core/ui';
 import { presentAdminAlert } from '../../preferences/admin-overlays';
 import { AdminTextPipe } from '../../preferences/admin-text.pipe';
 import { Component, ChangeDetectionStrategy, OnInit, inject, Input } from '@angular/core';
 import { ReactiveFormsModule } from '@angular/forms';
-import {
-	AlertController, ModalController, IonHeader, IonToolbar, IonTitle, IonButton, IonContent,
-	IonListHeader, IonNote, IonItemDivider, IonLabel, IonItem, IonInput, IonRadioGroup, IonRadio,
-} from '@ionic/angular/standalone';
 import type { Child } from '@santashop/models';
 import { ChildEditor, PROGRAM_YEAR, newChildId } from '@santashop/core/admin/firestore';
 import { nameFields } from '../../name-fields';
@@ -16,8 +13,8 @@ import { nameFields } from '../../name-fields';
 	styleUrls: ['./add-edit-child-modal.component.scss'],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	imports: [
-		AdminTextPipe, ReactiveFormsModule, IonHeader, IonToolbar, IonTitle, IonButton, IonContent,
-		IonListHeader, IonNote, IonItemDivider, IonLabel, IonItem, IonInput, IonRadioGroup, IonRadio,
+		AdminTextPipe, ReactiveFormsModule,
+		FieldDirective,
 	],
 })
 export class AddEditChildModalComponent extends ChildEditor implements OnInit {
@@ -34,11 +31,10 @@ export class AddEditChildModalComponent extends ChildEditor implements OnInit {
 
 	public ngOnInit(): void {
 		const value = this.loadChild(this.child);
-		if (value) void this.birthdaySelected({ detail: { value } });
+		if (value) void this.birthdaySelected(value);
 	}
 
-	public async birthdaySelected(event?: { detail?: { value?: string | null } }): Promise<void> {
-		const value = event?.detail?.value;
+	public async birthdaySelected(value?: string | null): Promise<void> {
 		const { ageGroup, toyType } = this.birthdayChoices(value);
 		this.form.patchValue({ ageGroup, toyType });
 		if (ageGroup || !value) return;

@@ -1,8 +1,5 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
-import {
-	IonButton, IonContent, IonItem, IonLabel, IonList, IonSpinner,
-} from '@ionic/angular/standalone';
 import { PROGRAM_YEAR } from '@santashop/core/admin/firestore';
 import { combineLatest } from 'rxjs';
 import { HeaderComponent } from '../../../../shared/components/header/header.component';
@@ -17,8 +14,7 @@ import { ScanRiskService } from '../../../../shared/services/scan-risk.service';
 	styleUrls: ['./scan-risk.page.scss'],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	imports: [
-		AdminTextPipe, AdminDatePipe, HeaderComponent, IonButton, IonContent, IonItem,
-		IonLabel, IonList, IonSpinner,
+		AdminTextPipe, AdminDatePipe, HeaderComponent,
 	],
 })
 export class ScanRiskDetailPage extends RefreshableReport {

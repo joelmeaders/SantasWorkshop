@@ -1,38 +1,47 @@
 <div class="admin-router-shell">
-	<ion-router-outlet />
+	<router-outlet />
 </div>
 
-<ion-footer>
-	<ion-toolbar>
-		<ion-tab-bar>
-			<ion-tab-button
+<footer class="shop-footer">
+	<div class="shop-toolbar">
+		<nav class="shop-tab-bar">
+			<button
+				class="shop-tab-button"
+				type="button"
 				[routerLink]="['/admin/landing']"
 				routerLinkActive="tab-selected"
-				routerDirection="root"
-			>
-				<ion-icon name="storefront-outline" aria-hidden="true" />
-				<ion-label> {{ 'Home' | adminText }} </ion-label>
-			</ion-tab-button>
+				ariaCurrentWhenActive="page">
+				<svg class="shop-icon" aria-hidden="true" focusable="false">
+					<use href="assets/icons.svg#storefront-outline" />
+				</svg>
+				<span class="shop-label">{{ 'Home' | adminText }}</span>
+			</button>
 
-			<ion-tab-button
+			<button
+				class="shop-tab-button"
+				type="button"
 				id="checkInTab"
 				[routerLink]="['/admin/checkin']"
 				routerLinkActive="tab-selected"
-				routerDirection="root"
 				[disabled]="!checkinEnabled()"
-			>
-				<ion-icon name="bag-check-outline" aria-hidden="true" />
-				<ion-label> {{ 'Check-In' | adminText }} </ion-label>
-			</ion-tab-button>
+				ariaCurrentWhenActive="page">
+				<svg class="shop-icon" aria-hidden="true" focusable="false">
+					<use href="assets/icons.svg#bag-check-outline" />
+				</svg>
+				<span class="shop-label">{{ 'Check-In' | adminText }}</span>
+			</button>
 
-			<ion-tab-button
+			<button
+				class="shop-tab-button"
+				type="button"
 				[routerLink]="['/admin/search']"
 				routerLinkActive="tab-selected"
-				routerDirection="root"
-			>
-				<ion-icon name="search-outline" aria-hidden="true" />
-				<ion-label> {{ 'Search' | adminText }} </ion-label>
-			</ion-tab-button>
-		</ion-tab-bar>
-	</ion-toolbar>
-</ion-footer>
+				ariaCurrentWhenActive="page">
+				<svg class="shop-icon" aria-hidden="true" focusable="false">
+					<use href="assets/icons.svg#search-outline" />
+				</svg>
+				<span class="shop-label">{{ 'Search' | adminText }}</span>
+			</button>
+		</nav>
+	</div>
+</footer>

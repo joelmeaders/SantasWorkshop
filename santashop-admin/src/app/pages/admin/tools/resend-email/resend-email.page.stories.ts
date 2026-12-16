@@ -18,14 +18,14 @@ const meta = {
 	play: async ({ canvasElement }): Promise<void> => {
 		const canvas = within(canvasElement);
 		await expect(canvas.getByText(/Enter the customer's email address/)).toBeVisible();
-		await expect(canvas.getByText('Send Email').closest('ion-button')).toHaveAttribute(
+		await expect(canvas.getByText('Send Email').closest('button')).toHaveAttribute(
 			'disabled',
 		);
 		const consent = canvas.getByRole('checkbox', { name: /I reviewed the uncertain delivery/ });
 		await userEvent.click(consent);
 		await waitFor(() => expect(consent).toBeChecked());
 		getAdminStoryComponent<ResendEmailPage>(canvasElement, 'admin-resend-email').reset();
-		await waitFor(() => expect(consent).toHaveAttribute('aria-checked', 'false'));
+		await waitFor(() => expect(consent).not.toBeChecked());
 	},
 } satisfies Meta<ResendEmailPage>;
 

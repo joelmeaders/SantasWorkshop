@@ -33,9 +33,9 @@ test.describe('staff customer lookup', () => {
 		await seedRegistrationSearchIndex([{ id: 'zero-zip', customerId: 'zero-zip', firstName: 'Zero', lastName: 'Claus', zip: '01234', emailAddress: 'zero@example.test', code: 'ZERO001' }]);
 		await signInAdminViaUi(page, defaultAdminAccount());
 		await page.goto('/admin/search/by-name');
-		await page.locator('ion-input[formControlName="lastName"] input').fill('Claus');
-		await page.locator('ion-input[formControlName="zipCode"] input').fill('01234');
-		await page.getByRole('link', { name: 'Search', exact: true }).click();
+		await page.locator('input[formControlName="lastName"]').fill('Claus');
+		await page.locator('input[formControlName="zipCode"]').fill('01234');
+		await page.getByRole('form').getByRole('button', { name: 'Search', exact: true }).click();
 		await expect(page.locator('.result-item')).toHaveCount(1);
 		await expect(page.locator('.result-item')).toContainText('Zero Claus');
 		await expect(page.locator('.result-item')).toContainText('01234');
@@ -69,12 +69,12 @@ test.describe('staff customer lookup', () => {
 		await signInAdminViaUi(page, defaultAdminAccount());
 		await page.goto('/admin/search/by-name');
 		await page
-			.locator('ion-input[formControlName="lastName"] input')
+			.locator('input[formControlName="lastName"]')
 			.fill('Claus');
 		await page
-			.locator('ion-input[formControlName="zipCode"] input')
+			.locator('input[formControlName="zipCode"]')
 			.fill('80202');
-		await page.getByRole('link', { name: 'Search', exact: true }).click();
+		await page.getByRole('form').getByRole('button', { name: 'Search', exact: true }).click();
 		await expect(page.locator('.result-item')).toHaveCount(1);
 		await seedRegistrationSearchIndex([
 			{
@@ -124,12 +124,11 @@ test.describe('staff customer lookup', () => {
 			await page.goto(`/admin/search/${search.route}`);
 			for (const [field, value] of search.fields) {
 				await page
-					.locator(`ion-input[formControlName="${field}"] input`)
+					.locator(`input[formControlName="${field}"]`)
 					.fill(value);
 			}
 
-			await page
-				.getByRole('link', { name: 'Search', exact: true })
+			await page.getByRole('form').getByRole('button', { name: 'Search', exact: true })
 				.click();
 			await expect(page).toHaveURL(/\/admin\/search\/results$/);
 			await expect(page.locator('.result-item')).toContainText(

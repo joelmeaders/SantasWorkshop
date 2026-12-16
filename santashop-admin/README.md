@@ -1,6 +1,6 @@
 # Admin app
 
-The staff app uses standalone Angular and Ionic components. Keep routes, guards,
+The staff app uses standalone Angular, native HTML and Lit. Keep routes, guards,
 operational flags, and Firebase contracts independent of display preferences.
 
 After [workspace setup](../README.md#local-development), start the app and emulators with `pnpm run dev:admin:local`. Use [staff architecture](../docs/admin/ARCHITECTURE_OVERVIEW.md) for access rules and [data freshness](../docs/admin/DATA_FRESHNESS.md) for refresh behavior.
@@ -26,9 +26,8 @@ must not restart the camera or replace a form, editor, or active dialog.
 ## Language and appearance
 
 `provideAdminLanguage()` configures the admin translation loader and overlay
-controllers. Register it after `provideIonicAngular()` so the translated alert
-and loading controllers take precedence. Tests that mock Ionic controllers can
-keep their existing providers.
+controllers. Register it alongside `provideAdminUI()`. The translated alert
+and loading controllers update open dialogs when the language changes.
 
 The app stores `santashop-admin-language` (`en` or `es`) and
 `santashop-admin-theme` (`system`, `light`, or `dark`) on the current device.

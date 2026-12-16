@@ -5,28 +5,28 @@ body {
 }
 
 body {
-	font-family: var(--ion-font-family);
+	font-family: var(--shop-font-family);
 	line-height: 1.55;
 }
 
-ion-app {
+.shop-app {
 	background: var(--santa-cream);
 }
 
-ion-content::part(background) {
+.shop-content[data-color='light'] { background: var(--santa-cream); }
+.shop-content {
 	background:
 		radial-gradient(circle at 12% 9%, rgba(229, 169, 47, 0.12) 0 0.35rem, transparent 0.4rem),
 		radial-gradient(circle at 88% 18%, rgba(179, 38, 62, 0.07) 0 0.45rem, transparent 0.5rem),
 		radial-gradient(circle at 72% 72%, rgba(23, 100, 71, 0.07) 0 0.4rem, transparent 0.45rem),
 		linear-gradient(145deg, #fff 0%, var(--santa-cream) 48%, #f1f6f1 100%);
-	background-attachment: local;
 }
 
 h1,
 h2,
 h3,
-ion-title,
-ion-card-title {
+.shop-title,
+.shop-card-title {
 	color: var(--santa-ink);
 	font-family: 'Lora', Georgia, serif;
 	font-weight: 600;
@@ -45,16 +45,16 @@ h2 {
 }
 
 h3,
-ion-card-subtitle {
-	font-family: var(--ion-font-family);
+.shop-card-subtitle {
+	font-family: var(--shop-font-family);
 	font-size: 1rem;
 	font-weight: 700;
 	letter-spacing: 0.04em;
 	text-transform: uppercase;
 }
 
-ion-title,
-ion-card-title {
+.shop-title,
+.shop-card-title {
 	font-size: clamp(1.3rem, 2.5vw, 1.75rem);
 	line-height: 1.2;
 }
@@ -74,7 +74,12 @@ a:hover {
 	outline-offset: 3px;
 }
 
-ion-toolbar {
+/* Keep the gold ring visible on both cream panels and dark controls. */
+:is(a, button, summary, .shop-radio, .shop-checkbox):focus-visible {
+	box-shadow: 0 0 0 3px var(--santa-ink);
+}
+
+.shop-toolbar {
 	--background: rgba(255, 255, 255, 0.94);
 	--border-color: transparent;
 	--color: var(--santa-ink);
@@ -82,7 +87,7 @@ ion-toolbar {
 	border-bottom: 1px solid rgba(23, 100, 71, 0.12);
 }
 
-ion-header::after {
+.shop-header::after {
 	background: repeating-linear-gradient(
 		-45deg,
 		var(--santa-red) 0 0.55rem,
@@ -95,7 +100,7 @@ ion-header::after {
 	height: 0.25rem;
 }
 
-ion-card {
+.shop-card {
 	--background: rgba(255, 255, 255, 0.96);
 	background: rgba(255, 255, 255, 0.96);
 	border: 1px solid rgba(23, 100, 71, 0.12);
@@ -131,27 +136,24 @@ ion-card {
 	z-index: 2;
 }
 
-ion-card-header {
+.shop-card-header {
 	padding: clamp(1.25rem, 3vw, 1.75rem);
 	padding-bottom: 0.75rem;
 }
 
-ion-card-content {
-	font-size: 1rem;
+.shop-card-content {
+	font-size: .875rem;
 	padding: 0.75rem clamp(1.25rem, 3vw, 1.75rem) clamp(1.35rem, 3vw, 1.9rem);
 }
 
-.workflow-card > ion-card-content {
+.workflow-card > .shop-card-content {
 	padding-top: clamp(1.15rem, 2vw, 1.4rem);
 }
 
-ion-list,
-ion-item {
-	--background: transparent;
-	background: transparent;
-}
+.shop-list { background: transparent; }
+.shop-item { --background: transparent; }
 
-ion-item-divider {
+.shop-item-divider {
 	--background: transparent;
 	--color: var(--santa-evergreen-deep);
 	--padding-start: 0;
@@ -161,7 +163,7 @@ ion-item-divider {
 	text-transform: uppercase;
 }
 
-form ion-item {
+form .shop-item {
 	--background: transparent;
 	--inner-padding-end: 0;
 	--padding-start: 0;
@@ -169,45 +171,37 @@ form ion-item {
 	overflow: visible;
 }
 
-form ion-input,
-form ion-searchbar {
+form shop-field,
+form .shop-searchbar {
 	--background: #f8fbf9;
 	--border-color: #cfdcd4;
 	--border-radius: var(--santa-radius-sm);
-	--highlight-color-focused: var(--santa-evergreen);
-	--highlight-color-invalid: var(--santa-red);
 	--padding-start: 0.9rem;
 }
 
-ion-button {
+.shop-button {
 	--box-shadow: 0 0.35rem 0.8rem rgba(31, 49, 44, 0.12);
-	text-transform: none;
-}
-
-ion-button:not([shape='round']) {
-	--border-radius: 0.9rem;
-	min-height: 2.85rem;
-}
-
-ion-button::part(native) {
 	font-size: 0.98rem;
 	font-weight: 800;
 	letter-spacing: 0.01em;
 }
 
-ion-button:not([shape='round'])::part(native) {
-	padding-inline: 1.1rem;
+.shop-button:not([data-shape='round']) {
+	--border-radius: 0.9rem;
+	min-height: 2.85rem;
+	--padding-start: 1.1rem;
+	--padding-end: 1.1rem;
 }
 
-ion-button[fill='clear'] {
+.shop-button[data-fill='clear'] {
 	--box-shadow: none;
 }
 
-ion-button[color='xmasred'] {
+.shop-button[data-color='xmasred'] {
 	--box-shadow: 0 0.45rem 1rem rgba(179, 38, 62, 0.22);
 }
 
-ion-button[color='white'] {
+.shop-button[data-color='white'] {
 	--border-color: rgba(23, 100, 71, 0.24);
 	--border-style: solid;
 	--border-width: 1px;
@@ -220,15 +214,16 @@ ion-button[color='white'] {
 	margin: 0 0 0.75rem;
 }
 
-ion-button:hover:not([disabled]) {
+.shop-button:hover:not([disabled]) {
 	transform: translateY(-1px);
 }
 
-ion-button[disabled] {
+.shop-button[disabled] {
 	--opacity: 0.55;
+	--box-shadow: none;
 }
 
-ion-badge {
+.shop-badge {
 	border-radius: 999px;
 	font-size: 0.72rem;
 	font-weight: 800;
@@ -237,31 +232,13 @@ ion-badge {
 	text-transform: uppercase;
 }
 
-ion-modal {
+.shop-modal, shop-modal {
 	--border-radius: var(--santa-radius-lg);
 	--box-shadow: var(--santa-shadow-lift);
 }
 
-ion-alert .alert-wrapper {
+shop-alert .alert-wrapper {
 	border-radius: var(--santa-radius-lg) !important;
-}
-
-ion-toast.workshop-toast {
-	--border-radius: var(--santa-radius-md);
-	--box-shadow: var(--santa-shadow-lift);
-	--button-color: #fff;
-	--max-width: 34rem;
-	--width: calc(100% - 2rem);
-}
-
-ion-toast.workshop-toast::part(container) {
-	border: 1px solid rgba(255, 255, 255, 0.34);
-}
-
-ion-toast.workshop-toast::part(message) {
-	font-size: 1rem;
-	font-weight: 800;
-	line-height: 1.45;
 }
 
 input[type='date']::-webkit-inner-spin-button,
@@ -288,26 +265,20 @@ input[type='date']::-webkit-calendar-picker-indicator {
 	width: 3.25rem;
 }
 
-.inset-ion-item-title {
+.inset-item-title {
 	--background: transparent;
 	--border-color: transparent;
 	--inner-padding-end: 0;
 	--padding-start: 0;
 }
 
-.inset-ion-item-title ion-card-title {
+.inset-item-title .shop-card-title {
 	--color: var(--santa-ink);
 }
 
 .remove-shadow {
 	--box-shadow: none;
 	box-shadow: none !important;
-}
-
-.modal-md {
-	--height: min(46rem, 86vh);
-	--max-width: 46rem;
-	--width: min(94vw, 46rem);
 }
 
 .width-max {
@@ -342,15 +313,14 @@ input[type='date']::-webkit-calendar-picker-indicator {
 	display: none;
 }
 
+.disabled-backdrop dialog::backdrop { background: rgb(15 73 52 / 82%); }
 .disabled-backdrop {
-	--backdrop-opacity: 0.82;
 	--border-radius: var(--santa-radius-lg);
 	--height: min(46rem, 90vh);
-	--ion-backdrop-color: var(--santa-evergreen-deep);
 	--width: min(48rem, 94vw);
 }
 
-.disabled-backdrop::part(content) {
+.disabled-backdrop dialog {
 	box-shadow: var(--santa-shadow-lift);
 }
 
@@ -367,29 +337,23 @@ input[type='date']::-webkit-calendar-picker-indicator {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-	ion-button,
-	ion-card {
+	.shop-button,
+	.shop-card {
 		transition: box-shadow 160ms ease, transform 160ms ease;
 	}
 }
 
 @media (max-width: 480px) {
-	ion-card {
+	.shop-card {
 		border-radius: var(--santa-radius-md);
 		margin-inline: 0.75rem;
 	}
 
-	ion-card-header,
-	ion-card-content {
+	.shop-card-header,
+	.shop-card-content {
 		padding-inline: 1rem;
 	}
 
-	.modal-md {
-		--border-radius: var(--santa-radius-md) var(--santa-radius-md) 0 0;
-		--height: 92vh;
-		--width: 100%;
-		align-items: flex-end;
-	}
 }
 .password-toggle {
 	background: transparent;

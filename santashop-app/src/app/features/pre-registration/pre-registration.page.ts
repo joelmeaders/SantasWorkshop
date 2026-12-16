@@ -1,3 +1,5 @@
+import { dismissSessionOverlays } from '@santashop/core/ui';
+import { Router, RouterOutlet } from '@angular/router';
 import {
 	ChangeDetectionStrategy,
 	Component,
@@ -6,20 +8,18 @@ import {
 	inject,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Router } from '@angular/router';
 import { AuthService } from '@santashop/core';
 import { SHOPPER_ACCESS_WATCH } from './shopper-access-watch';
 import { ShopperAccessService } from '../../core/services/shopper-access.service';
 import { EMPTY, distinctUntilChanged, map, pairwise, switchMap } from 'rxjs';
 import { InternalHeaderComponent } from '../../shared/components/internal-header/internal-header.component';
-import { IonRouterOutlet } from '@ionic/angular/standalone';
 
 @Component({
 	selector: 'app-pre-registration',
 	templateUrl: './pre-registration.page.html',
 	styleUrls: ['./pre-registration.page.scss'],
 	changeDetection: ChangeDetectionStrategy.OnPush,
-	imports: [InternalHeaderComponent, IonRouterOutlet],
+	imports: [InternalHeaderComponent, RouterOutlet],
 })
 export class PreRegistrationPage {
 	private readonly auth = inject(AuthService);
@@ -77,6 +77,7 @@ export class PreRegistrationPage {
 				}
 				if (previous.uid === current.uid) return;
 				this.sessionActive.set(false);
+				dismissSessionOverlays();
 				void this.router.navigateByUrl('/', { replaceUrl: true });
 			});
 	}

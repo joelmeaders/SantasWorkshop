@@ -1,11 +1,9 @@
-<ion-text color="xmasred" class="language">
+<span data-color="xmasred" class="shop-text language">
 	<span lang="es">Español</span>
-	<ion-toggle
+	<input #language type="checkbox" role="switch" class="shop-toggle"
 		id="languageToggle"
 		[attr.aria-label]="'LANGUAGE.SWITCH' | translate"
 		[checked]="currentLanguage() === 'en'"
-		mode="ios"
-		(ionChange)="toggleLanguage($event.detail.checked)"
-	/>
+		(change)="toggleLanguage(language.checked)" />
 	<span lang="en">English</span>
-</ion-text>
+</span>

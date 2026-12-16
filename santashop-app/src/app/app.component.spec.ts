@@ -1,10 +1,10 @@
+import { AlertController } from '@santashop/core/ui';
 import * as fc from 'fast-check';
 import { CustomerLanguageService } from './core/services/customer-language.service';
-import { beforeEach, describe, expect, it, type Mocked, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { createTranslateServiceMock } from '../test-helpers';
 
-import { AlertController, Platform } from '@ionic/angular/standalone';
 import { TranslateService } from '@ngx-translate/core';
 
 import { AppComponent } from './app.component';
@@ -13,9 +13,7 @@ import { of } from 'rxjs';
 import { ApplicationService } from './core/services/application.service';
 
 describe('AppComponent', () => {
-	let platformSpy: Mocked<Pick<Platform, 'ready'>>;
 	beforeEach(() => {
-		platformSpy = { ready: vi.fn().mockResolvedValue('dom') };
 
 		const appStateSpy = {
 			globalAlert$: of({ enabled: false }),
@@ -28,7 +26,6 @@ describe('AppComponent', () => {
 					provide: CustomerLanguageService,
 					useValue: { initialize: vi.fn() },
 				},
-				{ provide: Platform, useValue: platformSpy },
 				{
 					provide: TranslateService,
 					useFactory: createTranslateServiceMock,
@@ -75,7 +72,6 @@ describe('AppComponent', () => {
 						const value = [saved, browser, 'en'].find(
 							(lang) => lang === 'en' || lang === 'es',
 						);
-						expect(platformSpy.ready).toHaveBeenCalledOnce();
 						expect(translate.use).toHaveBeenCalledWith(value);
 						expect(
 							analytics.logEventWithParams,

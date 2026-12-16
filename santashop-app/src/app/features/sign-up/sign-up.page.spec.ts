@@ -1,7 +1,7 @@
+import { AlertController, ModalController } from '@santashop/core/ui';
 import * as fc from 'fast-check';
 import { ChangeDetectorRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { AlertController, ModalController } from '@ionic/angular/standalone';
 import { provideTranslateService, TranslateService } from '@ngx-translate/core';
 import { AnalyticsWrapper, AppStateService } from '@santashop/core/customer';
 
@@ -65,7 +65,7 @@ describe('SignUpPage', () => {
 		const log = vi.spyOn(TestBed.inject(AnalyticsWrapper), 'logEvent');
 		vi.useFakeTimers();
 		try {
-			component.ionViewWillEnter();
+			component.ngOnInit();
 			vi.advanceTimersByTime(500);
 			expect(log).toHaveBeenCalledExactlyOnceWith('sign_up_started');
 		} finally {

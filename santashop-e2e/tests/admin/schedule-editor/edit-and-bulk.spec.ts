@@ -1,8 +1,7 @@
 import { test, expect } from '../../../fixtures/test-fixtures';
 import {
-	clickIonCheckbox,
 	defaultAdminAccount,
-	fillIonicInput,
+	fillInput,
 	navigateToScheduleEditorViaLanding,
 	scheduleSlot,
 	signInAdminViaUi,
@@ -42,18 +41,18 @@ test.describe('admin schedule editor - edit and bulk update', () => {
 		// Act
 		await signInAdminViaUi(page, adminAccount);
 		await navigateToScheduleEditorViaLanding(page);
-		await clickIonCheckbox(page, '#selectSchedule-slot-1');
-		await clickIonCheckbox(page, '#selectSchedule-slot-2');
+		await page.locator('#selectSchedule-slot-1').check();
+		await page.locator('#selectSchedule-slot-2').check();
 		const toggle = page.locator('#selectAllSchedulesButton');
 		await expect(toggle).toContainText('Clear all');
-		await toggle.getByRole('button').press('Space');
+		await toggle.press('Space');
 		await expect(toggle).toContainText('Select all');
-		await toggle.getByRole('button').press('Enter');
+		await toggle.press('Enter');
 		await expect(toggle).toContainText('Clear all');
 		await page
 			.locator('#scheduleRow-slot-1 .slot-editor > summary')
 			.click();
-		await fillIonicInput(page, '#slotCapacity-slot-1', '12');
+		await fillInput(page, '#slotCapacity-slot-1', '12');
 
 		// Assert
 		await expect(page.locator('#scheduleEditorStatus')).toContainText(
@@ -74,12 +73,12 @@ test.describe('admin schedule editor - edit and bulk update', () => {
 		// Act
 		await signInAdminViaUi(page, adminAccount);
 		await navigateToScheduleEditorViaLanding(page);
-		await clickIonCheckbox(page, '#selectSchedule-slot-1');
-		await fillIonicInput(page, '#bulkEditCapacity', '1.5');
+		await page.locator('#selectSchedule-slot-1').check();
+		await fillInput(page, '#bulkEditCapacity', '1.5');
 		await page.click('#applyBulkEditButton');
 
 		// Assert
-		const alert = page.locator('ion-alert');
+		const alert = page.locator('shop-alert > dialog[open]');
 		await expect(alert).toBeVisible();
 		await expect(alert).toContainText('Invalid capacity');
 		await expect(alert).toContainText(
@@ -103,7 +102,7 @@ test.describe('admin schedule editor - edit and bulk update', () => {
 		await page
 			.locator('#scheduleRow-slot-1 .slot-editor > summary')
 			.click();
-		await fillIonicInput(page, '#slotDate-slot-1', e2eDate(12, 13));
+		await fillInput(page, '#slotDate-slot-1', e2eDate(12, 13));
 		await page.click('#saveTimeSlot-slot-1');
 
 		// Assert

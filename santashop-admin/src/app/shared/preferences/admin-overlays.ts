@@ -1,5 +1,5 @@
+import { AlertController, LoadingController, type ShopAlert, type ShopLoading } from '@santashop/core/ui';
 import { Injectable, effect, inject } from '@angular/core';
-import { AlertController, LoadingController } from '@ionic/angular/standalone';
 import { AdminLanguageService } from './admin-language.service';
 
 type AlertOptions = NonNullable<Parameters<AlertController['create']>[0]>;
@@ -24,7 +24,7 @@ export class OverlayTranslations {
 		});
 	}
 
-	public watch(overlay: HTMLIonAlertElement | HTMLIonLoadingElement, update: () => void): void {
+	public watch(overlay: ShopAlert | ShopLoading, update: () => void): void {
 		this.active.add(update);
 		void overlay.onDidDismiss().then(() => this.active.delete(update));
 	}
@@ -34,11 +34,11 @@ export class OverlayTranslations {
 export class AdminAlertController extends AlertController {
 	private readonly translations = inject(OverlayTranslations);
 
-	public override create(options: AlertOptions = {}): Promise<HTMLIonAlertElement> {
+	public override create(options: AlertOptions = {}): Promise<ShopAlert> {
 		return this.createReactive(() => options);
 	}
 
-	public async createReactive(source: () => AlertOptions): Promise<HTMLIonAlertElement> {
+	public async createReactive(source: () => AlertOptions): Promise<ShopAlert> {
 		const text = (value: string): string => this.translations.language.text(value);
 		const label = (value?: string): string | undefined => value ? text(value) : undefined;
 		const translate = (): AlertOptions => {
@@ -58,19 +58,19 @@ export class AdminAlertController extends AlertController {
 		this.translations.watch(alert, () => {
 			const { header, subHeader, message, buttons, inputs } = translate();
 			Object.assign(alert, { header, subHeader, message, buttons: buttons ?? [] });
-			updateAlertInputLabels(alert, inputs ?? []);
+			alert.inputs = inputs ?? [];
 		});
 		return alert;
 	}
 }
 
-export function createAdminAlert(controller: AlertController, source: () => AlertOptions): Promise<HTMLIonAlertElement> {
+export function createAdminAlert(controller: AlertController, source: () => AlertOptions): Promise<ShopAlert> {
 	return controller instanceof AdminAlertController ? controller.createReactive(source) : controller.create(source());
 }
 
 export async function presentAdminAlert(
 	controller: AlertController, source: () => AlertOptions,
-): Promise<HTMLIonAlertElement> {
+): Promise<ShopAlert> {
 	const alert = await createAdminAlert(controller, source);
 	await alert.present();
 	return alert;
@@ -78,7 +78,7 @@ export async function presentAdminAlert(
 
 export function adminMessage(
 	controller: AlertController, header: string, message: string | (() => string),
-): Promise<HTMLIonAlertElement> {
+): Promise<ShopAlert> {
 	return presentAdminAlert(controller, () => ({
 		header, message: typeof message === 'function' ? message() : message, buttons: ['OK'],
 	}));
@@ -98,7 +98,7 @@ export async function confirmAdminAction(
 export class AdminLoadingController extends LoadingController {
 	private readonly translations = inject(OverlayTranslations);
 
-	public override async create(options: LoadingOptions = {}): Promise<HTMLIonLoadingElement> {
+	public override async create(options: LoadingOptions = {}): Promise<ShopLoading> {
 		const message = (): typeof options.message => typeof options.message === 'string'
 			? this.translations.language.text(options.message) : options.message;
 		const loading = await super.create({ ...options, message: message() });
@@ -110,36 +110,11 @@ export class AdminLoadingController extends LoadingController {
 export async function withAdminLoading<T>(
 	controller: LoadingController, message: string, action: () => Promise<T>,
 ): Promise<T> {
-	const loading = await controller.create({ message, translucent: true, backdropDismiss: false });
+	const loading = await controller.create({ message });
 	await loading.present();
 	try {
 		return await action();
 	} finally {
 		if (await controller.getTop()) await controller.dismiss(undefined, undefined, loading.id);
 	}
-}
-
-/** Ionic stores pending values in rendered controls, separate from input options. */
-export function updateAlertInputLabels(
-	alert: HTMLIonAlertElement,
-	labels: NonNullable<AlertOptions['inputs']>,
-): void {
-	const controls = Array.from(
-		alert.querySelectorAll<
-			HTMLInputElement | HTMLTextAreaElement | HTMLButtonElement
-		>('.alert-input, [role="checkbox"], [role="radio"]'),
-	);
-	alert.inputs = alert.inputs.map((input, index) => {
-		const control = controls[index];
-		const checkable = input.type === 'checkbox' || input.type === 'radio';
-		return {
-			...input,
-			...(control && checkable
-				? { checked: control.getAttribute('aria-checked') === 'true' }
-				: {}),
-			...(control && !checkable ? { value: control.value } : {}),
-			label: labels[index]?.label,
-			placeholder: labels[index]?.placeholder,
-		};
-	});
 }

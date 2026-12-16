@@ -1,9 +1,15 @@
-import { afterNextRender, ChangeDetectionStrategy, Component, inject, Injector, ViewChild } from '@angular/core';
+import { FieldDirective } from '@santashop/core/ui';
+import {
+	afterNextRender,
+	ChangeDetectionStrategy,
+	Component,
+	ElementRef,
+	inject,
+	Injector,
+	ViewChild,
+} from '@angular/core';
 import { ReactiveFormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import {
-	IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonContent, IonInput,
-} from '@ionic/angular/standalone';
 import { AuthService, PasswordResetForm, SubmitOnEnterDirective } from '@santashop/core/admin';
 import { HeaderComponent } from '../../shared/components/header/header.component';
 import { AdminTextPipe } from '../../shared/preferences/admin-text.pipe';
@@ -15,25 +21,25 @@ import { AdminTextPipe } from '../../shared/preferences/admin-text.pipe';
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	imports: [
 		ReactiveFormsModule, RouterLink, AdminTextPipe, HeaderComponent, SubmitOnEnterDirective,
-		IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonContent, IonInput,
+		FieldDirective,
 	],
 })
 export class ResetPasswordPage {
 	private readonly auth = inject(AuthService);
 	private readonly injector = inject(Injector);
-	@ViewChild('emailInput') private readonly emailInput?: IonInput;
+	@ViewChild('emailInput') private readonly emailInput?: ElementRef<HTMLInputElement>;
 	public readonly reset = new PasswordResetForm((address) => this.auth.resetPassword(address));
 
 	public changeEmail(): void {
 		this.reset.clear();
-		afterNextRender(() => { void this.emailInput?.setFocus(); }, { injector: this.injector });
+		afterNextRender(() => { void this.emailInput?.nativeElement.focus(); }, { injector: this.injector });
 	}
 
 	public async requestReset(): Promise<void> {
 		const { email } = this.reset;
 		email.setValue(email.value.trim());
 		email.markAsTouched();
-		if (email.invalid) await this.emailInput?.setFocus();
+		if (email.invalid) await this.emailInput?.nativeElement.focus();
 		else await this.reset.submit();
 	}
 }

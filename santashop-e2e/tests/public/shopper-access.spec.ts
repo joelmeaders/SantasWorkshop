@@ -76,7 +76,7 @@ test('disabling a shopper ends their current session and re-enabling restores ac
 	};
 
 	await setAccess(true);
-	const modal = page.locator('ion-modal#shopper-access-disabled');
+	const modal = page.locator('shop-modal#shopper-access-disabled > dialog[open]');
 	await expect(modal.getByText('Your account has been disabled')).toBeVisible(
 		{ timeout: 45_000 },
 	);
@@ -93,8 +93,8 @@ test('disabling a shopper ends their current session and re-enabling restores ac
 	await expect(page.locator('#children-heading')).not.toBeVisible();
 
 	await page.goto('/?mode=sign-in');
-	await page.locator('#signInEmail input').fill(shopper.emailAddress);
-	await page.locator('#signInPassword input').fill(shopper.password);
+	await page.locator('#signInEmail').fill(shopper.emailAddress);
+	await page.locator('#signInPassword').fill(shopper.password);
 	await page.locator('#signInButton').click();
 	await expect(
 		modal.getByText('Your account has been disabled'),
@@ -102,8 +102,8 @@ test('disabling a shopper ends their current session and re-enabling restores ac
 	await modal.getByRole('button', { name: 'Close', exact: true }).click();
 
 	await setAccess(false);
-	await page.locator('#signInEmail input').fill(shopper.emailAddress);
-	await page.locator('#signInPassword input').fill(shopper.password);
+	await page.locator('#signInEmail').fill(shopper.emailAddress);
+	await page.locator('#signInPassword').fill(shopper.password);
 	await page.locator('#signInButton').click();
 	await expect(page).toHaveURL(/\/pre-registration\/confirmation$/);
 	const after = await inspectRegistrationBoundary(shopper.emailAddress);

@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2026.12.7] - 2026-12-16
+
+### Changed
+
+- Move staff workflows to native controls and Lit dialogs. Preserve role selections during language changes, keyboard access to child actions and expanded scan lists on return.
+
 ## [2026.12.6] - 2026-12-14
 
 ### Changed

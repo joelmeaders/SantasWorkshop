@@ -1,10 +1,10 @@
+import { AlertController, ModalController } from '@santashop/core/ui';
 import {
 	createComponentWithoutTemplate,
 	type ComponentInputs,
 } from '../../../../../../test-helpers/vitest';
 import { beforeEach, describe, expect, it, type Mocked, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
-import { AlertController, ModalController } from '@ionic/angular/standalone';
 import type { Child } from '@santashop/models';
 import { ManageChildrenComponent } from './manage-children.component';
 import {

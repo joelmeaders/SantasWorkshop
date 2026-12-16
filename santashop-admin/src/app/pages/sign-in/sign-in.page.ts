@@ -1,10 +1,7 @@
+import { AlertController, FieldDirective } from '@santashop/core/ui';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import {
-	AlertController, IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonCol,
-	IonContent, IonGrid, IonInput, IonItem, IonNote, IonRow, IonToolbar,
-} from '@ionic/angular/standalone';
 import { AuthService, existingEmailControl, SubmitOnEnterDirective } from '@santashop/core/admin';
 import { canCheckInToken } from '@santashop/models';
 import { config } from '../../../config';
@@ -36,8 +33,7 @@ function signInFailure(error: unknown): { header: string; message: string } {
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	imports: [
 		RouterLink, AdminTextPipe, HeaderComponent, ReactiveFormsModule, SubmitOnEnterDirective,
-		IonContent, IonCard, IonCardHeader, IonCardTitle, IonCardContent, IonItem, IonInput,
-		IonNote, IonToolbar, IonButton, IonGrid, IonRow, IonCol,
+		FieldDirective,
 	],
 })
 export class SignInPage {

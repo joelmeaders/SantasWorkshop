@@ -1,5 +1,5 @@
 <admin-header [title]="'Waiting list' | adminText" />
-<ion-content>
+<main class="shop-content" #content>
 	<div class="waiting-admin" coreScrollRegion aria-labelledby="waiting-list-page-heading">
 		<h1 id="waiting-list-page-heading">{{ 'Notify the waiting list' | adminText }}</h1>
 		<p>
@@ -10,18 +10,21 @@
 		</p>
 		@if (loading()) {
 			<p role="status">
-				<ion-spinner aria-hidden="true" /> {{ 'Loading' | adminText }}
+				<span class="shop-spinner" aria-hidden="true"></span>
+				{{ 'Loading' | adminText }}
 			</p>
 		}
 		@if (error()) {
 			<p role="alert">{{ error() | adminText }}</p>
 		}
-		<ion-button
-			fill="outline"
+		<button
+			class="shop-button"
+			type="button"
+			data-fill="outline"
 			[disabled]="loading() || busy()"
-			(click)="reload()"
-			>{{ 'Refresh preview and campaigns' | adminText }}</ion-button
-		>
+			(click)="reload()">
+			{{ 'Refresh preview and campaigns' | adminText }}
+		</button>
 		@if (selected(); as campaign) {
 			<section aria-labelledby="campaign-heading" aria-live="polite">
 				<h2 id="campaign-heading">{{ 'Campaign results' | adminText }}</h2>
@@ -33,10 +36,8 @@
 					<div>
 						<dt>
 							{{
-								(campaign.simulated
-									? 'Simulated emails (test only)'
-									: 'Accepted by email provider'
-								) | adminText
+								(campaign.simulated ? 'Simulated emails (test only)' : 'Accepted by email provider')
+									| adminText
 							}}
 						</dt>
 						<dd>{{ campaign.accepted }}</dd>
@@ -61,9 +62,9 @@
 					}}
 				</p>
 				@if (canResume(campaign)) {
-					<ion-button [disabled]="busy()" (click)="resume()">{{
-						'Resume campaign' | adminText
-					}}</ion-button>
+					<button class="shop-button" type="button" [disabled]="busy()" (click)="resume()">
+						{{ 'Resume campaign' | adminText }}
+					</button>
 				}
 			</section>
 		}
@@ -92,32 +93,24 @@
 							<h3>{{ email.language === 'es' ? 'Español' : 'English' }}</h3>
 							<p>{{ email.subject }}</p>
 							<admin-waiting-list-email-preview
-								[title]="
-									email.language === 'es'
-										? 'Vista previa del correo'
-										: 'Email preview'
-								"
-								[html]="email.html"
-							/>
+								[title]="email.language === 'es' ? 'Vista previa del correo' : 'Email preview'"
+								[html]="email.html" />
 						</article>
 					}
 				</div>
 				@if (preview.canSend) {
-					<label class="confirm"
-						><input
+					<label class="confirm">
+						<input
+							#confirm
 							type="checkbox"
 							[checked]="confirmed()"
 							[disabled]="busy()"
-							(change)="confirmed.set($any($event.target).checked)"
-						/>
-						{{
-							'I reviewed both emails and want to notify the waiting list.'
-								| adminText
-						}}</label
-					>
-					<ion-button [disabled]="busy() || !confirmed()" (click)="send()">{{
-						(busy() ? 'Starting campaign…' : 'Send capacity emails') | adminText
-					}}</ion-button>
+							(change)="confirmed.set(confirm.checked)" />
+						{{ 'I reviewed both emails and want to notify the waiting list.' | adminText }}
+					</label>
+					<button class="shop-button" type="button" [disabled]="busy() || !confirmed()" (click)="send()">
+						{{ (busy() ? 'Starting campaign…' : 'Send capacity emails') | adminText }}
+					</button>
 				}
 			</section>
 		}
@@ -125,12 +118,11 @@
 			<section>
 				<h2>{{ 'Recent campaigns' | adminText }}</h2>
 				@for (campaign of campaigns(); track campaign.id) {
-					<ion-button fill="clear" (click)="select(campaign)"
-						>{{ campaign.createdAt }} ·
-						{{ campaign.status | adminText }}</ion-button
-					>
+					<button class="shop-button" type="button" data-fill="clear" (click)="select(campaign)">
+						{{ campaign.createdAt }} · {{ campaign.status | adminText }}
+					</button>
 				}
 			</section>
 		}
 	</div>
-</ion-content>
+</main>

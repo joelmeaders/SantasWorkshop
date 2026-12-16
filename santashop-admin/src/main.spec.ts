@@ -29,7 +29,7 @@ describe('admin bootstrap', () => {
 		...firebase,
 		bootstrapApplication: vi.fn().mockResolvedValue(undefined),
 		provideHttpClient: vi.fn(),
-		provideIonicAngular: vi.fn(),
+		provideAdminUI: vi.fn(),
 		provideRouter: vi.fn(),
 		reCaptchaEnterpriseProvider: vi.fn(),
 		withInterceptorsFromDi: vi.fn(),

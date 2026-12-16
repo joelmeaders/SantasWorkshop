@@ -8,9 +8,9 @@ import { expect, type Page } from '@playwright/test';
 export const expectNoBlockingAccessibilityViolations = async (
 	page: Page,
 ): Promise<void> => {
-	await page.locator('ion-router-outlet').evaluateAll(async (outlets) => {
-		const animations = outlets.flatMap((outlet) =>
-			outlet.getAnimations({ subtree: true }),
+	await page.locator('.shop-app').evaluateAll(async (shells) => {
+		const animations = shells.flatMap((shell) =>
+			shell.getAnimations({ subtree: true }).filter((animation) => animation.effect?.getComputedTiming().iterations !== Infinity),
 		);
 		await Promise.all(
 			animations.map((animation) =>

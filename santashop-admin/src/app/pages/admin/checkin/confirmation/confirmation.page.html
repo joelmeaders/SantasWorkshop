@@ -3,11 +3,11 @@
 	backRoute="/admin/checkin/scan"
 />
 
-<ion-content class="ion-padding-horizontal ion-text-center">
+<main class="shop-content shop-padding-horizontal shop-text-center">
 	<div class="confirmation-receipt" role="status">
 		@if (checkin(); as checkin) {
 		<h1>
-			<ion-text color="success"> {{ 'Success!' | adminText }} </ion-text>
+			<span class="shop-text" data-color="success"> {{ 'Success!' | adminText }} </span>
 		</h1>
 		<div class="ticket-count">{{ checkin?.count ?? 0 }}</div>
 		<h2>
@@ -17,14 +17,14 @@
 		</h2>
 		<p class="registration-code">{{ checkin.code }}</p>
 		<p class="coupon-note">{{ '1 coupon per child' | adminText }}</p>
-		<ion-button routerLink="../scan">
+		<a class="shop-button" routerLink="../scan">
 			{{ 'Next shopper' | adminText }}
-		</ion-button>
+		</a>
 		} @else {
 		<h1>
-			<ion-text color="danger"> {{ 'Error' | adminText }} </ion-text>
+			<span class="shop-text" data-color="danger"> {{ 'Error' | adminText }} </span>
 		</h1>
 		<h2>{{ 'No check in record' | adminText }}</h2>
 		}
 	</div>
-</ion-content>
+</main>

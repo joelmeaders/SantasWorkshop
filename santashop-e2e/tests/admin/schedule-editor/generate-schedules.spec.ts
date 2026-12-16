@@ -1,7 +1,7 @@
 import { test, expect } from '../../../fixtures/test-fixtures';
 import {
 	defaultOwnerAccount,
-	fillIonicInput,
+	fillInput,
 	navigateToScheduleEditorViaLanding,
 	signInAdminViaUi,
 } from '../../../fixtures/admin-helpers';
@@ -32,11 +32,15 @@ test.describe('admin schedule editor - generate schedules', () => {
 		await navigateToScheduleEditorViaLanding(page);
 		await page.locator('.generator-tools > summary').click();
 		await expect(page.locator('#generateSchedulesButton')).toBeVisible();
-		await fillIonicInput(page, '#generateStartDate', e2eDate(12, 12));
-		await fillIonicInput(page, '#generateEndDate', e2eDate(12, 12));
-		await fillIonicInput(page, '#generateCapacity', '20');
-		await page.click('#generateSchedulesButton');
-		const alert = page.locator('ion-alert');
+		await fillInput(page, '#generateStartDate', e2eDate(12, 12));
+		await fillInput(page, '#generateEndDate', e2eDate(12, 12));
+		await fillInput(page, '#generateCapacity', '20');
+		const generate = page.locator('#generateSchedulesButton');
+		await generate.scrollIntoViewIfNeeded();
+		await expect(page.getByRole('banner')).toBeInViewport({ ratio: 1 });
+		await expect(page.getByRole('contentinfo')).toBeInViewport({ ratio: 1 });
+		await generate.click();
+		const alert = page.locator('shop-alert > dialog[open]');
 		await expect(alert).toBeVisible();
 		await alert
 			.getByRole('textbox', { name: 'Account password' })
@@ -78,11 +82,11 @@ test.describe('admin schedule editor - generate schedules', () => {
 		await signInAdminViaUi(page, adminAccount);
 		await navigateToScheduleEditorViaLanding(page);
 		await page.locator('.generator-tools > summary').click();
-		await fillIonicInput(page, '#generateStartDate', e2eDate(12, 12));
-		await fillIonicInput(page, '#generateEndDate', e2eDate(12, 12));
-		await fillIonicInput(page, '#generateCapacity', '20');
+		await fillInput(page, '#generateStartDate', e2eDate(12, 12));
+		await fillInput(page, '#generateEndDate', e2eDate(12, 12));
+		await fillInput(page, '#generateCapacity', '20');
 		await page.locator('#generateSchedulesButton').click();
-		const alert = page.locator('ion-alert');
+		const alert = page.locator('shop-alert > dialog[open]');
 		await alert
 			.getByRole('textbox', { name: 'Account password' })
 			.fill(adminAccount.password);

@@ -1,6 +1,6 @@
 # Customer application
 
-The standalone Angular/Ionic application provides customer account creation,
+The Angular application uses native HTML and Lit controls. It provides customer account creation,
 registration, appointment selection, and confirmation. See the
 [architecture](../docs/app/ARCHITECTURE_OVERVIEW.md) and [workspace setup](../README.md#local-development).
 

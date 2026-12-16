@@ -12,7 +12,7 @@ Use the project runner to prepare shared libraries, browser configuration, and F
 
 1. Use the project's extended test fixture. Reset only verified disposable data, seed minimal state, and isolate Storage paths outside the cleanup scope.
 2. Seed emulator identities and claims, then sign in through the UI. Exercise allowed and denied roles. Keep direct token checks in explicit rules tests.
-3. Locate the active form or dialog and choose controls by role, name, and relevant state. For Ionic, use the native input when needed and blur if the control commits on change.
+3. Locate the active form or dialog and choose controls by role, name, and relevant state. Use the labeled native input and blur if the control commits on change.
 4. Align browser and server clocks before navigation for time-sensitive flows. Verify business dates from a different browser timezone.
 5. Wait for a visible outcome or poll a domain result. Verify persistence after navigation, reload, or another session when that is the contract. Firebase listeners can prevent network idle.
 

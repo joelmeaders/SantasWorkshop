@@ -1,45 +1,51 @@
 <admin-header title="{{ 'Santa Shop' | adminText }}" [showBack]="false" />
-<ion-content class="ion-padding">
+<main class="shop-content shop-padding">
 	<div class="home-intro">
 		<div class="welcome-symbol" aria-hidden="true">
-			<ion-icon name="bag-check-outline" />
+			<svg class="shop-icon" aria-hidden="true" focusable="false">
+				<use href="assets/icons.svg#bag-check-outline" />
+			</svg>
 		</div>
 		<div>
 			<p class="eyebrow">{{ 'Staff workspace' | adminText }}</p>
 			<h1>{{ 'Ready to welcome families' | adminText }}</h1>
 			<p>
-				{{ 'Check in shoppers, find a registration, or manage the
-				event.' | adminText }}
+				{{
+					'Check in shoppers, find a registration, or manage the
+				event.' | adminText
+				}}
 			</p>
 		</div>
 	</div>
 	<div class="home-sections">
 		@for (section of landing(); track section.style) {
-			<ion-list [class]="section.style">
-				<ion-list-header>{{ section.title | adminText }}</ion-list-header>
+			<div class="shop-list" [class]="section.style">
+				<div class="shop-list-header">{{ section.title | adminText }}</div>
 				@for (link of section.links; track link.path) {
-					<ion-item [attr.id]="link.id" detail [routerLink]="'../' + link.path"
-						[attr.routerLink]="'../' + link.path"
+					<button
+						class="shop-item"
+						type="button"
+						[attr.id]="link.id"
+						data-detail="true"
+						[routerLink]="'../' + link.path"
 						[disabled]="link.enabled?.() === false">
-						<ion-icon [name]="link.icon + '-outline'" slot="start" aria-hidden="true" />
+						<svg class="shop-icon" data-slot="start" aria-hidden="true" focusable="false">
+							<use [attr.href]="'assets/icons.svg#' + (link.icon + '-outline')" />
+						</svg>
 						{{ link.label | adminText }}
-					</ion-item>
+					</button>
 				}
-			</ion-list>
+			</div>
 		}
 
-		<ion-list class="other">
-			<ion-list-header> {{ 'Other' | adminText }} </ion-list-header>
-			<ion-item
-				id="adminSignOutButton"
-				(click)="signOut()"
-				detail
-				button
-				tappable
-			>
-				<ion-icon name="exit-outline" slot="start" aria-hidden="true" />
+		<div class="shop-list other">
+			<div class="shop-list-header">{{ 'Other' | adminText }}</div>
+			<button class="shop-item" type="button" id="adminSignOutButton" (click)="signOut()" data-detail="true">
+				<svg class="shop-icon" data-slot="start" aria-hidden="true" focusable="false">
+					<use href="assets/icons.svg#exit-outline" />
+				</svg>
 				{{ 'Sign Out' | adminText }}
-			</ion-item>
-		</ion-list>
+			</button>
+		</div>
 	</div>
-</ion-content>
+</main>

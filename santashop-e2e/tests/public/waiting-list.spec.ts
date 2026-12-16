@@ -46,7 +46,7 @@ test.describe('optional waiting list', () => {
 		await createAccountViaUi(page, randomAccount());
 		const card = page.locator('app-waiting-list');
 		const join = card.locator('#joinWaitingListButton');
-		await expect(join).toHaveClass(/button-disabled/);
+		await expect(join).toBeDisabled();
 		await card.locator('input[type="checkbox"]').check();
 		await join.click();
 		await expect(
@@ -108,22 +108,16 @@ test.describe('optional waiting list', () => {
 			try {
 				const guest = await context.newPage();
 				await guest.goto('/');
-				const overlay = guest.locator('ion-modal app-operational-notice');
+				const overlay = guest.locator('shop-modal app-operational-notice');
 				await expect(overlay).toBeVisible();
+				await overlay.getByRole('button', { name: 'Sign In', exact: true }).click();
 				await overlay
-					.locator('ion-button')
-					.filter({ hasText: /^Sign In$/ })
-					.click();
-				await overlay
-					.locator('ion-input[type="email"] input')
+					.locator('input[type="email"]')
 					.fill(account.emailAddress);
 				await overlay
-					.locator('ion-input[type="password"] input')
+					.locator('input[type="password"]')
 					.fill(account.password);
-				await overlay
-					.locator('ion-button')
-					.filter({ hasText: /^Sign In$/ })
-					.click();
+				await overlay.getByRole('button', { name: 'Sign In', exact: true }).click();
 				await expect(overlay.locator('input[type="checkbox"]')).toBeVisible();
 				await overlay.locator('input[type="checkbox"]').check();
 				await overlay.locator('#joinWaitingListButton').click();
@@ -134,11 +128,11 @@ test.describe('optional waiting list', () => {
 				try {
 					const manage = await manageContext.newPage();
 					await manage.goto('/?mode=sign-in&waitingList=manage');
-					const notice = manage.locator('ion-modal app-operational-notice');
-					await notice.locator('ion-button').filter({ hasText: /^Sign In$/ }).click();
-					await notice.locator('ion-input[type="email"] input').fill(account.emailAddress);
-					await notice.locator('ion-input[type="password"] input').fill(account.password);
-					await notice.locator('ion-button').filter({ hasText: /^Sign In$/ }).click();
+					const notice = manage.locator('shop-modal app-operational-notice');
+					await notice.getByRole('button', { name: 'Sign In', exact: true }).click();
+					await notice.locator('input[type="email"]').fill(account.emailAddress);
+					await notice.locator('input[type="password"]').fill(account.password);
+					await notice.getByRole('button', { name: 'Sign In', exact: true }).click();
 					await notice.locator('#leaveWaitingListButton').click();
 					await expect(notice.getByText('You left the waiting list.', { exact: true })).toBeVisible();
 					await expect(notice.locator('#joinWaitingListButton')).toHaveCount(0);

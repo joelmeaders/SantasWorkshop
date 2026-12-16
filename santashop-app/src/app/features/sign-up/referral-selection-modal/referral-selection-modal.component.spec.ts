@@ -1,7 +1,7 @@
+import { ModalController } from '@santashop/core/ui';
 import * as fc from 'fast-check';
 import { beforeEach, describe, expect, it, type Mocked } from 'vitest';
 import { TestBed } from '@angular/core/testing';
-import { ModalController } from '@ionic/angular/standalone';
 import { createModalControllerMock } from '../../../../test-helpers';
 import { ReferralSelectionModalComponent } from './referral-selection-modal.component';
 
@@ -83,11 +83,7 @@ describe('ReferralSelectionModalComponent', () => {
 				fc.integer({ min: 1, max: 6 }),
 				(choice, length) => {
 					const term = choice.slice(0, length).toLowerCase().trim();
-					component.filter(
-						new CustomEvent('search', {
-							detail: { value: ' ' + term + ' ' },
-						}),
-					);
+					component.filter(' ' + term + ' ');
 					const matches = (name: string): boolean =>
 						name.toLowerCase().includes(term);
 					expect(component.referralGroups()).toEqual({

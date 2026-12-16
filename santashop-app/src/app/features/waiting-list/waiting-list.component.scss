@@ -8,10 +8,10 @@
 	text-align: start;
 	margin: 1rem 0;
 	padding: 1.5rem;
-	border: 1px solid var(--ion-color-medium);
+	border: 1px solid var(--shop-color-medium);
 	border-radius: 1.25rem;
-	background: var(--ion-card-background, var(--ion-background-color));
-	color: var(--ion-text-color);
+	background: var(--shop-card-background, var(--shop-background-color));
+	color: var(--shop-text-color);
 }
 h2 {
 	margin-top: 0;
@@ -33,9 +33,9 @@ input {
 	width: 1.3rem;
 	height: 1.3rem;
 	flex-shrink: 0;
-	accent-color: var(--ion-color-primary);
+	accent-color: var(--shop-color-primary);
 }
-ion-button {
+.shop-button {
 	white-space: normal;
 	min-height: 44px;
 }

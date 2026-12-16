@@ -45,7 +45,7 @@ Use Storybook for UI-only checks such as rendered text, keyboard interaction, an
 ### Write a repeatable interaction
 
 Start with the existing story for the relevant state. In its `play` function,
-use `within(canvasElement)` and accessible names. Scope an Ionic overlay to its
+use `within(canvasElement)` and accessible names. Scope an overlay to its
 named dialog in the owning document when it renders outside the canvas. Wait for
 the visible result of each action before starting the next one.
 
@@ -71,7 +71,7 @@ Keep three kinds of evidence during each conversion:
 | Visual comparisons at mobile and desktop sizes | Missing content, spacing, wrapping, clipping, and changed layout |
 | Focused unit and integration tests | Subscription cleanup, cancellation, error propagation, request ordering, route guards, and backend contracts |
 
-Large serialized DOM snapshots are not the default. They produce noisy changes when Angular or Ionic changes internal markup. Prefer visible behavior assertions and image comparisons. See [Storybook's snapshot guidance](https://storybook.js.org/docs/writing-tests/snapshot-testing).
+Large serialized DOM snapshots are not the default. They produce noisy changes when Angular or Lit changes internal markup. Prefer visible behavior assertions and image comparisons. See [Storybook's snapshot guidance](https://storybook.js.org/docs/writing-tests/snapshot-testing).
 
 Before converting a component:
 

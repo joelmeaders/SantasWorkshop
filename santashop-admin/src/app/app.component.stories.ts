@@ -11,13 +11,13 @@ const meta = {
 		docs: {
 			description: {
 				component:
-					'The production Ionic application shell. Routed admin pages render inside its router outlet.',
+					'The production application shell. Routed admin pages render inside its router outlet.',
 			},
 		},
 	},
 	play: async ({ canvasElement }): Promise<void> => {
 		const canvas = within(canvasElement);
-		await expect(canvasElement.querySelector('ion-app')).toBeTruthy();
+		await expect(canvasElement.querySelector('.shop-app')).toBeTruthy();
 		const heading = await canvas.findByText('Ready to welcome families');
 		await waitFor(() => expect(heading).toBeVisible());
 		document.body.classList.remove('dark');

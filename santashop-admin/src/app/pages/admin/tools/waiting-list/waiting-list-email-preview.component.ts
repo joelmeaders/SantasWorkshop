@@ -24,7 +24,7 @@ import {
 				display: block;
 				width: 100%;
 				height: 760px;
-				border: 1px solid var(--ion-color-medium, #777);
+				border: 1px solid var(--shop-color-medium, #777);
 				background: white;
 			}
 		`,

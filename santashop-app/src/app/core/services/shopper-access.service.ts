@@ -1,5 +1,5 @@
+import { ModalController } from '@santashop/core/ui';
 import { Injectable, inject } from '@angular/core';
-import { ModalController } from '@ionic/angular/standalone';
 import { AuthService, FunctionsWrapper } from '@santashop/core/customer';
 import { firstValueFrom } from 'rxjs';
 
@@ -72,6 +72,7 @@ export class ShopperAccessService {
 			component: ShopperAccessDisabledComponent,
 			componentProps: { hasActiveRegistration },
 			backdropDismiss: false,
+			keepOnSignOut: true,
 			htmlAttributes: { 'aria-labelledby': 'shopper-access-title' },
 		});
 		await modal.present();

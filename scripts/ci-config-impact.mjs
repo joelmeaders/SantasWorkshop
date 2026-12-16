@@ -131,7 +131,7 @@ function rootDependencyImpact(name, readers, field) {
 	if (/vitest|^playwright$/.test(name)) return ['test-helpers/__tooling__'];
 	// These tools build the Angular applications from the root importer.
 	if (
-		/^@angular\/(?:build|cli|compiler|compiler-cli)$|^@ionic\/angular-toolkit$|^@analogjs\/|^(?:typescript|ts-node|ng-packagr|sass|esbuild|vite)$/.test(
+		/^@angular\/(?:build|cli|compiler|compiler-cli)$|^@analogjs\/|^(?:typescript|ts-node|ng-packagr|sass|esbuild|vite)$/.test(
 			name,
 		)
 	)

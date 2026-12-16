@@ -46,7 +46,7 @@ describe('ScanRiskPage', () => {
 		component.refresh();
 		expect(component.state()).toEqual({ status: 'error' });
 		summaries.mockClear().mockReturnValue(of([]));
-		component.ionViewWillEnter();
+		component.refresh();
 		expect(summaries).toHaveBeenCalledExactlyOnceWith(2026, 41);
 		expect(component.state()).toEqual({
 			status: 'ready',

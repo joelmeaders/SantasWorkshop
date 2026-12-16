@@ -112,7 +112,7 @@ For production, account creation and permission changes require separate explici
 
 Use the browser tool and skill available in the session. If the user names Chrome, stay in Chrome. Do not replace live browser evidence with API calls or mocked screenshots.
 
-- Observe the current DOM/accessibility tree before acting. Ionic route and modal transitions can briefly expose old and new controls together.
+- Observe the current DOM/accessibility tree before acting. Scope dialog actions to the open native dialog. Its background is inert while the dialog is modal.
 - After an action, wait for a visible result or navigation. Reobserve after a timeout before choosing a new locator. Never blindly repeat a submit button.
 - Prefer labels, roles, and stable IDs. Password/email accessibility values may be redacted; verify validation and outcomes without publishing credentials.
 - Record the QR image source or code before rescheduling/cancelling. Compare the same registration after each transition and after reload/sign-in.

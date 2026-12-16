@@ -45,20 +45,20 @@ test.describe('admin email-template tools', () => {
 		await page.goto('/admin/email-templates/create');
 
 		await page
-			.locator('ion-input[formControlName="key"] input')
+			.locator('input[formControlName="key"]')
 			.fill('e2e-registration-template');
 		await page
-			.locator('ion-input[formControlName="displayName"] input')
+			.locator('input[formControlName="displayName"]')
 			.fill('E2E Registration Template');
 		await page
-			.locator('ion-input[formControlName="awsTemplateName"] input')
+			.locator('input[formControlName="awsTemplateName"]')
 			.fill('e2e-registration-template');
 		await page
-			.locator('ion-input[formControlName="subjectPart"] input')
+			.locator('input[formControlName="subjectPart"]')
 			.fill('Hello {{firstName}}');
 
-		await page.locator('section.action-row ion-button').first().click();
-		const validationAlert = page.locator('ion-alert');
+		await page.locator('section.action-row .shop-button').first().click();
+		const validationAlert = page.locator('shop-alert > dialog[open]');
 		await expect(validationAlert).toContainText(
 			'Complete the required fields',
 		);
@@ -74,7 +74,7 @@ test.describe('admin email-template tools', () => {
 			/\/admin\/email-templates\/e2e-registration-template$/,
 			{ timeout: 15000 },
 		);
-		const savedAlert = page.locator('ion-alert');
+		const savedAlert = page.locator('shop-alert > dialog[open]');
 		await expect(savedAlert).toContainText('Revision r1 saved.', {
 			timeout: 15000,
 		});
@@ -83,7 +83,7 @@ test.describe('admin email-template tools', () => {
 			.click();
 
 		await page
-			.locator('ion-input[formControlName="subjectPart"] input')
+			.locator('input[formControlName="subjectPart"]')
 			.fill('Updated {{firstName}}');
 		const htmlEditor = page.locator('.cm-content');
 		// CodeMirror manages selection itself; use real keyboard input to replace the draft.
@@ -92,15 +92,15 @@ test.describe('admin email-template tools', () => {
 		await expect(htmlEditor).toHaveText('');
 		await page.keyboard.insertText('<p>Updated {{firstName}}</p>');
 		await expect(htmlEditor).toHaveText('<p>Updated {{firstName}}</p>');
-		await page.locator('section.action-row ion-button').first().click();
-		await expect(page.locator('ion-alert')).toContainText(
+		await page.locator('section.action-row .shop-button').first().click();
+		await expect(page.locator('shop-alert > dialog[open]')).toContainText(
 			'Revision r2 saved.',
 			{
 				timeout: 15000,
 			},
 		);
 		await page
-			.locator('ion-alert')
+			.locator('shop-alert > dialog[open]')
 			.getByRole('button', { name: 'OK', exact: true })
 			.click();
 		await expect(
@@ -108,7 +108,7 @@ test.describe('admin email-template tools', () => {
 		).toBeVisible();
 
 		await page.goto('/admin/email-templates');
-		const savedTemplate = page.locator('ion-item').filter({
+		const savedTemplate = page.locator('.shop-item').filter({
 			hasText: 'E2E Registration Template',
 		});
 		await expect(savedTemplate).toContainText('e2e-registration-template');
@@ -119,42 +119,42 @@ test.describe('admin email-template tools', () => {
 			/\/admin\/email-templates\/e2e-registration-template$/,
 		);
 		await expect(
-			page.locator('ion-input[formControlName="subjectPart"] input'),
+			page.locator('input[formControlName="subjectPart"]'),
 		).toHaveValue('Updated {{firstName}}');
 		await expect(page.locator('.cm-content')).toHaveText(
 			'<p>Updated {{firstName}}</p>',
 		);
-		const revisionOne = page.locator('ion-item').filter({
+		const revisionOne = page.locator('.shop-item').filter({
 			has: page.getByText('Revision r1', { exact: true }),
 		});
 		await revisionOne
 			.getByRole('button', { name: 'Load', exact: true })
 			.click();
 		await expect(
-			page.locator('ion-input[formControlName="subjectPart"] input'),
+			page.locator('input[formControlName="subjectPart"]'),
 		).toHaveValue('Hello {{firstName}}');
 		await expect(page.locator('.cm-content')).toHaveText(
 			'<p>Hello {{firstName}}</p>',
 		);
-		const revisionTwo = page.locator('ion-item').filter({
+		const revisionTwo = page.locator('.shop-item').filter({
 			has: page.getByText('Revision r2', { exact: true }),
 		});
 		await revisionTwo
 			.getByRole('button', { name: 'Load', exact: true })
 			.click();
 		await expect(
-			page.locator('ion-input[formControlName="subjectPart"] input'),
+			page.locator('input[formControlName="subjectPart"]'),
 		).toHaveValue('Updated {{firstName}}');
 		await expect(page.locator('.cm-content')).toHaveText(
 			'<p>Updated {{firstName}}</p>',
 		);
 
-		await page.locator('section.action-row ion-button').nth(3).click();
-		const deleteAlert = page.locator('ion-alert');
+		await page.locator('section.action-row .shop-button').nth(3).click();
+		const deleteAlert = page.locator('shop-alert > dialog[open]');
 		await deleteAlert
 			.getByRole('button', { name: 'Delete', exact: true })
 			.click();
-		const deletedAlert = page.locator('ion-alert');
+		const deletedAlert = page.locator('shop-alert > dialog[open]');
 		await expect(deletedAlert).toContainText('was deleted.', {
 			timeout: 15000,
 		});
@@ -189,29 +189,29 @@ test.describe('admin email-template tools', () => {
 			buffer: Buffer.from(JSON.stringify(bundle)),
 		});
 		await expect(
-			page.locator('ion-select[formControlName="language"]'),
+			page.locator('shop-select[formControlName="language"]'),
 		).toHaveJSProperty('value', 'es');
 		await expect(
-			page.locator('ion-input[formControlName="subjectPart"] input'),
+			page.locator('input[formControlName="subjectPart"]'),
 		).toHaveValue(bundle.template.subjectPart);
 		await page
 			.getByRole('button', { name: 'Save Revision', exact: true })
 			.click();
-		await expect(page.locator('ion-alert')).toContainText(
+		await expect(page.locator('shop-alert > dialog[open]')).toContainText(
 			'Revision r1 saved.',
 			{ timeout: 15000 },
 		);
 		await page
-			.locator('ion-alert')
+			.locator('shop-alert > dialog[open]')
 			.getByRole('button', { name: 'OK', exact: true })
 			.click();
 		await page.reload();
 		await expect(
-			page.locator('ion-select[formControlName="language"]'),
+			page.locator('shop-select[formControlName="language"]'),
 		).toHaveJSProperty('value', 'es');
 		await expect(
 			page.locator(
-				'ion-checkbox[formControlName="seasonalDetailsReviewed"]',
+				'.shop-checkbox[formControlName="seasonalDetailsReviewed"]',
 			),
 		).toHaveJSProperty('checked', false);
 		const jsonDownload = page.waitForEvent('download');
@@ -240,15 +240,15 @@ test.describe('admin email-template tools', () => {
 			mimeType: 'application/json',
 			buffer: Buffer.from('{"version":99}'),
 		});
-		await expect(page.locator('ion-alert')).toContainText(
+		await expect(page.locator('shop-alert > dialog[open]')).toContainText(
 			'Unsupported template',
 		);
 		await page
-			.locator('ion-alert')
+			.locator('shop-alert > dialog[open]')
 			.getByRole('button', { name: 'OK', exact: true })
 			.click();
 		await expect(
-			page.locator('ion-input[formControlName="subjectPart"] input'),
+			page.locator('input[formControlName="subjectPart"]'),
 		).toHaveValue(bundle.template.subjectPart);
 	});
 });

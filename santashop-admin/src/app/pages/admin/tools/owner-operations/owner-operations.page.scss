@@ -7,7 +7,7 @@
 }
 
 .eyebrow {
-	color: var(--ion-color-primary);
+	color: var(--shop-color-primary);
 	font-weight: 700;
 	text-transform: uppercase;
 	letter-spacing: 0.08em;
@@ -16,7 +16,7 @@
 .preview {
 	margin-top: 1rem;
 	padding-top: 1rem;
-	border-top: 1px solid var(--ion-color-step-200);
+	border-top: 1px solid var(--admin-border);
 }
 
 code {
@@ -24,7 +24,7 @@ code {
 	margin: 0.5rem 0;
 	padding: 0.75rem;
 	overflow-wrap: anywhere;
-	background: var(--ion-color-step-100);
+	background: var(--admin-surface-muted);
 }
 
 .status {
@@ -33,11 +33,11 @@ code {
 }
 
 .error {
-	color: var(--ion-color-danger);
+	color: var(--shop-color-danger);
 	font-weight: 600;
 }
 
-.owner-operations ion-card {
+.owner-operations .shop-card {
 	margin: 0;
 }
 .owner-operations h1 {

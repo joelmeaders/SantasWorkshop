@@ -1,5 +1,5 @@
+import { AlertController, LoadingController, type ShopLoading } from '@santashop/core/ui';
 import { Injectable, inject } from '@angular/core';
-import { AlertController, LoadingController } from '@ionic/angular/standalone';
 import { TranslateService } from '@ngx-translate/core';
 
 interface Confirmation {
@@ -18,7 +18,7 @@ export class CustomerDialogs {
 	private readonly alerts = inject(AlertController);
 	private readonly translate = inject(TranslateService);
 
-	public async whileLoading<T>(message: string, work: (loader: HTMLIonLoadingElement) => Promise<T>): Promise<T> {
+	public async whileLoading<T>(message: string, work: (loader: ShopLoading) => Promise<T>): Promise<T> {
 		const loader = await this.loading.create({ message });
 		await loader.present();
 		try {

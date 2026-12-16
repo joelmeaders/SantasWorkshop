@@ -22,7 +22,7 @@ const meta = {
 		const canvas = within(canvasElement);
 		await expect(canvas.getByText('Child Information')).toBeVisible();
 		await expect(
-			canvas.getByText('Save Child').closest('ion-button'),
+			canvas.getByText('Save Child').closest('button'),
 		).toHaveAttribute('disabled');
 		for (const name of ['First Name', 'Last Name', 'Birth Date']) {
 			expect(
@@ -44,7 +44,7 @@ export const ExistingChild: Story = {
 		const canvas = within(canvasElement);
 		await expect(canvas.getByText('Child Information')).toBeVisible();
 		await expect(
-			canvas.getByText('Save Child').closest('ion-button'),
+			canvas.getByText('Save Child').closest('button'),
 		).not.toHaveAttribute('disabled');
 	},
 };

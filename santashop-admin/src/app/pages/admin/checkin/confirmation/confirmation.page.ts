@@ -1,16 +1,10 @@
 import { AdminTextPipe } from '../../../../shared/preferences/admin-text.pipe';
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, OnDestroy } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { CheckInContextService } from '../../../../shared/services/check-in-context.service';
 import { HeaderComponent } from '../../../../shared/components/header/header.component';
 
 import { RouterLink } from '@angular/router';
-import {
-	IonRouterLink,
-	IonContent,
-	IonText,
-	IonButton,
-} from '@ionic/angular/standalone';
 
 @Component({
 	selector: 'admin-confirmation',
@@ -21,20 +15,16 @@ import {
 		AdminTextPipe,
 		HeaderComponent,
 		RouterLink,
-		IonRouterLink,
-		IonContent,
-		IonText,
-		IonButton,
 	],
 })
-export class ConfirmationPage {
+export class ConfirmationPage implements OnDestroy {
 	private readonly checkinContext = inject(CheckInContextService);
 
 	public readonly checkin = toSignal(this.checkinContext.checkin$, {
 		initialValue: undefined,
 	});
 
-	public ionViewWillLeave(): void {
+	public ngOnDestroy(): void {
 		this.checkinContext.reset();
 	}
 }

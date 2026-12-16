@@ -1,20 +1,21 @@
-<ion-content>
+<div class="shop-content">
 	<div class="notice" role="alert" aria-live="assertive">
 		<h1>
 			{{ notice.title | translate }}
-			@if (mode === 'registration-closed') { <br />{{ 'REG_CLOSED.2' | translate }} }
+			@if (mode === 'registration-closed') {
+				<br />
+				{{ 'REG_CLOSED.2' | translate }}
+			}
 		</h1>
 
 		<div class="notice-image-frame">
-			<img
-				[src]="image"
-				[alt]="'OPERATIONAL_NOTICE.IMAGE_ALT' | translate"
-			/>
+			<img [src]="image" [alt]="'OPERATIONAL_NOTICE.IMAGE_ALT' | translate" />
 		</div>
 
 		<h2>
-			@if (message(); as custom) { {{ custom }} }
-			@else if (notice.messages[1]; as second) {
+			@if (message(); as custom) {
+				{{ custom }}
+			} @else if (notice.messages[1]; as second) {
 				{{ notice.messages[0] | translate }} {{ second | translate }}
 			} @else {
 				{{ notice.messages[0] | translate }}
@@ -29,40 +30,31 @@
 					{{ 'WAITING_LIST.ACCOUNT_TITLE' | translate }}
 				</h2>
 				<p>
-					{{
-						(manageMembership
-							? 'WAITING_LIST.MANAGE_HELP'
-							: 'WAITING_LIST.ACCOUNT_HELP'
-						) | translate
-					}}
+					{{ (manageMembership ? 'WAITING_LIST.MANAGE_HELP' : 'WAITING_LIST.ACCOUNT_HELP') | translate }}
 				</p>
 				@if (!showSignIn()) {
-					<ion-button (click)="showSignIn.set(true)">{{
-						'COMMON.SIGN_IN' | translate
-					}}</ion-button>
+					<button class="shop-button" type="button" (click)="showSignIn.set(true)">
+						{{ 'COMMON.SIGN_IN' | translate }}
+					</button>
 				} @else {
 					<form coreSubmitOnEnter [formGroup]="signInForm" (ngSubmit)="signIn()">
 						<app-credential-fields context="notice" [controls]="signInForm.controls" />
 						@if (feedback(); as status) {
-							<p [attr.role]="status === 'FORGOTPASS.EMAIL_SENT' ? 'status' : 'alert'">{{ status | translate }}</p>
+							<p [attr.role]="status === 'FORGOTPASS.EMAIL_SENT' ? 'status' : 'alert'">
+								{{ status | translate }}
+							</p>
 						}
-						<ion-button
-							type="submit"
-							[disabled]="signInForm.invalid || busy()"
-							>{{
-								(busy() ? 'WAITING_LIST.SIGNING_IN' : 'COMMON.SIGN_IN')
-									| translate
-							}}</ion-button
-						>
-						<ion-button
-							fill="clear"
+						<button class="shop-button" type="submit" [disabled]="signInForm.invalid || busy()">
+							{{ (busy() ? 'WAITING_LIST.SIGNING_IN' : 'COMMON.SIGN_IN') | translate }}
+						</button>
+						<button
+							class="shop-button"
+							data-fill="clear"
 							type="button"
-							[disabled]="
-								signInForm.controls.emailAddress.invalid || busy()
-							"
-							(click)="resetPassword()"
-							>{{ 'SIGNIN.FORGOT_PASSWORD' | translate }}</ion-button
-						>
+							[disabled]="signInForm.controls.emailAddress.invalid || busy()"
+							(click)="resetPassword()">
+							{{ 'SIGNIN.FORGOT_PASSWORD' | translate }}
+						</button>
 					</form>
 				}
 			</section>
@@ -71,4 +63,4 @@
 			<app-social-links [descriptive]="true" />
 		</nav>
 	</div>
-</ion-content>
+</div>

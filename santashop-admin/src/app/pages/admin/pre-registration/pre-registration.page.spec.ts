@@ -1,3 +1,4 @@
+import { AlertController, LoadingController, ModalController } from '@santashop/core/ui';
 import type { DateTimeSlot } from '@santashop/models';
 import * as fc from 'fast-check';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,11 +8,6 @@ import {
 	provideProgramYearMock,
 	provideCallables,
 } from '../../../../test-helpers';
-import {
-	AlertController,
-	LoadingController,
-	ModalController,
-} from '@ionic/angular/standalone';
 import { FireRepoLite } from '@santashop/core/admin/firestore';
 import { of, Subject, throwError } from 'rxjs';
 import { deferred } from '../../../../../../test-helpers/vitest';
@@ -108,7 +104,7 @@ describe('PreRegistrationPage', () => {
 		component.form.patchValue({ emailAddress: 'first@example.test' });
 		const pending = component.register();
 		if (stage === 'write') await vi.waitFor(() => expect(callable).toHaveBeenCalledOnce());
-		component.ionViewWillLeave();
+		component.ngOnDestroy();
 		component.form.patchValue({ emailAddress: 'second@example.test' });
 		await component.addChild(child);
 		lookup.next([]);
@@ -182,7 +178,7 @@ describe('PreRegistrationPage', () => {
 				fc.emailAddress(),
 				async (day, emailAddress) => {
 					vi.clearAllMocks();
-					component.ionViewWillLeave();
+					component.ngOnDestroy();
 					component.form.patchValue({
 						firstName: 'Ada',
 						emailAddress,

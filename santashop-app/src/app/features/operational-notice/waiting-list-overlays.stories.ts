@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/angular-vite';
 import { getDebugNode, type DebugElement } from '@angular/core';
 import { expect, userEvent, within } from 'storybook/test';
-import { getIonButton } from '../../../../../.storybook/registration/customer-story.helpers';
+import { getAction } from '../../../../../.storybook/registration/customer-story.helpers';
 import {
 	waitingStoryDecorators,
 	type WaitingStoryOptions,
@@ -22,7 +22,7 @@ const fixture = (
 	options: WaitingStoryOptions = {},
 ): Story => ({ args: { mode }, decorators: waitingStoryDecorators(options) });
 async function openSignIn(canvasElement: HTMLElement): Promise<OperationalNoticeComponent> {
-	await userEvent.click(getIonButton(canvasElement, /Sign in/i));
+	await userEvent.click(getAction(canvasElement, /Sign in/i));
 	const element = canvasElement.querySelector('app-operational-notice');
 	return (getDebugNode(element!) as DebugElement).componentInstance as OperationalNoticeComponent;
 }

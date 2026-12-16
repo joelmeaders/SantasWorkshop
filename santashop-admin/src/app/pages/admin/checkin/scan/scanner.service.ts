@@ -1,6 +1,6 @@
+import { AlertController } from '@santashop/core/ui';
 import { Injectable, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { AlertController } from '@ionic/angular/standalone';
 import { BehaviorSubject, distinctUntilChanged, map } from 'rxjs';
 import { presentAdminAlert } from '../../../../shared/preferences/admin-overlays';
 import { readPreference, savePreference } from '@santashop/core/admin';
@@ -41,8 +41,7 @@ export class ScannerService {
 		this.setCurrentDevice(preferred ?? rear ?? devices.at(-1));
 	}
 
-	public onDeviceSelectChange(event: { detail?: { value?: string } }): void {
-		const id = event?.detail?.value;
+	public onDeviceSelectChange(id?: string): void {
 		if (id == null || id === this.currentDevice.value?.deviceId) return;
 		const device = this.availableDevices.value?.find((entry) => entry.deviceId === id);
 		if (!device && id !== '') return;

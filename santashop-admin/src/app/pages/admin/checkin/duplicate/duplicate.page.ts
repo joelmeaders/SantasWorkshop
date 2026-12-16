@@ -6,13 +6,6 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { AnalyticsWrapper } from '@santashop/core/admin/firestore';
 import type { Registration } from '@santashop/models';
-import {
-	IonButton,
-	IonContent,
-	IonItem,
-	IonLabel,
-	IonList,
-} from '@ionic/angular/standalone';
 import { map, tap } from 'rxjs';
 import { HeaderComponent } from '../../../../shared/components/header/header.component';
 import { CheckInContextService } from '../../../../shared/services/check-in-context.service';
@@ -28,11 +21,6 @@ import { scanDate } from '../../../../shared/helpers/scan-date';
 		AdminTextPipe,
 		HeaderComponent,
 		AdminDatePipe,
-		IonButton,
-		IonContent,
-		IonItem,
-		IonLabel,
-		IonList,
 	],
 })
 export class DuplicatePage {

@@ -26,7 +26,7 @@ describe('ConfirmationPage', () => {
 		const context = TestBed.inject(CheckInContextService);
 		const reset = vi.spyOn(context, 'reset');
 
-		component.ionViewWillLeave();
+		component.ngOnDestroy();
 
 		expect(component.checkin()).toBeUndefined();
 		expect(reset).toHaveBeenCalledOnce();

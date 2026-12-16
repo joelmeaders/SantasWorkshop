@@ -1,7 +1,6 @@
 import { ChangeDetectionStrategy, Component, Injector, Input, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ReactiveFormsModule } from '@angular/forms';
-import { IonButton, IonContent } from '@ionic/angular/standalone';
 import { TranslateModule } from '@ngx-translate/core';
 import { AppStateService, AuthService, newAuthForm, SubmitOnEnterDirective } from '@santashop/core/customer';
 import { defaultWaitingListSettings } from '@santashop/models';
@@ -25,7 +24,7 @@ type AccountError = 'SIGNIN.INVALID_CREDENTIALS' | 'WAITING_LIST.RESET_ERROR';
 	styleUrls: ['./operational-notice.component.scss'],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	imports: [
-		SocialLinksComponent, TranslateModule, IonButton, IonContent, ReactiveFormsModule,
+		SocialLinksComponent, TranslateModule, ReactiveFormsModule,
 		CredentialFieldsComponent, WaitingListComponent, SubmitOnEnterDirective,
 	],
 })

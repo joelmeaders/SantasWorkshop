@@ -1,14 +1,10 @@
+import { AlertController, ModalController } from '@santashop/core/ui';
 import { AdminLanguageService } from '../../preferences/admin-language.service';
 import { AdminTimeSlotPipe } from '../../preferences/admin-time-slot.pipe';
 import { presentAdminAlert } from '../../preferences/admin-overlays';
 import { AdminDatePipe } from '../../preferences/admin-date.pipe';
 import { AdminTextPipe } from '../../preferences/admin-text.pipe';
 import { ChangeDetectionStrategy, Component, Input, computed, inject, signal } from '@angular/core';
-import {
-	AlertController, ModalController, IonHeader, IonToolbar, IonTitle, IonButton, IonContent,
-	IonList, IonListHeader, IonAccordionGroup, IonAccordion, IonItem, IonLabel, IonText,
-	IonCard, IonCardHeader, IonNote,
-} from '@ionic/angular/standalone';
 import { type Observable, map, of, switchMap } from 'rxjs';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { type DateTimeSlot, appointmentDays, sameAppointment, hasSlotCapacity } from '@santashop/models';
@@ -19,8 +15,7 @@ import { type DateTimeSlot, appointmentDays, sameAppointment, hasSlotCapacity } 
 	styleUrls: ['./date-time-modal.component.scss'],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	imports: [
-		AdminTimeSlotPipe, AdminTextPipe, AdminDatePipe, IonHeader, IonToolbar, IonTitle, IonButton, IonContent,
-		IonList, IonListHeader, IonAccordionGroup, IonAccordion, IonItem, IonLabel, IonText, IonCard, IonCardHeader, IonNote,
+		AdminTimeSlotPipe, AdminTextPipe, AdminDatePipe,
 	],
 })
 export class DateTimeModalComponent {

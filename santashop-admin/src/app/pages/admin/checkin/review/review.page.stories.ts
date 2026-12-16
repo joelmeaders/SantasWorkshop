@@ -1,4 +1,5 @@
-import { type Meta, type StoryObj } from '@storybook/angular-vite';
+import { AlertController, ModalController } from '@santashop/core/ui';
+import { applicationConfig, type Meta, type StoryObj } from '@storybook/angular-vite';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import {
 	adminStoryDecorators,
@@ -24,17 +25,38 @@ const meta = {
 		await expect(await canvas.findByText(/Elena Rivera/)).toBeVisible();
 		await expect(canvas.getByText('Ava Rivera')).toBeVisible();
 		const fixtures = getAdminStoryFixtures(canvasElement);
-		fixtures.registration$.next({
+		const family = {
 			...demoRegistration,
 			firstName: 'Jordan',
 			lastName: 'Nguyen',
 			emailAddress: 'jordan.nguyen@example.test',
-		});
+		};
+		fixtures.registration$.next(family);
 		await expect(await canvas.findByText(/Jordan Nguyen/)).toBeVisible();
 		await waitFor(() =>
 			expect(canvas.queryByText(/Elena Rivera/)).not.toBeInTheDocument(),
 		);
+		const body = within(canvasElement.ownerDocument.body);
+		const row = canvas.getByRole('button', { name: /Ava Rivera/ });
+		row.focus();
+		await userEvent.keyboard('{Enter}{Tab}{Enter}');
+		const editor = within(await body.findByRole('dialog', { name: 'Add/Edit Child' }));
+		await userEvent.type(editor.getByDisplayValue('Ava'), 'na');
+		await userEvent.click(editor.getByRole('button', { name: 'Save Child' }));
+		await expect(await canvas.findByText('Avana Rivera')).toBeVisible();
+		expect(canvas.getByRole('button', { name: 'Edit' })).toHaveFocus();
+		await userEvent.keyboard('{Tab}{Enter}');
+		const confirm = within(await body.findByRole('alertdialog', { name: 'Are you sure?' }));
+		await userEvent.click(confirm.getByRole('button', { name: 'OK' }));
+		await waitFor(() => expect(canvas.queryByText('Avana Rivera')).not.toBeInTheDocument());
+		expect(canvas.getByRole('button', { name: 'Add Child' })).toHaveFocus();
+		expect(canvas.getByText('Mateo Rivera')).toBeVisible();
+		fixtures.registration$.next(family);
+		await expect(await canvas.findByText('Ava Rivera')).toBeVisible();
 		await userEvent.click(canvas.getByText('Add Child'));
+		const add = within(await body.findByRole('dialog', { name: 'Add/Edit Child' }));
+		await userEvent.click(add.getByRole('button', { name: 'Cancel' }));
+		await waitFor(() => expect(body.queryByRole('dialog')).not.toBeInTheDocument());
 		await expect(canvas.getByText('Yes, check in')).toBeVisible();
 	},
 } satisfies Meta<typeof ReviewPage>;
@@ -42,7 +64,9 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const EligibleFamily: Story = {};
+export const EligibleFamily: Story = {
+	decorators: [applicationConfig({ providers: [ModalController, AlertController] })],
+};
 
 export const CheckInClosed: Story = {
 	decorators: adminStoryDecorators({ featureEnabled: false }),
@@ -53,8 +77,8 @@ export const CheckInClosed: Story = {
 		).toBeVisible();
 		const confirmItem = canvas
 			.getByText('Yes, check in')
-			.closest('ion-item');
-		await expect((confirmItem as HTMLIonItemElement).disabled).toBe(true);
+			.closest('.shop-item');
+		await expect((confirmItem as HTMLButtonElement).disabled).toBe(true);
 	},
 };
 

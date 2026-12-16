@@ -1,78 +1,77 @@
 <admin-header title="{{ 'User Management' | adminText }}" />
 
-<ion-content class="ion-padding-horizontal">
+<main class="shop-content shop-padding-horizontal">
 	<div class="limited-container">
-		<ion-button fill="outline" (click)="refresh()">
+		<button class="shop-button" type="button" data-fill="outline" (click)="refresh()">
 			{{ 'Refresh users' | adminText }}
-		</ion-button>
+		</button>
 		@if (staffState(); as state) {
 			@if (state.status === 'loading') {
 				<p role="status">{{ 'Loading users…' | adminText }}</p>
 			}
 			@if (state.status === 'error') {
 				<p role="alert">
-					{{
-						'Users could not be loaded. Try Refresh users again.'
-							| adminText
-					}}
+					{{ 'Users could not be loaded. Try Refresh users again.' | adminText }}
 				</p>
 			}
 		}
 		@let owner = isOwner();
 		@if (staffAccounts(); as accounts) {
 			@if (accounts.length === 0 && staffState().status === 'ready') {
-				<ion-note class="empty-note" color="medium">
-					{{
-						'No staff accounts yet. Select Add user to create one.'
-							| adminText
-					}}
-				</ion-note>
+				<span class="shop-note empty-note" data-color="medium">
+					{{ 'No staff accounts yet. Select Add user to create one.' | adminText }}
+				</span>
 			}
 
-			<ion-list>
+			<div class="shop-list">
 				@for (account of accounts; track account.uid) {
-					<ion-item>
-						<ion-label>
+					<div class="shop-item">
+						<div class="shop-label">
 							<h2>{{ account.displayName }}</h2>
 							<p>{{ account.emailAddress }}</p>
 							<p class="roles">
 								@for (role of account.roles; track role) {
-									<ion-badge color="primary">
+									<span class="shop-badge" data-color="primary">
 										{{ roleLabel(role) | adminText }}
-									</ion-badge>
+									</span>
 								}
 								@if (account.disabled) {
-									<ion-badge color="medium">
+									<span class="shop-badge" data-color="medium">
 										{{ 'Disabled' | adminText }}
-									</ion-badge>
+									</span>
 								}
 							</p>
-						</ion-label>
+						</div>
 						@if (canManage(account, owner)) {
-							<ion-buttons slot="end">
+							<div class="shop-buttons" data-slot="end">
 								@for (action of actions; track action.icon) {
 									@let label = action.label | adminText;
-									<ion-button fill="clear" [color]="action.color" [title]="label"
+									<button
+										class="shop-button"
+										type="button"
+										data-fill="clear"
+										[attr.data-color]="action.color"
+										[title]="label"
 										(click)="action.run(account)">
 										<span class="visually-hidden">{{ label }}, {{ account.displayName }}</span>
-										<ion-icon slot="icon-only" [name]="action.icon" aria-hidden="true" />
-									</ion-button>
+										<svg
+											class="shop-icon"
+											data-slot="icon-only"
+											aria-hidden="true"
+											focusable="false">
+											<use [attr.href]="'assets/icons.svg#' + action.icon" />
+										</svg>
+									</button>
 								}
-							</ion-buttons>
+							</div>
 						}
-					</ion-item>
+					</div>
 				}
-			</ion-list>
+			</div>
 		}
 	</div>
-
-	<ion-fab slot="fixed" vertical="bottom" horizontal="end">
-		<ion-fab-button
-			title="{{ 'Add user' | adminText }}"
-			(click)="addUser()"
-		>
-			<span class="visually-hidden">{{ 'Add user' | adminText }}</span>
-			<ion-icon name="add" aria-hidden="true"></ion-icon>
-		</ion-fab-button>
-	</ion-fab>
-</ion-content>
+</main>
+<button class="shop-fab-button" type="button" title="{{ 'Add user' | adminText }}" (click)="addUser()">
+	<span class="visually-hidden">{{ 'Add user' | adminText }}</span>
+	<svg class="shop-icon" aria-hidden="true" focusable="false"><use href="assets/icons.svg#add" /></svg>
+</button>

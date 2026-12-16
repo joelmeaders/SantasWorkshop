@@ -63,7 +63,7 @@ test.describe('staff identity, authorization, and runtime controls', () => {
 		await fillAdminSignInForm(page, account);
 		await page.click('#adminSignInButton');
 
-		const accessDenied = page.locator('ion-alert');
+		const accessDenied = page.locator('shop-alert > dialog[open]');
 		await expect(accessDenied).toBeVisible({ timeout: 15000 });
 		await expect(accessDenied).toContainText('Access Denied');
 		await expect(accessDenied).toContainText(
@@ -98,7 +98,7 @@ test.describe('staff identity, authorization, and runtime controls', () => {
 		await expect(page.locator('#onSiteRegistrationNav')).toBeVisible();
 		await expect(page.locator('#preRegistrationNav')).toHaveCount(0);
 		await expect(
-			page.locator('ion-tab-button[href="/admin/registration"]'),
+			page.locator('.shop-tab-bar').getByRole('button', { name: /registration/i }),
 		).toHaveCount(0);
 		await expect(page.locator('#scheduleEditorNav')).toHaveCount(0);
 		await expect(
@@ -176,7 +176,7 @@ test.describe('staff identity, authorization, and runtime controls', () => {
 				await expect(input).toHaveValue('');
 				await input.fill(value);
 			}
-			await form.getByRole('link', { name: 'Search', exact: true }).click();
+			await form.getByRole('button', { name: 'Search', exact: true }).click();
 			await expect(page.locator('.result-item')).toHaveCount(1);
 			await expect(page.locator('.result-item')).toContainText(
 				/lookup Operator/i,
@@ -187,12 +187,12 @@ test.describe('staff identity, authorization, and runtime controls', () => {
 				page.getByText('Lookup Operator', { exact: true }),
 			).toBeVisible();
 			await expect(
-				page.locator('admin-review .page-actions ion-button'),
+				page.locator('admin-review .page-actions .shop-button'),
 			).toHaveCount(0);
 			await expect(
 				page.getByRole('button', { name: 'Change Date/Time', exact: true }),
 			).toHaveCount(0);
-			await expect(page.locator('ion-footer')).toBeVisible();
+			await expect(page.locator('.shop-footer')).toBeVisible();
 		}
 		await page.getByText('Yes, check in', { exact: true }).click();
 		await expect(page).toHaveURL(/\/admin\/checkin\/confirmation$/);
@@ -238,14 +238,14 @@ test.describe('staff identity, authorization, and runtime controls', () => {
 		await seedAdminUser(account);
 		await signInAdminViaUi(page, account);
 
-		await expectIonicDisabled(page.locator('#checkInNav'));
-		await expectIonicDisabled(page.locator('#onSiteRegistrationNav'));
-		await expectIonicDisabled(page.locator('#preRegistrationNav'));
-		await expectIonicDisabled(
-			page.locator('ion-tab-button[href="/admin/checkin"]'),
+		await expectDisabled(page.locator('#checkInNav'));
+		await expectDisabled(page.locator('#onSiteRegistrationNav'));
+		await expectDisabled(page.locator('#preRegistrationNav'));
+		await expectDisabled(
+			page.locator('#checkInTab'),
 		);
 		await expect(
-			page.locator('ion-tab-button[href="/admin/registration"]'),
+			page.locator('.shop-tab-bar').getByRole('button', { name: /registration/i }),
 		).toHaveCount(0);
 		await expect(page.locator('#searchNav')).toBeVisible();
 	});
@@ -339,7 +339,7 @@ test.describe('staff identity, authorization, and runtime controls', () => {
 		await signInAdminViaUi(page, admin);
 		await page.goto('/admin/checkin/scan');
 		await page.locator('#manualCheckInCodeButton').click();
-		const manualAlert = page.locator('ion-alert');
+		const manualAlert = page.locator('shop-alert > dialog[open]');
 		await manualAlert.locator('input').fill('RULESCAN');
 		await manualAlert
 			.getByRole('button', { name: 'OK', exact: true })
@@ -632,6 +632,8 @@ test.describe('staff identity, authorization, and runtime controls', () => {
 				await expect(
 					page.locator('#manualCheckInCodeButton'),
 				).toBeVisible();
+				await page.locator('#manualCheckInCodeButton').click();
+				await page.getByRole('alertdialog').getByRole('textbox').fill('ABCD1234');
 			}
 			const timeOrigin = await page.evaluate(
 				() => performance.timeOrigin,
@@ -643,6 +645,7 @@ test.describe('staff identity, authorization, and runtime controls', () => {
 			await expect(page).toHaveURL(/\/$/);
 			await expect(page.locator('#adminSignInButton')).toBeVisible();
 			await expect(page.locator('#searchNav')).not.toBeVisible();
+			await expect(page.getByRole('alertdialog')).toHaveCount(0);
 			await expect(
 				page.locator('#manualCheckInCodeButton'),
 			).not.toBeVisible();
@@ -656,13 +659,9 @@ test.describe('staff identity, authorization, and runtime controls', () => {
 	}
 });
 
-const expectIonicDisabled = async (locator: Locator): Promise<void> => {
+const expectDisabled = async (locator: Locator): Promise<void> => {
 	await expect(locator).toBeVisible({ timeout: 10000 });
-	await expect
-		.poll(() =>
-			locator.evaluate((element) => Reflect.get(element, 'disabled')),
-		)
-		.toBe(true);
+	await expect(locator).toBeDisabled();
 };
 
 const firestoreCollectionUrl = (collection: string): string =>

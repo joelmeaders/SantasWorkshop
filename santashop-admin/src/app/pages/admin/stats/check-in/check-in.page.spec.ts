@@ -44,7 +44,7 @@ describe('CheckInPage', () => {
 		component.refresh();
 		expect(component.checkInState().status).toBe('error');
 		collection.read.mockReturnValue(of(undefined));
-		component.ionViewWillEnter();
+		component.refresh();
 		expect(component.checkInState().status).toBe('empty');
 	});
 

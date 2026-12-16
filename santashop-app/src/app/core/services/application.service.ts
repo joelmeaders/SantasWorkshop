@@ -1,5 +1,5 @@
+import { ModalController, type ShopModal } from '@santashop/core/ui';
 import { Injectable, OnDestroy, inject } from '@angular/core';
-import { ModalController } from '@ionic/angular/standalone';
 import { Subject, concatMap, distinctUntilChanged, merge } from 'rxjs';
 import { AppStateService } from '@santashop/core/customer';
 import {
@@ -10,7 +10,7 @@ import {
 export class ApplicationService implements OnDestroy {
 	private readonly modals = inject(ModalController);
 	private readonly changes = new Subject<OperationalNoticeMode | undefined>();
-	private active?: { mode: OperationalNoticeMode; modal: HTMLIonModalElement };
+	private active?: { mode: OperationalNoticeMode; modal: ShopModal };
 
 	// Serialize presentation and dismissal, including changes that arrive during an animation.
 	private readonly notices = merge(inject(AppStateService).operationalNotice$, this.changes).pipe(
@@ -37,7 +37,7 @@ export class ApplicationService implements OnDestroy {
 			component: OperationalNoticeComponent,
 			componentProps: { mode },
 			backdropDismiss: false,
-			keyboardClose: false,
+			keepOnSignOut: true,
 			cssClass: 'disabled-backdrop',
 		});
 		await modal.present();

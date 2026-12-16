@@ -3,13 +3,9 @@ import { presentAdminAlert } from '../../../../shared/preferences/admin-overlays
 import { AdminDatePipe } from '../../../../shared/preferences/admin-date.pipe';
 import { AdminTextPipe } from '../../../../shared/preferences/admin-text.pipe';
 
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, OnInit, OnDestroy } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import {
-	IonContent, IonListHeader, IonNote, IonItemDivider,
-	IonLabel, IonItem, IonText, IonIcon, IonButton,
-} from '@ionic/angular/standalone';
 import {
 	requiresAppointmentReview, reviewedAppointment,
 	type Child, type DateTimeSlot, type Registration, type ResolveRegistrationScanResult,
@@ -24,8 +20,6 @@ import { ManageChildrenComponent } from '../../../../shared/components/manage-ch
 import { DateTimeModalComponent } from '../../../../shared/components/date-time-modal/date-time-modal.component';
 import { DateTimeModalService } from '../../../../shared/components/date-time-modal/date-time-modal.service';
 import { FamilyEditor } from '../../family-editor';
-import { addIcons } from 'ionicons';
-import { checkmarkCircle } from 'ionicons/icons';
 
 @Component({
 	selector: 'admin-review',
@@ -33,11 +27,10 @@ import { checkmarkCircle } from 'ionicons/icons';
 	styleUrls: ['./review.page.scss'],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	imports: [
-		AdminTextPipe, HeaderComponent, ManageChildrenComponent, RouterLink, AdminDatePipe, IonContent,
-		IonListHeader, IonNote, IonItemDivider, IonLabel, IonItem, IonText, IonIcon, IonButton,
+		AdminTextPipe, HeaderComponent, ManageChildrenComponent, RouterLink, AdminDatePipe,
 	],
 })
-export class ReviewPage extends FamilyEditor {
+export class ReviewPage extends FamilyEditor implements OnInit, OnDestroy {
 	public readonly isAdmin = toSignal(inject(AuthService).isAdmin$, {
 		initialValue: false,
 	});
@@ -61,7 +54,6 @@ export class ReviewPage extends FamilyEditor {
 
 	constructor() {
 		super();
-		addIcons({ checkmarkCircle });
 		this.lookupCode.pipe(
 			switchMap((code) => code ? this.lookupService.getRegistrationByQrCode$(code).pipe(
 				catchError((error) => from(this.missingRegistrationError(error))),
@@ -72,13 +64,13 @@ export class ReviewPage extends FamilyEditor {
 		});
 	}
 
-	public ionViewDidEnter(): void {
+	public ngOnInit(): void {
 		this.wasEdited = false;
 		const code = this.route.snapshot?.params?.['qrcode'];
 		if (code) this.lookupCode.next(code);
 	}
 
-	public ionViewWillLeave(): void {
+	public ngOnDestroy(): void {
 		this.clearFamily();
 		this.lookupCode.next(undefined);
 		this.checkinContext.resetRegistration();

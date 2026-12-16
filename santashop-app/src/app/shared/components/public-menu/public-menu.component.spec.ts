@@ -1,6 +1,6 @@
+import { ModalController, PopoverController } from '@santashop/core/ui';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
-import { ModalController, PopoverController } from '@ionic/angular/standalone';
 import { AuthService } from '@santashop/core/customer';
 import { of } from 'rxjs';
 import { expect, it, vi } from 'vitest';
@@ -9,13 +9,14 @@ import { PublicMenuComponent } from './public-menu.component';
 
 it('routes account actions, opens help, and delegates language changes before closing the menu', async () => {
 	const navigate = vi.fn();
+	const logout = vi.fn();
 	const setLanguage = vi.fn();
 	const dismiss = vi.fn();
 	const present = vi.fn();
 	TestBed.configureTestingModule({
 		providers: [
 			PublicMenuComponent,
-			{ provide: AuthService, useValue: { currentUser$: of(null) } },
+			{ provide: AuthService, useValue: { currentUser$: of(null), logout } },
 			{ provide: CustomerLanguageService, useValue: { setLanguage } },
 			{ provide: PopoverController, useValue: { dismiss } },
 			{
@@ -31,6 +32,7 @@ it('routes account actions, opens help, and delegates language changes before cl
 	await menu.signIn();
 	await menu.help();
 	await menu.setLanguage('es');
+	await menu.logout();
 	expect(navigate.mock.calls).toEqual([
 		[['/']],
 		[['/pre-registration/profile']],
@@ -38,5 +40,6 @@ it('routes account actions, opens help, and delegates language changes before cl
 	]);
 	expect(present).toHaveBeenCalledOnce();
 	expect(setLanguage).toHaveBeenCalledWith('es');
-	expect(dismiss).toHaveBeenCalledTimes(5);
+	expect(dismiss).toHaveBeenCalledTimes(6);
+	expect(logout).toHaveBeenCalledOnce();
 });

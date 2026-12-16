@@ -1,106 +1,101 @@
-<ion-header>
-	<ion-toolbar>
-		<ion-title>
+<header class="shop-header">
+	<div class="shop-toolbar">
+		<span class="shop-title">
 			{{ (isEdit ? 'Edit User' : 'New User') | adminText }}
-		</ion-title>
-		<ion-button
-			slot="end"
-			fill="outline"
-			color="danger"
-			(click)="dismiss()"
-		>
+		</span>
+		<button
+			class="shop-button"
+			type="button"
+			data-slot="end"
+			data-fill="outline"
+			data-color="danger"
+			(click)="dismiss()">
 			{{ 'Cancel' | adminText }}
-		</ion-button>
-	</ion-toolbar>
-</ion-header>
+		</button>
+	</div>
+</header>
 
-<ion-content class="ion-padding">
+<div class="shop-content shop-padding">
 	<form [formGroup]="form" (ngSubmit)="save()">
-		<ion-list>
-			<ion-item>
-				<ion-input
-					label="{{ 'Email address' | adminText }}"
-					labelPlacement="stacked"
-					type="email"
-					autocomplete="off"
-					formControlName="emailAddress"
-					[readonly]="isEdit"
-				></ion-input>
-			</ion-item>
+		<div class="shop-list">
+			<div class="shop-item">
+				<shop-field coreLabel="{{ 'Email address' | adminText }}" layout="stacked">
+					<input type="email" autocomplete="off" formControlName="emailAddress" [readonly]="isEdit" />
+				</shop-field>
+			</div>
 			@if (isEdit) {
-				<ion-note color="medium" class="ion-padding-start">
-					{{
-						'Email addresses cannot be changed after creation.'
-							| adminText
-					}}
-				</ion-note>
+				<span data-color="medium" class="shop-note shop-padding-start">
+					{{ 'Email addresses cannot be changed after creation.' | adminText }}
+				</span>
 			}
 
-			<ion-item>
-				<ion-input
-					label="{{ 'Display name' | adminText }}"
-					labelPlacement="stacked"
-					type="text"
-					autocomplete="off"
-					formControlName="displayName"
-					[errorText]="form.controls.displayName.dirty ? ('Enter a display name with at least 2 characters.' | adminText) : undefined"
-				></ion-input>
-			</ion-item>
+			<div class="shop-item">
+				<shop-field
+					coreLabel="{{ 'Display name' | adminText }}"
+					layout="stacked"
+					[errorText]="
+						form.controls.displayName.dirty
+							? ('Enter a display name with at least 2 characters.' | adminText)
+							: undefined
+					">
+					<input type="text" autocomplete="off" formControlName="displayName" />
+				</shop-field>
+			</div>
 
-			<ion-item>
-				<ion-select
+			<div class="shop-item">
+				<shop-select
+					ngDefaultControl
 					okText="{{ 'OK' | adminText }}"
 					cancelText="{{ 'Cancel' | adminText }}"
-					label="{{ 'Roles' | adminText }}"
-					labelPlacement="stacked"
+					coreLabel="{{ 'Roles' | adminText }}"
 					[multiple]="true"
 					placeholder="{{ 'Select roles' | adminText }}"
-					formControlName="roles"
-				>
+					formControlName="roles">
 					@for (option of roleOptions; track option.value) {
-						<ion-select-option [value]="option.value">
+						<shop-option [coreValue]="option.value">
 							{{ option.label | adminText }}
-						</ion-select-option>
+						</shop-option>
 					}
-				</ion-select>
-			</ion-item>
+				</shop-select>
+			</div>
 			@if (form.controls.roles.hasError('reviewRequiresAdmin')) {
-				<ion-note color="danger" role="alert" class="ion-padding-start">{{
-					'Registration review also requires the Administrator role.'
-						| adminText
-				}}</ion-note>
+				<span data-color="danger" role="alert" class="shop-note shop-padding-start">
+					{{ 'Registration review also requires the Administrator role.' | adminText }}
+				</span>
 			}
 
-			<ion-item>
-				<ion-input
-					[label]="
-						(isEdit ? 'New password (optional)' : 'Password')
-							| adminText
-					"
-					labelPlacement="stacked"
-					type="password"
-					autocomplete="new-password"
-					formControlName="password" aria-describedby="staff-password-help"
-				></ion-input>
-			</ion-item>
-			<ion-note id="staff-password-help" class="ion-padding-start"
-				[color]="form.controls.password.hasError('minlength') ? 'danger' : 'medium'">
+			<div class="shop-item">
+				<shop-field
+					[coreLabel]="(isEdit ? 'New password (optional)' : 'Password') | adminText"
+					layout="stacked">
+					<input
+						type="password"
+						autocomplete="new-password"
+						formControlName="password"
+						aria-describedby="staff-password-help" />
+				</shop-field>
+			</div>
+			<span
+				id="staff-password-help"
+				class="shop-note shop-padding-start"
+				[attr.data-color]="form.controls.password.hasError('minlength') ? 'danger' : 'medium'">
 				{{ 'Passwords must be at least 8 characters.' | adminText }}
-			</ion-note>
+			</span>
 
 			@if (isEdit) {
-				<ion-item>
-					<ion-toggle formControlName="disabled">
+				<div class="shop-item">
+					<label class="shop-choice">
+						<input type="checkbox" role="switch" class="shop-toggle" formControlName="disabled" />
 						{{ 'Account disabled' | adminText }}
-					</ion-toggle>
-				</ion-item>
+					</label>
+				</div>
 			}
-		</ion-list>
+		</div>
 
-		<div class="ion-padding-top">
-			<ion-button expand="block" type="submit" [disabled]="form.invalid">
+		<div class="shop-padding-top">
+			<button class="shop-button" data-expand="block" type="submit" [disabled]="form.invalid">
 				{{ (isEdit ? 'Save changes' : 'Create user') | adminText }}
-			</ion-button>
+			</button>
 		</div>
 	</form>
-</ion-content>
+</div>

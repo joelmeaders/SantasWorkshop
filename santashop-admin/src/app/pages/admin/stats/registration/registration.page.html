@@ -1,7 +1,6 @@
 <admin-header title="{{ 'Registration Stats' | adminText }}" />
 
-<ion-content class="ion-padding"
-	><div class="report-workspace">
+<main class="shop-content shop-padding"><div class="report-workspace">
 		<admin-report-actions class="page-actions" [schedule]="schedule" [year]="year"
 			(selected)="selectYear($event)" (refresh)="refresh()" />
 
@@ -31,16 +30,16 @@
 			adminText }}
 		</p>
 		}
-		<ion-grid>
-			<ion-row>
-				<ion-col size="12" class="ion-text-center">
+		<div class="shop-grid">
+			<div class="shop-row">
+				<div data-xs="12" class="shop-col shop-text-center">
 					{{ 'Children and ZIP codes update each night. Appointment
 					totals update separately.' | adminText }}
-				</ion-col>
-			</ion-row>
-			<ion-row class="ion-justify-content-center">
+				</div>
+			</div>
+			<div class="shop-row shop-justify-content-center">
 				@for (count of counts; track count.label) {
-					<ion-col sizeXs="12" sizeSm="6" sizeMd="4" sizeLg="3" class="ion-margin-horizontal">
+					<div data-xs="12" data-sm="6" data-md="4" data-lg="3" class="shop-col shop-margin-horizontal">
 						@let value = count.value();
 						@if (value || count.showZero) {
 							<div class="count-container">
@@ -48,22 +47,22 @@
 								<h2>{{ count.label | adminText }}</h2>
 							</div>
 						}
-					</ion-col>
+					</div>
 				}
-			</ion-row>
+			</div>
 
 			@if (capacityByDay().length) { @let capacities = capacityByDay();
-			<ion-row>
-				<ion-col size="12">
+			<div class="shop-row">
+				<div class="shop-col" data-xs="12">
 					<h2>{{ 'Capacity by Day' | adminText }}</h2>
 					<p>
 						{{ 'Based on saved appointment limits. Update times for
 						individual appointments are not available.' | adminText
 						}}
 					</p>
-				</ion-col>
+				</div>
 				@for (capacity of capacities; track capacity.label) {
-				<ion-col sizeXs="12" sizeSm="6" sizeMd="3" sizeLg="3">
+				<div class="shop-col" data-xs="12" data-sm="6" data-md="3" data-lg="3">
 					<div class="capacity-card">
 						<div class="capacity-card__header">
 							<h3>{{ capacity.label }}</h3>
@@ -96,64 +95,63 @@
 							}
 						</div>
 					</div>
-				</ion-col>
+				</div>
 				}
-			</ion-row>
+			</div>
 			} @if (hasScheduleData()) { @let slots = familiesBySlotsChartData();
-			<ion-row>
-				<ion-col size="12">
+			<div class="shop-row">
+				<div class="shop-col" data-xs="12">
 					<h2>{{ 'Appointments by Day' | adminText }}</h2>
-				</ion-col>
+				</div>
 				@for (slot of slots; track slot.datasets[0].label) {
-				<ion-col sizeXs="12" sizeSm="12" sizeMd="6" sizeLg="6">
+				<div class="shop-col" data-xs="12" data-sm="12" data-md="6" data-lg="6">
 					<h3>
 						{{ '{{v0}} - Total: {{ v1 }}' | adminText: {v0:
 						(slot.datasets[0].label), v1:
 						(getTotalCount(slot.datasets[0].data))} }}
 					</h3>
 					<admin-report-chart heading="Appointments by Day" kind="appointments" [data]="slot" />
-				</ion-col>
+				</div>
 				}
-			</ion-row>
+			</div>
 			} @else {
-			<ion-row>
-				<ion-col class="ion-text-center">
-					<ion-title>
+			<div class="shop-row">
+				<div class="shop-col shop-text-center">
+					<span class="shop-title">
 						{{ 'No appointment data for this year' | adminText }}
-					</ion-title>
-				</ion-col>
-			</ion-row>
+					</span>
+				</div>
+			</div>
 			}
-			<ion-row class="ion-justify-content-evenly">
-				<ion-col
+			<div class="shop-row shop-justify-content-evenly">
+				<div
 					sizeXs="12"
 					sizeSm="6"
 					sizeMd="6"
 					sizeLg="6"
-					class="ion-text-center"
-				>
+				 class="shop-col shop-text-center">
 					<h2>{{ 'Children by Group' | adminText }}</h2>
 					@if (!statsNull()) {
 					<admin-report-chart kind="totals" heading="Children by Group" [data]="groupChart()" />
 					} @else {
-					<ion-title>
+					<span class="shop-title">
 						{{ 'No child group data for this year' | adminText }}
-					</ion-title>
+					</span>
 					}
-				</ion-col>
+				</div>
 				@if (topTenZipCodesCountData(); as pieData) {
-				<ion-col sizeXs="12" sizeSm="6" sizeMd="6" sizeLg="6">
+				<div class="shop-col" data-xs="12" data-sm="6" data-md="6" data-lg="6">
 					<h2>{{ 'Shoppers by ZIP Code' | adminText }}</h2>
 					<p>
 						{{ 'The four largest groups are shown separately. Other
 						includes all remaining ZIP codes.' | adminText }}
 					</p>
 					<admin-report-chart kind="zip-totals" heading="Shoppers by ZIP Code" [data]="pieData" />
-				</ion-col>
+				</div>
 				}
-			</ion-row>
-			<ion-row>
-				<ion-col size="12">
+			</div>
+			<div class="shop-row">
+				<div class="shop-col" data-xs="12">
 					<h2>{{ 'Report details' | adminText }}</h2>
 					<admin-report-table
 						caption="Appointments"
@@ -164,10 +162,9 @@
 						[filename]="'appointments-' + year"
 						[exportContext]="appointmentExportContext()"
 					/>
-				</ion-col>
-			</ion-row>
-			<ion-row
-				><ion-col size="12">
+				</div>
+			</div>
+			<div class="shop-row"><div class="shop-col" data-xs="12">
 					<admin-report-table
 						caption="Registration ZIP codes"
 						[columns]="zipColumns"
@@ -175,10 +172,8 @@
 						[totals]="zipTotals()"
 						[filename]="'registration-zip-codes-' + year"
 						[exportContext]="registrationExportContext()"
-					/> </ion-col
-			></ion-row>
-			<ion-row
-				><ion-col size="12">
+					/> </div></div>
+			<div class="shop-row"><div class="shop-col" data-xs="12">
 					@if (operational()) {
 					<p>
 						{{ "Progress for this year's saved registrations.
@@ -217,9 +212,7 @@
 						report.' | adminText }}
 					</p>
 					}
-				</ion-col></ion-row
-			>
-		</ion-grid>
+				</div></div>
+		</div>
 		} }
-	</div></ion-content
->
+	</div></main>

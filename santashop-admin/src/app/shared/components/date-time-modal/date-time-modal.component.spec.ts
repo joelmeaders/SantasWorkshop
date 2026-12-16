@@ -1,6 +1,6 @@
+import { AlertController, ModalController } from '@santashop/core/ui';
 import { beforeEach, describe, expect, it, type Mocked, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
-import { AlertController, ModalController } from '@ionic/angular/standalone';
 import { BehaviorSubject } from 'rxjs';
 
 import { DateTimeModalComponent } from './date-time-modal.component';

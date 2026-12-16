@@ -1,7 +1,5 @@
+import { SelectDirective, OptionDirective } from '@santashop/core/ui';
 import { ChangeDetectionStrategy, Component, inject, input, output } from '@angular/core';
-import {
-	IonButton, IonCol, IonContent, IonGrid, IonItem, IonRow, IonSelect, IonSelectOption,
-} from '@ionic/angular/standalone';
 import { PROGRAM_YEAR, SHOP_DAYS } from '@santashop/core/admin/firestore';
 import { ReportChartComponent } from './report-chart.component';
 import type { Observable } from 'rxjs';
@@ -18,20 +16,20 @@ import { AdminReadRepository } from '../../../shared/services/admin-read-reposit
 @Component({
 	selector: 'admin-report-actions',
 	changeDetection: ChangeDetectionStrategy.OnPush,
-	imports: [AdminTextPipe, IonButton, IonItem, IonSelect, IonSelectOption],
+	imports: [AdminTextPipe, SelectDirective, OptionDirective],
 	template: `
-		<ion-item>
-			<ion-select [label]="'Program year' | adminText" labelPlacement="stacked"
+		<div class="shop-item">
+			<shop-select [coreLabel]="'Program year' | adminText"
 				[okText]="'OK' | adminText" [cancelText]="'Cancel' | adminText"
-				[value]="year()" (ionChange)="selected.emit($event.detail.value)">
+				[value]="year()" (choice)="selected.emit($event)">
 				@for (entry of schedule(); track entry.year) {
-					<ion-select-option [value]="entry.year">{{ entry.year }}</ion-select-option>
+					<shop-option [coreValue]="entry.year">{{ entry.year }}</shop-option>
 				}
-			</ion-select>
-		</ion-item>
-		<ion-button [class.ion-margin]="margin()" fill="outline" (click)="refresh.emit()">
+			</shop-select>
+		</div>
+		<button class="shop-button" type="button" [class.shop-margin]="margin()" data-fill="outline" (click)="refresh.emit()">
 			{{ 'Refresh report' | adminText }}
-		</ion-button>
+		</button>
 	`,
 })
 export class ReportActionsComponent {
@@ -44,7 +42,7 @@ export class ReportActionsComponent {
 
 export const reportImports = [
 	ReportChartComponent, AdminTextPipe, HeaderComponent,
-	ReportActionsComponent, ReportTableComponent, ReportFreshnessComponent, IonContent, IonGrid, IonRow, IonCol,
+	ReportActionsComponent, ReportTableComponent, ReportFreshnessComponent,
 ];
 
 export abstract class AnnualReport extends RefreshableReport {

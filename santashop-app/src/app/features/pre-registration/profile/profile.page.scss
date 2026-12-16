@@ -86,15 +86,15 @@
 	padding: 1rem 1.35rem 1.35rem;
 }
 
-.settings-panel form ion-input {
+.settings-panel form shop-field {
 	--background: var(--santa-snow);
 }
 
-.settings-panel form ion-button[type='submit'] {
+.settings-panel form .shop-button[type='submit'] {
 	margin-top: 0.75rem;
 }
 
-ion-label {
+.shop-label {
 	margin-inline-end: 12px;
 }
 
@@ -107,7 +107,7 @@ ion-label {
 		border-radius: var(--santa-radius-md);
 	}
 
-	.settings-panel form ion-button[type='submit'] {
+	.settings-panel form .shop-button[type='submit'] {
 		width: 100%;
 	}
 }

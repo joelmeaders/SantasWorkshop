@@ -1,7 +1,3 @@
-:host {
-	display: block;
-}
-
 .home-shell {
 	max-width: var(--santa-page-width);
 	min-height: 100%;
@@ -13,7 +9,7 @@
 	position: relative;
 }
 
-.brand-hero ion-col {
+.brand-hero .shop-col {
 	position: relative;
 	z-index: 1;
 }
@@ -66,7 +62,7 @@
 	text-align: start;
 }
 
-.entry-card ion-card-header {
+.entry-card .shop-card-header {
 	background: linear-gradient(135deg, rgba(23, 100, 71, 0.08), rgba(229, 169, 47, 0.08));
 }
 
@@ -76,16 +72,18 @@
 	padding-block-start: 0.5rem;
 }
 
-.entry-card .entry-fields ion-input {
-	--background: #fff;
+.entry-card .entry-fields shop-field {
+	--background: var(--santa-snow);
+	--border-color: #b2b2b2;
+	--border-radius: .25rem;
 }
 
-.entry-card ion-card-title,
+.entry-card .shop-card-title,
 .entry-card p {
 	text-align: center;
 }
 
-.entry-card ion-button[expand='block'] {
+.entry-card .shop-button[data-expand='block'] {
 	margin-block: 0.85rem;
 }
 
@@ -133,11 +131,11 @@
 	}
 
 	.hero-gift-left {
-		left: -0.25rem;
+		left: 0;
 	}
 
 	.hero-gift-right {
-		right: -0.25rem;
+		right: 0;
 	}
 
 	.hero-logo {

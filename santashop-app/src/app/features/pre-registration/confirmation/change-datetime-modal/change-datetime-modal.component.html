@@ -1,39 +1,32 @@
-<ion-header>
-	<ion-toolbar>
-		<ion-title>{{
-			'CONFIRMATION.CHANGE_REGISTRATION_DATETIME' | translate
-		}}</ion-title>
-		<ion-buttons slot="end">
-			<ion-button (click)="cancel()">
+<header class="shop-header">
+	<div class="shop-toolbar">
+		<span class="shop-title">{{ 'CONFIRMATION.CHANGE_REGISTRATION_DATETIME' | translate }}</span>
+		<div class="shop-buttons" data-slot="end">
+			<button class="shop-button" type="button" (click)="cancel()">
 				{{ 'COMMON.CANCEL' | translate }}
-			</ion-button>
-		</ion-buttons>
-	</ion-toolbar>
-</ion-header>
+			</button>
+		</div>
+	</div>
+</header>
 
-<ion-content color="light">
-	<ion-card>
-		<ion-card-header>
-			<ion-text color="xmasred">
+<div class="shop-content" data-color="light">
+	<div class="shop-card">
+		<div class="shop-card-header">
+			<span class="shop-text" data-color="xmasred">
 				{{ 'CONFIRMATION.CURRENT_DATETIME' | translate }}
-			</ion-text>
-		</ion-card-header>
-		<ion-card-content>
+			</span>
+		</div>
+		<div class="shop-card-content">
 			@if (currentSlotValue(); as slot) {
-				<ion-text>
+				<div class="shop-text">
 					<h2>
-						{{
-							slot.dateTime
-								| localizedDate
-									: 'EEEE, MMMM d,'
-									: 'America/Denver'
-						}}
+						{{ slot.dateTime | localizedDate: 'EEEE, MMMM d,' : 'America/Denver' }}
 						{{ slot.dateTime | timeSlot }}
 					</h2>
-				</ion-text>
+				</div>
 			}
-		</ion-card-content>
-	</ion-card>
+		</div>
+	</div>
 
 	@if (loading()) {
 		<p class="appointment-message" role="status">
@@ -44,10 +37,7 @@
 			{{ 'CONFIRMATION.APPOINTMENTS_LOAD_ERROR' | translate }}
 		</p>
 	} @else if (!hasAlternatives()) {
-		<section
-			class="appointment-message"
-			aria-labelledby="appointments-full-title"
-		>
+		<section class="appointment-message" aria-labelledby="appointments-full-title">
 			<div role="status">
 				<h2 id="appointments-full-title">
 					{{ 'CONFIRMATION.NO_OTHER_APPOINTMENTS_TITLE' | translate }}
@@ -56,37 +46,34 @@
 					{{ 'CONFIRMATION.NO_OTHER_APPOINTMENTS_MSG' | translate }}
 				</p>
 			</div>
-			<ion-button
+			<a
+				class="shop-button"
 				href="https://www.facebook.com/denversantaclausshop"
 				target="_blank"
-				rel="noopener noreferrer"
-				>{{ 'CONFIRMATION.FACEBOOK_UPDATES' | translate }}</ion-button
-			>
+				rel="noopener noreferrer">
+				{{ 'CONFIRMATION.FACEBOOK_UPDATES' | translate }}
+			</a>
 		</section>
 	} @else {
-		<section
-			class="appointment-options"
-			aria-labelledby="appointment-options-title"
-		>
+		<section class="appointment-options" aria-labelledby="appointment-options-title">
 			<p class="appointment-message">
 				{{ 'CONFIRMATION.CONFIRM_DATETIME_CHANGE_MSG' | translate }}
 			</p>
-			<ion-list-header>
-				<ion-label>
-					<ion-text color="xmasred">
+			<div class="shop-list-header">
+				<div class="shop-label">
+					<div class="shop-text" data-color="xmasred">
 						<h2 id="appointment-options-title">
 							{{ 'SCHEDULE.SELECT_DATETIME' | translate }}
 						</h2>
-					</ion-text>
-				</ion-label>
-			</ion-list-header>
+					</div>
+				</div>
+			</div>
 
 			<app-appointment-options
 				[days]="availableDays()"
 				[current]="currentSlotValue()"
 				[changing]="true"
-				(chosen)="selectSlot($event)"
-			/>
+				(chosen)="selectSlot($event)" />
 		</section>
 	}
-</ion-content>
+</div>

@@ -8,6 +8,18 @@
 	overflow: hidden;
 }
 
-.booking ion-accordion > ion-list[slot='content'] {
+summary.shop-item {
+	--background: var(--santa-cream);
+}
+
+.shop-accordion:not(:last-child) > summary {
+	border-bottom: 1px solid var(--santa-line);
+}
+
+.day-name {
+	font: 400 1rem/1.5 'Lora', Georgia, serif;
+}
+
+.booking .shop-accordion > .shop-list {
 	background: var(--santa-snow);
 }

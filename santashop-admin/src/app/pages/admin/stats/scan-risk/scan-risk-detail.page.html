@@ -1,16 +1,13 @@
-<admin-header
-	title="{{ 'Customer Scan Timeline' | adminText }}"
-	backRoute="/admin/stats/scan-risk"
-/>
+<admin-header title="{{ 'Customer Scan Timeline' | adminText }}" backRoute="/admin/stats/scan-risk" />
 
-<ion-content class="ion-padding">
-	<ion-button fill="outline" (click)="refresh()">
+<main class="shop-content shop-padding">
+	<button class="shop-button" type="button" data-fill="outline" (click)="refresh()">
 		{{ 'Refresh timeline' | adminText }}
-	</ion-button>
+	</button>
 	@if (state(); as state) {
 		@if (state.status === 'loading') {
 			<div class="state">
-				<ion-spinner />
+				<span class="shop-spinner" role="status"></span>
 				<p>{{ 'Loading timeline…' | adminText }}</p>
 			</div>
 		} @else if (state.status === 'error') {
@@ -18,45 +15,37 @@
 				<h2>{{ 'Timeline could not be loaded' | adminText }}</h2>
 			</div>
 		} @else {
-			<ion-list aria-label="{{ 'Customer scan timeline' | adminText }}">
+			<ul class="shop-list" aria-label="{{ 'Customer scan timeline' | adminText }}">
 				@if (state.data.checkIn) {
-					<ion-item color="success">
-						<ion-label>
+					<li class="shop-item" data-color="success">
+						<div class="shop-label">
 							<h2>{{ 'Successful check-in' | adminText }}</h2>
 							<p>
-								{{
-									state.data.checkIn.checkInDateTime
-										| adminDate: 'medium'
-								}}
+								{{ state.data.checkIn.checkInDateTime | adminDate: 'medium' }}
 							</p>
-						</ion-label>
-					</ion-item>
+						</div>
+					</li>
 				}
 				@for (attempt of state.data.attempts; track attempt.id) {
-					<ion-item
-						[color]="
-							attempt.outcome === 'duplicate-accidental'
-								? 'warning'
-								: 'danger'
-						"
-					>
-						<ion-label>
+					<li
+						class="shop-item"
+						[attr.data-color]="attempt.outcome === 'duplicate-accidental' ? 'warning' : 'danger'">
+						<div class="shop-label">
 							<h2>{{ attempt.outcome | adminText }}</h2>
 							<p>{{ attempt.scannedOn | adminDate: 'medium' }}</p>
 							<p>
-								{{ '{{v0}} seconds after the original event ·
-								{{ v1 }}' | adminText: {v0:
-								(attempt.elapsedSeconds), v1:
-								(attempt.inputMethod | adminText)} }}
+								{{
+									'{{v0}} seconds after the original event ·
+								{{ v1 }}' | adminText: { v0: attempt.elapsedSeconds, v1: (attempt.inputMethod | adminText) }
+								}}
 							</p>
 							<p>
-								{{ 'Code ending in {{v0}}' | adminText: {v0:
-								(attempt.codeSuffix)} }}
+								{{ 'Code ending in {{v0}}' | adminText: { v0: attempt.codeSuffix } }}
 							</p>
-						</ion-label>
-					</ion-item>
+						</div>
+					</li>
 				}
-			</ion-list>
+			</ul>
 			@if (!state.data.checkIn && state.data.attempts.length === 0) {
 				<div class="state">
 					<h2>{{ 'No current-season scan history' | adminText }}</h2>
@@ -64,4 +53,4 @@
 			}
 		}
 	}
-</ion-content>
+</main>

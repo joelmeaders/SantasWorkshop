@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/angular-vite';
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 import {
 	customerStoryDecorators,
-	getIonButton,
+	getAction,
 	storyChildren,
 	storySlots,
 } from '../../../../../../../.storybook/registration/customer-story.helpers';
@@ -40,30 +40,30 @@ export const ReadyForReview: Story = {
 	},
 	play: async ({ args, canvasElement }) => {
 		const canvas = within(canvasElement);
-		const review = getIonButton(canvasElement, /review registration/i);
+		const review = getAction(canvasElement, /review registration/i);
 		await userEvent.click(review);
 		expect(args.reviewRequested).toHaveBeenCalledOnce();
 		await waitFor(() =>
 			expect(canvas.getByText('Maya Garcia')).toBeVisible(),
 		);
 		expect(canvas.getByText('jordan.garcia@example.com')).toBeVisible();
-		await userEvent.click(getIonButton(canvasElement, /update email/i));
+		await userEvent.click(getAction(canvasElement, /update email/i));
 		const email = await canvas.findByRole('textbox', { name: 'New Email' });
 		const password = await canvas.findByLabelText<HTMLInputElement>(/^Password/, { selector: 'input' });
 		expect(password).toHaveAttribute('autocomplete', 'current-password');
-		expect(getIonButton(canvasElement, /save email/i)).toBeDisabled();
+		expect(getAction(canvasElement, /save email/i)).toBeDisabled();
 		await userEvent.type(email, 'updated@example.test');
 		await userEvent.tab();
 		expect(password).toHaveFocus();
 		await userEvent.keyboard('current-pass');
-		await waitFor(() => expect(getIonButton(canvasElement, /save email/i)).toBeEnabled());
-		await userEvent.click(getIonButton(canvasElement, /cancel/i));
+		await waitFor(() => expect(getAction(canvasElement, /save email/i)).toBeEnabled());
+		await userEvent.click(getAction(canvasElement, /cancel/i));
 		expect(args.emailUpdateRequested).not.toHaveBeenCalled();
-		await userEvent.click(getIonButton(canvasElement, /update email/i));
+		await userEvent.click(getAction(canvasElement, /update email/i));
 		expect(await canvas.findByRole('textbox', { name: 'New Email' })).toHaveValue('');
 		expect(await canvas.findByLabelText(/^Password/, { selector: 'input' })).toHaveValue('');
-		await userEvent.click(getIonButton(canvasElement, /cancel/i));
-		await userEvent.click(getIonButton(canvasElement, /^\s*submit\s*$/i));
+		await userEvent.click(getAction(canvasElement, /cancel/i));
+		await userEvent.click(getAction(canvasElement, /^\s*submit\s*$/i));
 		expect(args.submitRequested).toHaveBeenCalledOnce();
 	},
 };

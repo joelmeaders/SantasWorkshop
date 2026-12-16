@@ -1,11 +1,10 @@
 :host {
 	display: block;
 }
-ion-toolbar {
-	--min-height: 56px;
+.shop-toolbar {
+	--min-height: 57px;
 	--padding-start: 12px;
 	--padding-end: 12px;
-	--border-width: 0;
 	border-bottom: 1px solid var(--admin-border);
 }
 .page-title {
@@ -17,7 +16,8 @@ ion-toolbar {
 	letter-spacing: 0;
 	overflow-wrap: anywhere;
 }
-ion-buttons .preferences-trigger {
+.shop-buttons .preferences-trigger {
+	--color: var(--shop-text-color);
 	--background: var(--admin-surface);
 	--box-shadow: none;
 	--border-radius: 12px;
@@ -30,7 +30,9 @@ ion-buttons .preferences-trigger {
 	padding: 16px;
 	background: var(--admin-surface);
 }
-ion-popover {
+.preferences-dialog {
 	--width: 290px;
-	--max-width: calc(100vw - 16px);
+	inset: calc(57px + env(safe-area-inset-top)) 8px auto auto;
+	margin: 0;
+	max-height: calc(100dvh - 65px - env(safe-area-inset-top));
 }

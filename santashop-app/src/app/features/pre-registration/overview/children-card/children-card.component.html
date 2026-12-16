@@ -1,142 +1,186 @@
-<ion-card class="workflow-card children-card">
-	<ion-card-header>
-		<ion-item class="inset-ion-item-title" lines="none">
-			<ion-card-title id="children-heading">{{
-				'MENU.CHILDREN' | translate
-			}}</ion-card-title>
+<div class="shop-card workflow-card children-card">
+	<div class="shop-card-header">
+		<div class="shop-item inset-item-title" data-lines="none">
+			<h2 class="shop-card-title" id="children-heading">
+				{{ 'MENU.CHILDREN' | translate }}
+			</h2>
 			@if (childCount()) {
-				<ion-badge color="success" slot="end">{{
-					'OVERVIEW.COMPLETE' | translate
-				}}</ion-badge>
+				<span class="shop-badge" data-color="success" data-slot="end">
+					{{ 'OVERVIEW.COMPLETE' | translate }}
+				</span>
 			}
-		</ion-item>
-	</ion-card-header>
+		</div>
+	</div>
 	@if (!collapsed()) {
-		<ion-card-content>
+		<div class="shop-card-content">
 			<p class="card-guidance">
 				{{ 'OVERVIEW.CHILD_GUIDANCE' | translate }}
 			</p>
 			@if (childCount()) {
-				<app-registration-children mode="edit" [children]="children()" [busy]="busy()"
+				<app-registration-children
+					mode="edit"
+					[children]="children()"
+					[busy]="busy()"
 					(edit)="editChild($event)" />
 			}
 
 			@if (!editorOpen()) {
 				<div class="add-child-action">
-					<ion-button
+					<button
+						class="shop-button"
+						type="button"
+						#addButton
 						data-open-add-child
-						color="xmasred"
-						fill="outline"
+						data-color="xmasred"
+						data-fill="outline"
 						(click)="openNewChild()"
-						[disabled]="busy()"
-					>
-						<ion-icon
-							name="add-circle"
-							slot="start"
-							aria-hidden="true"
-						/>{{ 'CHILDREN.ADD_A_CHILD' | translate }}
-					</ion-button>
+						[disabled]="busy()">
+						<svg class="shop-icon" data-slot="start" aria-hidden="true" focusable="false">
+							<use href="assets/icons.svg#add-circle" />
+						</svg>
+						{{ 'CHILDREN.ADD_A_CHILD' | translate }}
+					</button>
 				</div>
 			}
-		</ion-card-content>
+		</div>
 	}
-</ion-card>
+</div>
 
-<ion-modal
-	[attr.aria-label]="'OVERVIEW.CHILD_DETAILS' | translate"
-	[canDismiss]="!busy()"
-	[isOpen]="editorOpen()"
-	(didDismiss)="collapseEditor()"
-	(didPresent)="modalPresented()"
->
-	<ng-template>
-		<ion-header>
-			<ion-toolbar>
-				<ion-title>{{
-					editingChild()
-						? ('ADDCHILD.EDIT_TITLE' | translate)
-						: ('ADDCHILD.ADD_TITLE' | translate)
-				}}</ion-title>
-				<ion-buttons slot="end"
-					><ion-button
-						(click)="collapseEditor()"
-						[disabled]="busy()"
-						>{{ 'COMMON.CANCEL' | translate }}</ion-button
-					></ion-buttons
-				>
-			</ion-toolbar>
-		</ion-header>
-		<ion-content>
-			<form
-				[formGroup]="form"
-				(ngSubmit)="saveChild()"
-				novalidate
-				[attr.aria-label]="'OVERVIEW.CHILD_DETAILS' | translate"
-			>
-				<div class="child-form-fields">
-					@for (field of nameFields; track field.key) {
-						@let control = form.controls[field.key];
-						<ion-item lines="none">
-							<ion-input #nameInput fill="outline" labelPlacement="floating"
-								[attr.id]="$first ? 'childFirstName' : null" [autocomplete]="field.autocomplete"
-								[label]="field.label | translate" [formControlName]="field.key" [attr.formControlName]="field.key"
-								[errorText]="control.touched && control.invalid
-									? (control | niceFormError | translate: (control.errors?.['minlength'] ?? control.errors?.['maxlength']))
-									: undefined" />
-						</ion-item>
-					}
-					<ion-note id="childAgeRequirement" class="ion-padding-horizontal">
-						{{ 'ADDCHILD.AGE_REQUIREMENT' | translate }}
-					</ion-note>
-					<ion-item lines="none">
-						<ion-input fill="outline" [label]="'ADDCHILD.BIRTH_DATE' | translate" labelPlacement="floating"
-							type="date" [min]="minBirthDate" [max]="maxBirthDate" formControlName="dateOfBirth"
-							aria-describedby="childAgeRequirement" (ionChange)="birthdaySelected($event.detail.value)" />
-					</ion-item>
-					@if (showToyTypeControls()) {
-						<ion-list-header class="toy-type-heading">{{ 'ADDCHILD.TOY_TYPE' | translate }}</ion-list-header>
-						<ion-radio-group formControlName="toyType" [attr.aria-label]="'ADDCHILD.TOY_TYPE' | translate">
-							<ion-item lines="none">
-								<ion-radio value="boys">{{ 'ADDCHILD.BOYS' | translate }}</ion-radio>
-							</ion-item>
-							<ion-item lines="none">
-								<ion-radio value="girls">{{ 'ADDCHILD.GIRLS' | translate }}</ion-radio>
-							</ion-item>
-						</ion-radio-group>
-					} @else if (isInfant()) {
-						<ion-note class="ion-padding-horizontal">{{ 'ADDCHILD.INFANT_MSG' | translate }}</ion-note>
-					}
+@if (editorOpen()) {
+	<dialog
+		coreDialog
+		class="shop-modal"
+		[attr.aria-label]="'OVERVIEW.CHILD_DETAILS' | translate"
+		[canDismiss]="!busy()"
+		(dismiss)="collapseEditor()">
+		<div class="shop-page">
+			<header class="shop-header">
+				<div class="shop-toolbar">
+					<span class="shop-title">
+						{{ editingChild() ? ('ADDCHILD.EDIT_TITLE' | translate) : ('ADDCHILD.ADD_TITLE' | translate) }}
+					</span>
+					<div class="shop-buttons" data-slot="end">
+						<button class="shop-button" type="button" (click)="collapseEditor()" [disabled]="busy()">
+							{{ 'COMMON.CANCEL' | translate }}
+						</button>
+					</div>
 				</div>
-				<div class="card-actions">
-					@if (editingChild()) {
-						<ion-button
-							data-delete-child
-							color="danger"
-							fill="outline"
-							type="button"
-							(click)="deleteCurrentChild()"
-							[disabled]="busy()"
-							><ion-icon
-								name="trash-outline"
-								slot="start"
-								aria-hidden="true"
-							/>{{
-								'OVERVIEW.REMOVE_CHILD_LABEL' | translate
-							}}</ion-button
-						>
-					}
-					<ion-button
-						color="xmasred"
-						type="submit"
-						[disabled]="form.invalid || busy()"
-						>{{
-							editingChild()
-								? ('OVERVIEW.EDIT_CHILD' | translate)
-								: ('OVERVIEW.ADD_CHILD' | translate)
-						}}</ion-button
-					>
-				</div>
-			</form>
-		</ion-content>
-	</ng-template>
-</ion-modal>
+			</header>
+			<div class="shop-content">
+				<form
+					[formGroup]="form"
+					(ngSubmit)="saveChild()"
+					novalidate
+					[attr.aria-label]="'OVERVIEW.CHILD_DETAILS' | translate">
+					<div class="child-form-fields">
+						@for (field of nameFields; track field.key) {
+							@let control = form.controls[field.key];
+							<div class="shop-item" data-lines="none">
+								<shop-field
+									layout="floating"
+									[coreLabel]="field.label | translate"
+									[errorText]="
+										control.touched && control.invalid
+											? (control
+												| niceFormError
+												| translate
+													: control.errors?.['minlength'] ?? control.errors?.['maxlength'])
+											: undefined
+									">
+									<input
+										#nameInput
+										[attr.id]="$first ? 'childFirstName' : null"
+										[attr.autocomplete]="field.autocomplete"
+										[formControlName]="field.key"
+										[attr.formControlName]="field.key"
+										placeholder=" " />
+								</shop-field>
+							</div>
+						}
+						<span id="childAgeRequirement" class="shop-note shop-padding-horizontal">
+							{{ 'ADDCHILD.AGE_REQUIREMENT' | translate }}
+						</span>
+						<div class="shop-item" data-lines="none">
+							<shop-field [coreLabel]="'ADDCHILD.BIRTH_DATE' | translate" layout="floating">
+								<input
+									#birthDate
+									type="date"
+									[attr.min]="minBirthDate"
+									[attr.max]="maxBirthDate"
+									formControlName="dateOfBirth"
+									aria-describedby="childAgeRequirement"
+									(change)="birthdaySelected(birthDate.value)"
+									placeholder=" " />
+							</shop-field>
+						</div>
+						@if (showToyTypeControls()) {
+							<div class="shop-list-header toy-type-heading">
+								{{ 'ADDCHILD.TOY_TYPE' | translate }}
+							</div>
+							<div
+								class="shop-radio-group"
+								role="radiogroup"
+								aria-required="true"
+								[attr.aria-label]="'ADDCHILD.TOY_TYPE' | translate">
+								<div class="shop-item" data-lines="none">
+									<label class="shop-choice">
+										<input
+											type="radio"
+											class="shop-radio"
+											name="toyType"
+											formControlName="toyType"
+											value="boys" />
+										{{ 'ADDCHILD.BOYS' | translate }}
+									</label>
+								</div>
+								<div class="shop-item" data-lines="none">
+									<label class="shop-choice">
+										<input
+											type="radio"
+											class="shop-radio"
+											name="toyType"
+											formControlName="toyType"
+											value="girls" />
+										{{ 'ADDCHILD.GIRLS' | translate }}
+									</label>
+								</div>
+							</div>
+						} @else if (isInfant()) {
+							<span class="shop-note shop-padding-horizontal">
+								{{ 'ADDCHILD.INFANT_MSG' | translate }}
+							</span>
+						}
+					</div>
+					<div class="card-actions">
+						@if (editingChild()) {
+							<button
+								class="shop-button"
+								data-delete-child
+								data-color="danger"
+								data-fill="outline"
+								type="button"
+								(click)="deleteCurrentChild()"
+								[disabled]="busy()">
+								<svg class="shop-icon" data-slot="start" aria-hidden="true" focusable="false">
+									<use href="assets/icons.svg#trash-outline" />
+								</svg>
+								{{ 'OVERVIEW.REMOVE_CHILD_LABEL' | translate }}
+							</button>
+						}
+						<button
+							class="shop-button"
+							data-color="xmasred"
+							type="submit"
+							[disabled]="form.invalid || busy()">
+							{{
+								editingChild()
+									? ('OVERVIEW.EDIT_CHILD' | translate)
+									: ('OVERVIEW.ADD_CHILD' | translate)
+							}}
+						</button>
+					</div>
+				</form>
+			</div>
+		</div>
+	</dialog>
+}

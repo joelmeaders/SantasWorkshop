@@ -34,7 +34,7 @@ test.describe('owner public settings', () => {
 			})
 			.fill('E2E mensaje actualizado');
 		await page
-			.locator('ion-toggle[formControlName="createAccountEnabled"]')
+			.locator('.shop-toggle[formControlName="createAccountEnabled"]')
 			.click();
 		await page
 			.getByRole('button', { name: 'Publish', exact: true })

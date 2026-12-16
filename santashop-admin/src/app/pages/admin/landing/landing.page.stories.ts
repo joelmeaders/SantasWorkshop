@@ -53,12 +53,12 @@ async function expectActions(
 ): Promise<void> {
 	await waitFor(() =>
 		expect(
-			Array.from(canvasElement.querySelectorAll('ion-item'), (item) =>
+			Array.from(canvasElement.querySelectorAll('.shop-item'), (item) =>
 				item.textContent?.trim(),
 			),
 		).toEqual(actions),
 	);
-	for (const item of canvasElement.querySelectorAll('ion-item')) {
+	for (const item of canvasElement.querySelectorAll('.shop-item')) {
 		await expect(item).toBeVisible();
 	}
 }
@@ -89,9 +89,7 @@ const meta = {
 		await expect(document.body).toHaveClass('dark');
 		await userEvent.selectOptions(appearance, 'light');
 		await expect(document.body).not.toHaveClass('dark');
-		await (
-			document.querySelector('ion-popover') as HTMLIonPopoverElement
-		).dismiss();
+		await userEvent.click(within(document.body).getByRole('button', { name: 'OK' }));
 		const fixtures = getAdminStoryFixtures(canvasElement);
 		fixtures.featureEnabled$.next(false);
 		await waitFor(() =>

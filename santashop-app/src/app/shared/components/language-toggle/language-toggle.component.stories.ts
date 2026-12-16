@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/angular-vite';
-import { expect, waitFor, within } from 'storybook/test';
+import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { customerStoryDecorators } from '../../../../../../.storybook/registration/customer-story.helpers';
 import { LanguageToggleComponent } from './language-toggle.component';
 
@@ -26,12 +26,7 @@ export const EnglishSelected: Story = {
 		const toggle = canvas.getByRole('switch', { name: /switch language/i });
 		expect(toggle).toBeChecked();
 		window.localStorage.removeItem('santashop-language');
-		toggle.dispatchEvent(
-			new CustomEvent('ionChange', {
-				bubbles: true,
-				detail: { checked: false },
-			}),
-		);
+		await userEvent.click(toggle);
 		await waitFor(() =>
 			expect(window.localStorage.getItem('santashop-language')).toBe(
 				'es',

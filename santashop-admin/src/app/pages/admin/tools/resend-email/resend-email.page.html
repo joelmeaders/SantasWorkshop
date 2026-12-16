@@ -1,56 +1,59 @@
 <admin-header title="{{ 'Resend Email' | adminText }}" />
 
-<ion-content class="ion-padding-horizontal">
+<main class="shop-content shop-padding-horizontal">
 	<div class="limited-container">
-		<ion-card-header class="ion-padding-vertical">
+		<div class="shop-card-header shop-padding-vertical">
 			<p>
-				{{ "Enter the customer's email address, then select Send Email."
-				| adminText }}
+				{{ "Enter the customer's email address, then select Send Email." | adminText }}
 			</p>
 			<p>
-				{{ 'This sends the email only if the customer has an account and
-				their registration has been completed.' | adminText }}
+				{{
+					'This sends the email only if the customer has an account and
+				their registration has been completed.' | adminText
+				}}
 			</p>
-		</ion-card-header>
+		</div>
 
 		<form [formGroup]="form">
-			<ion-list>
-				<ion-item>
-					<ion-input
-						labelPlacement="stacked"
-						label="{{ 'Email' | adminText }}"
-						formControlName="emailAddress"
-						type="email"
-						autocomplete="off"
-						placeholder="{{ 'required' | adminText }}"
-					/>
-				</ion-item>
-				<ion-item>
-					<ion-input
-						label="{{ 'Failed email queue ID (optional)' | adminText }}"
-						labelPlacement="stacked"
-						formControlName="recoverQueueId"
-					/>
-				</ion-item>
-				<ion-item>
-					<ion-checkbox
-						formControlName="acknowledgeUncertainDelivery"
-						class="ion-text-wrap"
-						>{{ 'I reviewed the uncertain delivery and accept that
+			<div class="shop-list">
+				<div class="shop-item">
+					<shop-field layout="stacked" coreLabel="{{ 'Email' | adminText }}">
+						<input
+							formControlName="emailAddress"
+							type="email"
+							autocomplete="off"
+							placeholder="{{ 'required' | adminText }}" />
+					</shop-field>
+				</div>
+				<div class="shop-item">
+					<shop-field coreLabel="{{ 'Failed email queue ID (optional)' | adminText }}" layout="stacked">
+						<input formControlName="recoverQueueId" />
+					</shop-field>
+				</div>
+				<div class="shop-item">
+					<label class="shop-choice">
+						<input
+							type="checkbox"
+							formControlName="acknowledgeUncertainDelivery"
+							class="shop-checkbox shop-text-wrap" />
+						{{
+							'I reviewed the uncertain delivery and accept that
 						recovery can send a duplicate.' | adminText
-						}}</ion-checkbox
-					>
-				</ion-item>
-			</ion-list>
-			<ion-button
+						}}
+					</label>
+				</div>
+			</div>
+			<button
+				type="button"
 				(click)="searchAndSend()"
-				expand="block"
+				data-expand="block"
 				[disabled]="!canSend"
-				class="ion-padding-horizontal"
-			>
-				<ion-icon name="mail-outline" slot="start" aria-hidden="true" />
-				<ion-label> {{ 'Send Email' | adminText }} </ion-label>
-			</ion-button>
+				class="shop-button shop-padding-horizontal">
+				<svg class="shop-icon" data-slot="start" aria-hidden="true" focusable="false">
+					<use href="assets/icons.svg#mail-outline" />
+				</svg>
+				<span class="shop-label">{{ 'Send Email' | adminText }}</span>
+			</button>
 		</form>
 	</div>
-</ion-content>
+</main>

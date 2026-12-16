@@ -1,6 +1,6 @@
+import { AlertController } from '@santashop/core/ui';
 import { DestroyRef, Injectable, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { AlertController } from '@ionic/angular/standalone';
 import { TranslateService } from '@ngx-translate/core';
 import { BehaviorSubject, distinctUntilChanged, firstValueFrom, map } from 'rxjs';
 import { AuthService, FunctionsWrapper, readPreference, savePreference } from '@santashop/core/customer';

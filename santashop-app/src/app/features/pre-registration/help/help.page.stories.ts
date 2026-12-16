@@ -1,15 +1,13 @@
 import { getDebugNode } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
 import {
-	moduleMetadata,
 	type Meta,
 	type StoryObj,
 } from '@storybook/angular-vite';
-import { IonModal } from '@ionic/angular/standalone';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import {
 	customerStoryDecorators,
-	getIonButton,
+	getAction,
 } from '../../../../../../.storybook/registration/customer-story.helpers';
 import { HelpPage } from './help.page';
 
@@ -32,36 +30,39 @@ export default meta;
 type Story = StoryObj<HelpPage>;
 
 export const HelpSheet: Story = {
-	decorators: [moduleMetadata({ imports: [IonModal] })],
 	render: () => ({
-		template:
-			'<button type="button" id="open-sheet">Open sheet</button><ion-modal trigger="open-sheet" [animated]="false" [initialBreakpoint]="1" [breakpoints]="[0, 1]" aria-label="Help"><ng-template><app-help class="ion-page" /></ng-template></ion-modal>',
+		template: `
+			<button type="button" (click)="sheet.showModal()">Open sheet</button>
+			<dialog #sheet class="shop-modal help-sheet" aria-label="Help">
+				<app-help class="shop-page" />
+			</dialog>
+		`,
 	}),
 	play: async ({ canvasElement }) => {
 		const modal = canvasElement.querySelector(
-			'ion-modal',
-		) as HTMLIonModalElement;
+			'dialog.shop-modal',
+		) as HTMLDialogElement;
 		await userEvent.click(
 			within(canvasElement).getByRole('button', { name: 'Open sheet' }),
 		);
 		await waitFor(() => expect(modal).toBeVisible(), { timeout: 10000 });
 		await waitFor(() =>
-			expect(modal.querySelector('ion-card')).not.toBeNull(),
+			expect(modal.querySelector('.shop-card')).not.toBeNull(),
 		);
 		const content = modal.querySelector(
-			'ion-content',
-		) as HTMLIonContentElement;
+			'.shop-content',
+		) as HTMLElement;
 		await waitFor(() =>
 			expect(content.getBoundingClientRect().height).toBeGreaterThan(200),
 		);
 		await waitFor(() => {
-			const card = modal.querySelector('ion-card') as HTMLElement;
+			const card = modal.querySelector('.shop-card') as HTMLElement;
 			expect(
 				card.getBoundingClientRect().width /
 					content.getBoundingClientRect().width,
 			).toBeGreaterThan(0.8);
 		});
-		await content.scrollToBottom(0);
+		content.scrollTo(0, content.scrollHeight);
 		expect(
 			within(modal).getByRole('heading', { name: /need more help/i }),
 		).toBeVisible();
@@ -69,14 +70,14 @@ export const HelpSheet: Story = {
 		expect(contact.getBoundingClientRect().bottom).toBeLessThanOrEqual(
 			content.getBoundingClientRect().bottom,
 		);
-		await content.scrollToTop(0);
+		content.scrollTo(0, 0);
 	},
 };
 
 export const CustomerHelp: Story = {
 	play: async ({ canvasElement }) => {
 		const canvas = within(canvasElement);
-		const close = getIonButton(canvasElement, /go back/i);
+		const close = getAction(canvasElement, /go back/i);
 		const translate = getDebugNode(close)?.injector.get(TranslateService);
 		if (!translate) throw new Error('Missing Help translations');
 		for (const [language, title, steps] of [
@@ -117,7 +118,7 @@ export const CustomerHelp: Story = {
 					),
 			).toEqual(steps);
 			expect(canvas.getByText(/\bQR\b/)).toBeVisible();
-			const contact = getIonButton(canvasElement, /facebook/i);
+			const contact = getAction(canvasElement, /facebook/i);
 			expect(contact).toHaveAttribute('target', '_blank');
 			expect(contact).toHaveAttribute('rel', 'noopener noreferrer');
 			expect(contact).toHaveAttribute(

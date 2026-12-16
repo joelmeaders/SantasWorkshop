@@ -2,7 +2,6 @@ import { type Meta, type StoryObj } from '@storybook/angular-vite';
 import { expect, userEvent, within } from 'storybook/test';
 import {
 	adminStoryDecorators,
-	enterIonicStoryPage,
 } from '../../../../../../../.storybook/admin/admin-story.providers';
 import { EmailTemplatesPage } from './email-templates.page';
 
@@ -20,10 +19,6 @@ const meta = {
 	},
 	play: async ({ canvasElement }): Promise<void> => {
 		const canvas = within(canvasElement);
-		await enterIonicStoryPage<EmailTemplatesPage>(
-			canvasElement,
-			'admin-email-templates',
-		);
 		await expect(
 			await canvas.findByText('2026 Event Reminder (English) · English'),
 		).toBeVisible();
@@ -41,10 +36,6 @@ export const EmptyCatalog: Story = {
 	decorators: adminStoryDecorators({ emailTemplates: [] }),
 	play: async ({ canvasElement }): Promise<void> => {
 		const canvas = within(canvasElement);
-		await enterIonicStoryPage<EmailTemplatesPage>(
-			canvasElement,
-			'admin-email-templates',
-		);
 		await expect(
 			await canvas.findByText(/No email templates yet/),
 		).toBeVisible();

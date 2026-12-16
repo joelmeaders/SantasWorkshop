@@ -11,7 +11,7 @@ import {
 	editChildFirstNameViaUi,
 	removeChildViaUi,
 	selectAppointmentViaUi,
-	setBirthDate,
+	fillInput,
 	submitRegistrationViaUi,
 } from '../../fixtures/registration-helpers';
 import { devices, type Page } from '@playwright/test';
@@ -60,10 +60,10 @@ const expectSignInToBeRejected = async (
 	credentials: { emailAddress: string; password: string },
 ): Promise<void> => {
 	await page.goto('/?mode=sign-in');
-	await page.locator('#signInEmail input').fill(credentials.emailAddress);
-	await page.locator('#signInPassword input').fill(credentials.password);
+	await page.locator('#signInEmail').fill(credentials.emailAddress);
+	await page.locator('#signInPassword').fill(credentials.password);
 	await page.locator('#signInButton').click();
-	const errorAlert = page.locator('ion-alert');
+	const errorAlert = page.locator('shop-alert > dialog[open]');
 	await expect(errorAlert).toBeVisible({ timeout: 15000 });
 	await expect(page).toHaveURL(/\/\?mode=sign-in$/);
 	await errorAlert.getByRole('button', { name: 'Ok', exact: true }).click();
@@ -123,7 +123,7 @@ test.describe('customer registration lifecycle', () => {
 		];
 		await expect(
 			page.locator('#completeRegistrationButton'),
-		).not.toHaveClass(/button-disabled/);
+		).toBeEnabled();
 		const before = await inspectRegistrationBoundary(account.emailAddress);
 		await page.clock.setFixedTime(
 			new Date(testSlotDate(TEST_PROGRAM_YEAR, 1, 0)),
@@ -137,7 +137,7 @@ test.describe('customer registration lifecycle', () => {
 		);
 		await page.locator('#reviewAndSubmitButton').click();
 		expect((await rejected).status()).toBe(400);
-		await expect(page.locator('ion-toast')).toContainText(
+		await expect(page.locator('shop-toast')).toContainText(
 			'Your family details are saved',
 		);
 		// Review blocks the UI first. The final callable independently enforces the same cutoff.
@@ -350,21 +350,31 @@ test.describe('customer registration lifecycle', () => {
 		await createAccountViaUi(page, randomAccount());
 		await page.goto('/pre-registration/overview#children');
 		await page.locator('app-children-card [data-open-add-child]').click();
-		const childForm = page.locator('ion-modal form');
+		const childForm = page.locator('dialog.shop-modal[open] form');
 		await expect(childForm).toBeVisible({ timeout: 15000 });
-		await childForm.locator('ion-input[formControlName="firstName"] input').fill('Too');
-		await childForm.locator('ion-input[formControlName="lastName"] input').fill('Old');
+		await childForm.locator('input[formControlName="firstName"]').fill('Too');
+		await childForm.locator('input[formControlName="lastName"]').fill('Old');
 		const birthDate = childForm.locator(
-			'ion-input[formControlName="dateOfBirth"]',
+			'input[formControlName="dateOfBirth"]',
 		);
-		const saveButton = childForm.locator('ion-button[type="submit"]');
-		await setBirthDate(birthDate, e2eDate(6, 15, TEST_PROGRAM_YEAR - 8));
-		await childForm.locator('ion-radio[value="boys"]').click();
-		await expect(saveButton).not.toHaveClass(/button-disabled/);
+		const saveButton = childForm.locator('button[type="submit"]');
+		await fillInput(birthDate, e2eDate(6, 15, TEST_PROGRAM_YEAR - 8));
+		const boys = childForm.getByRole('radio', { name: 'For Boys', exact: true });
+		const girls = childForm.getByRole('radio', { name: 'For Girls', exact: true });
+		await boys.check();
+		await expect(saveButton).toBeEnabled();
+		await boys.press('Tab');
+		await expect(saveButton).toBeFocused();
+		await page.keyboard.press('Shift+Tab');
+		await expect(boys).toBeFocused();
+		await page.keyboard.press('ArrowDown');
+		await expect(girls).toBeChecked();
+		await expect(boys).not.toBeChecked();
+		await expect(saveButton).toBeEnabled();
 
-		await setBirthDate(birthDate, e2eDate(12, 31, TEST_PROGRAM_YEAR - 12));
-		await expect(saveButton).toHaveClass(/button-disabled/);
-		await expect(childForm.locator('ion-radio-group')).toHaveCount(0);
+		await fillInput(birthDate, e2eDate(12, 31, TEST_PROGRAM_YEAR - 12));
+		await expect(saveButton).toBeDisabled();
+		await expect(childForm.locator('.shop-radio-group')).toHaveCount(0);
 	});
 
 	test('APPT-001 through SUB-002 complete a valid reservation and show confirmation', async ({
@@ -418,7 +428,7 @@ test.describe('customer registration lifecycle', () => {
 		await addChildViaUi(page, child);
 
 		await page.goto('/pre-registration/overview#appointment');
-		await expect(page.locator('app-schedule-card ion-list [data-select-slot-id]')).toHaveCount(2, {
+		await expect(page.locator('app-schedule-card .shop-list [data-select-slot-id]')).toHaveCount(2, {
 			timeout: 15000,
 		});
 		await selectAppointmentViaUi(page, 'public-slot-1');
@@ -430,10 +440,10 @@ test.describe('customer registration lifecycle', () => {
 			.getByRole('button', { name: 'Update email', exact: true })
 			.click();
 		await submitCard
-			.locator('ion-input[formControlName="emailAddress"] input')
+			.locator('input[formControlName="emailAddress"]')
 			.fill(updatedEmailAddress);
 		await submitCard
-			.locator('ion-input[formControlName="password"] input')
+			.locator('input[formControlName="password"]')
 			.fill(account.password);
 		await submitCard
 			.getByRole('button', { name: 'Save email', exact: true })
@@ -443,10 +453,14 @@ test.describe('customer registration lifecycle', () => {
 		).toBeVisible({ timeout: 30000 });
 		await submitRegistrationViaUi(page);
 
-		await expect(page.locator('#registrationQrCode')).toHaveAttribute(
-			'alt',
-			'Registration QR Code',
-		);
+		const ticket = page.getByRole('img', { name: 'Registration QR Code', exact: true });
+		await expect(ticket).toHaveAttribute('alt', 'Registration QR Code');
+		await page.setViewportSize({ width: 640, height: 360 });
+		await ticket.evaluate(async (image: HTMLImageElement) => {
+			await image.decode();
+			image.scrollIntoView({ block: 'center', behavior: 'instant' });
+		});
+		await expect(ticket).toBeInViewport({ ratio: 1 });
 		await expect(
 			page
 				.locator('app-confirmation')
@@ -510,7 +524,7 @@ test.describe('customer registration lifecycle', () => {
 					await shopperPage.locator('#reviewAndSubmitButton').click();
 					await expect(
 						shopperPage.locator('#completeRegistrationButton'),
-					).not.toHaveClass(/button-disabled/);
+					).toBeEnabled();
 				}),
 			);
 
@@ -675,9 +689,9 @@ test.describe('customer registration lifecycle', () => {
 		await expect(changeButton).toBeVisible({ timeout: 15000 });
 		await changeButton.click();
 
-		await expect(page.locator('ion-alert')).toHaveCount(0);
+		await expect(page.locator('shop-alert > dialog[open]')).toHaveCount(0);
 
-		const modal = page.locator('ion-modal').filter({
+		const modal = page.locator('shop-modal:not(.popover) > dialog[open]').filter({
 			has: page.locator('app-change-datetime-modal'),
 		});
 		await expect(modal).toBeVisible({ timeout: 15000 });
@@ -694,7 +708,7 @@ test.describe('customer registration lifecycle', () => {
 			}]);
 			if (slotsReserved === 10) {
 				await expect(modal).toContainText('All other spots are full');
-				await expect(modal.locator('ion-accordion-group')).toHaveCount(0);
+				await expect(modal.locator('.shop-accordion-group')).toHaveCount(0);
 				const facebook = modal.getByRole('link', { name: 'Facebook', exact: true });
 				await expect(facebook).toHaveAttribute('href', 'https://www.facebook.com/denversantaclausshop');
 				await expect(facebook).toHaveAttribute('target', '_blank');
@@ -709,10 +723,10 @@ test.describe('customer registration lifecycle', () => {
 			weekday: 'long',
 		});
 		const targetAccordion = modal
-			.locator('ion-accordion')
+			.locator('details')
 			.filter({ hasText: targetDay });
 		await expect(targetAccordion).toBeAttached({ timeout: 15000 });
-		await targetAccordion.locator('ion-item[slot="header"]').click();
+		await targetAccordion.locator('summary').click();
 		const targetSlot = modal.locator(
 			'[data-change-slot-id="submitted-target-slot"]',
 		);
@@ -720,7 +734,7 @@ test.describe('customer registration lifecycle', () => {
 		await targetSlot.click();
 
 		await expect(modal).toHaveCount(0, { timeout: 15000 });
-		const successAlert = page.locator('ion-alert');
+		const successAlert = page.locator('shop-alert > dialog[open]');
 		await expect(successAlert).toContainText(
 			'Your registration has been updated!',
 			{ timeout: 30000 },
@@ -734,11 +748,11 @@ test.describe('customer registration lifecycle', () => {
 			timeout: 15000,
 		});
 		await changeButton.click();
-		const reopenedModal = page.locator('ion-modal').filter({
+		const reopenedModal = page.locator('shop-modal:not(.popover) > dialog[open]').filter({
 			has: page.locator('app-change-datetime-modal'),
 		});
 		await expect(reopenedModal).toBeVisible({ timeout: 15000 });
-		await expect(reopenedModal.locator('ion-card h2')).toContainText(
+		await expect(reopenedModal.locator('.shop-card h2')).toContainText(
 			targetDay,
 		);
 		const lifecycle = await inspectRegistrationQrLifecycle(account.emailAddress);
@@ -781,7 +795,7 @@ test.describe('customer registration lifecycle', () => {
 		await submitRegistrationViaUi(page);
 
 		await seedCheckIn(account.emailAddress);
-		const checkInAlert = page.locator('ion-alert');
+		const checkInAlert = page.locator('shop-alert > dialog[open]');
 		await expect(checkInAlert).toContainText(
 			'Your check-in is confirmed.',
 			{ timeout: 15000 },
@@ -831,7 +845,7 @@ test.describe('customer registration lifecycle', () => {
 		await expect(page.locator('#cancelRegistrationButton')).toBeHidden({
 			timeout: 15000,
 		});
-		const checkInAlert = page.locator('ion-alert');
+		const checkInAlert = page.locator('shop-alert > dialog[open]');
 		await checkInAlert
 			.getByRole('button', { name: 'Ok', exact: true })
 			.click();
@@ -988,7 +1002,7 @@ test.describe('customer registration lifecycle', () => {
 		await refreshPublicParameters(page);
 		await expect(cancelButton).toBeVisible({ timeout: 15000 });
 		await cancelButton.click();
-		const confirmationAlert = page.locator('ion-alert');
+		const confirmationAlert = page.locator('shop-alert > dialog[open]');
 		await expect(confirmationAlert).toContainText(
 			'Cancelling your registration',
 		);
@@ -1108,20 +1122,19 @@ test.describe('customer registration lifecycle', () => {
 		await expect(
 			page.getByRole('heading', { name: 'My Account', exact: true }),
 		).toBeVisible();
-		// Navigation resolves before the prior menu's dismissal animation finishes.
-		await expect(page.locator('ion-popover')).toHaveCount(0);
+		await expect(page.locator('shop-modal.popover > dialog[open]')).toHaveCount(0);
 
 		await page.click('#menuButton');
-		const menu = page.locator('ion-popover');
+		const menu = page.locator('shop-modal.popover > dialog[open]');
 		await expect(menu).toHaveCount(1);
 		await menu.getByRole('button', { name: 'Help', exact: true }).click();
-		await expect(page.locator('ion-modal app-help')).toBeVisible();
+		await expect(page.locator('shop-modal app-help')).toBeVisible();
 		await expect(
 			page.locator(
-				'ion-modal ion-button[href="https://www.facebook.com/denversantaclausshop/"]',
+				'shop-modal .shop-button[href="https://www.facebook.com/denversantaclausshop/"]',
 			),
 		).toBeVisible();
-		const helpModal = page.locator('ion-modal').filter({
+		const helpModal = page.locator('shop-modal:not(.popover) > dialog[open]').filter({
 			has: page.locator('app-help'),
 		});
 		await helpModal.getByRole('button', { name: 'Go Back', exact: true }).click();
@@ -1152,20 +1165,20 @@ test.describe('customer registration lifecycle', () => {
 		await page.goto('/pre-registration/profile');
 
 		await page
-			.locator('ion-input[formControlName="firstName"] input:not(.cloned-input)')
+			.locator('input[formControlName="firstName"]')
 			.fill('Dasher');
 		await page
-			.locator('ion-input[formControlName="lastName"] input:not(.cloned-input)')
+			.locator('input[formControlName="lastName"]')
 			.fill('Reindeer');
 		await page
-			.locator('ion-input[formControlName="zipCode"] input:not(.cloned-input)')
+			.locator('input[formControlName="zipCode"]')
 			.fill('80209');
 		const profilePanel = page.locator('details').first();
 		const saveButton = profilePanel.getByRole('button', {
 			name: 'Save Changes',
 			exact: true,
 		});
-		await expect(saveButton).not.toHaveClass(/button-disabled/, {
+		await expect(saveButton).toBeEnabled({
 			timeout: 15000,
 		});
 		await saveButton.click();
@@ -1174,17 +1187,17 @@ test.describe('customer registration lifecycle', () => {
 		const profile = page.locator('app-profile');
 		await expect(
 			profile.locator(
-				'ion-input[formControlName="firstName"] input:not(.cloned-input)',
+				'input[formControlName="firstName"]',
 			),
 		).toHaveValue('Dasher', { timeout: 30000 });
 		await expect(
 			profile.locator(
-				'ion-input[formControlName="lastName"] input:not(.cloned-input)',
+				'input[formControlName="lastName"]',
 			),
 		).toHaveValue('Reindeer', { timeout: 30000 });
 		await expect(
 			profile.locator(
-				'ion-input[formControlName="zipCode"] input:not(.cloned-input)',
+				'input[formControlName="zipCode"]',
 			),
 		).toHaveValue('80209', { timeout: 30000 });
 		await expect
@@ -1221,20 +1234,20 @@ test.describe('customer registration lifecycle', () => {
 		await page.goto('/pre-registration/profile');
 		const emailPanel = page
 			.locator('details')
-			.filter({ has: page.locator('ion-input[formControlName="emailAddress"]') });
+			.filter({ has: page.locator('input[formControlName="emailAddress"]') });
 		await emailPanel.locator('summary').click();
 
 		await page
-			.locator('ion-input[formControlName="emailAddress"] input')
+			.locator('input[formControlName="emailAddress"]')
 			.fill(replacement.emailAddress);
 		await page
-			.locator('ion-input[formControlName="password"] input')
+			.locator('input[formControlName="password"]')
 			.fill(account.password);
 		await emailPanel
 			.getByRole('button', { name: 'Save Changes', exact: true })
 			.click();
 
-		const alert = page.locator('ion-alert');
+		const alert = page.locator('shop-alert > dialog[open]');
 		await expect(alert).toContainText('Your email address was updated', {
 			timeout: 15000,
 		});
@@ -1289,7 +1302,7 @@ test.describe('customer registration lifecycle', () => {
 					.locator('details')
 					.filter({
 						has: page.locator(
-							'ion-input[formControlName="emailAddress"]',
+							'input[formControlName="emailAddress"]',
 						),
 					})
 					.locator('summary')
@@ -1315,16 +1328,16 @@ test.describe('customer registration lifecycle', () => {
 				} else await route.continue();
 			});
 			await page
-				.locator('ion-input[formControlName="emailAddress"] input')
+				.locator('input[formControlName="emailAddress"]')
 				.fill(target);
 			await page
-				.locator('ion-input[formControlName="password"] input')
+				.locator('input[formControlName="password"]')
 				.fill(account.password);
 			await page
 				.locator(origin === 'overview' ? 'app-submit-card' : 'details')
 				.filter({
 					has: page.locator(
-						'ion-input[formControlName="emailAddress"]',
+						'input[formControlName="emailAddress"]',
 					),
 				})
 				.getByRole('button', {
@@ -1342,31 +1355,31 @@ test.describe('customer registration lifecycle', () => {
 				.locator('details')
 				.filter({
 					has: page.locator(
-						'ion-input[formControlName="emailAddress"]',
+						'input[formControlName="emailAddress"]',
 					),
 				});
 			await expect(panel).toHaveAttribute('open', '');
 			await expect(
 				panel.locator(
-					'ion-input[formControlName="emailAddress"] input',
+					'input[formControlName="emailAddress"]',
 				),
 			).toHaveValue(target);
 			await expect(
-				panel.locator('ion-input[formControlName="password"] input'),
+				panel.locator('input[formControlName="password"]'),
 			).toHaveValue('');
-			const alert = page.locator('ion-alert');
+			const alert = page.locator('shop-alert > dialog[open]');
 			if (origin === 'profile') await expect(alert).toBeVisible();
 			if (await alert.isVisible())
 				await alert
 					.getByRole('button', { name: 'Ok', exact: true })
 					.click();
 			await panel
-				.locator('ion-input[formControlName="password"] input')
+				.locator('input[formControlName="password"]')
 				.fill(account.password);
 			await panel
 				.getByRole('button', { name: 'Save Changes', exact: true })
 				.click();
-			await expect(page.locator('ion-alert')).toContainText(
+			await expect(page.locator('shop-alert > dialog[open]')).toContainText(
 				'Your email address was updated',
 			);
 			expect(requests).toHaveLength(2);
@@ -1386,27 +1399,27 @@ test.describe('customer registration lifecycle', () => {
 		await page.goto('/pre-registration/profile');
 		const passwordPanel = page
 			.locator('details')
-			.filter({ has: page.locator('ion-input[formControlName="oldPassword"]') });
+			.filter({ has: page.locator('input[formControlName="oldPassword"]') });
 		await passwordPanel.locator('summary').click();
 
 		await page
-			.locator('ion-input[formControlName="oldPassword"] input')
+			.locator('input[formControlName="oldPassword"]')
 			.fill(account.password);
 		await page
-			.locator('ion-input[formControlName="newPassword"] input')
+			.locator('input[formControlName="newPassword"]')
 			.fill(newPassword);
-		const newPasswordField = passwordPanel.locator('ion-input[formControlName="newPassword"]');
+		const newPasswordField = passwordPanel.locator('shop-field:has(input[formControlName="newPassword"])');
 		await newPasswordField.getByRole('button', { name: 'Show password', exact: true }).click();
-		await expect(newPasswordField.locator('input:not(.cloned-input)')).toHaveAttribute('type', 'text');
-		await expect(newPasswordField.locator('input:not(.cloned-input)')).toHaveValue(newPassword);
+		await expect(newPasswordField.locator('input')).toHaveAttribute('type', 'text');
+		await expect(newPasswordField.locator('input')).toHaveValue(newPassword);
 		await newPasswordField.getByRole('button', { name: 'Hide password', exact: true }).click();
-		await expect(newPasswordField.locator('input:not(.cloned-input)')).toHaveAttribute('type', 'password');
-		await expect(passwordPanel.locator('ion-input')).toHaveCount(2);
+		await expect(newPasswordField.locator('input')).toHaveAttribute('type', 'password');
+		await expect(passwordPanel.locator('input')).toHaveCount(2);
 		await passwordPanel
 			.getByRole('button', { name: 'Save Changes', exact: true })
 			.click();
 
-		const alert = page.locator('ion-alert');
+		const alert = page.locator('shop-alert > dialog[open]');
 		await expect(alert).toContainText('Password Changed', {
 			timeout: 15000,
 		});

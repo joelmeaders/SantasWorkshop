@@ -4,7 +4,7 @@ import {
 	customerStoryDecorators,
 	type CustomerStoryControls,
 	createCustomerStoryControls,
-	getIonButton,
+	getAction,
 } from '../../../../../../.storybook/registration/customer-story.helpers';
 import { ConfirmationPage } from './confirmation.page';
 
@@ -35,6 +35,22 @@ const meta = {
 export default meta;
 type Story = StoryObj<ConfirmationPage>;
 
+async function returnToTicket(canvas: HTMLElement): Promise<void> {
+	const content = canvas.querySelector<HTMLElement>('.shop-content');
+	if (!content) throw new Error('Missing ticket content');
+	const qr = within(content).getByRole('img', { name: /QR/i });
+	content.scrollTo({ top: 0, behavior: 'instant' });
+	await waitFor(() => expect(content.scrollTop).toBe(0));
+	// Short screens need to scroll past the ticket heading to show the entire code.
+	qr.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+	await waitFor(() => {
+		const bounds = qr.getBoundingClientRect();
+		const viewport = content.getBoundingClientRect();
+		expect(bounds.top).toBeGreaterThanOrEqual(viewport.top - 1);
+		expect(bounds.bottom).toBeLessThanOrEqual(viewport.bottom + 1);
+	});
+}
+
 export const ConfirmedRegistration: Story = {
 	decorators: customerStoryDecorators({ controls: createConfirmedControls }),
 	play: async ({ canvasElement }) => {
@@ -48,11 +64,11 @@ export const ConfirmedRegistration: Story = {
 		expect(information).toHaveTextContent(
 			'Parking is on the west side of the building off of Brighton Blvd.',
 		);
-		expect(getIonButton(canvasElement, /google maps/i)).toHaveProperty(
+		expect(getAction(canvasElement, /google maps/i)).toHaveProperty(
 			'href',
 			'https://www.google.com/maps/dir/?api=1&destination=1812%2035th%20Street%2C%20Denver%2C%20CO%2080216',
 		);
-		expect(getIonButton(canvasElement, /apple maps/i)).toHaveProperty(
+		expect(getAction(canvasElement, /apple maps/i)).toHaveProperty(
 			'href',
 			'https://maps.apple.com/?daddr=1812%2035th%20Street%2C%20Denver%2C%20CO%2080216',
 		);
@@ -65,19 +81,20 @@ export const ConfirmedRegistration: Story = {
 			expect.stringMatching(/^data:image\/svg\+xml/),
 		);
 		for (const name of [/google maps/i, /apple maps/i]) {
-			const link = getIonButton(canvasElement, name);
+			const link = getAction(canvasElement, name);
 			expect(link).toHaveAttribute('target', '_blank');
 			expect(link).toHaveAttribute('rel', 'noopener noreferrer');
 		}
-		const change = getIonButton(
+		const change = getAction(
 			canvasElement,
 			/change.*date|change.*time/i,
 		);
 		await userEvent.click(change);
 		expect(change).toBeEnabled();
 		expect(
-			getIonButton(canvasElement, /cancel registration/i),
+			getAction(canvasElement, /cancel registration/i),
 		).toBeEnabled();
+		await returnToTicket(canvasElement);
 	},
 };
 
@@ -90,24 +107,29 @@ export const ConfirmedRegistrationSpanish: Story = {
 		expect(within(canvasElement).getByRole('img', { name: 'Código QR de registro' })).toBeVisible();
 		const information =
 			canvasElement.querySelector<HTMLElement>('#event-information');
-		const content = canvasElement.querySelector('ion-content');
+		const content = canvasElement.querySelector<HTMLElement>('.shop-content');
 		if (!information || !content)
 			throw new Error('Missing event details or ticket content');
 		await userEvent.click(
-			getIonButton(canvasElement, /información sobre el evento/i),
+			getAction(canvasElement, /información sobre el evento/i),
 		);
 		await waitFor(() => expect(information).toHaveFocus());
 		const heading = within(information).getByRole('heading', {
 			name: 'Información del evento',
 		});
 
-		expect(heading.getBoundingClientRect().top).toBeGreaterThanOrEqual(
-			content.getBoundingClientRect().top - 1,
-		);
-		expect(heading.getBoundingClientRect().bottom).toBeLessThanOrEqual(
-			content.getBoundingClientRect().bottom,
-		);
-		await content.scrollToTop(0);
+		let previousTop: number | undefined;
+		await waitFor(() => {
+			const bounds = heading.getBoundingClientRect();
+			const viewport = content.getBoundingClientRect();
+			expect(bounds.top).toBeGreaterThanOrEqual(viewport.top - 1);
+			expect(bounds.bottom).toBeLessThanOrEqual(viewport.bottom);
+			// Let the native smooth scroll finish before returning to the QR code.
+			const settled = previousTop === bounds.top;
+			previousTop = bounds.top;
+			expect(settled).toBe(true);
+		}, { timeout: 3000 });
+		await returnToTicket(canvasElement);
 		expect(information).toHaveTextContent('1812 35th Street');
 		expect(information).toHaveTextContent('Denver, CO 80216');
 		expect(information).toHaveTextContent(
@@ -116,7 +138,7 @@ export const ConfirmedRegistrationSpanish: Story = {
 		expect(information).toHaveTextContent(
 			'lado oeste del edificio, con acceso desde Brighton Blvd.',
 		);
-		expect(getIonButton(canvasElement, /google maps/i)).toHaveProperty(
+		expect(getAction(canvasElement, /google maps/i)).toHaveProperty(
 			'href',
 			'https://www.google.com/maps/dir/?api=1&destination=1812%2035th%20Street%2C%20Denver%2C%20CO%2080216',
 		);

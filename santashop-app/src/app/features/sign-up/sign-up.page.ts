@@ -1,10 +1,6 @@
-import { ChangeDetectorRef, ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ModalController } from '@santashop/core/ui';
+import { ChangeDetectorRef, ChangeDetectionStrategy, Component, inject, signal, OnInit } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import {
-	ModalController, IonContent, IonGrid, IonRow, IonCol, IonButton, IonIcon, IonLabel, IonCard,
-	IonCardHeader, IonCardTitle, IonCardSubtitle, IonCardContent, IonList, IonItemGroup, IonItemDivider,
-	IonNote, IonText, IonCheckbox, IonSpinner,
-} from '@ionic/angular/standalone';
 import { TranslateService, TranslateModule } from '@ngx-translate/core';
 import {
 	AnalyticsWrapper,
@@ -20,9 +16,6 @@ import { ReactiveFormsModule } from '@angular/forms';
 import { ReferralSelectionModalComponent } from './referral-selection-modal/referral-selection-modal.component';
 import { LanguageToggleComponent } from '../../shared/components/language-toggle/language-toggle.component';
 
-import { addIcons } from 'ionicons';
-import { arrowBackSharp } from 'ionicons/icons';
-
 import { ContactFieldsComponent } from '../../shared/contact-fields.component';
 import { CredentialFieldsComponent } from '../../shared/credential-fields.component';
 
@@ -34,12 +27,11 @@ import { CredentialFieldsComponent } from '../../shared/credential-fields.compon
 	providers: [SignUpPageService],
 	imports: [
 		ContactFieldsComponent, CredentialFieldsComponent, RouterLink, ReactiveFormsModule, TranslateModule,
-		NiceFormErrorPipe, IonContent, IonGrid, IonRow, IonCol, IonButton, IonIcon, IonLabel, IonCard,
-		IonCardHeader, IonCardTitle, IonCardSubtitle, IonCardContent, IonList, IonItemGroup, IonItemDivider,
-		IonNote, IonText, IonCheckbox, IonSpinner, LanguageToggleComponent,
+		NiceFormErrorPipe,
+		LanguageToggleComponent,
 	],
 })
-export class SignUpPage {
+export class SignUpPage implements OnInit {
 	private readonly changeDetectorRef = inject(ChangeDetectorRef);
 	private readonly viewService = inject(SignUpPageService);
 	private readonly dialogs = inject(CustomerDialogs);
@@ -56,11 +48,7 @@ export class SignUpPage {
 		{ initialValue: undefined },
 	);
 
-	constructor() {
-		addIcons({ arrowBackSharp });
-	}
-
-	public ionViewWillEnter(): void {
+	public ngOnInit(): void {
 		this.analytics.logEvent('sign_up_started');
 	}
 

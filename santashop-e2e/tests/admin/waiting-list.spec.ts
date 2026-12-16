@@ -33,11 +33,11 @@ test.describe('owner waiting list tools', () => {
 		).toBeVisible();
 		await page.reload();
 		await expect(
-			settings.locator('ion-toggle[formControlName="joiningEnabled"]'),
-		).toHaveClass(/toggle-checked/);
+			settings.getByRole('switch', { name: 'Allow customers to join the waiting list' }),
+		).toBeChecked();
 		await expect(
-			settings.locator('ion-toggle[formControlName="emailSendingEnabled"]'),
-		).not.toHaveClass(/toggle-checked/);
+			settings.getByRole('switch', { name: /allow waiting.list capacity emails/i }),
+		).not.toBeChecked();
 		await page.goto('/admin/waiting-list');
 		await expect(
 			page.getByText('The waiting list is empty.', { exact: true }),

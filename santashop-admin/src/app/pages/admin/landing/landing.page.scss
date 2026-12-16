@@ -22,7 +22,7 @@
 	color: var(--admin-accent);
 	box-shadow: var(--admin-raised);
 }
-.welcome-symbol ion-icon {
+.welcome-symbol .shop-icon {
 	font-size: 28px;
 }
 .home-intro h1 {
@@ -45,7 +45,7 @@
 	gap: 12px 24px;
 	padding: 0 8px 24px;
 }
-ion-list {
+.shop-list {
 	contain: layout style;
 	display: grid;
 	align-content: start;
@@ -55,7 +55,7 @@ ion-list {
 	min-width: 0;
 	overflow: visible;
 }
-ion-list-header {
+.shop-list-header {
 	grid-column: 1 / -1;
 	min-height: 32px;
 	padding: 0 4px 4px;
@@ -63,40 +63,38 @@ ion-list-header {
 	letter-spacing: 0.1em;
 	text-transform: uppercase;
 }
-ion-item {
-	--min-height: 56px;
+.shop-item {
+	--min-height: 58px;
 	--border-radius: 10px;
-	--border-width: 0;
-	--inner-border-width: 0;
 	--padding-start: 18px;
 	--background: var(--admin-surface);
-	--color: var(--ion-text-color);
+	--color: var(--shop-text-color);
 	border: 1px solid var(--admin-edge);
 	border-radius: 10px;
 	box-shadow: var(--admin-raised-small);
 	font-size: 0.9375rem;
 	transition: box-shadow 160ms ease;
 }
-ion-item:not(.item-disabled):active {
+.shop-item:not(:disabled):active {
 	box-shadow: var(--admin-inset);
 }
-ion-item::part(detail-icon) {
+.shop-item::after {
 	color: var(--admin-muted);
 	opacity: 1;
 	font-size: 16px;
 }
-ion-item ion-icon[slot='start'] {
+.shop-item .shop-icon[data-slot='start'] {
 	color: var(--admin-muted);
 	font-size: 22px;
 	margin-inline-end: 16px;
 }
-.daily-tasks ion-item {
-	--min-height: 48px;
+.daily-tasks .shop-item {
+	--min-height: 50px;
 	font-weight: 600;
 }
 #checkInNav,
 #searchNav {
-	--min-height: 72px;
+	--min-height: 74px;
 	font-size: 1.0625rem;
 	box-shadow: var(--admin-raised);
 }
@@ -104,8 +102,8 @@ ion-item ion-icon[slot='start'] {
 	--color: var(--admin-accent);
 	border-color: var(--admin-accent);
 }
-#checkInNav ion-icon[slot='start'],
-#searchNav ion-icon[slot='start'] {
+#checkInNav .shop-icon[data-slot='start'],
+#searchNav .shop-icon[data-slot='start'] {
 	padding: 8px;
 	border-radius: 10px;
 	box-shadow: var(--admin-inset);
@@ -142,15 +140,15 @@ ion-item ion-icon[slot='start'] {
 		height: 64px;
 		border-radius: 12px;
 	}
-	.welcome-symbol ion-icon {
+	.welcome-symbol .shop-icon {
 		font-size: 28px;
 	}
 	#checkInNav,
 	#searchNav {
-		--min-height: 68px;
+		--min-height: 70px;
 	}
 }
 
-:host ion-list {
+:host .shop-list {
 	background: transparent;
 }

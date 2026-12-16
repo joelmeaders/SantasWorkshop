@@ -1,9 +1,7 @@
 import {
-	moduleMetadata,
 	type Meta,
 	type StoryObj,
 } from '@storybook/angular-vite';
-import { IonModal } from '@ionic/angular/standalone';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { customerStoryDecorators } from '../../../../../../.storybook/registration/customer-story.helpers';
 import { ReferralSelectionModalComponent } from './referral-selection-modal.component';
@@ -27,15 +25,18 @@ export default meta;
 type Story = StoryObj<ReferralSelectionModalComponent>;
 
 export const ScrollToLastOption: Story = {
-	decorators: [moduleMetadata({ imports: [IonModal] })],
 	render: () => ({
-		template:
-			'<button type="button" id="open-sheet">Open sheet</button><ion-modal trigger="open-sheet" [animated]="false" aria-label="How did you hear about us?"><ng-template><app-referral-selection-modal class="ion-page" /></ng-template></ion-modal>',
+		template: `
+			<button type="button" (click)="sheet.showModal()">Open sheet</button>
+			<dialog #sheet class="shop-modal" aria-label="How did you hear about us?">
+				<app-referral-selection-modal class="shop-page" />
+			</dialog>
+		`,
 	}),
 	play: async ({ canvasElement }) => {
 		const modal = canvasElement.querySelector(
-			'ion-modal',
-		) as HTMLIonModalElement;
+			'dialog.shop-modal',
+		) as HTMLDialogElement;
 		await userEvent.click(
 			within(canvasElement).getByRole('button', { name: 'Open sheet' }),
 		);
@@ -46,12 +47,12 @@ export const ScrollToLastOption: Story = {
 			).toBeGreaterThan(10),
 		);
 		const content = modal.querySelector(
-			'ion-content',
-		) as HTMLIonContentElement;
+			'.shop-content',
+		) as HTMLElement;
 		await waitFor(() =>
 			expect(content.getBoundingClientRect().height).toBeGreaterThan(200),
 		);
-		await content.scrollToBottom(0);
+		content.scrollTo(0, content.scrollHeight);
 		const options =
 			modal.querySelectorAll<HTMLButtonElement>('.referral-option');
 		const last = options[options.length - 1];
@@ -67,7 +68,7 @@ export const ScrollToLastOption: Story = {
 		await userEvent.click(
 			modal.querySelector('#resetReferralButton') as HTMLElement,
 		);
-		await content.scrollToBottom(0);
+		content.scrollTo(0, content.scrollHeight);
 	},
 };
 

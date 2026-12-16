@@ -1,6 +1,6 @@
+import { AlertController } from '@santashop/core/ui';
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, input, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
-import { AlertController, IonButton, IonNote } from '@ionic/angular/standalone';
 import {
 	SHOPPER_ACCESS_REASONS, isShopperAccessReason, type AdminShopperAccessStatus, type SetShopperAccessRequest,
 } from '@santashop/models';
@@ -13,7 +13,7 @@ import { AdminCallables } from '../../../../shared/services/admin-callables';
 
 @Component({
 	selector: 'admin-shopper-access-panel',
-	imports: [AdminDatePipe, AdminTextPipe, IonButton, IonNote],
+	imports: [AdminDatePipe, AdminTextPipe],
 	templateUrl: './shopper-access-panel.component.html',
 	styleUrl: './shopper-access-panel.component.scss',
 	changeDetection: ChangeDetectionStrategy.OnPush,
@@ -106,7 +106,7 @@ export class ShopperAccessPanelComponent extends AdminCallables {
 			],
 		}));
 		if (!this.canManageCurrentShopper(uid)) {
-			alert.remove();
+			await alert.dismiss();
 			return undefined;
 		}
 		await alert.present();

@@ -5,7 +5,7 @@
 	min-height: 0;
 }
 
-ion-content {
+.shop-content {
 	--padding-bottom: 1rem;
 	--padding-end: 1rem;
 	--padding-start: 1rem;
@@ -20,7 +20,7 @@ ion-content {
 	padding: 0.5rem 0.75rem;
 }
 
-ion-searchbar {
+.shop-searchbar {
 	--background: #fff;
 	--border-radius: var(--santa-radius-md);
 	--box-shadow: var(--santa-shadow-sm);
@@ -28,7 +28,7 @@ ion-searchbar {
 }
 
 .referral-group,
-ion-list {
+.shop-list {
 	background: rgba(255, 255, 255, 0.9);
 	border: 1px solid var(--santa-line);
 	border-radius: var(--santa-radius-md);
@@ -76,12 +76,12 @@ ion-list {
 }
 
 .referral-option:focus-visible {
-	outline: 3px solid var(--ion-color-primary);
+	outline: 3px solid var(--shop-color-primary);
 	outline-offset: -3px;
 }
 
 .referral-option-chevron {
-	color: var(--ion-color-medium);
+	color: var(--shop-color-medium);
 	font-size: 1.5rem;
 	line-height: 1;
 }
@@ -107,12 +107,12 @@ ion-list {
 }
 
 @media (max-width: 480px) {
-	ion-content {
+	.shop-content {
 		--padding-end: 0.75rem;
 		--padding-start: 0.75rem;
 	}
 
-	.buttons ion-button {
+	.buttons .shop-button {
 		flex: 1 1 auto;
 	}
 }

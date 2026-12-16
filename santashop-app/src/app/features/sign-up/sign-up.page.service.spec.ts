@@ -1,8 +1,8 @@
+import { AlertController, LoadingController } from '@santashop/core/ui';
 import { deferred } from '../../../../../test-helpers/vitest';
 import * as fc from 'fast-check';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
-import { AlertController, LoadingController } from '@ionic/angular/standalone';
 import { TranslateService, provideTranslateService } from '@ngx-translate/core';
 import {
 	AuthService,

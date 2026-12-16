@@ -18,7 +18,7 @@ export const defaultTestChild = (
 });
 
 const childForm = (page: Page): Locator =>
-	page.locator('ion-modal form');
+	page.locator('dialog.shop-modal[open] form');
 
 export const addChildViaUi = async (
 	page: Page,
@@ -28,35 +28,35 @@ export const addChildViaUi = async (
 	await page.locator('app-children-card [data-open-add-child]').click();
 	const form = childForm(page);
 	await expect(form).toBeVisible({ timeout: 15000 });
-	await fillIonicInput(
-		form.locator('ion-input[formControlName="firstName"]'),
+	await fillInput(
+		form.locator('input[formControlName="firstName"]'),
 		child.firstName,
 	);
-	await fillIonicInput(
-		form.locator('ion-input[formControlName="lastName"]'),
+	await fillInput(
+		form.locator('input[formControlName="lastName"]'),
 		child.lastName,
 	);
-	await setBirthDate(
-		form.locator('ion-input[formControlName="dateOfBirth"]'),
+	await fillInput(
+		form.locator('input[formControlName="dateOfBirth"]'),
 		child.dateOfBirth,
 	);
 
 	if (child.toyType === 'infants') {
-		await expect(form.locator('ion-radio-group')).toHaveCount(0);
+		await expect(form.locator('.shop-radio-group')).toHaveCount(0);
 	} else {
-		const toyType = form.locator(`ion-radio[value="${child.toyType}"]`);
+		const toyType = form.locator(`.shop-radio[value="${child.toyType}"]`);
 		await expect(toyType).toBeVisible({ timeout: 10000 });
 		await toyType.click();
 	}
 
-	const saveButton = form.locator('ion-button[type="submit"]');
-	await expect(saveButton).not.toHaveClass(/button-disabled/, {
+	const saveButton = form.locator('button[type="submit"]');
+	await expect(saveButton).toBeEnabled({
 		timeout: 15000,
 	});
 	await saveButton.click();
-	const anotherChildAlert = page.locator('ion-alert');
+	const anotherChildAlert = page.locator('shop-alert > dialog[open]');
 	await expect(anotherChildAlert).toBeVisible({ timeout: 10000 });
-	await anotherChildAlert.locator('button.alert-button-role-cancel').click();
+	await anotherChildAlert.locator('button[data-role="cancel"]').click();
 	await expect(anotherChildAlert).toBeHidden({ timeout: 10000 });
 	await expect(
 		page.getByText(`${child.firstName} ${child.lastName}`, { exact: true }),
@@ -69,20 +69,20 @@ export const editChildFirstNameViaUi = async (
 	newFirstName: string,
 ): Promise<void> => {
 	const childRow = page
-		.locator('app-children-card ion-item')
+		.locator('app-children-card .shop-item')
 		.filter({ hasText: currentName })
 		.first();
 	await expect(childRow).toBeVisible({ timeout: 10000 });
 	await childRow.click();
 	const form = childForm(page);
-	await expect(form.locator('ion-input[formControlName="firstName"] input')).toBeVisible({
+	await expect(form.locator('input[formControlName="firstName"]')).toBeVisible({
 		timeout: 15000,
 	});
-	await fillIonicInput(
-		form.locator('ion-input[formControlName="firstName"]'),
+	await fillInput(
+		form.locator('input[formControlName="firstName"]'),
 		newFirstName,
 	);
-	await form.locator('ion-button[type="submit"]').click();
+	await form.locator('button[type="submit"]').click();
 	await expect(
 		page.getByText(`${newFirstName} ${currentName.split(' ').slice(1).join(' ')}`, {
 			exact: true,
@@ -95,7 +95,7 @@ export const removeChildViaUi = async (
 	childName: string,
 ): Promise<void> => {
 	const childRow = page
-		.locator('app-children-card ion-item')
+		.locator('app-children-card .shop-item')
 		.filter({ hasText: childName })
 		.first();
 	await expect(childRow).toBeVisible({ timeout: 10000 });
@@ -103,10 +103,10 @@ export const removeChildViaUi = async (
 	const form = childForm(page);
 	await expect(form).toBeVisible({ timeout: 15000 });
 	await form.locator('[data-delete-child]').click();
-	const alert = page.locator('ion-alert');
+	const alert = page.locator('shop-alert > dialog[open]');
 	if (await alert.count()) {
 		await expect(alert).toBeVisible({ timeout: 10000 });
-		await alert.locator('button.alert-button-role-destructive').click();
+		await alert.locator('button[data-role="destructive"]').click();
 	}
 	await expect(childRow).toHaveCount(0, { timeout: 15000 });
 };
@@ -127,14 +127,14 @@ export const selectAppointmentViaUi = async (
 		explicitSlot,
 		`Expected appointment "${slotId}" to be available.`,
 	).toHaveCount(1, { timeout: 15000 });
-	const dateAccordion = explicitSlot.locator('xpath=ancestor::ion-accordion');
-	await dateAccordion.locator('ion-item[slot="header"]').click();
+	const dateAccordion = explicitSlot.locator('xpath=ancestor::details');
+	await dateAccordion.locator('summary').click();
 	await expect(explicitSlot).toBeVisible({ timeout: 15000 });
 	await explicitSlot.click();
 
-	await expect(schedule.locator('ion-badge')).toBeVisible({ timeout: 15000 });
+	await expect(schedule.locator('.shop-badge')).toBeVisible({ timeout: 15000 });
 	await page.reload();
-	await expect(page.locator('app-schedule-card ion-badge')).toBeVisible({
+	await expect(page.locator('app-schedule-card .shop-badge')).toBeVisible({
 		timeout: 15000,
 	});
 };
@@ -154,7 +154,7 @@ export const submitRegistrationViaUi = async (page: Page): Promise<void> => {
 	}
 
 	const submitButton = page.locator('#completeRegistrationButton');
-	await expect(submitButton).not.toHaveClass(/button-disabled/, {
+	await expect(submitButton).toBeEnabled({
 		timeout: 15000,
 	});
 	await submitButton.click();
@@ -166,32 +166,12 @@ export const submitRegistrationViaUi = async (page: Page): Promise<void> => {
 	});
 };
 
-const fillIonicInput = async (
-	host: Locator,
+export const fillInput = async (
+	input: Locator,
 	value: string,
 ): Promise<void> => {
-	const input = host.locator('input').first();
 	await expect(input).toBeVisible({ timeout: 15000 });
 	await input.fill(value);
 	await expect(input).toHaveValue(value, { timeout: 10000 });
-	await input.blur();
-};
-
-export const setBirthDate = async (
-	host: Locator,
-	value: string,
-): Promise<void> => {
-	const input = host.locator('input').first();
-	await expect(input).toBeVisible({ timeout: 15000 });
-	await input.fill(value);
-	await expect(input).toHaveValue(value, { timeout: 10000 });
-	await host.evaluate((element, dateOfBirth) => {
-		element.dispatchEvent(
-			new CustomEvent('ionChange', {
-				bubbles: true,
-				detail: { value: dateOfBirth },
-			}),
-		);
-	}, value);
 	await input.blur();
 };

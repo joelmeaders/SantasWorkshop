@@ -71,7 +71,7 @@ describe('ScanRiskDetailPage', () => {
 			component.refresh();
 			expect(component.state()).toEqual({ status: 'error' });
 			vi.clearAllMocks();
-			component.ionViewWillEnter();
+			component.refresh();
 			expect(checkIn).toHaveBeenCalledExactlyOnceWith('customer-1');
 			expect(attempts).toHaveBeenCalledExactlyOnceWith(
 				2026,

@@ -1,8 +1,8 @@
+import { AlertController, LoadingController } from '@santashop/core/ui';
 import * as fc from 'fast-check';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { ErrorHandlerService } from './error-handler.service';
-import { AlertController, LoadingController } from '@ionic/angular/standalone';
 import { AnalyticsWrapper } from './_analytics-wrapper';
 
 describe('ErrorHandlerService', () => {
@@ -64,6 +64,7 @@ describe('ErrorHandlerService', () => {
 						error.code,
 						error.message,
 					);
+					expect(create).toHaveBeenCalledTimes(show ? 1 : 0);
 					expect(present).toHaveBeenCalledTimes(show ? 1 : 0);
 					if (show) {
 						expect(create).toHaveBeenCalledExactlyOnceWith(

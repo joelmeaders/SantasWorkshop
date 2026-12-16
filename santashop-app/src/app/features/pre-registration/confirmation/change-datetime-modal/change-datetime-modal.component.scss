@@ -1,21 +1,27 @@
-ion-card {
+.shop-card {
 	margin: 1rem;
 }
 
-ion-list-header {
+.shop-card h2,
+.appointment-options .shop-label h2 {
+	font: 400 1rem/1.5 'Lora', Georgia, serif;
+	margin: 0;
+}
+
+.shop-list-header {
 	padding-top: 1rem;
 }
 
 .appointment-options {
 	padding-block: 8px;
-	background: var(--ion-item-background, var(--ion-background-color, #fff));
+	background: var(--shop-item-background, var(--shop-background-color, #fff));
 }
 
 .appointment-message {
 	margin: 1rem;
 	line-height: 1.5;
 
-	ion-button {
+	.shop-button {
 		max-width: 100%;
 		white-space: normal;
 	}

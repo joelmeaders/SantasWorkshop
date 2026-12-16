@@ -66,7 +66,7 @@ const meta = {
 	component: RegistrationReviewPageComponent,
 	decorators: [
 		...adminStoryDecorators(),
-		// Ionic locks document scrolling; the live route supplies an ion-content scroller.
+		// Match the scroll container supplied by the live route.
 		componentWrapperDecorator(
 			(story) =>
 				`<div data-review-preview-scroll style="block-size: 100dvh; overflow: auto; padding: 1rem">${story}</div>`,

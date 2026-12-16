@@ -27,7 +27,6 @@ $RECYCLE.BIN/
 /coverage-storybook
 
 **/.idea
-**/.ionic
 **/.sass-cache
 **/.sourcemaps
 **/.versions

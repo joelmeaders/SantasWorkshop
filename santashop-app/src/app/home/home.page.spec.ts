@@ -1,3 +1,4 @@
+import { LoadingController } from '@santashop/core/ui';
 import * as fc from 'fast-check';
 
 import { beforeEach, describe, expect, it, type Mocked, vi } from 'vitest';
@@ -12,14 +13,8 @@ import {
 } from '../../test-helpers';
 
 import { HomePage } from './home.page';
-import { LoadingController } from '@ionic/angular/standalone';
-import {
-	AnalyticsWrapper,
-	AppStateService,
-	ErrorHandlerService,
-} from '@santashop/core/customer';
+import { AnalyticsWrapper, AppStateService, AuthService, ErrorHandlerService } from '@santashop/core/customer';
 import { BehaviorSubject } from 'rxjs';
-import { AuthService } from '@santashop/core/customer';
 
 describe('HomePage', () => {
 	let component: HomePage;

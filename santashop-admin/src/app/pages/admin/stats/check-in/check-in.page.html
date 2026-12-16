@@ -1,147 +1,151 @@
 <admin-header title="{{ 'Check-In Stats' | adminText }}" />
 
-<ion-content
-	><div class="report-workspace">
-		<admin-report-actions class="page-actions" [schedule]="schedule" [year]="year" [margin]="true"
-			(selected)="selectYear($event)" (refresh)="refresh()" />
+<main class="shop-content">
+	<div class="report-workspace">
+		<admin-report-actions
+			class="page-actions"
+			[schedule]="schedule"
+			[year]="year"
+			[margin]="true"
+			(selected)="selectYear($event)"
+			(refresh)="refresh()" />
 
-		<ion-grid>
-			@let currentState = checkInState(); @if (!currentState ||
-			currentState.status === 'loading') {
-			<ion-row
-				data-checkin-stats-loading
-				role="status"
-				aria-live="polite"
-			>
-				<ion-col class="ion-text-center ion-padding">
-					<ion-spinner name="crescent" aria-hidden="true" />
-					<p>{{ 'Loading check-in statistics…' | adminText }}</p>
-				</ion-col>
-			</ion-row>
+		<div class="shop-grid">
+			@let currentState = checkInState();
+			@if (!currentState || currentState.status === 'loading') {
+				<div class="shop-row" data-checkin-stats-loading role="status" aria-live="polite">
+					<div class="shop-col shop-text-center shop-padding">
+						<span class="shop-spinner" aria-hidden="true"></span>
+						<p>{{ 'Loading check-in statistics…' | adminText }}</p>
+					</div>
+				</div>
 			} @else if (currentState.status === 'empty') {
-			<ion-row>
-				<ion-col class="ion-text-center">
-					<ion-title>
-						{{ 'No check-ins have been recorded for this year.' |
-						adminText }}
-					</ion-title>
-					<p>
-						{{ 'Refresh to load the latest check-in statistics.' |
-						adminText }}
-					</p>
-				</ion-col>
-			</ion-row>
+				<div class="shop-row">
+					<div class="shop-col shop-text-center">
+						<span class="shop-title">
+							{{ 'No check-ins have been recorded for this year.' | adminText }}
+						</span>
+						<p>
+							{{ 'Refresh to load the latest check-in statistics.' | adminText }}
+						</p>
+					</div>
+				</div>
 			} @else if (currentState.status === 'error') {
-			<ion-row role="alert">
-				<ion-col class="ion-text-center">
-					<ion-title>
-						{{ 'Check-in statistics could not be loaded.' |
-						adminText }}
-					</ion-title>
-					<ion-button fill="outline" (click)="refresh()">
-						<ion-icon
-							name="refresh-sharp"
-							slot="start"
-							aria-hidden="true"
-						/>
-						{{ 'Try Again' | adminText }}
-					</ion-button>
-				</ion-col>
-			</ion-row>
+				<div class="shop-row" role="alert">
+					<div class="shop-col shop-text-center">
+						<span class="shop-title">
+							{{ 'Check-in statistics could not be loaded.' | adminText }}
+						</span>
+						<button class="shop-button" type="button" data-fill="outline" (click)="refresh()">
+							<svg class="shop-icon" data-slot="start" aria-hidden="true" focusable="false">
+								<use href="assets/icons.svg#refresh-sharp" />
+							</svg>
+							{{ 'Try Again' | adminText }}
+						</button>
+					</div>
+				</div>
 			} @else if (currentState.status === 'ready') {
-			<ion-row>
-				<ion-col size="12" class="ion-text-center">
-					<admin-report-freshness
-						label="{{ 'Check-in counts' | adminText }}"
-						[calculatedAt]="checkinLastUpdated()"
-						[currentSeason]="year === programYear"
-						[maxAgeHours]="24"
-					/>
-				</ion-col>
-			</ion-row>
-			<ion-row class="ion-justify-content-center">
-				@for (count of counts; track count.label) {
-					<ion-col sizeXs="6" sizeSm="4" [sizeMd]="count.note ? '2' : '3'" sizeLg="2" sizeXl="2">
-						<div class="count-container">
-							<h1>{{ count.value() | adminText }}</h1>
-							<h2>{{ count.label | adminText }}</h2>
-							@if (count.note) {
-								<p>{{ count.note | adminText }}</p>
-							}
+				<div class="shop-row">
+					<div data-xs="12" class="shop-col shop-text-center">
+						<admin-report-freshness
+							label="{{ 'Check-in counts' | adminText }}"
+							[calculatedAt]="checkinLastUpdated()"
+							[currentSeason]="year === programYear"
+							[maxAgeHours]="24" />
+					</div>
+				</div>
+				<div class="shop-row shop-justify-content-center">
+					@for (count of counts; track count.label) {
+						<div
+							class="shop-col"
+							data-xs="6"
+							data-sm="4"
+							[style.--md]="count.note ? '2' : '3'"
+							data-lg="2"
+							data-xl="2">
+							<div class="count-container">
+								<h1>{{ count.value() | adminText }}</h1>
+								<h2>{{ count.label | adminText }}</h2>
+								@if (count.note) {
+									<p>{{ count.note | adminText }}</p>
+								}
+							</div>
 						</div>
-					</ion-col>
-				}
-			</ion-row>
-
-			@let slots = checkInsByDayHour();
-			<ion-row>
-				<ion-col size="12">
-					<ion-toolbar color="none">
-						<h2 slot="start" class="ion-text-left">
-							{{ (graphView() === 'customerCount' ? 'Shopper
-							Check-Ins' : 'Children' ) | adminText }}
-						</h2>
-						<div slot="end">
-							<ion-button (click)="switchView()">
-								<ion-icon
-									name="refresh-sharp"
-									slot="start"
-									aria-hidden="true"
-								/>
-								{{ viewButtonText() | adminText }}
-							</ion-button>
-						</div>
-					</ion-toolbar>
-				</ion-col>
-				@for (slot of slots; track slot.datasets[0].label) { @if
-				(slot.datasets[0].data) {
-				<ion-col sizeXs="12" sizeSm="12" sizeMd="6" sizeLg="6">
-					<ion-toolbar color="none" class="ion-padding-horizontal">
-						<h3 slot="start">{{ slot.datasets[0].label }}</h3>
-						<ion-text slot="end">
-							{{ 'Total: {{v0}}' | adminText: {v0:
-							(addValues(slot.datasets[0].data))} }}
-						</ion-text>
-					</ion-toolbar>
-					<admin-report-chart [heading]="graphView() === 'customerCount' ? 'Shopper Check-Ins' : 'Children'"
-						kind="check-ins" [data]="slot" />
-				</ion-col>
-				} }
-			</ion-row>
-			}
-			<ion-row>
-				<ion-col size="12">
-					<admin-check-in-timing
-						[year]="year === programYear ? programYear : null"
-					/>
-				</ion-col>
-			</ion-row>
-			@if (currentState.status === 'ready') {
-			<ion-row>
-				<ion-col size="12">
-					<h2>{{ 'Report details' | adminText }}</h2>
-					@if (hasLegacyDateBuckets()) {
-					<p>
-						{{ 'Older reports use December when no month was saved.'
-						| adminText }}
-					</p>
 					}
-					<admin-report-table
-						caption="Attendance by hour"
-						[columns]="attendanceColumns"
-						[rows]="attendanceRows()"
-						[totals]="attendanceTotals()"
-						[filename]="'attendance-by-hour-' + year"
-						[exportContext]="exportContext()"
-					/>
-					<p>
-						{{ 'The adjusted changes summary shows the positive
-						difference between recorded changes and on-site
-						registrations.' | adminText }}
-					</p>
-				</ion-col>
-			</ion-row>
+				</div>
+
+				@let slots = checkInsByDayHour();
+				<div class="shop-row">
+					<div class="shop-col" data-xs="12">
+						<div class="shop-toolbar">
+							<h2 slot="start" class="shop-text-left">
+								{{
+									(graphView() === 'customerCount'
+										? 'Shopper
+							Check-Ins'
+										: 'Children'
+									) | adminText
+								}}
+							</h2>
+							<div slot="end">
+								<button class="shop-button" type="button" (click)="switchView()">
+									<svg class="shop-icon" data-slot="start" aria-hidden="true" focusable="false">
+										<use href="assets/icons.svg#refresh-sharp" />
+									</svg>
+									{{ viewButtonText() | adminText }}
+								</button>
+							</div>
+						</div>
+					</div>
+					@for (slot of slots; track slot.datasets[0].label) {
+						@if (slot.datasets[0].data) {
+							<div class="shop-col" data-xs="12" data-sm="12" data-md="6" data-lg="6">
+								<div class="shop-toolbar shop-padding-horizontal">
+									<h3 slot="start">{{ slot.datasets[0].label }}</h3>
+									<span class="shop-text" data-slot="end">
+										{{ 'Total: {{v0}}' | adminText: { v0: addValues(slot.datasets[0].data) } }}
+									</span>
+								</div>
+								<admin-report-chart
+									[heading]="graphView() === 'customerCount' ? 'Shopper Check-Ins' : 'Children'"
+									kind="check-ins"
+									[data]="slot" />
+							</div>
+						}
+					}
+				</div>
 			}
-		</ion-grid>
-	</div></ion-content
->
+			<div class="shop-row">
+				<div class="shop-col" data-xs="12">
+					<admin-check-in-timing [year]="year === programYear ? programYear : null" />
+				</div>
+			</div>
+			@if (currentState.status === 'ready') {
+				<div class="shop-row">
+					<div class="shop-col" data-xs="12">
+						<h2>{{ 'Report details' | adminText }}</h2>
+						@if (hasLegacyDateBuckets()) {
+							<p>
+								{{ 'Older reports use December when no month was saved.' | adminText }}
+							</p>
+						}
+						<admin-report-table
+							caption="Attendance by hour"
+							[columns]="attendanceColumns"
+							[rows]="attendanceRows()"
+							[totals]="attendanceTotals()"
+							[filename]="'attendance-by-hour-' + year"
+							[exportContext]="exportContext()" />
+						<p>
+							{{
+								'The adjusted changes summary shows the positive
+						difference between recorded changes and on-site
+						registrations.' | adminText
+							}}
+						</p>
+					</div>
+				</div>
+			}
+		</div>
+	</div>
+</main>

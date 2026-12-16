@@ -1,6 +1,6 @@
 <admin-header title="{{ 'Owner Operations' | adminText }}" />
 
-<ion-content>
+<main class="shop-content">
 	<div class="limited-container owner-operations">
 		<div>
 			<p class="eyebrow">{{ 'Project owner only' | adminText }}</p>
@@ -15,129 +15,101 @@
 			</p>
 		</div>
 
-		<ion-card>
-			<ion-card-header>
-				<ion-card-title>
+		<div class="shop-card">
+			<div class="shop-card-header">
+				<h2 class="shop-card-title">
 					{{ 'Choose an operation' | adminText }}
-				</ion-card-title>
-			</ion-card-header>
-			<ion-card-content>
+				</h2>
+			</div>
+			<div class="shop-card-content">
 				<form [formGroup]="form">
-					<ion-item>
-						<ion-select
+					<div class="shop-item">
+						<shop-select
+							ngDefaultControl
 							okText="{{ 'OK' | adminText }}"
 							cancelText="{{ 'Cancel' | adminText }}"
-							label="{{ 'Operation' | adminText }}"
-							labelPlacement="stacked"
+							coreLabel="{{ 'Operation' | adminText }}"
 							formControlName="operation"
-							(ionChange)="onOperationChange()"
-						>
+							(choice)="onOperationChange()">
 							@for (option of options; track option.value) {
-								<ion-select-option [value]="option.value">
+								<shop-option [coreValue]="option.value">
 									{{ option.label | adminText }}
-								</ion-select-option>
+								</shop-option>
 							}
-						</ion-select>
-					</ion-item>
+						</shop-select>
+					</div>
 
 					<p>{{ selectedOption().description | adminText }}</p>
 
 					@if (needsYear(selectedOption().value)) {
-						<ion-item>
-							<ion-input
-								label="{{ 'Program year' | adminText }}"
-								labelPlacement="stacked"
-								type="number"
-								formControlName="programYear"
-							/>
-						</ion-item>
+						<div class="shop-item">
+							<shop-field coreLabel="{{ 'Program year' | adminText }}" layout="stacked">
+								<input type="number" formControlName="programYear" />
+							</shop-field>
+						</div>
 					}
 
-					<ion-button
+					<button
+						class="shop-button"
 						id="ownerOperationPreview"
 						type="button"
-						expand="block"
+						data-expand="block"
 						[disabled]="busy()"
-						(click)="createPreview()"
-					>
+						(click)="createPreview()">
 						{{ 'Preview operation' | adminText }}
-					</ion-button>
+					</button>
 
 					@if (preview(); as currentPreview) {
-						<section
-							class="preview"
-							aria-labelledby="previewHeading"
-						>
+						<section class="preview" aria-labelledby="previewHeading">
 							<h2 id="previewHeading">
 								{{ 'Preview' | adminText }}
 							</h2>
 							<ul>
-								@for (
-									count of currentPreview.counts | keyvalue;
-									track count.key
-								) {
+								@for (count of currentPreview.counts | keyvalue; track count.key) {
 									<li>
 										{{ count.key | adminText }}:
 										{{ count.value | adminText }}
 									</li>
 								}
 							</ul>
-							<ion-note>
+							<span class="shop-note">
 								{{ 'Type:' | adminText }}
-								<code>{{
-									currentPreview.confirmationPhrase
-								}}</code>
-							</ion-note>
-							<ion-item>
-								<ion-input
-									label="{{ 'Account password' | adminText }}"
-									labelPlacement="stacked"
-									type="password"
-									autocomplete="current-password"
-									formControlName="password"
-								/>
-							</ion-item>
-							<ion-item>
-								<ion-input
-									label="{{
-										'Exact confirmation phrase' | adminText
-									}}"
-									labelPlacement="stacked"
-									formControlName="confirmationPhrase"
-								/>
-							</ion-item>
-							<ion-button
+								<code>{{ currentPreview.confirmationPhrase }}</code>
+							</span>
+							<div class="shop-item">
+								<shop-field coreLabel="{{ 'Account password' | adminText }}" layout="stacked">
+									<input type="password" autocomplete="current-password" formControlName="password" />
+								</shop-field>
+							</div>
+							<div class="shop-item">
+								<shop-field coreLabel="{{ 'Exact confirmation phrase' | adminText }}" layout="stacked">
+									<input formControlName="confirmationPhrase" />
+								</shop-field>
+							</div>
+							<button
+								class="shop-button"
 								id="ownerOperationStart"
 								type="button"
-								color="danger"
-								expand="block"
-								[disabled]="
-									busy() || form.invalid || !!operationId()
-								"
-								(click)="start()"
-							>
+								data-color="danger"
+								data-expand="block"
+								[disabled]="busy() || form.invalid || !!operationId()"
+								(click)="start()">
 								{{ 'Start protected operation' | adminText }}
-							</ion-button>
+							</button>
 						</section>
 					}
 				</form>
-			</ion-card-content>
-		</ion-card>
+			</div>
+		</div>
 
 		<div class="status" aria-live="polite" aria-atomic="true">
 			@if (operationId()) {
-				<ion-button
-					type="button"
-					[disabled]="busy()"
-					(click)="refreshStatus()"
-				>
+				<button class="shop-button" type="button" [disabled]="busy()" (click)="refreshStatus()">
 					{{ 'Refresh operation status' | adminText }}
-				</ion-button>
+				</button>
 			}
 			@if (busy()) {
-				<ion-spinner
-					aria-label="{{ 'Operation in progress' | adminText }}"
-				/>
+				<span class="shop-spinner" aria-label="{{ 'Operation in progress' | adminText }}" role="status"></span>
 			}
 			@if (statusMessage()) {
 				<p>{{ statusMessage() | adminText }}</p>
@@ -150,31 +122,29 @@
 		</div>
 
 		@if (operation(); as currentOperation) {
-			<ion-card>
-				<ion-card-header>
-					<ion-card-title>
+			<div class="shop-card">
+				<div class="shop-card-header">
+					<h2 class="shop-card-title">
 						{{ 'Operation status' | adminText }}
-					</ion-card-title>
-				</ion-card-header>
-				<ion-card-content>
+					</h2>
+				</div>
+				<div class="shop-card-content">
 					<p>
-						{{ 'Status: {{v0}}' | adminText: {v0:
-						(currentOperation.status | adminText)} }}
+						{{ 'Status: {{v0}}' | adminText: { v0: (currentOperation.status | adminText) } }}
 					</p>
 					<p>
-						{{ 'Stage: {{v0}}' | adminText: {v0:
-						(stageLabel(currentOperation.stage))} }}
+						{{ 'Stage: {{v0}}' | adminText: { v0: stageLabel(currentOperation.stage) } }}
 					</p>
 					@if (currentOperation.result?.message) {
 						<p>{{ resultMessage(currentOperation) }}</p>
 					}
 					@if (currentOperation.result?.exportAvailable) {
-						<ion-button type="button" (click)="downloadExport()">
+						<button class="shop-button" type="button" (click)="downloadExport()">
 							{{ 'Download private export' | adminText }}
-						</ion-button>
+						</button>
 					}
-				</ion-card-content>
-			</ion-card>
+				</div>
+			</div>
 		}
 	</div>
-</ion-content>
+</main>

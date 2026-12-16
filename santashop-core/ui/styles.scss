@@ -1,0 +1,89 @@
+@use 'layout';
+@use 'controls';
+@use 'dialogs';
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+html { text-size-adjust: 100%; }
+body { font-family: var(--shop-font-family); }
+button, input, select, textarea { font: inherit; color: inherit; }
+button {
+	background: none;
+	border: 0;
+	padding: 0;
+	cursor: pointer;
+}
+button:disabled { cursor: default; }
+img, svg { max-width: 100%; }
+h1, h2, h3, h4, h5, h6 { margin: 20px 0 10px; font-weight: 500; line-height: 1.2; }
+h1 { font-size: 26px; }
+h2 { font-size: 24px; }
+h3 { font-size: 22px; }
+a { color: var(--shop-color-primary); }
+:focus-visible { outline: 3px solid var(--shop-color-primary); outline-offset: 2px; }
+
+:where(.shop-button, .shop-fab-button, .shop-badge, .shop-note, .shop-item, .shop-item-divider, .shop-card) {
+	--tone: initial;
+	--on-tone: initial;
+}
+@each $name in primary, secondary, tertiary, success, warning, danger, dark, medium, light,
+	"white", xmasred {
+	[data-color='#{$name}'] {
+		--tone: var(--shop-color-#{$name});
+		--on-tone: var(--shop-color-#{$name}-contrast);
+	}
+}
+:is(.shop-text, .shop-note, .shop-icon)[data-color] { color: var(--tone); }
+.shop-badge {
+	display: inline-block;
+	border-radius: 4px;
+	padding: 3px 8px;
+	font: 700 13px/1 var(--shop-font-family);
+	background: var(--tone, var(--shop-color-primary));
+	color: var(--on-tone, var(--shop-color-primary-contrast));
+}
+.shop-note { font-size: .875rem; color: var(--shop-color-medium); }
+.shop-icon {
+	display: inline-block;
+	flex: none;
+	fill: currentColor;
+	width: 1em;
+	height: 1em;
+	box-sizing: content-box;
+	vertical-align: middle;
+}
+.shop-icon[data-size='large'] { font-size: 32px; }
+.shop-spinner {
+	display: inline-block;
+	width: 28px;
+	height: 28px;
+	flex: none;
+	color: inherit;
+	border: 3px solid;
+	border-right-color: transparent;
+	border-radius: 50%;
+	animation: spin .8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+	*, *::before, *::after {
+		scroll-behavior: auto !important;
+		animation-duration: .01ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: .01ms !important;
+	}
+}
+@media (forced-colors: active) {
+	.shop-button, .shop-toggle, .shop-badge, .shop-tab-button, shop-field, shop-select {
+		border: 1px solid ButtonText;
+	}
+	.shop-toggle::before, .shop-toggle:checked::before { background: ButtonText; }
+	.shop-icon { color: CanvasText !important; }
+	.select-trigger::after {
+		forced-color-adjust: none;
+		border-color: ButtonText transparent transparent;
+		opacity: 1;
+	}
+	.shop-tab-button.tab-selected { border: 2px solid Highlight; }
+}

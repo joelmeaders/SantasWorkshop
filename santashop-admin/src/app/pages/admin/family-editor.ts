@@ -1,5 +1,5 @@
+import { AlertController, ModalController } from '@santashop/core/ui';
 import { DestroyRef, inject, signal } from '@angular/core';
-import { AlertController, ModalController } from '@ionic/angular/standalone';
 import type { Child } from '@santashop/models';
 
 export abstract class FamilyEditor {
@@ -23,7 +23,6 @@ export abstract class FamilyEditor {
 		if (!this.saving()) this.updateChildren((children) => [...children, child]);
 	}
 
-	// Ionic caches pages. Returning to the same page starts a different family's session.
 	protected clearFamily(): void {
 		this.revision++;
 		this.saving.set(false);

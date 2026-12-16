@@ -1,11 +1,6 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { AlertController, LoadingController, ModalController } from '@santashop/core/ui';
+import { ChangeDetectionStrategy, Component, inject, OnInit } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import {
-	AlertController, LoadingController, ModalController, IonContent, IonList, IonItem, IonLabel,
-	IonButton, IonButtons, IonIcon, IonBadge, IonNote, IonFab, IonFabButton,
-} from '@ionic/angular/standalone';
-import { addIcons } from 'ionicons';
-import { add, createOutline, keyOutline, trashOutline } from 'ionicons/icons';
 import { AuthService } from '@santashop/core/admin/firestore';
 import { STAFF_PASSWORD_MIN_LENGTH, type CreateStaffUser, type StaffAccount, type StaffRole, type UpdateStaffUser } from '@santashop/models';
 import { HeaderComponent } from '../../../shared/components/header/header.component';
@@ -21,11 +16,10 @@ import { UserEditorComponent, staffRoleLabels } from './user-editor.component';
 	styleUrls: ['./users.page.scss'],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	imports: [
-		AdminTextPipe, HeaderComponent, IonContent, IonList, IonItem, IonLabel, IonButton,
-		IonButtons, IonIcon, IonBadge, IonNote, IonFab, IonFabButton,
+		AdminTextPipe, HeaderComponent,
 	],
 })
-export class UsersPage {
+export class UsersPage implements OnInit {
 	private readonly language = inject(AdminLanguageService);
 	private readonly staff = inject(StaffService);
 	private readonly modal = inject(ModalController);
@@ -42,15 +36,11 @@ export class UsersPage {
 		{ label: 'Delete user', icon: 'trash-outline', color: 'danger', run: (user: StaffAccount): Promise<void> => this.deleteUser(user) },
 	];
 
-	constructor() {
-		addIcons({ add, createOutline, keyOutline, trashOutline });
-	}
-
 	public refresh(): void {
 		this.staff.refresh();
 	}
 
-	public ionViewWillEnter(): void {
+	public ngOnInit(): void {
 		this.refresh();
 	}
 

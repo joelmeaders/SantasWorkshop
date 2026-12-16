@@ -1,15 +1,9 @@
+import { FieldDirective, SelectDirective, OptionDirective } from '@santashop/core/ui';
 import { NgTemplateOutlet } from '@angular/common';
-import { inject, signal, type Signal } from '@angular/core';
+import { Directive, inject, signal, type Signal, OnDestroy } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule, UntypedFormGroup, Validators } from '@angular/forms';
-import {
-	IonButton, IonCheckbox, IonContent, IonIcon,
-	IonInput, IonItem, IonItemDivider, IonLabel, IonListHeader, IonNote,
-	IonSelect, IonSelectOption, IonText,
-} from '@ionic/angular/standalone';
 import type { Child, DateTimeSlot } from '@santashop/models';
-import { addIcons } from 'ionicons';
-import { checkmarkCircle, searchOutline } from 'ionicons/icons';
 import { FireRepoLite, PROGRAM_YEAR, watchAppointmentSlots } from '@santashop/core/admin/firestore';
 import { FamilyEditor } from './family-editor';
 import { HeaderComponent } from '../../shared/components/header/header.component';
@@ -21,11 +15,12 @@ import { AdminTextPipe } from '../../shared/preferences/admin-text.pipe';
 
 export const registrationImports = [
 	AdminTextPipe, AdminDatePipe, HeaderComponent, ReactiveFormsModule, ManageChildrenComponent,
-	NgTemplateOutlet, IonButton, IonCheckbox, IonContent, IonIcon, IonInput, IonItem, IonItemDivider,
-	IonLabel, IonListHeader, IonNote, IonSelect, IonSelectOption, IonText,
+	NgTemplateOutlet, FieldDirective,
+	SelectDirective, OptionDirective,
 ];
 
-export abstract class StaffRegistration extends FamilyEditor {
+@Directive()
+export abstract class StaffRegistration extends FamilyEditor implements OnDestroy {
 	public readonly children = signal<Child[]>([]);
 	public readonly form: UntypedFormGroup;
 	public readonly availableSlots: Signal<DateTimeSlot[] | undefined>;
@@ -41,9 +36,11 @@ export abstract class StaffRegistration extends FamilyEditor {
 			min: 5, max: 5, error: 'Enter 5 digit zip code' },
 	];
 
-	protected constructor(protected readonly onsite: boolean) {
+	protected readonly onsite: boolean;
+
+	protected constructor(onsite: boolean) {
 		super();
-		addIcons({ searchOutline, checkmarkCircle });
+		this.onsite = onsite;
 		this.availableSlots = onsite ? signal(undefined) : toSignal(
 			watchAppointmentSlots(inject(FireRepoLite), inject(PROGRAM_YEAR), 'open'),
 		);
@@ -68,7 +65,7 @@ export abstract class StaffRegistration extends FamilyEditor {
 		return slot.id ?? '';
 	}
 
-	public ionViewWillLeave(): void {
+	public ngOnDestroy(): void {
 		this.reset();
 	}
 

@@ -164,7 +164,7 @@ async function preparePage(
 				'#storybook-root { filter: hue-rotate(180deg) !important; }',
 		});
 	}
-	// Ionic layout and Chart.js resize observers settle after the story audit.
+	// Web components and Chart.js resize observers settle after the story audit.
 	// Capture their final canvas paint, including charts at the viewport edge.
 	await page.waitForTimeout(1000);
 
@@ -193,13 +193,8 @@ test.describe('Storybook visual states', () => {
 				errors,
 				`${story.title} / ${story.name} rendered with errors`,
 			).toEqual([]);
-			// Finishing Ionic's paused sheet gesture animation moves the sheet offscreen.
-			const hasOpenSheet =
-				(await page
-					.locator('ion-modal.modal-sheet.show-modal')
-					.count()) > 0;
 			await expect(page).toHaveScreenshot(`${story.id}.png`, {
-				animations: hasOpenSheet ? 'allow' : 'disabled',
+				animations: 'disabled',
 			});
 			expect(
 				[...new Set(pageFailures.get(page) ?? [])],

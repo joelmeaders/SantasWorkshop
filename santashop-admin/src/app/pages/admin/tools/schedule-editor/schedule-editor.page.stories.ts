@@ -27,8 +27,8 @@ const meta = {
 		);
 		const applyButton = canvas
 			.getByText('Apply to 2 selected')
-			.closest('ion-button');
-		await expect((applyButton as HTMLIonButtonElement).disabled).toBe(
+			.closest('button');
+		await expect((applyButton as HTMLButtonElement).disabled).toBe(
 			false,
 		);
 	},

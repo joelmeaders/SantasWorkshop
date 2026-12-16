@@ -1,3 +1,4 @@
+import { AlertController, LoadingController, ModalController, PopoverController, provideCustomerUI } from '@santashop/core/ui';
 import {
 	InjectionToken,
 	inject,
@@ -15,15 +16,6 @@ import {
 	type Routes,
 	withEnabledBlockingInitialNavigation,
 } from '@angular/router';
-import {
-	AlertController,
-	LoadingController,
-	ModalController,
-	Platform,
-	PopoverController,
-	ToastController,
-	provideIonicAngular,
-} from '@ionic/angular/standalone';
 import {
 	TranslateLoader,
 	TranslateModule,
@@ -78,14 +70,11 @@ export interface CustomerStoryOptions {
 	messageEn?: string;
 	messageEs?: string;
 	mode?: 'choose' | 'reset' | 'sign-in';
-	popoverCreate?: OverlayCreate;
 	registration?: Registration;
 	routes?: Routes;
 	slots?: DateTimeSlot[];
 	userProfile?: User;
 }
-
-type OverlayCreate = (options?: object) => Promise<object>;
 
 export interface StoryUser {
 	displayName: string;
@@ -321,11 +310,11 @@ export function customerStoryDecorators(
 	];
 }
 
-export function getIonButton(
+export function getAction(
 	container: HTMLElement,
 	name: RegExp,
-): HTMLIonButtonElement {
-	const button = Array.from(container.querySelectorAll('ion-button')).find(
+): HTMLButtonElement | HTMLAnchorElement {
+	const button = Array.from(container.querySelectorAll<HTMLButtonElement | HTMLAnchorElement>('.shop-button')).find(
 		(candidate) =>
 			name.test(
 				`${candidate.getAttribute('aria-label') ?? ''} ${candidate.textContent ?? ''}`.replace(
@@ -335,7 +324,7 @@ export function getIonButton(
 			),
 	);
 	if (!button)
-		throw new Error(`Could not find Ionic button matching ${name}`);
+		throw new Error(`Could not find action matching ${name}`);
 	return button;
 }
 
@@ -379,7 +368,7 @@ function createCustomerStoryProviders(
 			options.routes ?? [],
 			withEnabledBlockingInitialNavigation(),
 		),
-		provideIonicAngular({ animated: false, mode: 'md' }),
+		provideCustomerUI(),
 		importProvidersFrom(
 			TranslateModule.forRoot({
 				fallbackLang: 'en',
@@ -545,7 +534,7 @@ function createCustomerStoryProviders(
 		{
 			provide: PopoverController,
 			useFactory: (): object =>
-				createOverlayController('cancel', options.popoverCreate),
+				createOverlayController('cancel'),
 		},
 		{
 			provide: LoadingController,
@@ -553,22 +542,7 @@ function createCustomerStoryProviders(
 				create: fn(async () => createOverlay()),
 			}),
 		},
-		{
-			provide: ToastController,
-			useFactory: (): object => ({
-				create: fn(async () => createOverlay()),
-				dismiss: fn(async () => false),
-			}),
-		},
-		{
-			provide: Platform,
-			useFactory: (): object => ({
-				backButton: {
-					subscribeWithPriority: fn(() => ({ unsubscribe: fn() })),
-				},
-				ready: fn(async () => undefined),
-			}),
-		},
+
 		{ provide: ApplicationService, useFactory: (): object => ({}) },
 	];
 }
@@ -660,9 +634,9 @@ function createOverlay(role = 'cancel'): object {
 	};
 }
 
-function createOverlayController(role: string, create?: OverlayCreate): object {
+function createOverlayController(role: string): object {
 	return {
-		create: create ?? fn(async () => createOverlay(role)),
+		create: fn(async () => createOverlay(role)),
 		dismiss: fn(async () => true),
 		getTop: fn(async () => undefined),
 	};

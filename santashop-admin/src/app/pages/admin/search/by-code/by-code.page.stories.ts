@@ -18,7 +18,7 @@ const meta = {
 	},
 	play: async ({ canvasElement }): Promise<void> => {
 		const canvas = within(canvasElement);
-		const search = canvas.getByText('Search').closest('ion-button');
+		const search = canvas.getByText('Search').closest('button');
 		await expect(
 			canvas.getByText('Search: Registration Code'),
 		).toBeVisible();

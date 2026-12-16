@@ -9,7 +9,7 @@
 	flex: 1 1 auto;
 	min-height: 0;
 }
-ion-tab-bar {
+.shop-tab-bar {
 	max-width: 600px;
 	margin: 8px auto;
 	padding: 6px;
@@ -18,33 +18,26 @@ ion-tab-bar {
 	border-radius: 12px;
 	box-shadow: var(--admin-raised-small);
 }
-ion-footer {
+.shop-footer {
 	padding-inline: 16px;
 	padding-bottom: env(safe-area-inset-bottom);
 	background: var(--admin-surface);
 }
-ion-footer::before {
-	display: none;
-}
-ion-toolbar {
-	--border-width: 0;
-}
-ion-tab-button {
+.shop-tab-button {
 	--color: var(--admin-muted);
 	--background: var(--admin-surface);
 	min-height: 56px;
 	border-radius: 8px;
 }
-ion-tab-button.tab-selected {
+.shop-tab-button.tab-selected {
 	--color: var(--admin-accent);
-	--color-selected: var(--admin-accent);
 	box-shadow: var(--admin-inset);
 	border: 1px solid var(--admin-border);
 }
-ion-tab-button ion-icon {
+.shop-tab-button .shop-icon {
 	color: inherit;
 }
-ion-label {
+.shop-label {
 	font-size: 0.75rem;
 	font-weight: 650;
 }

@@ -1,4 +1,4 @@
-import { AlertController } from '@ionic/angular/standalone';
+import { AlertController } from '@santashop/core/ui';
 import { FunctionsWrapper } from '@santashop/core/admin/firestore';
 import type {
 	AdminShopperAccessStatus,

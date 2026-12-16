@@ -1,6 +1,6 @@
 import { Directive } from '@angular/core';
 
-/** Ionic's shadow submit button cannot trigger implicit submission from a text field. */
+/** Do not submit repeated Enter or an Enter that commits text composition. */
 @Directive({
 	selector: 'form[coreSubmitOnEnter]',
 	host: { '(keydown)': 'onKey($event)' },

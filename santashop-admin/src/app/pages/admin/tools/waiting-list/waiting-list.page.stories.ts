@@ -106,7 +106,7 @@ const start: NonNullable<Story['play']> = async ({
 	const consent = await canvas.findByRole('checkbox');
 	const button = canvas
 		.getByText('Send capacity emails')
-		.closest('ion-button')!;
+		.closest('button')!;
 	await expect(button.disabled).toBe(true);
 	await userEvent.click(consent);
 	await waitFor(() =>
@@ -119,8 +119,8 @@ export const Preview: Story = {
 	...fixture(),
 	play: async ({ canvasElement }): Promise<void> => {
 		const region = await within(canvasElement).findByRole('region', { name: 'Notify the waiting list' });
-		const content = canvasElement.querySelector('ion-content') as HTMLIonContentElement;
-		const viewport = await content.getScrollElement();
+		const content = canvasElement.querySelector<HTMLElement>('.shop-content') as HTMLElement;
+		const viewport = content;
 		await within(region).findByRole('checkbox');
 		region.focus({ preventScroll: true });
 		expect(region).toHaveFocus();

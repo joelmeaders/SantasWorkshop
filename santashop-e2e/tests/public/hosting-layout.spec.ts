@@ -18,13 +18,13 @@ for (const viewport of [
 		await clearData();
 		await seedScenario('create-account-enabled');
 		await createAccountViaUi(page, randomAccount());
-		const logo = page.locator('ion-header .sm-logo');
+		const logo = page.locator('.shop-header .sm-logo');
 		await expect(logo).toBeVisible();
 		const logoBounds = await logo.boundingBox();
 		expect(logoBounds).not.toBeNull();
 		expect(logoBounds?.width).toBeLessThan(80);
 		expect(logoBounds?.height).toBeLessThan(80);
-		const headerBounds = await page.locator('ion-header').boundingBox();
+		const headerBounds = await page.locator('.shop-header').boundingBox();
 		expect(headerBounds?.height).toBeLessThan(100);
 		await page.screenshot({
 			path: testInfo.outputPath('registration-layout.png'),
@@ -32,9 +32,9 @@ for (const viewport of [
 
 		await seedPublicParams({ maintenanceModeEnabled: true });
 		await page.reload();
-		const notice = page.locator('ion-modal app-operational-notice');
+		const notice = page.locator('shop-modal app-operational-notice');
 		await expect(notice).toBeVisible({ timeout: 15000 });
-		const modal = page.locator('ion-modal.show-modal .modal-wrapper');
+		const modal = page.locator('shop-modal > dialog[open]');
 		await expect(modal).toBeVisible();
 		await expect
 			.poll(async () => {

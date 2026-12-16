@@ -1,35 +1,28 @@
-@use '../../../santashop-core/src/ionic-theme' as theme;
+@use '../../../santashop-core/src/shop-theme' as theme;
 
-// Santa's Workshop design tokens layered over Ionic's Material theme.
+// Registration palette and type.
 :root {
 	font-size: 16px;
-	--ion-font-family: 'Raleway', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+	--shop-font-family: 'Raleway', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 
 	@include theme.palette((
-		'primary' #176447 #ffffff #14583e #2e7459,
-		'secondary' #e5a92f #251807 #ca9529 #e8b344,
-		'tertiary' #7157a8 #ffffff #634c94 #8068b1,
-		'success' #2f7d4f #ffffff #296e46 #448a61,
-		'warning' #f2c14e #2a2008 #d5aa45 #f3c760,
-		'danger' #bd3048 #ffffff #a62a3f #c4455a,
-		'dark' #1f312c #ffffff #1b2b27 #354641,
-		'medium' #61716b #ffffff #55635e #71807a,
-		'light' #f8f5ed #1f312c #dad8d1 #f9f6ef,
-		'boy' #8bd7e7 #17343a #7abdcb #97dbe9,
-		'girl' #e897bd #471b31 #cc85a6 #eaa1c4,
-		'purple' #7157a8 #ffffff #634c94 #8068b1,
-		'white' #ffffff #1f312c #e0e0e0 #ffffff,
-		'brightblue' #4aaec4 #102b31 #4199ac #5cb6ca,
-		'light-blue' #dff3f7 #18363c #c4d6d9 #e2f4f8,
-		'xmasred' #b3263e #ffffff #9e2137 #bb3c51,
+		'primary' #176447 #ffffff,
+		'secondary' #e5a92f #251807,
+		'tertiary' #7157a8 #ffffff,
+		'success' #2f7d4f #ffffff,
+		'warning' #f2c14e #2a2008,
+		'danger' #bd3048 #ffffff,
+		'dark' #1f312c #ffffff,
+		'medium' #61716b #ffffff,
+		'light' #f8f5ed #1f312c,
+		'white' #ffffff #1f312c,
+		'xmasred' #b3263e #ffffff,
 	));
 
-	--ion-background-color: #f8f5ed;
-	--ion-background-color-rgb: 248, 245, 237;
-	--ion-text-color: #1f312c;
-	--ion-text-color-rgb: 31, 49, 44;
-	--ion-card-background: #ffffff;
-	--ion-toolbar-background: rgba(255, 255, 255, 0.96);
+	--shop-background-color: #f8f5ed;
+	--shop-text-color: #1f312c;
+	--shop-card-background: #ffffff;
+	--shop-toolbar-background: rgba(255, 255, 255, 0.96);
 
 	--santa-red: #b3263e;
 	--santa-red-deep: #86182d;
@@ -50,15 +43,4 @@
 	--santa-page-width: 76rem;
 	--santa-reading-width: 48rem;
 	--santa-gutter: clamp(1rem, 3vw, 2rem);
-}
-
-@each $name in 'purple', 'white', 'brightblue', 'light-blue', 'xmasred' {
-	.ion-color-#{$name} {
-		--ion-color-base: var(--ion-color-#{$name});
-		--ion-color-base-rgb: var(--ion-color-#{$name}-rgb);
-		--ion-color-contrast: var(--ion-color-#{$name}-contrast);
-		--ion-color-contrast-rgb: var(--ion-color-#{$name}-contrast-rgb);
-		--ion-color-shade: var(--ion-color-#{$name}-shade);
-		--ion-color-tint: var(--ion-color-#{$name}-tint);
-	}
 }

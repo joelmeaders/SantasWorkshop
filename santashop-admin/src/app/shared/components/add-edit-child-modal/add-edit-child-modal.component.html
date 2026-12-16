@@ -1,81 +1,120 @@
-<ion-header>
-	<ion-toolbar>
-		<ion-title>{{ 'Add/Edit Child' | adminText }}</ion-title>
-		<ion-button slot="end" fill="outline" color="danger" (click)="dismiss()">
+<header class="shop-header">
+	<div class="shop-toolbar">
+		<span class="shop-title">{{ 'Add/Edit Child' | adminText }}</span>
+		<button
+			class="shop-button"
+			type="button"
+			data-slot="end"
+			data-fill="outline"
+			data-color="danger"
+			(click)="dismiss()">
 			{{ 'Cancel' | adminText }}
-		</ion-button>
-	</ion-toolbar>
-</ion-header>
+		</button>
+	</div>
+</header>
 
-<ion-content class="ion-padding-horizontal">
+<div class="shop-content shop-padding-horizontal">
 	<div class="form-list">
-		<ion-list-header color="none" class="review-instructions">
-			<span>
+		<div class="shop-list-header review-instructions">
+			<div>
 				<h3>{{ 'Instructions' | adminText }}</h3>
-				<ion-note>{{ 'Add all child information below. Ensure the information is accurate. Children must be 11 years old or younger to receive toys.' | adminText }}</ion-note>
-			</span>
-		</ion-list-header>
+				<span class="shop-note">
+					{{
+						'Add all child information below. Ensure the information is accurate. Children must be 11 years old or younger to receive toys.'
+							| adminText
+					}}
+				</span>
+			</div>
+		</div>
 		@if (markRequiredFields) {
 			<p>{{ 'Fields marked * are required.' | adminText }}</p>
 		}
-		<ion-item-divider>
-			<ion-label>{{ 'Child Information' | adminText }}</ion-label>
-		</ion-item-divider>
+		<div class="shop-item-divider">
+			<span class="shop-label">{{ 'Child Information' | adminText }}</span>
+		</div>
 		<form [formGroup]="form">
 			@for (field of childFields; track field.key) {
 				@let date = field.key === 'dateOfBirth';
 				@let control = form.controls[field.key];
 				@let invalid = control.dirty && control.invalid;
 				@let errorId = 'child-' + field.key + '-error';
-				<ion-item>
-					<ion-input [type]="date ? 'date' : 'text'" labelPlacement="stacked" autocomplete="off"
-						[formControlName]="field.key" [attr.formControlName]="field.key" [required]="markRequiredFields"
-						[label]="markRequiredFields ? undefined : (field.label | adminText)"
-						[placeholder]="markRequiredFields || date ? undefined : ('required' | adminText)"
-						[minlength]="field.min" [maxlength]="field.max"
-						[min]="date ? minBirthDate : undefined" [max]="date ? maxBirthDate : undefined"
-						[attr.aria-describedby]="invalid ? errorId : null"
-						(ionChange)="date && birthdaySelected($event)">
-						@if (markRequiredFields) {
-							<span slot="label">{{ field.label | adminText }}
-								<strong class="required-mark" aria-hidden="true"></strong>
-							</span>
-						}
-					</ion-input>
+				<div class="shop-item">
+					<shop-field layout="stacked" [coreLabel]="field.label | adminText">
+						<input
+							#birthDate
+							[type]="date ? 'date' : 'text'"
+							autocomplete="off"
+							[formControlName]="field.key"
+							[attr.formControlName]="field.key"
+							[required]="markRequiredFields"
+							[attr.placeholder]="markRequiredFields || date ? undefined : ('required' | adminText)"
+							[attr.minlength]="field.min"
+							[attr.maxlength]="field.max"
+							[attr.min]="date ? minBirthDate : undefined"
+							[attr.max]="date ? maxBirthDate : undefined"
+							[attr.aria-describedby]="invalid ? errorId : null"
+							(change)="date && birthdaySelected(birthDate.value)" />
+					</shop-field>
 					@if (invalid) {
-						<ion-note slot="error" color="danger" [id]="errorId">
-							{{ (date ? 'Invalid date. Children must be 11 years old or younger.' : 'Invalid name') | adminText }}
-						</ion-note>
+						<span class="shop-note" data-slot="error" data-color="danger" [id]="errorId">
+							{{
+								(date ? 'Invalid date. Children must be 11 years old or younger.' : 'Invalid name')
+									| adminText
+							}}
+						</span>
 					}
-				</ion-item>
+				</div>
 			}
 			@if (!isInfant()) {
-				<ion-radio-group formControlName="toyType" [attr.aria-label]="'Choose Toy Type' | adminText"
-					[attr.aria-required]="markRequiredFields ? 'true' : null">
-					<ion-item-divider>
-						<ion-label>
+				<div
+					class="shop-radio-group"
+					role="radiogroup"
+					[attr.aria-label]="'Choose Toy Type' | adminText"
+					aria-required="true">
+					<div class="shop-item-divider">
+						<span class="shop-label">
 							{{ 'Choose Toy Type' | adminText }}
 							@if (markRequiredFields) {
 								<strong class="required-mark" aria-hidden="true"></strong>
 							}
-						</ion-label>
-					</ion-item-divider>
-					<ion-item>
-						<ion-label>{{ 'Girls' | adminText }}</ion-label>
-						<ion-radio slot="start" value="girls" [attr.aria-label]="'Girls' | adminText" />
-					</ion-item>
-					<ion-item>
-						<ion-label>{{ 'Boys' | adminText }}</ion-label>
-						<ion-radio slot="start" value="boys" [attr.aria-label]="'Boys' | adminText" />
-					</ion-item>
-				</ion-radio-group>
+						</span>
+					</div>
+					<div class="shop-item">
+						<label class="shop-choice">
+							<input
+								type="radio"
+								class="shop-radio"
+								name="toyType"
+								formControlName="toyType"
+								value="girls" />
+							{{ 'Girls' | adminText }}
+						</label>
+					</div>
+					<div class="shop-item">
+						<label class="shop-choice">
+							<input
+								type="radio"
+								class="shop-radio"
+								name="toyType"
+								formControlName="toyType"
+								value="boys" />
+							{{ 'Boys' | adminText }}
+						</label>
+					</div>
+				</div>
 			}
 		</form>
-		<ion-item-divider class="success-divider">
-			<ion-label>{{ 'Is all information correct and accurate?' | adminText }}</ion-label>
-		</ion-item-divider>
-		<ion-button shape="round" expand="block" class="confirm-button" [disabled]="!form.valid" (click)="saveChild()">
+		<div class="shop-item-divider success-divider">
+			<span class="shop-label">{{ 'Is all information correct and accurate?' | adminText }}</span>
+		</div>
+		<button
+			type="button"
+			data-shape="round"
+			data-expand="block"
+			class="shop-button confirm-button"
+			[disabled]="!form.valid"
+			(click)="saveChild()">
 			{{ 'Save Child' | adminText }}
-		</ion-button>
+		</button>
 	</div>
-</ion-content>
+</div>

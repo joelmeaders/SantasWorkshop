@@ -1,40 +1,41 @@
-<ion-header>
-	<ion-toolbar>
-		<ion-buttons slot="start">
+<header class="shop-header">
+	<div class="shop-toolbar">
+		<div class="shop-buttons" data-slot="start">
 			@if (showBack()) {
-				<ion-button [routerLink]="[backRoute()]" routerDirection="back">
+				<a class="shop-button" [routerLink]="[backRoute()]">
 					<span class="visually-hidden">{{ 'Go back' | adminText }}</span>
-					<ion-icon
-						name="arrow-back-sharp"
-						slot="icon-only"
-						aria-hidden="true"
-					/>
-				</ion-button>
+					<svg class="shop-icon" data-slot="icon-only" aria-hidden="true" focusable="false">
+						<use href="assets/icons.svg#arrow-back-sharp" />
+					</svg>
+				</a>
 			}
-		</ion-buttons>
+		</div>
 		<h1 class="page-title">{{ title() | adminText }}</h1>
-		<ion-buttons slot="end">
+		<div class="shop-buttons" data-slot="end">
 			<ng-content />
-			<ion-button class="preferences-trigger" (click)="preferencesOpen.set(true)">
+			<button type="button" class="shop-button preferences-trigger" (click)="preferencesOpen.set(true)">
 				<span aria-hidden="true">EN / ES</span>
 				<span class="visually-hidden">{{ 'EN / ES: Language' | adminText }}</span>
-			</ion-button>
-		</ion-buttons>
-	</ion-toolbar>
-	<ion-popover
-		[isOpen]="preferencesOpen()"
-		(didDismiss)="preferencesOpen.set(false)"
-	>
-		<ng-template
-			><div class="preferences-panel">
+			</button>
+		</div>
+	</div>
+	@if (preferencesOpen()) {
+		<dialog
+			coreDialog
+			class="preferences-dialog"
+			[attr.aria-label]="'EN / ES: Language' | adminText"
+			(dismiss)="preferencesOpen.set(false)">
+			<div class="preferences-panel">
 				<admin-preferences />
-				<ion-button
-					expand="block"
-					fill="clear"
-					(click)="preferencesOpen.set(false)"
-					>{{ 'OK' | adminText }}</ion-button
-				>
-			</div></ng-template
-		>
-	</ion-popover>
-</ion-header>
+				<button
+					class="shop-button"
+					type="button"
+					data-expand="block"
+					data-fill="clear"
+					(click)="preferencesOpen.set(false)">
+					{{ 'OK' | adminText }}
+				</button>
+			</div>
+		</dialog>
+	}
+</header>

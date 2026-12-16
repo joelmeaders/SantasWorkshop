@@ -1,31 +1,24 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
-import { IonButton, IonIcon } from '@ionic/angular/standalone';
 import { TranslateModule } from '@ngx-translate/core';
-import { addIcons } from 'ionicons';
-import { logoFacebook, logoInstagram } from 'ionicons/icons';
 
 @Component({
 	selector: 'app-social-links',
 	changeDetection: ChangeDetectionStrategy.OnPush,
-	imports: [IonButton, IonIcon, TranslateModule],
+	imports: [TranslateModule],
 	styles: ':host { display: contents; }',
 	template: `
-		<ion-button href="https://www.facebook.com/denversantaclausshop/" target="_blank" rel="noopener noreferrer"
-			shape="round" fill="solid" size="large" color="primary">
+		<a class="shop-button" href="https://www.facebook.com/denversantaclausshop/" target="_blank" rel="noopener noreferrer"
+			data-shape="round" data-fill="solid" data-size="large" data-color="primary">
 			<span class="visually-hidden">{{ descriptive() ? ('OPERATIONAL_NOTICE.FACEBOOK' | translate) : 'Facebook' }}</span>
-			<ion-icon name="logo-facebook" slot="icon-only" aria-hidden="true" />
-		</ion-button>
-		<ion-button href="https://www.instagram.com/denversantaclausshop/" target="_blank" rel="noopener noreferrer"
-			shape="round" fill="solid" size="large" color="primary">
+			<svg class="shop-icon" data-slot="icon-only" aria-hidden="true" focusable="false"><use href="assets/icons.svg#logo-facebook" /></svg>
+		</a>
+		<a class="shop-button" href="https://www.instagram.com/denversantaclausshop/" target="_blank" rel="noopener noreferrer"
+			data-shape="round" data-fill="solid" data-size="large" data-color="primary">
 			<span class="visually-hidden">{{ descriptive() ? ('OPERATIONAL_NOTICE.INSTAGRAM' | translate) : 'Instagram' }}</span>
-			<ion-icon name="logo-instagram" slot="icon-only" aria-hidden="true" />
-		</ion-button>
+			<svg class="shop-icon" data-slot="icon-only" aria-hidden="true" focusable="false"><use href="assets/icons.svg#logo-instagram" /></svg>
+		</a>
 	`,
 })
 export class SocialLinksComponent {
 	public readonly descriptive = input(false);
-
-	constructor() {
-		addIcons({ logoFacebook, logoInstagram });
-	}
 }

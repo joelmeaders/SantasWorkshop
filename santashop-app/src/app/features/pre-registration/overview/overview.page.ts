@@ -1,3 +1,4 @@
+import { ToastController } from '@santashop/core/ui';
 import {
 	AfterViewInit, ChangeDetectionStrategy, Component, DestroyRef, PLATFORM_ID, computed, effect, inject, signal, viewChild,
 } from '@angular/core';
@@ -9,10 +10,7 @@ import {
 } from '@santashop/core';
 import { Child, DateTimeSlot, requiresAppointmentReview, reviewedAppointment } from '@santashop/models';
 import { BehaviorSubject, catchError, filter, firstValueFrom, of, switchMap, tap, timeout } from 'rxjs';
-import { IonCol, IonButton, IonContent, IonGrid, IonIcon, IonRow, ToastController } from '@ionic/angular/standalone';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
-import { addIcons } from 'ionicons';
-import { alertCircleOutline } from 'ionicons/icons';
 import { PreRegistrationService } from '../../../core';
 import { EmailChangeRecoveryService } from '../../../core/services/email-change-recovery.service';
 import { CustomerDialogs } from '../../../shared/customer-dialogs';
@@ -42,7 +40,7 @@ const savedMessages = {
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	imports: [
 		WaitingListComponent, ChildrenCardComponent, ScheduleCardComponent, SubmitCardComponent,
-		IonContent, IonGrid, IonRow, IonCol, IonButton, IonIcon, TranslateModule,
+		TranslateModule,
 	],
 })
 export class OverviewPage implements AfterViewInit {
@@ -76,7 +74,6 @@ export class OverviewPage implements AfterViewInit {
 	private reviewVersion = 0;
 
 	constructor() {
-		addIcons({ alertCircleOutline });
 		effect(() => {
 			if (this.registrationSubmitted()) void this.showConfirmation();
 		});
@@ -107,11 +104,6 @@ export class OverviewPage implements AfterViewInit {
 
 	public ngAfterViewInit(): void {
 		if (isPlatformBrowser(this.platformId)) this.focusHashSection();
-	}
-
-	public ionViewWillEnter(): void {
-		this.reviewVersion++;
-		this.reviewing.set(false);
 	}
 
 	public async saveChild({ child, isNew }: ChildSaveRequest): Promise<void> {
@@ -203,7 +195,7 @@ export class OverviewPage implements AfterViewInit {
 		this.submitCard()?.makeChanges();
 	}
 
-	protected resumeReview(): void {
+	public resumeReview(): void {
 		if (document.visibilityState === 'hidden' || this.registrationSubmitted()) return;
 		if (this.reviewing()) this.analytics.logEvent('workspace_review_resumed');
 		this.leaveReview();
@@ -314,22 +306,12 @@ export class OverviewPage implements AfterViewInit {
 		message: string,
 		color: 'success' | 'danger',
 	): Promise<void> {
-		try {
-			await this.toastController.dismiss(undefined, undefined, 'workspace-toast');
-		} catch {
-			// The previous toast may have already been dismissed by Ionic.
-		}
+		await this.toastController.dismiss('workspace-toast');
 		const toast = await this.toastController.create({
 			id: 'workspace-toast',
 			message,
 			color,
-			cssClass: 'workshop-toast',
 			duration: color === 'success' ? 4000 : 6500,
-			position: 'top',
-			swipeGesture: 'vertical',
-			htmlAttributes: {
-				'aria-live': color === 'success' ? 'polite' : 'assertive',
-			},
 		});
 		await toast.present();
 	}

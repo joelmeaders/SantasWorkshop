@@ -21,8 +21,8 @@ test.describe('admin self-service password recovery', () => {
 		await page.goto('/');
 		await page.getByText('Forgot your password?', { exact: true }).click();
 		await expect(page).toHaveURL(/\/reset-password$/);
-		await page.locator('#adminResetEmail input').fill(account.emailAddress);
-		await page.locator('#adminResetEmail input').press('Enter');
+		await page.locator('#adminResetEmail').fill(account.emailAddress);
+		await page.locator('#adminResetEmail').press('Enter');
 		await expect(page.getByRole('status')).toContainText(
 			'If an account exists',
 			{ timeout: 15000 },
@@ -67,7 +67,7 @@ test.describe('admin self-service password recovery', () => {
 	}) => {
 		await page.goto('/reset-password');
 		await page
-			.locator('#adminResetEmail input')
+			.locator('#adminResetEmail')
 			.fill('not-an-account@example.test');
 		await page.locator('#adminResetButton').click();
 		await expect(page.getByRole('status')).toContainText(

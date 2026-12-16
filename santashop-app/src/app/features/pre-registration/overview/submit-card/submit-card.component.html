@@ -18,7 +18,7 @@
 				{{ 'OVERVIEW.REVIEW_READY' | translate }}
 			</p>
 			<div class="card-actions">
-				<button class="shop-button" type="button" data-color="xmasred" (click)="open()" [disabled]="busy()">
+				<button #reviewButton class="shop-button" type="button" data-color="xmasred" (click)="open()" [disabled]="busy()">
 					{{ 'OVERVIEW.REVIEW_REGISTRATION' | translate }}
 				</button>
 			</div>

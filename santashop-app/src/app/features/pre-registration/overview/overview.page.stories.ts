@@ -89,17 +89,20 @@ export const ReadyToSubmit: Story = {
 		expect(changeTime).toBeVisible();
 		changeTime.focus();
 		await userEvent.tab();
-		const reviewInCard = canvas.getByRole('button', { name: 'Review registration' });
-		expect(reviewInCard).toHaveFocus();
+		const reviewInCard = (): HTMLElement =>
+			canvas.getByRole('button', { name: 'Review registration' });
+		const reviewSection = canvas.getByRole('region', { name: 'Submit' });
+		expect(reviewInCard()).toHaveFocus();
 		const reminder = canvas.getByRole('status', { name: /one last step/i });
-		expect(reviewInCard.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+		expect(reviewInCard().getBoundingClientRect().bottom).toBeLessThanOrEqual(
 			reminder.getBoundingClientRect().top,
 		);
 		await userEvent.tab();
 		const reviewNow = getAction(canvasElement, /review & submit/i);
 		expect(reviewNow).toHaveFocus();
 		await userEvent.keyboard('{Enter}');
-		await waitFor(() => expect(review()).toBeNull());
+		await waitFor(() => expect(reviewSection).toHaveFocus());
+		expect(review()).toBeNull();
 		expect(editChild()).toBeNull();
 		expect(canvas.queryByText(/change time/i)).toBeNull();
 		window.dispatchEvent(new Event('online'));
@@ -107,9 +110,16 @@ export const ReadyToSubmit: Story = {
 		await userEvent.click(getAction(canvasElement, /review & submit/i));
 		await waitFor(() => expect(review()).toBeNull());
 		await userEvent.click(getAction(canvasElement, /make changes/i));
+		await waitFor(() => expect(reviewInCard()).toHaveFocus());
+		await userEvent.keyboard('{Enter}');
+		await waitFor(() => expect(reviewSection).toHaveFocus());
+		await userEvent.click(getAction(canvasElement, /make changes/i));
+		await waitFor(() => expect(reviewInCard()).toHaveFocus());
 		await waitFor(() => expect(review()).toBeVisible());
 		expect(editChild()).toBeVisible();
 		expect(getAction(canvasElement, /change time/i)).toBeVisible();
+		// The last edit can interrupt the review's smooth scroll. Show the focused action.
+		reviewInCard().scrollIntoView({ block: 'center', behavior: 'instant' });
 	},
 };
 

@@ -9,7 +9,7 @@ All notable changes to the main application will be documented in this file.
 ### Changed
 
 - Use native forms and Lit controls for account access, registration, appointments and tickets. Keep bilingual labels, keyboard navigation and touch gestures.
-- Give the final review reminder its own space so it cannot cover keyboard focus or show text behind it in high-contrast mode.
+- Give the final review reminder its own space in high-contrast mode and at narrow widths. Move keyboard focus into the review from both buttons and return it when editing resumes.
 
 ## [2026.12.2] - 2026-12-14
 

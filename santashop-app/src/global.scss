@@ -146,6 +146,10 @@ a:hover {
 	padding: 0.75rem clamp(1.25rem, 3vw, 1.75rem) clamp(1.35rem, 3vw, 1.9rem);
 }
 
+.workflow-card button {
+	scroll-margin-block: 1rem;
+}
+
 .workflow-card > .shop-card-content {
 	padding-top: clamp(1.15rem, 2vw, 1.4rem);
 }

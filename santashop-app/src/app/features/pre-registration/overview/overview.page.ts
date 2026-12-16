@@ -1,6 +1,7 @@
 import { ToastController } from '@santashop/core/ui';
 import {
-	AfterViewInit, ChangeDetectionStrategy, Component, DestroyRef, PLATFORM_ID, computed, effect, inject, signal, viewChild,
+	AfterViewInit, ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, PLATFORM_ID,
+	afterNextRender, computed, effect, inject, signal, viewChild,
 } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -44,6 +45,8 @@ const savedMessages = {
 	],
 })
 export class OverviewPage implements AfterViewInit {
+	private readonly injector = inject(Injector);
+	private readonly reviewSection = viewChild<ElementRef<HTMLElement>>('reviewSection');
 	private readonly destroyRef = inject(DestroyRef);
 	private readonly registration = inject(PreRegistrationService);
 	private readonly authService = inject(AuthService);
@@ -187,12 +190,21 @@ export class OverviewPage implements AfterViewInit {
 		this.scheduleCard()?.collapse();
 		this.reviewing.set(true);
 		this.analytics.logEvent('workspace_review_started');
+		afterNextRender(() => {
+			const section = this.reviewSection()?.nativeElement;
+			if (!section || !this.reviewing()) return;
+			section.focus({ preventScroll: true });
+			section.scrollIntoView({
+				behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+				block: 'start',
+			});
+		}, { injector: this.injector });
 	}
 
 	private leaveReview(): void {
 		this.reviewVersion++;
 		this.reviewing.set(false);
-		this.submitCard()?.makeChanges();
+		this.submitCard()?.collapse();
 	}
 
 	public resumeReview(): void {
@@ -214,20 +226,6 @@ export class OverviewPage implements AfterViewInit {
 
 		this.analytics.logEvent('workspace_completion_nudge_clicked');
 		card.open();
-
-		if (!isPlatformBrowser(this.platformId)) return;
-		window.setTimeout(() => {
-			const reviewSection = document.getElementById('review');
-			if (!reviewSection) return;
-			const reduceMotion =
-				typeof window.matchMedia === 'function' &&
-				window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-			reviewSection.focus({ preventScroll: true });
-			reviewSection.scrollIntoView({
-				behavior: reduceMotion ? 'auto' : 'smooth',
-				block: 'start',
-			});
-		});
 	}
 
 	protected focusHashSection(): void {

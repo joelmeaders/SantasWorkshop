@@ -1,21 +1,16 @@
 import * as fc from 'fast-check';
+import * as firebaseFirestore from 'firebase/firestore';
 import { TestBed } from '@angular/core/testing';
 import { firstValueFrom, type Observable } from 'rxjs';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 import { FIREBASE_FIRESTORE } from '../tokens';
 
 import { FireRepoLite } from './fire-repo-lite.service';
 
-const sdk = vi.hoisted(() => ({
-	addDoc: vi.fn(),
-	collection: vi.fn(),
-	deleteDoc: vi.fn(),
-	doc: vi.fn(),
-	onSnapshot: vi.fn(),
-	query: vi.fn(),
-	setDoc: vi.fn(),
-}));
-vi.mock('firebase/firestore', () => sdk);
+// Use the shared Firestore mock so date helpers in other suites still receive Timestamp.
+const sdk: Record<'addDoc' | 'collection' | 'deleteDoc' | 'doc' | 'onSnapshot' | 'query' | 'setDoc', Mock> =
+	vi.mocked(firebaseFirestore);
+
 interface Item {
 	id?: string;
 	name: string;

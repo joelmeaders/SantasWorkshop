@@ -7,6 +7,7 @@ All notable changes to the core library will be documented in this file.
 ### Changed
 
 - Provide reactive fields, staged selections, swipe actions, dialogs and notifications through the shared Lit UI entry point. Register only the controls each app uses and dismiss session dialogs on account changes.
+- Share one Firestore test double across repository and calendar tests so the child editor can load reliably.
 
 ## [2026.12.2] - 2026-12-14
 

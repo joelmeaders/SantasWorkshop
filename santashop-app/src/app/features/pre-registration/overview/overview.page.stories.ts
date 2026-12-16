@@ -85,8 +85,20 @@ export const ReadyToSubmit: Story = {
 		const editChild = (): Element | null =>
 			canvasElement.querySelector('[data-child-id="101"]');
 		expect(editChild()).toBeVisible();
-		expect(getAction(canvasElement, /change time/i)).toBeVisible();
-		await userEvent.click(getAction(canvasElement, /review & submit/i));
+		const changeTime = getAction(canvasElement, /change time/i);
+		expect(changeTime).toBeVisible();
+		changeTime.focus();
+		await userEvent.tab();
+		const reviewInCard = canvas.getByRole('button', { name: 'Review registration' });
+		expect(reviewInCard).toHaveFocus();
+		const reminder = canvas.getByRole('status', { name: /one last step/i });
+		expect(reviewInCard.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+			reminder.getBoundingClientRect().top,
+		);
+		await userEvent.tab();
+		const reviewNow = getAction(canvasElement, /review & submit/i);
+		expect(reviewNow).toHaveFocus();
+		await userEvent.keyboard('{Enter}');
 		await waitFor(() => expect(review()).toBeNull());
 		expect(editChild()).toBeNull();
 		expect(canvas.queryByText(/change time/i)).toBeNull();

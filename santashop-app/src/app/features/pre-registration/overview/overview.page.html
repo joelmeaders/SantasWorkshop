@@ -1,5 +1,5 @@
+@let canSubmitValue = canSubmit();
 <main data-color="light" class="shop-content workspace-page">
-	@let canSubmitValue = canSubmit();
 	<div class="shop-grid workspace-shell height-max es-mg-bottom-xxl">
 		<div class="shop-row height-max">
 			<div class="shop-col" data-xs="12">
@@ -49,34 +49,6 @@
 								(selectRequested)="chooseDateTime($event)" />
 						</section>
 
-						@if (canSubmitValue && !reviewing()) {
-							<section
-								class="completion-nudge"
-								animate.enter="completion-nudge-enter"
-								role="status"
-								aria-live="polite"
-								aria-labelledby="completion-nudge-title">
-								<svg class="shop-icon completion-nudge-icon" aria-hidden="true" focusable="false">
-									<use href="assets/icons.svg#alert-circle-outline" />
-								</svg>
-								<div class="completion-nudge-copy">
-									<strong id="completion-nudge-title">
-										{{ 'OVERVIEW.FINAL_STEP_TITLE' | translate }}
-									</strong>
-									<span>{{ 'OVERVIEW.FINAL_STEP_MESSAGE' | translate }}</span>
-								</div>
-								<button
-									class="shop-button"
-									type="button"
-									id="reviewAndSubmitButton"
-									data-color="xmasred"
-									[disabled]="isSaving()"
-									(click)="reviewAndSubmit()">
-									{{ 'OVERVIEW.FINAL_STEP_ACTION' | translate }}
-								</button>
-							</section>
-						}
-
 						<section
 							id="review"
 							tabindex="-1"
@@ -99,3 +71,31 @@
 		</div>
 	</div>
 </main>
+
+@if (canSubmitValue && !reviewing()) {
+	<section
+		class="completion-nudge"
+		animate.enter="completion-nudge-enter"
+		role="status"
+		aria-live="polite"
+		aria-labelledby="completion-nudge-title">
+		<svg class="shop-icon completion-nudge-icon" aria-hidden="true" focusable="false">
+			<use href="assets/icons.svg#alert-circle-outline" />
+		</svg>
+		<div class="completion-nudge-copy">
+			<strong id="completion-nudge-title">
+				{{ 'OVERVIEW.FINAL_STEP_TITLE' | translate }}
+			</strong>
+			<span>{{ 'OVERVIEW.FINAL_STEP_MESSAGE' | translate }}</span>
+		</div>
+		<button
+			class="shop-button"
+			type="button"
+			id="reviewAndSubmitButton"
+			data-color="xmasred"
+			[disabled]="isSaving()"
+			(click)="reviewAndSubmit()">
+			{{ 'OVERVIEW.FINAL_STEP_ACTION' | translate }}
+		</button>
+	</section>
+}

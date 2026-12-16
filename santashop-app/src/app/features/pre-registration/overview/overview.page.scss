@@ -1,3 +1,7 @@
+.workspace-page {
+	scroll-padding-block: 0.5rem;
+}
+
 .workspace-shell {
 	margin-inline: auto;
 	max-width: var(--santa-page-width);
@@ -104,22 +108,21 @@ app-submit-card,
 
 .completion-nudge {
 	align-items: center;
-	background: linear-gradient(135deg, #fff8e7, #fff);
+	background: linear-gradient(135deg, #fff8e7, #fff) #fff;
 	border: 3px solid var(--santa-red);
 	border-radius: var(--santa-radius-lg);
-	bottom: calc(1rem + env(safe-area-inset-bottom));
+	margin: 0 auto calc(1rem + env(safe-area-inset-bottom));
 	box-shadow: var(--santa-shadow-lift);
 	display: grid;
 	gap: 0.9rem;
 	grid-template-columns: auto minmax(0, 1fr) auto;
-	left: 50%;
+	flex: none;
+	max-height: 50dvh;
 	max-width: min(46rem, calc(100vw - 2rem));
-	overflow: hidden;
+	overflow: auto;
 	padding: 1rem;
-	position: fixed;
-	transform: translateX(-50%);
+	position: relative;
 	width: calc(100% - 2rem);
-	z-index: 100;
 }
 
 .completion-nudge::before {
@@ -161,12 +164,12 @@ app-submit-card,
 @keyframes completion-nudge-arrive {
 	from {
 		opacity: 0;
-		transform: translate(-50%, 2rem) scale(0.96);
+		transform: translateY(2rem) scale(0.96);
 	}
 
 	to {
 		opacity: 1;
-		transform: translate(-50%, 0) scale(1);
+		transform: none;
 	}
 }
 
@@ -188,9 +191,6 @@ app-submit-card,
 
 	.workspace-intro {
 		margin-inline: 0.75rem;
-	}
-
-	.workspace-intro {
 		border-radius: var(--santa-radius-md);
 		padding: 1.35rem;
 	}
@@ -212,7 +212,7 @@ app-submit-card,
 	}
 
 	.completion-nudge {
-		bottom: calc(0.5rem + env(safe-area-inset-bottom));
+		margin-bottom: calc(0.5rem + env(safe-area-inset-bottom));
 		gap: 0.65rem;
 		grid-template-columns: auto minmax(0, 1fr);
 		padding: 0.9rem;

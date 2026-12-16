@@ -14,10 +14,10 @@
 
 		<h2>
 			@if (message(); as custom) { {{ custom }} }
-			@else {
-				@for (key of notice.messages; track key) {
-					{{ ($first ? '' : ' ') + (key | translate) }}
-				}
+			@else if (notice.messages[1]; as second) {
+				{{ notice.messages[0] | translate }} {{ second | translate }}
+			} @else {
+				{{ notice.messages[0] | translate }}
 			}
 		</h2>
 

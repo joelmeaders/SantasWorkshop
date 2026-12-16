@@ -328,6 +328,41 @@ describe('waiting-list delivery recovery', () => {
 		expect(f.send).toHaveBeenCalledTimes(3);
 	});
 
+	it('continues only the remaining recipients when the task deadline interrupts a page', async () => {
+		const f = await setup();
+		const now = Date.now();
+		const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+		try {
+			f.send.mockImplementationOnce(async () => {
+				clock.mockReturnValue(now + 421_000);
+				return 'first-accepted';
+			});
+			await f.run();
+			expect(f.send).toHaveBeenCalledOnce();
+			expect(f.read(CAMPAIGN)?.['cursor']).toBeUndefined();
+			expect(f.read(CAMPAIGN)?.['batch']).toEqual([
+				{ uid: 'second', membershipId: 'consent-second' },
+				{ uid: 'third', membershipId: 'consent-third' },
+			]);
+			expect(f.enqueue).toHaveBeenCalledExactlyOnceWith('recovery-campaign', 1);
+		} finally {
+			clock.mockRestore();
+		}
+		await f.run();
+		expect(f.read(CAMPAIGN)?.['cursor']).toMatchObject({ uid: 'third' });
+		expect(f.send.mock.calls.map(([email]) => email)).toEqual(MEMBERS.map((uid) => uid + '@example.com'));
+	});
+
+	it('retains a replacement campaign lock when the previous campaign completes', async () => {
+		const f = await setup();
+		await f.run();
+		const lock = 'waitingListCampaigns/_lock';
+		f.write(lock, { campaignId: 'replacement' });
+		await f.run();
+		expect(f.read(CAMPAIGN)?.['status']).toBe('completed');
+		expect(f.read(lock)).toEqual({ campaignId: 'replacement' });
+	});
+
 	it('keeps emulator delivery simulated while using the same acceptance persistence path', async () => {
 		const f = await setup();
 		vi.stubEnv('FUNCTIONS_EMULATOR', 'true');

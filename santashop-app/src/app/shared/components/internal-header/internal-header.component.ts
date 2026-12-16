@@ -19,19 +19,7 @@ import { TranslateModule } from '@ngx-translate/core';
 	templateUrl: './internal-header.component.html',
 	styleUrls: ['./internal-header.component.scss'],
 	changeDetection: ChangeDetectionStrategy.OnPush,
-	imports: [
-		IonIcon,
-		IonHeader,
-		IonToolbar,
-		IonItem,
-		IonButton,
-		TranslateModule,
-		IonHeader,
-		IonToolbar,
-		IonItem,
-		IonButton,
-		IonIcon,
-	],
+	imports: [IonIcon, IonHeader, IonToolbar, IonItem, IonButton, TranslateModule],
 })
 export class InternalHeaderComponent {
 	private readonly authService = inject(AuthService);
@@ -46,7 +34,7 @@ export class InternalHeaderComponent {
 		addIcons({ menuSharp });
 	}
 
-	public async menu($event: any): Promise<void> {
+	public async menu($event: Event): Promise<void> {
 		const popover = await this.popoverController.create({
 			component: PublicMenuComponent,
 			event: $event,

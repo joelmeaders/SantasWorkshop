@@ -1,40 +1,15 @@
-import { AdminTextPipe } from '../../../shared/preferences/admin-text.pipe';
-import { HeaderComponent } from '../../../shared/components/header/header.component';
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
-import { AuthService, AppStateService } from '@santashop/core/admin/firestore';
-
+import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { map, of } from 'rxjs';
-import {
-	REGISTRATION_REVIEW_READER,
-	canReadRegistrationReview,
-} from '../stats/registration-review/registration-review-reader';
+import { IonContent, IonIcon, IonItem, IonList, IonListHeader, IonRouterLink } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
 import {
-	bagCheckOutline,
-	documentTextOutline,
-	searchOutline,
-	storefrontOutline,
-	personAddOutline,
-	mailOutline,
-	statsChartOutline,
-	cartOutline,
-	peopleOutline,
-	exitOutline,
-	calendarOutline,
-	shieldCheckmarkOutline,
-	alertCircleOutline,
-	settingsOutline,
+	alertCircleOutline, bagCheckOutline, calendarOutline, cartOutline, documentTextOutline, exitOutline,
+	mailOutline, peopleOutline, personAddOutline, searchOutline, settingsOutline, shieldCheckmarkOutline,
+	statsChartOutline, storefrontOutline,
 } from 'ionicons/icons';
-import {
-	IonRouterLink,
-	IonContent,
-	IonList,
-	IonListHeader,
-	IonItem,
-	IonIcon,
-} from '@ionic/angular/standalone';
+import { HeaderComponent } from '../../../shared/components/header/header.component';
+import { StaffNavigation } from '../../../shared/components/navigation/staff-navigation';
+import { AdminTextPipe } from '../../../shared/preferences/admin-text.pipe';
 
 @Component({
 	selector: 'admin-landing',
@@ -42,72 +17,16 @@ import {
 	styleUrls: ['./landing.page.scss'],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	imports: [
-		AdminTextPipe,
-		HeaderComponent,
-		RouterLink,
-		IonRouterLink,
-		IonContent,
-		IonList,
-		IonListHeader,
-		IonItem,
-		IonIcon,
-		IonRouterLink,
-		IonContent,
+		AdminTextPipe, HeaderComponent, RouterLink, IonRouterLink, IonContent, IonList, IonListHeader, IonItem, IonIcon,
 	],
 })
-export class LandingPage {
-	private readonly authService = inject(AuthService);
-	public readonly showRegistrationReview = toSignal(
-		inject(REGISTRATION_REVIEW_READER, { optional: true })
-			? this.authService.claimsResolved$.pipe(map((claims) => canReadRegistrationReview(claims ?? undefined)))
-			: of(false),
-		{ initialValue: false },
-	);
-
-	protected readonly appStateService = inject(AppStateService);
-
-	public readonly preRegistrationEnabled = toSignal(
-		this.appStateService.preRegistrationEnabled$,
-		{ initialValue: false },
-	);
-
-	public readonly onsiteRegistrationEnabled = toSignal(
-		this.appStateService.onsiteRegistrationEnabled$,
-		{ initialValue: false },
-	);
-
-	public readonly checkinEnabled = toSignal(
-		this.appStateService.checkinEnabled$,
-		{ initialValue: false },
-	);
-
-	public readonly isAdmin = toSignal(this.authService.isAdmin$, {
-		initialValue: false,
-	});
-	public readonly isOwner = toSignal(this.authService.isOwner$, {
-		initialValue: false,
-	});
-
-	public async signOut(): Promise<void> {
-		await this.authService.logout();
-	}
-
+export class LandingPage extends StaffNavigation {
 	constructor() {
+		super();
 		addIcons({
-			bagCheckOutline,
-			searchOutline,
-			storefrontOutline,
-			personAddOutline,
-			mailOutline,
-			documentTextOutline,
-			statsChartOutline,
-			cartOutline,
-			peopleOutline,
-			exitOutline,
-			calendarOutline,
-			shieldCheckmarkOutline,
-			alertCircleOutline,
-			settingsOutline,
+			alertCircleOutline, bagCheckOutline, calendarOutline, cartOutline, documentTextOutline, exitOutline,
+			mailOutline, peopleOutline, personAddOutline, searchOutline, settingsOutline, shieldCheckmarkOutline,
+			statsChartOutline, storefrontOutline,
 		});
 	}
 }

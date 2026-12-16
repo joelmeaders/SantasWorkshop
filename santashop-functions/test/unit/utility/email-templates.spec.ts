@@ -39,7 +39,7 @@ describe('published email template contract', () => {
 		database.setDocSnapshot('emailTemplates/confirmation', summary);
 		database.setDocSnapshot(
 			'emailTemplates/confirmation/revisions/revision-1',
-			{ fieldMappings: summary.fieldMappings },
+			{ fieldMappings: summary.fieldMappings, htmlStoragePath: 'confirmation/revision-1.html' },
 		);
 		const { resolvePublishedEmailTemplate } = await loadTemplates();
 		await expect(
@@ -48,6 +48,7 @@ describe('published email template contract', () => {
 			language: 'en',
 			templateName: 'confirmation-published',
 			templateSummary: summary,
+			htmlStoragePath: 'confirmation/revision-1.html',
 		});
 	});
 

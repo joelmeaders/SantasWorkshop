@@ -1,6 +1,6 @@
 import { type Meta, type StoryObj } from '@storybook/angular-vite';
-import { expect, within } from 'storybook/test';
-import { adminStoryDecorators } from '../../../../../../../.storybook/admin/admin-story.providers';
+import { expect, userEvent, waitFor, within } from 'storybook/test';
+import { adminStoryDecorators, getAdminStoryComponent } from '../../../../../../../.storybook/admin/admin-story.providers';
 import { ResendEmailPage } from './resend-email.page';
 
 const meta = {
@@ -21,6 +21,11 @@ const meta = {
 		await expect(canvas.getByText('Send Email').closest('ion-button')).toHaveAttribute(
 			'disabled',
 		);
+		const consent = canvas.getByRole('checkbox', { name: /I reviewed the uncertain delivery/ });
+		await userEvent.click(consent);
+		await waitFor(() => expect(consent).toBeChecked());
+		getAdminStoryComponent<ResendEmailPage>(canvasElement, 'admin-resend-email').reset();
+		await waitFor(() => expect(consent).toHaveAttribute('aria-checked', 'false'));
 	},
 } satisfies Meta<ResendEmailPage>;
 

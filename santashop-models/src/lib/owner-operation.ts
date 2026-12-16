@@ -10,6 +10,10 @@ export const OWNER_OPERATION_TYPES = [
 
 export type OwnerOperationType = (typeof OWNER_OPERATION_TYPES)[number];
 
+export function ownerOperationNeedsYear(operation: OwnerOperationType): boolean {
+	return operation !== 'export-marketing-emails' && operation !== 'repair-checkin-flags';
+}
+
 export type OwnerOperationStatus =
 	| 'queued'
 	| 'backing-up'

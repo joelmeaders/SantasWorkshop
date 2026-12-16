@@ -55,14 +55,27 @@ describe('callableDeleteEmailTemplate', () => {
 				'emailTemplates/registration-2026/revisions/rev-1.html',
 			).delete,
 		).toHaveBeenCalledWith();
-		expect(adminMock.batchDelete).toHaveBeenCalledWith(revisionRef);
-		expect(adminMock.batchDelete).toHaveBeenCalledWith(
-			adminMock.getDocRef('emailTemplates/registration-2026'),
-		);
-		expect(adminMock.batchDelete).toHaveBeenCalledWith(
-			adminMock.getDocRef('emailTemplateNames/ses-template'),
-		);
+		const paths = adminMock.batchDelete.mock.calls.map(([ref]) => ref.path);
+		expect(new Set(paths)).toEqual(new Set([
+			revisionRef.path, 'emailTemplates/registration-2026', 'emailTemplateNames/ses-template',
+		]));
 		expect(adminMock.batchCommit).toHaveBeenCalledTimes(1);
+	});
+
+	it('keeps the saved HTML readable when the metadata deletion fails', async () => {
+		const handler = await loadHandler();
+		const path = 'emailTemplates/registration-2026';
+		const htmlStoragePath = path + '/revisions/r1.html';
+		adminMock.setDocSnapshot(path, { key: 'registration-2026' });
+		adminMock.getCollectionRef(path + '/revisions').get.mockResolvedValue({
+			docs: [{ ref: adminMock.getDocRef(path + '/revisions/r1'), data: () => ({ htmlStoragePath }) }],
+		});
+		adminMock.batchCommit.mockRejectedValueOnce(new Error('No changes committed'));
+		await expect(handler({
+			data: { key: 'registration-2026' },
+			auth: { uid: 'admin-1', token: { roles: ['admin'] } },
+		} as never)).rejects.toThrow('No changes committed');
+		expect(adminMock.getFileRef(htmlStoragePath).delete).not.toHaveBeenCalled();
 	});
 
 	it.each([

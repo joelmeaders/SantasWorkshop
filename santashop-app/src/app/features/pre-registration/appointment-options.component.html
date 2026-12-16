@@ -1,0 +1,54 @@
+<ion-accordion-group
+	[multiple]="changing()"
+	[class.booking]="!changing()"
+	[attr.aria-label]="'OVERVIEW.CURRENT_AVAILABILITY' | translate"
+>
+	@for (day of days(); track day.dateKey) {
+		<ion-accordion [value]="day.dateKey">
+			<ion-item slot="header" [lines]="changing() ? undefined : 'full'">
+				<ion-label>
+					@if (changing()) {
+						<h2>{{ day.dateTime | localizedDate: 'EEEE, MMMM d' : 'America/Denver' }}</h2>
+					} @else {
+						<strong>{{ day.dateTime | localizedDate: 'fullDate' : 'America/Denver' }}</strong>
+					}
+				</ion-label>
+			</ion-item>
+			<ion-list slot="content">
+				@for (slot of day.slots; track slot.id) {
+					@let selected = sameAppointment(current(), slot);
+					@let count = slot.maxSlots - (slot.slotsReserved ?? 0);
+					<ion-item
+						[button]="true"
+						[detail]="true"
+						[lines]="changing() ? undefined : 'full'"
+						[disabled]="busy() || selected"
+						[color]="selected ? 'light' : undefined"
+						[attr.data-change-slot-id]="changing() ? slot.id : null"
+						[attr.data-select-slot-id]="changing() ? null : slot.id"
+						(click)="chosen.emit(slot)"
+					>
+						@if (changing()) {
+							<ion-label>
+								<h3>{{ slot.dateTime | timeSlot }}</h3>
+								@if (selected) {
+									<ion-text color="primary">
+										<p><strong>{{ 'CONFIRMATION.CURRENT_SELECTION' | translate }}</strong></p>
+									</ion-text>
+								}
+							</ion-label>
+							<ion-note slot="end">
+								{{ (count === 1 ? 'CONFIRMATION.SPOT' : 'CONFIRMATION.SPOTS') | translate: { count } }}
+							</ion-note>
+						} @else {
+							<ion-label class="ion-text-wrap">
+								{{ slot.dateTime | timeSlot }} ·
+								{{ (count === 1 ? 'OVERVIEW.CURRENT_SPOT' : 'OVERVIEW.CURRENT_SPOTS') | translate: { count } }}
+							</ion-label>
+						}
+					</ion-item>
+				}
+			</ion-list>
+		</ion-accordion>
+	}
+</ion-accordion-group>

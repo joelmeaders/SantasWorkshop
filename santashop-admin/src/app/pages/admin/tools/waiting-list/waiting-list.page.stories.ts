@@ -115,7 +115,22 @@ const start: NonNullable<Story['play']> = async ({
 	await userEvent.click(button);
 };
 export const EmptyAudience: Story = fixture('empty');
-export const Preview: Story = fixture();
+export const Preview: Story = {
+	...fixture(),
+	play: async ({ canvasElement }): Promise<void> => {
+		const region = await within(canvasElement).findByRole('region', { name: 'Notify the waiting list' });
+		const content = canvasElement.querySelector('ion-content') as HTMLIonContentElement;
+		const viewport = await content.getScrollElement();
+		await within(region).findByRole('checkbox');
+		region.focus({ preventScroll: true });
+		expect(region).toHaveFocus();
+		await userEvent.keyboard('{PageDown}');
+		await waitFor(() => expect(viewport.scrollTop).toBeGreaterThan(0));
+		await userEvent.keyboard('{PageUp}');
+		await waitFor(() => expect(viewport.scrollTop).toBe(0));
+		region.blur();
+	},
+};
 export const Loading: Story = fixture('loading');
 export const MissingTemplates: Story = fixture('missing');
 export const SendingBlocked: Story = fixture('blocked');

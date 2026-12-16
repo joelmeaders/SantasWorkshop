@@ -1,33 +1,14 @@
-import { AdminDatePipe } from '../../../../shared/preferences/admin-date.pipe';
-import { AdminTextPipe } from '../../../../shared/preferences/admin-text.pipe';
-
-import {
-	ChangeDetectionStrategy,
-	Component,
-	inject,
-	signal,
-} from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
-import { PROGRAM_YEAR } from '@santashop/core/admin/firestore';
-import {
-	IonBadge,
-	IonButton,
-	IonContent,
-	IonItem,
-	IonLabel,
-	IonList,
-	IonSpinner,
-} from '@ionic/angular/standalone';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import {
-	BehaviorSubject,
-	catchError,
-	map,
-	of,
-	startWith,
-	switchMap,
-} from 'rxjs';
+	IonBadge, IonButton, IonContent, IonItem, IonLabel, IonList, IonSpinner,
+} from '@ionic/angular/standalone';
+import { PROGRAM_YEAR } from '@santashop/core/admin/firestore';
+import { map } from 'rxjs';
 import { HeaderComponent } from '../../../../shared/components/header/header.component';
+import { RefreshableReport } from '../../../../shared/helpers/refreshable-read';
+import { AdminDatePipe } from '../../../../shared/preferences/admin-date.pipe';
+import { AdminTextPipe } from '../../../../shared/preferences/admin-text.pipe';
 import { ScanRiskService } from '../../../../shared/services/scan-risk.service';
 
 @Component({
@@ -36,53 +17,24 @@ import { ScanRiskService } from '../../../../shared/services/scan-risk.service';
 	styleUrls: ['./scan-risk.page.scss'],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	imports: [
-		AdminTextPipe,
-		AdminDatePipe,
-		HeaderComponent,
-		IonBadge,
-		IonButton,
-		IonContent,
-		IonItem,
-		IonLabel,
-		IonList,
-		IonSpinner,
-		RouterLink,
+		AdminTextPipe, AdminDatePipe, HeaderComponent, IonButton, IonContent, IonItem,
+		IonLabel, IonList, IonSpinner, IonBadge, RouterLink,
 	],
 })
-export class ScanRiskPage {
+export class ScanRiskPage extends RefreshableReport {
 	private readonly service = inject(ScanRiskService);
 	private readonly programYear = inject(PROGRAM_YEAR);
-	private readonly pageSize = signal(20);
-	private readonly refreshTrigger = new BehaviorSubject<void>(undefined);
+	private pageSize = 20;
 
-	private readonly state$ = this.refreshTrigger.pipe(
-		switchMap(() => {
-			const pageSize = this.pageSize();
-			return this.service.summaries(this.programYear, pageSize + 1).pipe(
-				map((summaries) => ({
-					status: 'ready' as const,
-					summaries: summaries.slice(0, pageSize),
-					hasMore: summaries.length > pageSize,
-				})),
-				startWith({ status: 'loading' as const }),
-				catchError(() => of({ status: 'error' as const })),
-			);
-		}),
-	);
-	public readonly state = toSignal(this.state$, {
-		initialValue: { status: 'loading' as const },
+	public readonly state = this.load(() => {
+		const limit = this.pageSize;
+		return this.service.summaries(this.programYear, limit + 1).pipe(
+			map((rows) => ({ summaries: rows.slice(0, limit), hasMore: rows.length > limit })),
+		);
 	});
 
 	public loadMore(): void {
-		this.pageSize.update((size) => size + 20);
-		this.refreshTrigger.next();
-	}
-
-	public refresh(): void {
-		this.refreshTrigger.next();
-	}
-
-	public ionViewWillEnter(): void {
+		this.pageSize += 20;
 		this.refresh();
 	}
 }

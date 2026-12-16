@@ -1,12 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { ApplicationRef, Type } from '@angular/core';
+import type { ApplicationConfig, ApplicationRef, Type } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 import {
 	FIREBASE_ANALYTICS,
 	ANALYTICS_APP_AREA,
 	FIREBASE_FIRESTORE,
 	PUBLIC_PARAMETERS_SOURCE,
-} from '@santashop/core';
-import { RemoteConfigPublicParametersSource } from '@santashop/core/customer';
+	PUBLIC_PARAMETERS_RUNTIME,
+	RemoteConfigPublicParametersSource,
+} from '@santashop/core/customer';
 import { FIREBASE_FIRESTORE_LITE } from './app/core/tokens/customer-runtime.token';
 import {
 	bootstrapCustomerApplication,
@@ -37,7 +39,7 @@ describe('bootstrapCustomerApplication', () => {
 		connectStorageEmulator: vi.fn(),
 		connectFirestoreLiteEmulator: vi.fn(),
 	};
-	async function start(settings: CustomerAppConfig): Promise<unknown[]> {
+	async function start(settings: CustomerAppConfig): Promise<ApplicationConfig['providers']> {
 		bootstrap.mockClear();
 		const ref = await bootstrapCustomerApplication(
 			settings,
@@ -85,18 +87,17 @@ describe('bootstrapCustomerApplication', () => {
 			'127.0.0.1',
 			8080,
 		);
-		expect(providers).toContain(RemoteConfigPublicParametersSource);
-		expect(providers).toContainEqual({
-			provide: FIREBASE_FIRESTORE_LITE,
-			useValue: 'firestore',
-		});
-		expect(providers).toContainEqual({
-			provide: PUBLIC_PARAMETERS_SOURCE,
-			useExisting: RemoteConfigPublicParametersSource,
-		});
-		expect(providers).not.toContainEqual(
-			expect.objectContaining({ provide: FIREBASE_FIRESTORE }),
-		);
+		const initialize = vi.fn().mockResolvedValue(undefined);
+		TestBed.configureTestingModule({ providers: [
+			...providers,
+			{ provide: PUBLIC_PARAMETERS_RUNTIME, useValue: { local: true, initialize, listen: vi.fn() } },
+		] });
+		expect(TestBed.inject(FIREBASE_FIRESTORE_LITE)).toBe('firestore');
+		expect(TestBed.inject(FIREBASE_FIRESTORE, null)).toBeNull();
+		const source = TestBed.inject(PUBLIC_PARAMETERS_SOURCE);
+		expect(source).toBeInstanceOf(RemoteConfigPublicParametersSource);
+		expect(source).toBe(TestBed.inject(RemoteConfigPublicParametersSource));
+		expect(initialize).toHaveBeenCalledOnce();
 	});
 	it('reports bootstrap rejection without leaving an unhandled promise', async (): Promise<void> => {
 		const error = new Error('bootstrap failed');

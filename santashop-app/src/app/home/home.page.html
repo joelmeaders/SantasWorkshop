@@ -15,7 +15,7 @@
 				<img
 					src="assets/DSCS-Santa-Body_Red.png"
 					class="logo hero-logo"
-					alt="logo with santa claus"
+					[alt]="'COMMON.LOGO_ALT' | translate"
 					width="491"
 					height="482"
 					fetchpriority="high"
@@ -40,9 +40,7 @@
 			</ion-col>
 			<ion-col size="12" class="ion-text-center es-mg-top-xl">
 				<h1 class="welcome-title">
-					<strong
-						innerHtml="{{ 'HOME.WELCOME_MESSAGE' | translate }}"
-					></strong>
+					<strong>{{ 'HOME.WELCOME_MESSAGE' | translate }}<br />{{ 'HOME.WELCOME_MESSAGE_CONTINUED' | translate }}</strong>
 				</h1>
 			</ion-col>
 		</ion-row>
@@ -65,7 +63,7 @@
 						} @else if (accountEnabled === false) {
 						<div class="alert"><p>{{ "SIGNUP.CREATE_ACCOUNT_DISABLED" | translate }}</p></div>
 						} @else {
-						<ion-spinner name="crescent" aria-label="Loading account options" />
+						<ion-spinner name="crescent" [attr.aria-label]="'HOME.LOADING_OPTIONS' | translate" />
 						}
 						<p>{{ "HOME.SIGN_IN_INST" | translate }}</p>
 						<ion-button id="existingAccountButton" expand="block" color="white" [routerLink]="['/']" [queryParams]="{ mode: 'sign-in' }">
@@ -77,16 +75,17 @@
 				<ion-card class="entry-card">
 					<ion-card-header><ion-card-title>{{ "COMMON.SIGN_IN" | translate }}</ion-card-title></ion-card-header>
 					<ion-card-content>
-						<form [formGroup]="signInForm" (ngSubmit)="onSignIn()" novalidate>
+						<form coreSubmitOnEnter [formGroup]="signInForm" (ngSubmit)="onSignIn()" novalidate>
 							<div class="entry-fields">
 								<ion-input id="signInEmail" fill="outline" [label]="'COMMON.EMAIL_ADDRESS' | translate" labelPlacement="floating" type="email" autocomplete="email" formControlName="emailAddress" />
 								<ion-input #signInPasswordInput id="signInPassword" fill="outline" [label]="'COMMON.PASSWORD' | translate" labelPlacement="floating" type="password" autocomplete="current-password" formControlName="password" autocapitalize="off" [spellcheck]="false">
-									<button slot="end" type="button" class="password-toggle" (pointerdown)="$event.preventDefault()" (click)="signInPasswordInput.type = signInPasswordInput.type === 'password' ? 'text' : 'password'" [attr.aria-label]="(signInPasswordInput.type === 'password' ? 'COMMON.SHOW_PASSWORD' : 'COMMON.HIDE_PASSWORD') | translate">
-										{{ (signInPasswordInput.type === 'password' ? 'COMMON.SHOW' : 'COMMON.HIDE') | translate }}
+									<button [appPasswordToggle]="signInPasswordInput" #signInPasswordInputToggle="appPasswordToggle"
+										[attr.aria-label]="(signInPasswordInputToggle.action + '_PASSWORD') | translate">
+										{{ signInPasswordInputToggle.action | translate }}
 									</button>
 								</ion-input>
 							</div>
-							<ion-button id="signInButton" type="submit" expand="block" size="large" color="xmasred" [disabled]="signInForm.invalid">{{ "COMMON.SIGN_IN" | translate }}</ion-button>
+							<ion-button id="signInButton" type="submit" expand="block" size="large" color="xmasred" [disabled]="signInForm.invalid || signingIn()">{{ "COMMON.SIGN_IN" | translate }}</ion-button>
 						</form>
 						<ion-button fill="clear" expand="block" [routerLink]="['/']" [queryParams]="{ mode: 'reset' }">{{ "SIGNIN.FORGOT_PASSWORD" | translate }}</ion-button>
 						<ion-button class="remove-shadow customer-back-button" color="white" [routerLink]="['/']">
@@ -100,37 +99,39 @@
 					<ion-card-header><ion-card-title>{{ "FORGOTPASS.RESET_YOUR_PASSWORD" | translate }}</ion-card-title></ion-card-header>
 					<ion-card-content>
 						<div role="status" aria-atomic="true">
-							@if (resetEmailSent()) {
+							@if (reset.accepted()) {
 							<div class="reset-confirmation">
 								<h2>{{ "FORGOTPASS.EMAIL_SENT" | translate }}</h2>
 								<p>{{ "FORGOTPASS.EMAIL_SENT_2" | translate }}</p>
 								<p>{{ "FORGOTPASS.CHECK_SPAM" | translate }}</p>
 							</div>
-							} @else if (isResettingPassword()) {
+							} @else if (reset.pending()) {
 							<span class="reset-status-announcement">{{ "FORGOTPASS.SENDING" | translate }}</span>
 							}
 						</div>
-						@if (!resetEmailSent()) {
+						@if (!reset.accepted()) {
 						<p>{{ "FORGOTPASS.INSTRUCTIONS" | translate }}</p>
-						<div class="entry-fields">
-							<ion-input id="resetPasswordEmail" fill="outline" [label]="'COMMON.EMAIL_ADDRESS' | translate" labelPlacement="floating" type="email" autocomplete="email" [formControl]="resetEmail" />
-						</div>
-						<ion-button
-							id="resetPasswordButton"
-							expand="block"
-							color="xmasred"
-							[disabled]="resetEmail.invalid || isResettingPassword()"
-							(click)="resetPassword()"
-						>
-							@if (isResettingPassword()) {
-							<ion-spinner slot="start" name="crescent" aria-hidden="true" />
-							{{ "FORGOTPASS.SENDING" | translate }}
-							} @else {
-							{{ "FORGOTPASS.RESET_PASSWORD" | translate }}
-							}
-						</ion-button>
+						<form coreSubmitOnEnter novalidate (submit)="$event.preventDefault(); reset.submit()" [attr.aria-busy]="reset.pending()">
+							<div class="entry-fields">
+								<ion-input id="resetPasswordEmail" fill="outline" [label]="'COMMON.EMAIL_ADDRESS' | translate" labelPlacement="floating" type="email" autocomplete="email" [formControl]="reset.email" />
+							</div>
+							<ion-button
+								id="resetPasswordButton"
+								expand="block"
+								color="xmasred"
+								[disabled]="reset.email.invalid || reset.pending()"
+								type="submit"
+							>
+								@if (reset.pending()) {
+								<ion-spinner slot="start" name="crescent" aria-hidden="true" />
+								{{ "FORGOTPASS.SENDING" | translate }}
+								} @else {
+								{{ "FORGOTPASS.RESET_PASSWORD" | translate }}
+								}
+							</ion-button>
+						</form>
 						} @else {
-						<ion-button expand="block" fill="clear" (click)="resetPasswordForm()">{{ "FORGOTPASS.RESET_PASSWORD_AGAIN" | translate }}</ion-button>
+						<ion-button expand="block" fill="clear" (click)="reset.clear()">{{ "FORGOTPASS.RESET_PASSWORD_AGAIN" | translate }}</ion-button>
 						}
 						<ion-button id="returnToSignInButton" fill="clear" expand="block" [routerLink]="['/']" [queryParams]="{ mode: 'sign-in' }">{{ "COMMON.SIGN_IN" | translate }}</ion-button>
 					</ion-card-content>
@@ -141,33 +142,7 @@
 
 		<ion-row class="social-links es-pd-top-xxl">
 			<ion-col class="ion-text-center">
-				<ion-button
-					href="https://www.facebook.com/denversantaclausshop/"
-					target="_blank"
-					rel="noopener noreferrer"
-					shape="round" fill="solid" size="large" color="primary"
-					aria-label="Facebook"
-				>
-						<ion-icon
-							name="logo-facebook"
-							slot="icon-only"
-							aria-hidden="true"
-						 />
-				</ion-button>
-
-				<ion-button
-					href="https://www.instagram.com/denversantaclausshop/"
-					target="_blank"
-					rel="noopener noreferrer"
-					shape="round" fill="solid" size="large" color="primary"
-					aria-label="Instagram"
-				>
-						<ion-icon
-							name="logo-instagram"
-							slot="icon-only"
-							aria-hidden="true"
-						 />
-				</ion-button>
+				<app-social-links />
 			</ion-col>
 		</ion-row>
 		<ion-row>

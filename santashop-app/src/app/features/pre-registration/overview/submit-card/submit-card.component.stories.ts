@@ -47,6 +47,22 @@ export const ReadyForReview: Story = {
 			expect(canvas.getByText('Maya Garcia')).toBeVisible(),
 		);
 		expect(canvas.getByText('jordan.garcia@example.com')).toBeVisible();
+		await userEvent.click(getIonButton(canvasElement, /update email/i));
+		const email = await canvas.findByRole('textbox', { name: 'New Email' });
+		const password = await canvas.findByLabelText<HTMLInputElement>(/^Password/, { selector: 'input' });
+		expect(password).toHaveAttribute('autocomplete', 'current-password');
+		expect(getIonButton(canvasElement, /save email/i)).toBeDisabled();
+		await userEvent.type(email, 'updated@example.test');
+		await userEvent.tab();
+		expect(password).toHaveFocus();
+		await userEvent.keyboard('current-pass');
+		await waitFor(() => expect(getIonButton(canvasElement, /save email/i)).toBeEnabled());
+		await userEvent.click(getIonButton(canvasElement, /cancel/i));
+		expect(args.emailUpdateRequested).not.toHaveBeenCalled();
+		await userEvent.click(getIonButton(canvasElement, /update email/i));
+		expect(await canvas.findByRole('textbox', { name: 'New Email' })).toHaveValue('');
+		expect(await canvas.findByLabelText(/^Password/, { selector: 'input' })).toHaveValue('');
+		await userEvent.click(getIonButton(canvasElement, /cancel/i));
 		await userEvent.click(getIonButton(canvasElement, /^\s*submit\s*$/i));
 		expect(args.submitRequested).toHaveBeenCalledOnce();
 	},

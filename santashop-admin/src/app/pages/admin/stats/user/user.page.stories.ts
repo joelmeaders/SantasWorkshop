@@ -26,6 +26,7 @@ const meta = {
 			await canvas.findByText('How Shoppers Heard About Us'),
 		).toBeVisible();
 		await expect(canvas.getByText('Top 10 ZIP Codes')).toBeVisible();
+		expect(canvas.getByRole('img', { name: /Top 10 ZIP Codes.*80204,? 31.*80211,? 24/ })).toBeVisible();
 		await userEvent.click(canvas.getByText('Refresh report'));
 		const fixtures = getAdminStoryFixtures(canvasElement);
 		const loadedStats = fixtures.userStats$.value;

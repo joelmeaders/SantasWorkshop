@@ -2,6 +2,13 @@
 
 All notable changes to the core library will be documented in this file.
 
+## [2026.12.2] - 2026-12-14
+
+### Changed
+
+- Share Firebase startup, Firestore access, configuration refresh, language preferences, and application updates.
+- Provide common Ionic styles, keyboard scrolling for labelled regions, and one referral directory for both apps.
+
 ## [2026.12.1] - 2026-12-13
 
 ### Changed

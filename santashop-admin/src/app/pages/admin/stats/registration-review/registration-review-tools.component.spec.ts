@@ -131,6 +131,9 @@ describe('RegistrationReviewToolsComponent', () => {
 		component.birthDate.set('malformed');
 		component.confirm(new Event('submit'));
 		expect(performAction).not.toHaveBeenCalled();
+		component.birthDate.set('2018-02-29');
+		component.confirm(new Event('submit'));
+		expect(performAction).not.toHaveBeenCalled();
 		component.birthDate.set('2018-08-22');
 		component.firstName.set('  Ariella  ');
 		component.confirm(new Event('submit'));
@@ -160,6 +163,33 @@ describe('RegistrationReviewToolsComponent', () => {
 		expect(messages).toEqual([
 			'Action recorded. No shopper email was requested.',
 		]);
+	});
+
+	it('does not carry an authorization across cases containing the same registration', () => {
+		component.open(component.steps()[0]);
+		component.reason.set('verify-registration');
+		fixture.setInput('caseId', 'ANOTHER-CASE');
+		component.confirm(new Event('submit'));
+		expect(performAction).not.toHaveBeenCalled();
+		expect(component.error()).toContain('reload the case');
+	});
+
+	it.each(['case', 'shopper', 'access'])('discards late action feedback after changing %s', (change) => {
+		const response = new Subject<ReviewMutationResult>();
+		performAction.mockReturnValue(response);
+		const updated = vi.fn();
+		component.updated.subscribe(updated);
+		component.open(component.steps()[0]);
+		component.reason.set('verify-registration');
+		component.confirm(new Event('submit'));
+		expect(performAction).toHaveBeenCalledOnce();
+		if (change === 'case') fixture.setInput('caseId', 'NEXT');
+		if (change === 'shopper') fixture.setInput('record', { ...record, id: 'NEXT' });
+		if (change === 'access') fixture.setInput('claims', { roles: ['admin'] });
+		response.next({ action: 'contact', registrationId: record.id, notification: 'queued' });
+		expect(component.pending()).toBe(false);
+		expect(component.prompt()).toBeNull();
+		expect(updated).not.toHaveBeenCalled();
 	});
 
 	it('rejects a stale selection before sending and retains the mutation ID for an identical retry', () => {

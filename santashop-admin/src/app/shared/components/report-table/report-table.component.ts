@@ -1,53 +1,47 @@
 import { AdminLanguageService } from '../../preferences/admin-language.service';
 import { AdminTextPipe } from '../../preferences/admin-text.pipe';
-import {
-	ChangeDetectionStrategy,
-	Component,
-	input,
-	inject,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, inject } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { IonButton } from '@ionic/angular/standalone';
-import {
-	downloadReportCsv,
-	reportCellValue,
-	ReportCell,
-	ReportLabel,
-} from '../../helpers/report-export';
+import { downloadReportCsv, reportCellValue, ReportCell, ReportLabel } from '../../helpers/report-export';
+
+type ReportRows = readonly (readonly ReportCell[])[];
 
 @Component({
 	selector: 'admin-report-table',
 	changeDetection: ChangeDetectionStrategy.OnPush,
-	imports: [AdminTextPipe, IonButton],
+	imports: [AdminTextPipe, IonButton, NgTemplateOutlet],
 	template: `
-		<ion-button
-			fill="outline"
-			(click)="download()"
-			[disabled]="!rows().length"
-		>
-			{{ 'Download {{v0}} CSV' | adminText: {v0: (caption() | adminText)}
-			}}
+		@let title = caption() | adminText;
+		<ion-button fill="outline" (click)="download()" [disabled]="!rows().length">
+			{{ 'Download {{v0}} CSV' | adminText: { v0: title } }}
 		</ion-button>
-		<div
-			class="table-scroll"
-			role="region"
-			[attr.aria-label]="caption() | adminText"
-			tabindex="0"
-		>
+		<ng-template #reportRow let-cells>
+			<tr>
+				@for (cell of cells; track $index) {
+					@if ($first) {
+						<th scope="row">
+							{{ displayCell(cell, $index) }}
+							@if (description(cell); as explanation) {
+								<small class="label-description">{{ explanation | adminText }}</small>
+							}
+						</th>
+					} @else {
+						<td>{{ displayCell(cell, $index) }}</td>
+					}
+				}
+			</tr>
+		</ng-template>
+		<div class="table-scroll" role="region" [attr.aria-label]="title" tabindex="0">
 			<table>
-				<caption>
-					{{
-						caption() | adminText
-					}}
-				</caption>
+				<caption>{{ title }}</caption>
 				<thead>
 					<tr>
 						@for (column of columns(); track $index) {
 							<th scope="col">
 								{{ cellValue(column) | adminText }}
 								@if (description(column); as explanation) {
-									<small class="label-description">{{
-										explanation | adminText
-									}}</small>
+									<small class="label-description">{{ explanation | adminText }}</small>
 								}
 							</th>
 						}
@@ -55,50 +49,14 @@ import {
 				</thead>
 				<tbody>
 					@for (row of displayRows() ?? rows(); track $index) {
-						<tr>
-							@for (cell of row; track $index) {
-								@if ($first) {
-									<th scope="row">
-										{{ displayCell(cell, $index) }}
-										@if (
-											description(cell);
-											as explanation
-										) {
-											<small class="label-description">{{
-												explanation | adminText
-											}}</small>
-										}
-									</th>
-								} @else {
-									<td>
-										{{ displayCell(cell, $index) }}
-									</td>
-								}
-							}
-						</tr>
+						<ng-container *ngTemplateOutlet="reportRow; context: { $implicit: row }" />
 					} @empty {
-						<tr>
-							<td [attr.colspan]="columns().length">
-								{{ emptyText() | adminText }}
-							</td>
-						</tr>
+						<tr><td [attr.colspan]="columns().length">{{ emptyText() | adminText }}</td></tr>
 					}
 				</tbody>
 				@if (totals(); as total) {
 					<tfoot>
-						<tr>
-							@for (cell of total; track $index) {
-								@if ($first) {
-									<th scope="row">
-										{{ displayCell(cell, $index) }}
-									</th>
-								} @else {
-									<td>
-										{{ displayCell(cell, $index) }}
-									</td>
-								}
-							}
-						</tr>
+						<ng-container *ngTemplateOutlet="reportRow; context: { $implicit: total }" />
 					</tfoot>
 				}
 			</table>
@@ -149,51 +107,45 @@ import {
 })
 export class ReportTableComponent {
 	private readonly language = inject(AdminLanguageService);
-	public readonly displayRows = input<readonly (readonly ReportCell[])[]>();
-	public readonly columnFormats = input<
-		Record<number, 'calendar-date' | 'utc-date-time' | 'percent'>
-	>({});
-	public displayCell(cell: ReportCell, column: number): string {
-		const value = this.cellValue(cell);
-		if (value == null) return this.language.text('Unavailable');
-		const format = this.columnFormats()[column];
-		if (typeof value === 'string') {
-			if (format === 'calendar-date' && /^\d{4}-\d{2}-\d{2}$/.test(value))
-				return new Intl.DateTimeFormat(this.language.locale(), {
-					dateStyle: 'medium',
-					timeZone: 'UTC',
-				}).format(new Date(value));
-			if (format === 'utc-date-time' && /^\d{4}-.*Z$/.test(value))
-				return (
-					new Intl.DateTimeFormat(this.language.locale(), {
-						dateStyle: 'medium',
-						timeStyle: 'short',
-						timeZone: 'UTC',
-					}).format(new Date(value)) + ' UTC'
-				);
-			if (format === 'percent' && /^\d+(\.\d+)?%$/.test(value))
-				return new Intl.NumberFormat(this.language.locale(), {
-					style: 'percent',
-					minimumFractionDigits: 1,
-					maximumFractionDigits: 1,
-				}).format(Number.parseFloat(value) / 100);
-			return this.language.text(value);
-		}
-		return new Intl.NumberFormat(this.language.locale()).format(value);
-	}
+	private readonly formats = computed(() => {
+		const locale = this.language.locale();
+		return {
+			timestamp: new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC', timeStyle: 'short' }),
+			percent: new Intl.NumberFormat(locale, { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 }),
+		};
+	});
 
 	public readonly caption = input.required<string>();
-	public readonly columns =
-		input.required<readonly (string | ReportLabel)[]>();
-	public readonly rows = input.required<readonly (readonly ReportCell[])[]>();
+	public readonly columns = input.required<readonly (string | ReportLabel)[]>();
+	public readonly rows = input.required<ReportRows>();
+	public readonly displayRows = input<ReportRows>();
 	public readonly totals = input<readonly ReportCell[]>();
 	public readonly filename = input.required<string>();
 	public readonly emptyText = input('No data in this report.');
-	public readonly exportContext = input<readonly (readonly ReportCell[])[]>(
-		[],
-	);
-
+	public readonly exportContext = input<ReportRows>([]);
 	public readonly cellValue = reportCellValue;
+
+	public displayCell(cell: ReportCell, column: number): string {
+		const value = this.cellValue(cell);
+		if (value == null) return this.language.text('Unavailable');
+		if (typeof value === 'number') return this.language.numberFormat().format(value);
+		const header = this.columns()[column];
+		const format = typeof header === 'object' ? header.format : undefined;
+		if (format === 'percent' && /^\d+(\.\d+)?%$/.test(value)) {
+			return this.formats().percent.format(Number.parseFloat(value) / 100);
+		}
+		if (format === 'calendar-date' && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+			return this.language.calendarDate(value);
+		}
+		if (format === 'utc-date-time' && /^\d{4}-.*Z$/.test(value)) {
+			const date = new Date(value);
+			if (!Number.isFinite(date.valueOf()) || date.toISOString().slice(0, 10) !== value.slice(0, 10)) {
+				return this.language.text('Unavailable');
+			}
+			return this.formats().timestamp.format(date) + ' UTC';
+		}
+		return this.language.text(value);
+	}
 
 	public description(cell: ReportCell): string | undefined {
 		return cell && typeof cell === 'object' ? cell.description : undefined;

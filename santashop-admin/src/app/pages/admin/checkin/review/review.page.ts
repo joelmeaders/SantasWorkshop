@@ -1,5 +1,5 @@
 import { AdminLanguageService } from '../../../../shared/preferences/admin-language.service';
-import { createAdminAlert } from '../../../../shared/preferences/admin-overlays';
+import { presentAdminAlert } from '../../../../shared/preferences/admin-overlays';
 import { AdminDatePipe } from '../../../../shared/preferences/admin-date.pipe';
 import { AdminTextPipe } from '../../../../shared/preferences/admin-text.pipe';
 
@@ -7,47 +7,23 @@ import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
-	AlertController,
-	ModalController,
-	IonContent,
-	IonListHeader,
-	IonNote,
-	IonItemDivider,
-	IonLabel,
-	IonItem,
-	IonText,
-	IonIcon,
-	IonButton,
+	IonContent, IonListHeader, IonNote, IonItemDivider,
+	IonLabel, IonItem, IonText, IonIcon, IonButton,
 } from '@ionic/angular/standalone';
 import {
-	Child,
-	DateTimeSlot,
-	Registration,
-	type ResolveRegistrationScanResult,
+	requiresAppointmentReview, reviewedAppointment,
+	type Child, type DateTimeSlot, type Registration, type ResolveRegistrationScanResult,
 } from '@santashop/models';
-import {
-	catchError,
-	firstValueFrom,
-	from,
-	Observable,
-	Subject,
-	switchMap,
-	tap,
-} from 'rxjs';
-import { filterNullish } from '../../../../shared/helpers';
-import {
-	AppStateService,
-	AuthService,
-	FunctionsWrapper,
-	HttpsCallableResult,
-} from '@santashop/core/admin/firestore';
-import { CheckInContextService } from '../../../../shared/services/check-in-context.service';
+import { catchError, EMPTY, from, Subject, switchMap } from 'rxjs';
+import { AppStateService, AuthService, createMutationId, FunctionsWrapper } from '@santashop/core/admin/firestore';
+import { CheckInContextService, isBlockedScan } from '../../../../shared/services/check-in-context.service';
 import { CheckInService } from '../../../../shared/services/check-in.service';
 import { LookupService } from '../../../../shared/services/lookup.service';
 import { HeaderComponent } from '../../../../shared/components/header/header.component';
 import { ManageChildrenComponent } from '../../../../shared/components/manage-children/manage-children.component';
 import { DateTimeModalComponent } from '../../../../shared/components/date-time-modal/date-time-modal.component';
 import { DateTimeModalService } from '../../../../shared/components/date-time-modal/date-time-modal.service';
+import { FamilyEditor } from '../../family-editor';
 import { addIcons } from 'ionicons';
 import { checkmarkCircle } from 'ionicons/icons';
 
@@ -57,23 +33,11 @@ import { checkmarkCircle } from 'ionicons/icons';
 	styleUrls: ['./review.page.scss'],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	imports: [
-		AdminTextPipe,
-		HeaderComponent,
-		ManageChildrenComponent,
-		RouterLink,
-		AdminDatePipe,
-		IonContent,
-		IonListHeader,
-		IonNote,
-		IonItemDivider,
-		IonLabel,
-		IonItem,
-		IonText,
-		IonIcon,
-		IonButton,
+		AdminTextPipe, HeaderComponent, ManageChildrenComponent, RouterLink, AdminDatePipe, IonContent,
+		IonListHeader, IonNote, IonItemDivider, IonLabel, IonItem, IonText, IonIcon, IonButton,
 	],
 })
-export class ReviewPage {
+export class ReviewPage extends FamilyEditor {
 	public readonly isAdmin = toSignal(inject(AuthService).isAdmin$, {
 		initialValue: false,
 	});
@@ -82,289 +46,150 @@ export class ReviewPage {
 	private readonly lookupService = inject(LookupService);
 	private readonly checkinService = inject(CheckInService);
 	private readonly appStateService = inject(AppStateService);
-	private readonly alertController = inject(AlertController);
-	private readonly modalController = inject(ModalController);
 	private readonly dateTimeModalService = inject(DateTimeModalService);
 	private readonly functions = inject(FunctionsWrapper);
 
 	private readonly router = inject(Router);
 	private readonly route = inject(ActivatedRoute);
 
-	public readonly checkinEnabled = toSignal(
-		this.appStateService.checkinEnabled$,
-		{ initialValue: undefined },
-	);
-
-	public readonly allowCancelRegistration = toSignal(
-		this.appStateService.allowCancelRegistration$,
-		{ initialValue: undefined },
-	);
-
+	public readonly checkinEnabled = toSignal(this.appStateService.checkinEnabled$);
+	public readonly allowCancelRegistration = toSignal(this.appStateService.allowCancelRegistration$);
+	public readonly registration = toSignal(this.checkinContext.currentRegistration$);
+	private readonly inputMethod = toSignal(this.checkinContext.inputMethod$, { requireSync: true });
+	private readonly lookupCode = new Subject<string | undefined>();
 	public wasEdited = false;
 
-	public readonly registration = toSignal(
-		this.checkinContext.currentRegistration$,
-		{ initialValue: undefined },
-	);
-
-	private readonly scanResult = new Subject<string | undefined>();
-	private readonly lookupRegistration$: Observable<Registration> =
-		this.scanResult.asObservable().pipe(
-			filterNullish<string>(),
-			switchMap((code) =>
-				this.lookupService.getRegistrationByQrCode$(code),
-			),
-			filterNullish<Registration>(),
-		);
-
-	private readonly cancelRegistrationFn = (
-		registrationUid: string,
-	): Promise<HttpsCallableResult<true>> =>
-		this.functions.callableWrapper<
-			{ mutationId: string; uid: string },
-			true
-		>('undoRegistration')({
-			mutationId: this.createMutationId(),
-			uid: registrationUid,
-		});
-
-	private readonly changeRegistrationDateTimeFn = (
-		newDateTimeSlot: DateTimeSlot,
-		registrationUid?: string,
-	): Promise<HttpsCallableResult<boolean>> => {
-		if (!newDateTimeSlot.id) {
-			return Promise.reject(new Error('Appointment ID is required.'));
-		}
-		return this.functions.callableWrapper<
-			{ mutationId: string; slotId: string; registrationUid?: string },
-			boolean
-		>('changeRegistrationDateTime')({
-			mutationId: this.createMutationId(),
-			slotId: newDateTimeSlot.id,
-			registrationUid,
-		});
-	};
-
-	protected readonly setRegistrationSubscription = this.lookupRegistration$
-		.pipe(
-			tap((registration) => {
-				this.checkinContext.setRegistration(registration);
-				this.scanResult.next(undefined);
-			}),
-			catchError((error) =>
-				from(this.missingRegistrationError(error)).pipe(
-					filterNullish<Registration>(),
-				),
-			),
-			takeUntilDestroyed(),
-		)
-		.subscribe();
-
 	constructor() {
+		super();
 		addIcons({ checkmarkCircle });
+		this.lookupCode.pipe(
+			switchMap((code) => code ? this.lookupService.getRegistrationByQrCode$(code).pipe(
+				catchError((error) => from(this.missingRegistrationError(error))),
+			) : EMPTY),
+			takeUntilDestroyed(),
+		).subscribe((registration) => {
+			if (registration) this.checkinContext.setRegistration(registration);
+		});
 	}
 
-	public async ionViewDidEnter(): Promise<void> {
+	public ionViewDidEnter(): void {
 		this.wasEdited = false;
-
-		// This would be set by the search service
 		const code = this.route.snapshot?.params?.['qrcode'];
-		if (code) this.scanResult.next(code);
+		if (code) this.lookupCode.next(code);
 	}
 
 	public ionViewWillLeave(): void {
+		this.clearFamily();
+		this.lookupCode.next(undefined);
 		this.checkinContext.resetRegistration();
-		this.scanResult.next(undefined);
 		this.wasEdited = false;
 	}
 
 	public async cancelReservation(): Promise<void> {
-		if (!this.isAdmin() || !this.allowCancelRegistration()) return;
 		const registration = this.registration();
-
-		const alert = await createAdminAlert(this.alertController, () => ({
+		if (this.saving() || !this.isAdmin() || !this.allowCancelRegistration() || !registration?.uid) return;
+		const alert = await presentAdminAlert(this.alertController, () => ({
 			header: 'Are you sure you want to do this?',
-			subHeader: registration?.emailAddress,
-			message:
-				'Check that the email address is accurate. Deleting this reservation cannot be undone!',
-			buttons: ['Ok', 'Cancel'],
+			subHeader: registration.emailAddress,
+			message: 'Check that the email address is accurate. Deleting this reservation cannot be undone!',
+			buttons: [{ text: 'Ok', role: 'confirm' }, { text: 'Cancel', role: 'cancel' }],
 		}));
-
-		await alert.present();
-		const response = await alert.onDidDismiss();
-		if (response.role == 'cancel') return;
-
-		if (!registration?.uid) return;
-		await this.cancelRegistrationFn(registration.uid);
-
-		await this.router.navigate(['admin/landing']);
-	}
-
-	public async removeChild(childId: number): Promise<void> {
-		const registration = this.registration();
-		if (!registration) return;
-
-		const updatedRegistration = {
-			...registration,
-			children: registration.children?.filter((e) => e.id !== childId),
-		};
-		this.checkinContext.setRegistration(updatedRegistration);
-		this.wasEdited = true;
-	}
-
-	public async editChild(child: Child): Promise<void> {
-		const registration = this.registration();
-		if (!registration) return;
-
-		const children =
-			registration.children?.filter((e) => e.id !== child.id) ?? [];
-		this.checkinContext.setRegistration({
-			...registration,
-			children: [...children, child],
+		if ((await alert.onDidDismiss()).role !== 'confirm') return;
+		if (!this.isAdmin() || !this.allowCancelRegistration() || registration !== this.registration()) return;
+		await this.saveFamily(async (current) => {
+			await this.functions.undoRegistration({ mutationId: createMutationId(), uid: registration.uid });
+			if (current() && registration === this.registration()) await this.router.navigate(['admin/landing']);
 		});
+	}
+
+	private applyEdit(registration: Registration): void {
+		this.checkinContext.setRegistration(registration, this.inputMethod());
 		this.wasEdited = true;
 	}
-	public async addChild(child: Child): Promise<void> {
-		const registration = this.registration();
-		if (!registration) return;
 
-		this.checkinContext.setRegistration({
-			...registration,
-			children: [...(registration.children ?? []), child],
-		});
-		this.wasEdited = true;
+	protected updateChildren(change: (children: Child[]) => Child[]): void {
+		const registration = this.registration();
+		if (registration) this.applyEdit({ ...registration, children: change(registration.children ?? []) });
 	}
 
 	public async editDateTime(): Promise<void> {
-		if (!this.isAdmin()) return;
 		const registration = this.registration();
-		if (!registration?.dateTimeSlot) return;
-
-		const currentSlot = {
-			id: registration.dateTimeSlot.id,
-			dateTime: registration.dateTimeSlot.dateTime,
-		} as DateTimeSlot;
-
+		if (this.saving() || !this.isAdmin() || !registration?.dateTimeSlot) return;
+		const { id, dateTime } = registration.dateTimeSlot;
 		const modal = await this.modalController.create({
 			component: DateTimeModalComponent,
-			componentProps: {
-				currentSlot,
-				slots$: this.dateTimeModalService.availableSlots$,
-			},
+			componentProps: { currentSlot: { id, dateTime }, slots$: this.dateTimeModalService.availableSlots$ },
 		});
-
 		await modal.present();
-		const result = await modal.onDidDismiss<DateTimeSlot | undefined>();
-
-		if (result.data !== undefined) {
-			if (result.data) {
-				try {
-					await this.changeRegistrationDateTimeFn(
-						result.data,
-						registration.uid,
-					);
-					this.checkinContext.setRegistration({
-						...registration,
-						dateTimeSlot: {
-							dateTime: result.data.dateTime,
-							id: result.data.id,
-						},
-					});
-					this.wasEdited = true;
-				} catch (error: unknown) {
-					const err = error as { message?: string };
-					const alert = await createAdminAlert(
-						this.alertController,
-						() => ({
-							header: 'Error changing date/time',
-							message: err.message ?? String(error),
-						}),
-					);
-					await alert.present();
+		const { data: slot } = await modal.onDidDismiss<DateTimeSlot | null>();
+		if (slot === undefined || !this.isAdmin() || registration !== this.registration()) return;
+		if (slot === null) {
+			const updated = { ...registration };
+			delete updated.dateTimeSlot;
+			this.applyEdit(updated);
+			return;
+		}
+		await this.saveFamily(async (current) => {
+			try {
+				await this.functions.changeRegistrationDateTime({
+					...reviewedAppointment(slot, createMutationId()), registrationUid: registration.uid,
+				});
+				if (current() && this.registration() === registration) {
+					this.applyEdit({ ...registration, dateTimeSlot: { id: slot.id, dateTime: slot.dateTime } });
 				}
-			} else {
-				const withoutDateTime = { ...registration };
-				delete withoutDateTime.dateTimeSlot;
-				this.checkinContext.setRegistration(withoutDateTime);
-				this.wasEdited = true;
+			} catch (error) {
+				if (current() && this.registration() === registration) await presentAdminAlert(this.alertController, () => ({
+					header: 'Error changing date/time', buttons: ['OK'],
+					message: requiresAppointmentReview(error)
+						? 'That appointment is no longer available. Please choose another time.'
+						: (error as Error)?.message ?? String(error),
+				}));
 			}
-		}
+		});
 	}
 
-	public async checkIn(): Promise<void> {
+	public checkIn(): Promise<void> {
 		const registration = this.registration();
-		if (!registration) return;
-		const inputMethod = await firstValueFrom(
-			this.checkinContext.inputMethod$,
-		);
-		try {
-			const result: number = await this.checkinService.checkIn(
-				registration,
-				this.wasEdited,
-				inputMethod,
-			);
-
-			this.checkinContext.setCheckIn(
-				result,
-				registration.qrcode ?? 'nocode',
-			);
-			await this.router.navigate(['/admin/checkin/confirmation']);
-		} catch (error: unknown) {
-			const err = error as {
-				details?: ResolveRegistrationScanResult;
-				message?: string;
-			};
-			if (
-				err.details?.disposition === 'duplicate-accidental' ||
-				err.details?.disposition === 'duplicate-risk' ||
-				err.details?.disposition === 'cancelled'
-			) {
-				this.checkinContext.setBlockedScan(
-					err.details,
-					registration.qrcode,
-				);
-				this.router.navigate([
-					'/admin/checkin/duplicate',
-					registration.uid,
-				]);
-				return;
+		if (!registration || !this.checkinEnabled()) return Promise.resolve();
+		return this.saveFamily(async (current) => {
+			const active = (): boolean => current() && this.registration() === registration;
+			try {
+				const result = await this.checkinService.checkIn(registration, this.wasEdited, this.inputMethod());
+				if (!active()) return;
+				this.checkinContext.setCheckIn(result, registration.qrcode ?? 'nocode');
+				await this.router.navigate(['/admin/checkin/confirmation']);
+			} catch (error) {
+				if (!active()) return;
+				const err = error as { details?: ResolveRegistrationScanResult; message?: string };
+				if (isBlockedScan(err?.details)) {
+					this.checkinContext.setBlockedScan(err.details, registration.qrcode);
+					await this.router.navigate(['/admin/checkin/duplicate', registration.uid]);
+					return;
+				}
+				const alert = await presentAdminAlert(this.alertController, () => ({
+					header: 'Error checking in',
+					subHeader: this.language.text('code: {{v0}}', { v0: registration.qrcode }),
+					message: err?.message ?? String(error), buttons: ['OK'],
+				}));
+				await alert.onDidDismiss();
+				if (!active()) return;
+				this.checkinContext.reset();
+				await this.router.navigate(['/admin/checkin/scan']);
 			}
-
-			const alert = await createAdminAlert(this.alertController, () => ({
-				header: 'Error checking in',
-				subHeader: this.language.text('code: {{v0}}', {
-					v0: registration.qrcode,
-				}),
-				message: err?.message ?? String(error),
-				buttons: ['OK'],
-			}));
-
-			await alert.present();
-			this.checkinContext.reset();
-			await alert.onDidDismiss();
-			await this.router.navigate(['/admin/checkin/scan']);
-		}
-	}
-
-	private createMutationId(): string {
-		if (typeof globalThis.crypto?.randomUUID === 'function') {
-			return globalThis.crypto.randomUUID();
-		}
-		return `mutation_${Date.now()}_${Math.random().toString(36).slice(2, 12)}`;
+		});
 	}
 
 	private async missingRegistrationError(error: unknown): Promise<undefined> {
+		const current = this.currentFamily();
 		const err = error as { message?: string };
-		const alert = await createAdminAlert(this.alertController, () => ({
+		const alert = await presentAdminAlert(this.alertController, () => ({
 			header: 'Error',
 			message: err.message ?? String(error),
 			buttons: [{ text: 'OK' }, { text: 'Try Search', role: 'search' }],
 		}));
-
-		await alert.present();
 		const { role } = await alert.onDidDismiss();
 
-		if (role === 'search') this.router.navigate(['admin/search']);
+		if (current() && !this.registration() && role === 'search') await this.router.navigate(['admin/search']);
 		return undefined;
 	}
 }

@@ -68,7 +68,6 @@ import { CheckInService } from '../../santashop-admin/src/app/shared/services/ch
 import { LookupService } from '../../santashop-admin/src/app/shared/services/lookup.service';
 import { RegistrationScanService } from '../../santashop-admin/src/app/shared/services/registration-scan.service';
 import { ScanRiskService } from '../../santashop-admin/src/app/shared/services/scan-risk.service';
-import { SearchService } from '../../santashop-admin/src/app/pages/admin/search/search.service';
 
 const programYear = 2026;
 const firstEventDate = new Date('2026-12-12T17:00:00.000Z');
@@ -529,10 +528,12 @@ const createAdminStoryFixtures = (
 	};
 };
 
-const createSearchService = (
+const createLookupService = (
 	fixtures: AdminStoryFixtures,
 ): Pick<
-	SearchService,
+	LookupService,
+	| 'getRegistrationByQrCode$'
+	| 'getSearchIndexByEmailAddress$'
 	| 'state$'
 	| 'searchByLastNameZip'
 	| 'searchByEmail'
@@ -551,6 +552,8 @@ const createSearchService = (
 					},
 		),
 	),
+	getRegistrationByQrCode$: fn(() => fixtures.registration$.asObservable()),
+	getSearchIndexByEmailAddress$: fn(() => of(cloneStoryData(demoSearchResults[0]))),
 	searchByLastNameZip: fn(),
 	searchByEmail: fn(),
 	searchByCode: fn(),
@@ -698,6 +701,8 @@ const createProviders = (
 			provide: FunctionsWrapper,
 			useFactory: () => ({
 				callableWrapper: fn(() => fn(async () => ({ data: 2 }))),
+				undoRegistration: fn(async () => ({ data: true })),
+				changeRegistrationDateTime: fn(async () => ({ data: true })),
 			}),
 		},
 		{
@@ -739,8 +744,8 @@ const createProviders = (
 				createAdminReadRepository(inject(ADMIN_STORY_FIXTURES)),
 		},
 		{
-			provide: SearchService,
-			useFactory: () => createSearchService(inject(ADMIN_STORY_FIXTURES)),
+			provide: LookupService,
+			useFactory: () => createLookupService(inject(ADMIN_STORY_FIXTURES)),
 		},
 		{
 			provide: CheckInContextService,
@@ -794,23 +799,6 @@ const createProviders = (
 					registration: cloneStoryData(demoRegistration),
 				})),
 			}),
-		},
-		{
-			provide: LookupService,
-			useFactory: (): Pick<
-				LookupService,
-				'getRegistrationByQrCode$' | 'getSearchIndexByEmailAddress$'
-			> => {
-				const fixtures = inject(ADMIN_STORY_FIXTURES);
-				return {
-					getRegistrationByQrCode$: fn(() =>
-						fixtures.registration$.asObservable(),
-					),
-					getSearchIndexByEmailAddress$: fn(() =>
-						of(cloneStoryData(demoSearchResults[0])),
-					),
-				};
-			},
 		},
 		{
 			provide: DateTimeModalService,

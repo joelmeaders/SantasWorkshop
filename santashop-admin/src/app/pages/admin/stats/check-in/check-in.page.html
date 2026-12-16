@@ -2,27 +2,8 @@
 
 <ion-content
 	><div class="report-workspace">
-		<div class="page-actions">
-			<ion-item>
-				<ion-select
-					label="{{ 'Program year' | adminText }}"
-					labelPlacement="stacked"
-					okText="{{ 'OK' | adminText }}"
-					cancelText="{{ 'Cancel' | adminText }}"
-					[(ngModel)]="year"
-					(ionChange)="refreshYear.next()"
-				>
-					@for (years of schedule; track years.year) {
-					<ion-select-option [value]="years.year">
-						{{ years.year }}
-					</ion-select-option>
-					}
-				</ion-select>
-			</ion-item>
-			<ion-button class="ion-margin" fill="outline" (click)="refresh()">
-				{{ 'Refresh report' | adminText }}
-			</ion-button>
-		</div>
+		<admin-report-actions class="page-actions" [schedule]="schedule" [year]="year" [margin]="true"
+			(selected)="selectYear($event)" (refresh)="refresh()" />
 
 		<ion-grid>
 			@let currentState = checkInState(); @if (!currentState ||
@@ -79,45 +60,17 @@
 				</ion-col>
 			</ion-row>
 			<ion-row class="ion-justify-content-center">
-				<ion-col sizeXs="6" sizeSm="4" sizeMd="3" sizeLg="2" sizeXl="2">
-					@let totalCustomersCount = totalCustomers();
-					<div class="count-container">
-						<h1>{{ totalCustomersCount | adminText }}</h1>
-						<h2>{{ 'Shoppers' | adminText }}</h2>
-					</div>
-				</ion-col>
-				<ion-col sizeXs="6" sizeSm="4" sizeMd="3" sizeLg="2" sizeXl="2">
-					@let totalChildrenCount = totalChildren();
-					<div class="count-container">
-						<h1>{{ totalChildrenCount | adminText }}</h1>
-						<h2>{{ 'Children' | adminText }}</h2>
-					</div>
-				</ion-col>
-				<ion-col sizeXs="6" sizeSm="4" sizeMd="3" sizeLg="2" sizeXl="2">
-					@let preregisteredCount = totalPreregistered();
-					<div class="count-container">
-						<h1>{{ preregisteredCount | adminText }}</h1>
-						<h2>{{ 'Registered Ahead' | adminText }}</h2>
-					</div>
-				</ion-col>
-				<ion-col sizeXs="6" sizeSm="4" sizeMd="3" sizeLg="2" sizeXl="2">
-					@let onSiteCount = onSiteRegistrations();
-					<div class="count-container">
-						<h1>{{ onSiteCount | adminText }}</h1>
-						<h2>{{ 'Registered On Site' | adminText }}</h2>
-					</div>
-				</ion-col>
-				<ion-col sizeXs="6" sizeSm="4" sizeMd="2" sizeLg="2" sizeXl="2">
-					@let modifiedCount = totalModifiedRegistrations();
-					<div class="count-container">
-						<h1>{{ modifiedCount | adminText }}</h1>
-						<h2>{{ 'Changes (Adjusted)' | adminText }}</h2>
-						<p>
-							{{ 'Difference from on-site registrations.' |
-							adminText }}
-						</p>
-					</div>
-				</ion-col>
+				@for (count of counts; track count.label) {
+					<ion-col sizeXs="6" sizeSm="4" [sizeMd]="count.note ? '2' : '3'" sizeLg="2" sizeXl="2">
+						<div class="count-container">
+							<h1>{{ count.value() | adminText }}</h1>
+							<h2>{{ count.label | adminText }}</h2>
+							@if (count.note) {
+								<p>{{ count.note | adminText }}</p>
+							}
+						</div>
+					</ion-col>
+				}
 			</ion-row>
 
 			@let slots = checkInsByDayHour();
@@ -140,7 +93,7 @@
 						</div>
 					</ion-toolbar>
 				</ion-col>
-				@for (slot of slots; track slot; let i = $index) { @if
+				@for (slot of slots; track slot.datasets[0].label) { @if
 				(slot.datasets[0].data) {
 				<ion-col sizeXs="12" sizeSm="12" sizeMd="6" sizeLg="6">
 					<ion-toolbar color="none" class="ion-padding-horizontal">
@@ -150,19 +103,8 @@
 							(addValues(slot.datasets[0].data))} }}
 						</ion-text>
 					</ion-toolbar>
-					<canvas
-						baseChart
-						[options]="barChartOptions | adminChartOptions"
-						[data]="
-									{
-										datasets: slot.datasets,
-										labels: slot.datasets[0]
-											.dataSeriesLabels,
-									} | adminChart
-								"
-						[legend]="false"
-						type="bar"
-					></canvas>
+					<admin-report-chart [heading]="graphView() === 'customerCount' ? 'Shopper Check-Ins' : 'Children'"
+						kind="check-ins" [data]="slot" />
 				</ion-col>
 				} }
 			</ion-row>
@@ -185,10 +127,9 @@
 					</p>
 					}
 					<admin-report-table
-						caption="{{ 'Attendance by hour' | adminText }}"
+						caption="Attendance by hour"
 						[columns]="attendanceColumns"
 						[rows]="attendanceRows()"
-						[columnFormats]="{ '0': 'calendar-date' }"
 						[totals]="attendanceTotals()"
 						[filename]="'attendance-by-hour-' + year"
 						[exportContext]="exportContext()"

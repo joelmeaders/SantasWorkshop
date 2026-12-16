@@ -1,31 +1,19 @@
-import { AdminLanguageService } from '../../../shared/preferences/admin-language.service';
-import { createAdminAlert } from '../../../shared/preferences/admin-overlays';
-import { AdminTextPipe } from '../../../shared/preferences/admin-text.pipe';
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import {
-	AlertController,
-	LoadingController,
-	ModalController,
-	IonContent,
-	IonList,
-	IonItem,
-	IonLabel,
-	IonButton,
-	IonButtons,
-	IonIcon,
-	IonBadge,
-	IonNote,
-	IonFab,
-	IonFabButton,
+	AlertController, LoadingController, ModalController, IonContent, IonList, IonItem, IonLabel,
+	IonButton, IonButtons, IonIcon, IonBadge, IonNote, IonFab, IonFabButton,
 } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
 import { add, createOutline, keyOutline, trashOutline } from 'ionicons/icons';
-import { StaffAccount, StaffRole, UpdateStaffUser } from '@santashop/models';
-import { HeaderComponent } from '../../../shared/components/header/header.component';
-import { StaffService } from './staff.service';
-import { UserEditorComponent } from './user-editor.component';
 import { AuthService } from '@santashop/core/admin/firestore';
+import { STAFF_PASSWORD_MIN_LENGTH, type CreateStaffUser, type StaffAccount, type StaffRole, type UpdateStaffUser } from '@santashop/models';
+import { HeaderComponent } from '../../../shared/components/header/header.component';
+import { AdminLanguageService } from '../../../shared/preferences/admin-language.service';
+import { adminMessage, confirmAdminAction, presentAdminAlert, withAdminLoading } from '../../../shared/preferences/admin-overlays';
+import { AdminTextPipe } from '../../../shared/preferences/admin-text.pipe';
+import { StaffService } from './staff.service';
+import { UserEditorComponent, staffRoleLabels } from './user-editor.component';
 
 @Component({
 	selector: 'admin-users',
@@ -33,231 +21,119 @@ import { AuthService } from '@santashop/core/admin/firestore';
 	styleUrls: ['./users.page.scss'],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	imports: [
-		AdminTextPipe,
-		HeaderComponent,
-		IonContent,
-		IonList,
-		IonItem,
-		IonLabel,
-		IonButton,
-		IonButtons,
-		IonIcon,
-		IonBadge,
-		IonNote,
-		IonFab,
-		IonFabButton,
+		AdminTextPipe, HeaderComponent, IonContent, IonList, IonItem, IonLabel, IonButton,
+		IonButtons, IonIcon, IonBadge, IonNote, IonFab, IonFabButton,
 	],
 })
 export class UsersPage {
-	public readonly language = inject(AdminLanguageService);
-	private readonly staffService = inject(StaffService);
-	private readonly modalController = inject(ModalController);
+	private readonly language = inject(AdminLanguageService);
+	private readonly staff = inject(StaffService);
+	private readonly modal = inject(ModalController);
 	private readonly alerts = inject(AlertController);
 	private readonly loading = inject(LoadingController);
-	private readonly authService = inject(AuthService);
-
-	public readonly staffAccounts = toSignal(this.staffService.staffAccounts$, {
-		initialValue: [],
+	public readonly isOwner = toSignal(inject(AuthService).isOwner$, { initialValue: false });
+	public readonly staffAccounts = toSignal(this.staff.staffAccounts$, { initialValue: [] });
+	public readonly staffState = toSignal(this.staff.state$, {
+		initialValue: { status: 'loading' as const, accounts: [] },
 	});
-	public readonly staffState = toSignal(this.staffService.state$, {
-		initialValue: {
-			status: 'loading' as const,
-			accounts: [],
-		},
-	});
-
-	public refresh(): void {
-		this.staffService.refresh();
-	}
-
-	public ionViewWillEnter(): void {
-		this.refresh();
-	}
-	public readonly isOwner = toSignal(this.authService.isOwner$, {
-		initialValue: false,
-	});
-
-	private readonly roleLabels: Readonly<Record<StaffRole, string>> = {
-		admin: 'Administrator',
-		checkin: 'Check-In',
-		'registration-review': 'Registration review',
-	};
+	protected readonly actions = [
+		{ label: 'Edit user', icon: 'create-outline', run: (user: StaffAccount): Promise<void> => this.editUser(user) },
+		{ label: 'Reset password', icon: 'key-outline', run: (user: StaffAccount): Promise<void> => this.resetPassword(user) },
+		{ label: 'Delete user', icon: 'trash-outline', color: 'danger', run: (user: StaffAccount): Promise<void> => this.deleteUser(user) },
+	];
 
 	constructor() {
 		addIcons({ add, createOutline, keyOutline, trashOutline });
 	}
 
+	public refresh(): void {
+		this.staff.refresh();
+	}
+
+	public ionViewWillEnter(): void {
+		this.refresh();
+	}
+
 	public roleLabel(role: StaffRole): string {
-		return this.roleLabels[role] ?? role;
+		return staffRoleLabels[role] ?? role;
 	}
 
-	public canManage(account: StaffAccount, isOwner: boolean): boolean {
-		return (
-			isOwner ||
-			(!account.roles.includes('admin') &&
-				!account.roles.includes('registration-review'))
-		);
+	public canManage(account: Pick<StaffAccount, 'roles'>, owner = this.isOwner()): boolean {
+		return owner || (!account.roles.includes('admin') && !account.roles.includes('registration-review'));
 	}
 
-	public async addUser(): Promise<void> {
-		await this.presentEditor();
+	public addUser(): Promise<void> {
+		return this.presentEditor();
 	}
 
-	public async editUser(account: StaffAccount): Promise<void> {
-		await this.presentEditor(account);
+	public editUser(account: StaffAccount): Promise<void> {
+		return this.presentEditor(account);
 	}
 
 	public async resetPassword(account: StaffAccount): Promise<void> {
-		let password = '';
-
-		const alert = await createAdminAlert(this.alerts, () => ({
+		if (!this.canManage(account)) return;
+		let newPassword = '';
+		const alert = await presentAdminAlert(this.alerts, () => ({
 			header: 'Reset Password',
-			message: this.language.text('Set a new password for {{v0}}.', {
-				v0: account.displayName,
-			}),
-			inputs: [
-				{
-					name: 'password',
-					type: 'password',
-					placeholder: 'New password (min 8 characters)',
-					attributes: { minlength: 8, autocomplete: 'new-password' },
-				},
-			],
+			message: this.language.text('Set a new password for {{v0}}.', { v0: account.displayName }),
+			inputs: [{
+				name: 'password', type: 'password', placeholder: 'New password (min 8 characters)',
+				attributes: { minlength: STAFF_PASSWORD_MIN_LENGTH, autocomplete: 'new-password' },
+			}],
 			buttons: [
 				{ text: 'Cancel', role: 'cancel' },
 				{
-					text: 'Save',
-					role: 'confirm',
-					handler: (value: { password?: string }): boolean => {
-						if (!value.password || value.password.length < 8) {
-							return false;
-						}
-
-						password = value.password;
-						return true;
+					text: 'Save', role: 'confirm',
+					handler: ({ password = '' }: { password?: string }): boolean => {
+						newPassword = password?.length >= STAFF_PASSWORD_MIN_LENGTH ? password : '';
+						return !!newPassword;
 					},
 				},
 			],
 		}));
-
-		await alert.present();
-		const result = await alert.onDidDismiss();
-
-		if (result.role !== 'confirm' || password.length < 8) {
-			return;
-		}
-
-		const update: UpdateStaffUser = {
-			uid: account.uid,
-			newPassword: password,
-		};
-
-		await this.runWithFeedback(
-			() => this.staffService.updateStaffUser(update),
-			'Updating password…',
-			'Password updated.',
-		);
+		const { role } = await alert.onDidDismiss();
+		if (role !== 'confirm' || !newPassword || !this.canManage(account)) return;
+		await this.runWithFeedback(() => this.staff.updateStaffUser({ uid: account.uid, newPassword }),
+			'Updating password…', 'Password updated.');
 	}
 
 	public async deleteUser(account: StaffAccount): Promise<void> {
-		const alert = await createAdminAlert(this.alerts, () => ({
+		if (!this.canManage(account)) return;
+		const confirmed = await confirmAdminAction(this.alerts, () => ({
 			header: 'Delete User',
-			message: this.language.text(
-				'Delete {{v0}}? This cannot be undone.',
-				{
-					v0: account.displayName,
-				},
-			),
-			buttons: [
-				{ text: 'Cancel', role: 'cancel' },
-				{ text: 'Delete', role: 'destructive' },
-			],
-		}));
-
-		await alert.present();
-		const result = await alert.onDidDismiss();
-
-		if (result.role !== 'destructive') {
-			return;
-		}
-
-		await this.runWithFeedback(
-			() => this.staffService.deleteStaffUser(account.uid),
-			'Deleting user…',
-			'User deleted.',
-		);
+			message: this.language.text('Delete {{v0}}? This cannot be undone.', { v0: account.displayName }),
+		}), 'Delete', 'destructive');
+		if (!confirmed || !this.canManage(account)) return;
+		await this.runWithFeedback(() => this.staff.deleteStaffUser(account.uid), 'Deleting user…', 'User deleted.');
 	}
 
 	private async presentEditor(account?: StaffAccount): Promise<void> {
-		const isOwner = this.isOwner();
-		if (account && !this.canManage(account, isOwner)) {
-			await this.showAlert(
-				'Owner access required',
-				'Only a project owner may alter an administrator.',
-			);
+		if (account && !this.canManage(account)) {
+			await adminMessage(this.alerts, 'Owner access required', 'Only a project owner may alter an administrator.');
 			return;
 		}
-		const modal = await this.modalController.create({
-			component: UserEditorComponent,
-			componentProps: { account, isOwner },
+		const modal = await this.modal.create({
+			component: UserEditorComponent, componentProps: { account, isOwner: this.isOwner() },
 		});
-
 		await modal.present();
-		const result = await modal.onDidDismiss();
-
-		if (result.role === 'create') {
-			await this.runWithFeedback(
-				() => this.staffService.createStaffUser(result.data),
-				'Creating user…',
-				'User created.',
-			);
-		} else if (result.role === 'update') {
-			await this.runWithFeedback(
-				() => this.staffService.updateStaffUser(result.data),
-				'Saving changes…',
-				'Changes saved.',
-			);
+		const { role, data } = await modal.onDidDismiss<CreateStaffUser | UpdateStaffUser>();
+		if (!data || (data.roles && !this.canManage({ roles: data.roles }))) return;
+		if (role === 'create' && !account && 'emailAddress' in data) {
+			await this.runWithFeedback(() => this.staff.createStaffUser(data), 'Creating user…', 'User created.');
+		} else if (role === 'update' && account && 'uid' in data && data.uid === account.uid && this.canManage(account)) {
+			await this.runWithFeedback(() => this.staff.updateStaffUser(data), 'Saving changes…', 'Changes saved.');
 		}
 	}
 
 	private async runWithFeedback(
-		action: () => Promise<unknown>,
-		loadingMessage: string,
-		successMessage: string,
+		action: () => Promise<unknown>, loadingMessage: string, successMessage: string,
 	): Promise<void> {
-		const loading = await this.loading.create({
-			message: loadingMessage,
-			translucent: true,
-			backdropDismiss: false,
-		});
-		await loading.present();
-
 		try {
-			await action();
-			await this.dismissLoading();
-			await this.showAlert('Success', successMessage);
+			await withAdminLoading(this.loading, loadingMessage, action);
+			await adminMessage(this.alerts, 'Success', successMessage);
 		} catch (error) {
-			await this.dismissLoading();
 			const err = error as { details?: string; message?: string };
-			await this.showAlert(
-				'Something went wrong',
-				err.details ?? err.message ?? 'Please try again.',
-			);
+			await adminMessage(this.alerts, 'Something went wrong', err.details ?? err.message ?? 'Please try again.');
 		}
-	}
-
-	private async dismissLoading(): Promise<void> {
-		if (await this.loading.getTop()) {
-			await this.loading.dismiss();
-		}
-	}
-
-	private async showAlert(header: string, message: string): Promise<void> {
-		const alert = await createAdminAlert(this.alerts, () => ({
-			header,
-			message,
-			buttons: ['OK'],
-		}));
-		await alert.present();
 	}
 }

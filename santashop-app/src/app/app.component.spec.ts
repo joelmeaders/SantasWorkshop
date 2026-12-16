@@ -99,6 +99,18 @@ describe('AppComponent', () => {
 		}
 	});
 
+	it('uses the browser language even when the device blocks preference storage', async () => {
+		const storage = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new DOMException('Blocked'); });
+		try {
+			const translate = TestBed.inject(TranslateService);
+			vi.mocked(translate.getBrowserLang).mockReturnValue('es');
+			await TestBed.inject(AppComponent).initializeApp();
+			expect(translate.use).toHaveBeenCalledWith('es');
+		} finally {
+			storage.mockRestore();
+		}
+	});
+
 	it('replaces an open global alert and dismisses it when disabled', async () => {
 		const firstAlert = { present: vi.fn(), dismiss: vi.fn() };
 		const secondAlert = { present: vi.fn(), dismiss: vi.fn() };

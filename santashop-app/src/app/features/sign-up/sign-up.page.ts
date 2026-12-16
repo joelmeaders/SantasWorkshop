@@ -1,35 +1,9 @@
-import {
-	ChangeDetectorRef,
-	ChangeDetectionStrategy,
-	Component,
-	inject,
-	viewChild,
-} from '@angular/core';
+import { ChangeDetectorRef, ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import {
-	AlertController,
-	ModalController,
-	IonContent,
-	IonGrid,
-	IonRow,
-	IonCol,
-	IonButton,
-	IonIcon,
-	IonLabel,
-	IonCard,
-	IonCardHeader,
-	IonCardTitle,
-	IonCardSubtitle,
-	IonCardContent,
-	IonList,
-	IonItemGroup,
-	IonItemDivider,
-	IonItem,
-	IonInput,
-	IonNote,
-	IonText,
-	IonCheckbox,
-	IonSpinner,
+	ModalController, IonContent, IonGrid, IonRow, IonCol, IonButton, IonIcon, IonLabel, IonCard,
+	IonCardHeader, IonCardTitle, IonCardSubtitle, IonCardContent, IonList, IonItemGroup, IonItemDivider,
+	IonNote, IonText, IonCheckbox, IonSpinner,
 } from '@ionic/angular/standalone';
 import { TranslateService, TranslateModule } from '@ngx-translate/core';
 import {
@@ -39,6 +13,7 @@ import {
 } from '@santashop/core/customer';
 import { PrivacyPolicyModalComponent } from '../../shared/components/privacy-policy-modal/privacy-policy-modal.component';
 import { TermsOfServiceModalComponent } from '../../shared/components/terms-of-service-modal/terms-of-service-modal.component';
+import { CustomerDialogs } from '../../shared/customer-dialogs';
 import { SignUpPageService } from './sign-up.page.service';
 import { RouterLink } from '@angular/router';
 import { ReactiveFormsModule } from '@angular/forms';
@@ -48,6 +23,9 @@ import { LanguageToggleComponent } from '../../shared/components/language-toggle
 import { addIcons } from 'ionicons';
 import { arrowBackSharp } from 'ionicons/icons';
 
+import { ContactFieldsComponent } from '../../shared/contact-fields.component';
+import { CredentialFieldsComponent } from '../../shared/credential-fields.component';
+
 @Component({
 	selector: 'app-sign-up',
 	templateUrl: './sign-up.page.html',
@@ -55,46 +33,23 @@ import { arrowBackSharp } from 'ionicons/icons';
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	providers: [SignUpPageService],
 	imports: [
-		RouterLink,
-		ReactiveFormsModule,
-		TranslateModule,
-		NiceFormErrorPipe,
-		IonContent,
-		IonGrid,
-		IonRow,
-		IonCol,
-		IonButton,
-		IonIcon,
-		IonLabel,
-		IonCard,
-		IonCardHeader,
-		IonCardTitle,
-		IonCardSubtitle,
-		IonCardContent,
-		IonList,
-		IonItemGroup,
-		IonItemDivider,
-		IonItem,
-		IonInput,
-		IonNote,
-		IonText,
-		IonCheckbox,
-		IonSpinner,
-		LanguageToggleComponent,
+		ContactFieldsComponent, CredentialFieldsComponent, RouterLink, ReactiveFormsModule, TranslateModule,
+		NiceFormErrorPipe, IonContent, IonGrid, IonRow, IonCol, IonButton, IonIcon, IonLabel, IonCard,
+		IonCardHeader, IonCardTitle, IonCardSubtitle, IonCardContent, IonList, IonItemGroup, IonItemDivider,
+		IonNote, IonText, IonCheckbox, IonSpinner, LanguageToggleComponent,
 	],
 })
 export class SignUpPage {
 	private readonly changeDetectorRef = inject(ChangeDetectorRef);
 	private readonly viewService = inject(SignUpPageService);
-	private readonly alertController = inject(AlertController);
+	private readonly dialogs = inject(CustomerDialogs);
 	private readonly translateService = inject(TranslateService);
 	private readonly modalController = inject(ModalController);
 	private readonly analytics = inject(AnalyticsWrapper);
 	private readonly appStateService = inject(AppStateService);
 
 	public readonly form = this.viewService.form;
-
-	private readonly firstName = viewChild<HTMLIonInputElement>('firstName');
+	protected readonly submitting = signal(false);
 
 	public readonly createAccountEnabled = toSignal(
 		this.appStateService.createAccountEnabled$,
@@ -107,12 +62,26 @@ export class SignUpPage {
 
 	public ionViewWillEnter(): void {
 		this.analytics.logEvent('sign_up_started');
-		setTimeout(() => this.firstName()?.setFocus(), 300);
 	}
 
 	public async onCreateAccount(): Promise<void> {
-		if (await this.userConfirmedEmail())
+		const email = this.form.controls.emailAddress.value;
+		if (!email || this.submitting() || !this.createAccountEnabled()) return;
+		this.submitting.set(true);
+		try {
+			const confirmed = await this.dialogs.confirm({
+				header: 'SIGNUP.CONFIRM_EMAIL', message: 'SIGNUP.CONFIRM_EMAIL_MSG', subHeader: email,
+				cancel: 'COMMON.GO_BACK', confirm: 'COMMON.YES', emphasize: 'confirm',
+			});
+			this.analytics.logEventWithParams('email_confirmation_dialog', {
+				outcome: confirmed ? 'confirmed' : 'dismissed',
+			});
+			if (!confirmed || !this.createAccountEnabled() || email !== this.form.controls.emailAddress.value) return;
+			this.analytics.logEvent('confirmed_email');
 			await this.viewService.onboardUser();
+		} finally {
+			this.submitting.set(false);
+		}
 	}
 
 	public async showReferralModal(): Promise<void> {
@@ -142,54 +111,12 @@ export class SignUpPage {
 		return value;
 	}
 
-	private async userConfirmedEmail(): Promise<boolean> {
-		const emailAddress = this.form.controls.emailAddress.value;
-
-		if (!emailAddress) return false;
-
-		const alert = await this.alertController.create({
-			header: this.translateService.instant('SIGNUP.CONFIRM_EMAIL'),
-			subHeader: emailAddress,
-			message: this.translateService.instant('SIGNUP.CONFIRM_EMAIL_MSG'),
-			buttons: [
-				{
-					text: this.translateService.instant('COMMON.GO_BACK'),
-					role: 'cancel',
-				},
-				{
-					text: this.translateService.instant('COMMON.YES'),
-					role: 'confirm',
-					cssClass: 'confirm-delete-button',
-				},
-			],
-		});
-
-		await alert.present();
-		const shouldContinue = await alert.onDidDismiss();
-
-		this.analytics.logEventWithParams('email_confirmation_dialog', {
-			outcome:
-				shouldContinue.role === 'confirm' ? 'confirmed' : 'dismissed',
-		});
-		if (shouldContinue.role === 'confirm')
-			this.analytics.logEvent('confirmed_email');
-
-		return shouldContinue.role === 'confirm';
-	}
-
-	public async showPrivacyPolicyModal(): Promise<void> {
-		this.analytics.logEvent('viewed_privacypolicy');
+	public async showLegalDocument(document: 'privacy' | 'terms'): Promise<void> {
+		const privacy = document === 'privacy';
+		this.analytics.logEvent(privacy ? 'viewed_privacypolicy' : 'viewed_termsofservice');
 		const modal = await this.modalController.create({
-			component: PrivacyPolicyModalComponent,
+			component: privacy ? PrivacyPolicyModalComponent : TermsOfServiceModalComponent,
 		});
-		return modal.present();
-	}
-
-	public async showTermsConditionsModal(): Promise<void> {
-		this.analytics.logEvent('viewed_termsofservice');
-		const modal = await this.modalController.create({
-			component: TermsOfServiceModalComponent,
-		});
-		return modal.present();
+		await modal.present();
 	}
 }

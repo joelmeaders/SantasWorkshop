@@ -5,12 +5,15 @@
 		"SUBMIT": "Submit"
 	},
 	"HOME": {
-		"WELCOME_MESSAGE": "Denver Santa Claus Shop<br/>Registration!",
+		"LOADING_OPTIONS": "Loading account options",
+		"WELCOME_MESSAGE": "Denver Santa Claus Shop",
+		"WELCOME_MESSAGE_CONTINUED": "Registration!",
 		"CREATE_ACCOUNT": "Create An Account",
 		"SIGN_IN_INST": "Already created an account for this year?",
 		"CHOOSE_PATH": "How would you like to continue?"
 	},
 	"COMMON": {
+		"LOGO_ALT": "logo with santa claus",
 		"EMAIL_ADDRESS": "Email",
 		"NEW_EMAIL_ADDRESS": "New Email",
 		"PASSWORD": "Password",
@@ -160,6 +163,7 @@
 		"SAVE_EMAIL": "Save email"
 	},
 	"CONFIRMATION": {
+		"QR_ALT": "Registration QR Code",
 		"PARKING_DIRECTIONS": "Parking is on the west side of the building off of Brighton Blvd.",
 		"EVENT_INFORMATION": "Click here for event Information",
 		"QR_CODE": "QR Code",
@@ -177,6 +181,8 @@
 		"LOADING_APPOINTMENTS": "Looking for available appointments…",
 		"APPOINTMENTS_LOAD_ERROR": "We could not load the appointments. Your current appointment is still booked. Please close this window and try again.",
 		"CURRENT_DATETIME": "Current Date & Time",
+		"SPOT": "1 spot",
+		"SPOTS": "{{count}} spots",
 		"CURRENT_SELECTION": "Current Selection",
 		"UPDATING_REGISTRATION": "Updating registration...",
 		"CANCELLING_REGISTRATION": "Cancelling registration...",
@@ -202,6 +208,7 @@
 		"VISIT_BUTTON": "Message us on Facebook"
 	},
 	"PROFILE": {
+		"UPDATING": "Updating account...",
 		"SETTINGS_INTRO": "Manage your contact information, email address, and password in one place.",
 		"CHANGE_EMAIL": "Change Email",
 		"SAVE_CHANGES": "Save Changes",
@@ -370,6 +377,7 @@
 		"FIELDSMATCH": "The passwords don't match"
 	},
 	"LANGUAGE": {
+		"SWITCH": "Switch language between Español and English",
 		"SAVE_ERROR_TITLE": "Email language not saved",
 		"SAVE_ERROR": "The app language changed, but we could not save your email language. Please try again.",
 		"RETRY": "Try again",

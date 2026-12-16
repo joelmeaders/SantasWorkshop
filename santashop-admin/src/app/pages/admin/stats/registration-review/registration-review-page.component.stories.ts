@@ -1,3 +1,5 @@
+import { getDebugNode } from '@angular/core';
+import { AdminLanguageService } from '../../../../shared/preferences/admin-language.service';
 import {
 	applicationConfig,
 	componentWrapperDecorator,
@@ -283,10 +285,13 @@ export const NoteJourney: Story = {
 		await expect(
 			notes.getByRole('button', { name: 'Add note' }),
 		).toBeDisabled();
-		await userEvent.type(
-			notes.getByRole('textbox', { name: 'Add an internal note' }),
-			'Waiting for a second review.',
-		);
+		const note = notes.getByRole('textbox', { name: 'Add an internal note' });
+		await userEvent.type(note, '...');
+		await expect(note).toHaveAccessibleDescription('Include a letter, number or symbol in the note and remove any control characters.');
+		await expect(notes.getByRole('button', { name: 'Add note' })).toBeDisabled();
+		await userEvent.clear(note);
+		await userEvent.type(note, 'Waiting for a second review.');
+		await expect(note).not.toHaveAttribute('aria-invalid');
 		await userEvent.click(notes.getByRole('button', { name: 'Add note' }));
 		await expect(
 			await canvas.findByText('Waiting for a second review.'),
@@ -534,6 +539,7 @@ export const VolunteerPractice: Story = {
 					id: 'TEST-REG-A',
 					name: 'Sample Parent A',
 					email: 'sample-parent-a@review.test',
+					accessDisabled: true,
 					appointment: 'Dec 8, 10:00 AM',
 					submitted: '2026-11-15T16:12:00.000Z',
 					children: [
@@ -738,6 +744,28 @@ export const VolunteerPractice: Story = {
 		const second = within(
 			canvas.getByRole('article', { name: 'TEST-REG-B' }),
 		);
+		const language = getDebugNode(canvas.getByRole('main'))?.injector.get(AdminLanguageService);
+		if (!language) throw new Error('Missing staff language provider');
+		try {
+			await language.setLanguage('es');
+			await expect(await canvas.findByRole('heading', { name: 'Revisión de inscripciones' })).toBeVisible();
+			await expect(canvas.getByRole('list', { name: 'Cómo revisar un caso' })).toBeVisible();
+			await expect(canvas.getByRole('group', { name: 'Filtro de casos' })).toBeVisible();
+			await expect(canvas.getByRole('navigation', { name: 'Paginación de la lista de casos' })).toBeVisible();
+			await expect(canvas.getByRole('list', { name: 'Estado de la inscripción' })).toBeVisible();
+			await expect(canvas.getByRole('searchbox')).toHaveAccessibleName('Buscar por ID de caso, ID de inscripción o correo electrónico');
+			await expect(canvas.getByRole('button', { name: /Abrir caso/ })).toHaveTextContent(/16 nov.*2026/i);
+			await userEvent.click(canvas.getByRole('button', { name: /Contactar al comprador.*Sample Parent A/ }));
+			const contact = within(canvas.getByRole('dialog', { name: 'Contactar al comprador' }));
+			await expect(contact.getByRole('combobox')).toHaveAccessibleName('Motivo (solo para uso interno)');
+			await expect(contact.getByRole('button', { name: 'Poner el correo en cola' })).toBeDisabled();
+			await userEvent.click(contact.getByRole('button', { name: 'Volver sin guardar' }));
+			await expect(canvas.queryByRole('dialog')).not.toBeInTheDocument();
+		} finally {
+			await language.setLanguage('en');
+			await canvas.findByRole('heading', { name: 'Registration review' });
+		}
+
 		const remove = { name: /Remove child.*Casey Sample/i };
 		expect(first.queryByRole('button', remove)).toBeNull();
 		await userEvent.click(second.getByRole('button', remove));

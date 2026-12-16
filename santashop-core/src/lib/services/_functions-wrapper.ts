@@ -1,106 +1,53 @@
 import { Injectable, inject } from '@angular/core';
-import {
-	httpsCallable,
-	HttpsCallable as _HttpsCallable,
-	HttpsCallableResult as _HttpsCallableResult,
-} from 'firebase/functions';
-import {
-	ChangeUserInfo,
-	ToyType,
-	type EmailChangeRequest,
-} from '@santashop/models';
+import { httpsCallable, type HttpsCallable, type HttpsCallableResult } from 'firebase/functions';
+import type { AppointmentRequest, ChangeAppointmentRequest, ChangeUserInfo, EmailChangeRequest, ToyType } from '@santashop/models';
 import { FIREBASE_FUNCTIONS } from '../tokens';
 
-export type HttpsCallable<RequestData, ResponseData> = _HttpsCallable<
-	RequestData,
-	ResponseData
->;
+export type { HttpsCallable, HttpsCallableResult } from 'firebase/functions';
 
-export type HttpsCallableResult<ResponseData> =
-	_HttpsCallableResult<ResponseData>;
+export function createMutationId(): string {
+	if (typeof globalThis.crypto?.randomUUID === 'function') {
+		return globalThis.crypto.randomUUID();
+	}
+	const random = globalThis.crypto.getRandomValues(new Uint32Array(1))[0];
+	return `mutation_${Date.now()}_${random.toString(36)}`;
+}
 
-@Injectable({
-	providedIn: 'root',
-})
+interface Mutation {
+	mutationId: string;
+}
+
+interface SaveChild extends Mutation {
+	child: { id: number; firstName: string; lastName: string; dateOfBirth: string; toyType?: ToyType };
+}
+
+@Injectable({ providedIn: 'root' })
 export class FunctionsWrapper {
 	private readonly functions = inject(FIREBASE_FUNCTIONS);
 
-	public readonly callableWrapper = <RequestData, ResponseData>(
-		name: string,
-	): HttpsCallable<RequestData, ResponseData> =>
+	public readonly callableWrapper = <Request, Response>(name: string): HttpsCallable<Request, Response> =>
 		httpsCallable(this.functions, name);
 
-	public readonly updateEmailAddress = <ResponseData>(
-		request: EmailChangeRequest,
-	): Promise<_HttpsCallableResult<ResponseData>> =>
-		this.callableWrapper<EmailChangeRequest, ResponseData>(
-			'updateEmailAddress',
-		)(request);
+	// Bind the data contract once, but resolve the Firebase callable only when invoked.
+	private command<Request, Response = true>(name: string): (data: Request) => Promise<HttpsCallableResult<Response>> {
+		return (data) => this.callableWrapper<Request, Response>(name)(data);
+	}
 
-	public readonly resumeAccountSetup = (): Promise<
-		_HttpsCallableResult<string>
-	> =>
-		this.callableWrapper<{ resume: true }, string>('newAccount')({
-			resume: true,
-		});
+	public readonly updateEmailAddress = <Response>(request: EmailChangeRequest): Promise<HttpsCallableResult<Response>> =>
+		this.callableWrapper<EmailChangeRequest, Response>('updateEmailAddress')(request);
 
-	public readonly requestPasswordReset = (
-		emailAddress: string,
-	): Promise<_HttpsCallableResult<{ accepted: true }>> =>
-		this.callableWrapper<{ emailAddress: string }, { accepted: true }>(
-			'requestPasswordReset',
-		)({ emailAddress });
+	public readonly resumeAccountSetup = (): Promise<HttpsCallableResult<string>> =>
+		this.callableWrapper<{ resume: true }, string>('newAccount')({ resume: true });
 
-	public readonly changeAccountInformation = (
-		data: ChangeUserInfo,
-	): Promise<_HttpsCallableResult<unknown>> =>
-		this.callableWrapper<ChangeUserInfo, unknown>(
-			'changeAccountInformation',
-		)(data);
+	public readonly requestPasswordReset = (emailAddress: string): Promise<HttpsCallableResult<{ accepted: true }>> =>
+		this.callableWrapper<{ emailAddress: string }, { accepted: true }>('requestPasswordReset')({ emailAddress });
 
-	public readonly undoRegistration = (data: {
-		mutationId: string;
-		uid?: string;
-	}): Promise<_HttpsCallableResult<true>> =>
-		this.callableWrapper<typeof data, true>('undoRegistration')(data);
-
-	public readonly changeRegistrationDateTime = (data: {
-		mutationId: string;
-		slotId: string;
-		reviewedDateTime?: string;
-		registrationUid?: string;
-	}): Promise<_HttpsCallableResult<true>> =>
-		this.callableWrapper<typeof data, true>('changeRegistrationDateTime')(
-			data,
-		);
-
-	public readonly saveDraftChild = (data: {
-		mutationId: string;
-		child: {
-			id: number;
-			firstName: string;
-			lastName: string;
-			dateOfBirth: string;
-			toyType?: ToyType;
-		};
-	}): Promise<_HttpsCallableResult<true>> =>
-		this.callableWrapper<typeof data, true>('saveDraftChild')(data);
-
-	public readonly deleteDraftChild = (data: {
-		mutationId: string;
-		childId: number;
-	}): Promise<_HttpsCallableResult<true>> =>
-		this.callableWrapper<typeof data, true>('deleteDraftChild')(data);
-
-	public readonly setDraftAppointment = (data: {
-		mutationId: string;
-		slotId: string;
-		reviewedDateTime?: string;
-	}): Promise<_HttpsCallableResult<true>> =>
-		this.callableWrapper<typeof data, true>('setDraftAppointment')(data);
-
-	public readonly completeRegistration = (data: {
-		mutationId: string;
-	}): Promise<_HttpsCallableResult<true>> =>
-		this.callableWrapper<typeof data, true>('completeRegistration')(data);
+	public readonly changeAccountInformation = this.command<ChangeUserInfo, unknown>('changeAccountInformation');
+	public readonly undoRegistration = this.command<Mutation & { uid?: string }>('undoRegistration');
+	public readonly changeRegistrationDateTime =
+		this.command<ChangeAppointmentRequest>('changeRegistrationDateTime');
+	public readonly saveDraftChild = this.command<SaveChild>('saveDraftChild');
+	public readonly deleteDraftChild = this.command<Mutation & { childId: number }>('deleteDraftChild');
+	public readonly setDraftAppointment = this.command<AppointmentRequest>('setDraftAppointment');
+	public readonly completeRegistration = this.command<Mutation>('completeRegistration');
 }

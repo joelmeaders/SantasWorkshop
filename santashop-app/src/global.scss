@@ -105,7 +105,6 @@ ion-card {
 	overflow: hidden;
 }
 
-.festive-card,
 .entry-card,
 .workflow-card,
 .ticket-card,
@@ -113,7 +112,6 @@ ion-card {
 	position: relative;
 }
 
-.festive-card::before,
 .entry-card::before,
 .workflow-card::before,
 .ticket-card::before,
@@ -271,10 +269,6 @@ input[type='date']::-webkit-calendar-picker-indicator {
 	opacity: 1;
 }
 
-ion-input.red-label label .label-text-wrapper {
-	color: var(--santa-red);
-}
-
 .logo {
 	height: auto;
 	max-width: 13rem;
@@ -294,18 +288,6 @@ ion-input.red-label label .label-text-wrapper {
 	width: 3.25rem;
 }
 
-.side-menu {
-	min-width: 13rem;
-}
-
-.dark-border {
-	--border-color: rgba(31, 49, 44, 0.28);
-	--border-radius: 50%;
-	--border-style: solid;
-	--border-width: 1px;
-	box-sizing: border-box;
-}
-
 .inset-ion-item-title {
 	--background: transparent;
 	--border-color: transparent;
@@ -317,39 +299,7 @@ ion-input.red-label label .label-text-wrapper {
 	--color: var(--santa-ink);
 }
 
-.round-button,
-.even-ratio-button {
-	--border-radius: 50%;
-	--padding-end: 0.35rem;
-	--padding-start: 0.35rem;
-	height: 3rem;
-	width: 3rem;
-}
-
-.even-ratio-button {
-	--box-shadow: var(--santa-shadow-sm);
-}
-
-.icon-reduced-margin {
-	margin-inline-end: 0;
-}
-
-.title-font,
-.ion-card-title-lg,
-.ion-card-title-sm {
-	font-weight: 800;
-}
-
-.ion-card-title-lg {
-	font-size: 2rem;
-}
-
-.ion-card-title-sm {
-	font-size: 1.2rem;
-}
-
-.remove-shadow,
-.no-shadow {
+.remove-shadow {
 	--box-shadow: none;
 	box-shadow: none !important;
 }
@@ -375,80 +325,17 @@ ion-input.red-label label .label-text-wrapper {
 	padding-inline: 1rem !important;
 }
 
-.div-container {
-	align-items: center;
-	display: flex;
-	flex-direction: column;
-	height: 100%;
-	justify-content: center;
-	margin: auto;
-	max-width: 25rem;
-	text-align: center;
-	width: 100%;
-}
-
-.h1alt,
-h1alt {
-	font-size: clamp(2.5rem, 9vw, 5rem);
-	font-weight: 700;
-}
-
-.h2alt,
-h2alt {
-	font-size: clamp(1.4rem, 4vw, 2rem);
-	font-weight: 700;
-}
-
-.full-width-alert {
-	background: var(--ion-color-warning);
-	border-block: 1px solid var(--santa-gold);
-	padding: 1rem var(--santa-gutter);
-	width: 100%;
-}
-
-$es-size-definitions: (
-	xs: 2px,
-	sm: 4px,
-	md: 8px,
-	lg: 16px,
-	xl: 24px,
-	xxl: 32px,
-) !default;
-
-$es-direction-definitions: (top, bottom, right, left) !default;
-
-@mixin es-margin-list {
-	@each $direction in $es-direction-definitions {
-		@each $key, $value in $es-size-definitions {
-			.es-mg-#{$direction}-#{$key} {
-				margin-#{$direction}: $value;
-			}
-		}
-	}
-}
-
-@include es-margin-list();
-
-@mixin es-padding-list {
-	@each $direction in $es-direction-definitions {
-		@each $key, $value in $es-size-definitions {
-			.es-pd-#{$direction}-#{$key} {
-				padding-#{$direction}: $value;
-			}
-		}
-	}
-}
-
-@include es-padding-list();
-
-:root {
-	--es-px-xs: 2px;
-	--es-px-sm: 4px;
-	--es-px-md: 8px;
-	--es-px-lg: 16px;
-	--es-px-xl: 24px;
-	--es-px-xxl: 32px;
-}
+// Spacing utilities used by the customer workflow.
+.es-mg-top-lg { margin-top: 16px; }
+.es-mg-top-xl { margin-top: 24px; }
+.es-mg-bottom-md { margin-bottom: 8px; }
+.es-mg-bottom-xl { margin-bottom: 24px; }
+.es-mg-bottom-xxl { margin-bottom: 32px; }
+.es-pd-top-xxl { padding-top: 32px; }
+.es-pd-bottom-md { padding-bottom: 8px; }
+.es-pd-bottom-xl { padding-bottom: 24px; }
+.es-pd-left-lg { padding-left: 16px; }
+.es-pd-right-lg { padding-right: 16px; }
 
 .firebase-emulator-warning,
 #ghostery-tracker-tally {

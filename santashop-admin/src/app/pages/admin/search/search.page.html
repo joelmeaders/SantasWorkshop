@@ -1,48 +1,66 @@
-<admin-header title="{{ 'Search' | adminText }}" />
-<ion-content>
-	<div class="limited-container">
-		<h1>{{ 'Find a registration' | adminText }}</h1>
-		<p>
-			{{
-				'Choose how to search, then enter the customer’s details.'
-					| adminText
-			}}
-		</p>
-		<div
-			class="search-methods"
-			role="group"
-			[attr.aria-label]="'Search method' | adminText"
-		>
-			<button
-				type="button"
-				[attr.aria-pressed]="method() === 'name'"
-				(click)="method.set('name')"
-			>
-				{{ 'Name & Zip Code' | adminText }}
-			</button>
-			<button
-				type="button"
-				[attr.aria-pressed]="method() === 'email'"
-				(click)="method.set('email')"
-			>
-				{{ 'Email Address' | adminText }}
-			</button>
-			<button
-				type="button"
-				[attr.aria-pressed]="method() === 'code'"
-				(click)="method.set('code')"
-			>
-				{{ 'Registration Code' | adminText }}
-			</button>
-		</div>
-		<section [hidden]="method() !== 'name'">
-			<admin-by-name [embedded]="true" />
-		</section>
-		<section [hidden]="method() !== 'email'">
-			<admin-by-email [embedded]="true" />
-		</section>
-		<section [hidden]="method() !== 'code'">
-			<admin-by-code [embedded]="true" />
+@let direct = directMethod();
+@let active = method();
+<admin-header [title]="direct ? methods[direct].title : 'Search'" [backRoute]="direct ? '/admin/search' : '/admin'" />
+<ion-content [fullscreen]="!!direct" [class.ion-padding]="!!direct">
+	<div [class.limited-container]="!direct">
+		@if (!direct) {
+			<h1>{{ 'Find a registration' | adminText }}</h1>
+			<p>{{ 'Choose how to search, then enter the customer’s details.' | adminText }}</p>
+			<div class="search-methods" role="group" [attr.aria-label]="'Search method' | adminText">
+				@for (key of choices; track key) {
+					<button type="button" [attr.aria-pressed]="active === key" (click)="choice.set(key)">
+						{{ methods[key].label | adminText }}
+					</button>
+				}
+			</div>
+		}
+		<section [class.search-panel]="!direct">
+			<form coreSubmitOnEnter class="limited-container" [formGroup]="form()" (ngSubmit)="submit()"
+				[attr.aria-label]="methods[active].label | adminText">
+				<ion-list>
+					@switch (active) {
+						@case ('code') {
+							<ion-item counter>
+								<ion-input type="text" formControlName="code" maxlength="8" minlength="7"
+									[label]="'Code' | adminText" labelPlacement="stacked" aria-required="true"
+									[errorText]="'Enter a 7- or 8-character code.' | adminText"
+									[placeholder]="'required' | adminText" autocomplete="off" />
+							</ion-item>
+						}
+						@case ('email') {
+							<ion-item>
+								<ion-input type="email" formControlName="emailAddress" autocomplete="off"
+									[label]="'Email' | adminText" labelPlacement="stacked" aria-required="true"
+									[errorText]="'Invalid email address' | adminText" [placeholder]="'required' | adminText" />
+							</ion-item>
+						}
+						@case ('name') {
+							<ion-item>
+								<ion-input type="text" formControlName="lastName" maxlength="20" minlength="2"
+									[label]="'Last name' | adminText" labelPlacement="stacked" aria-required="true"
+									[errorText]="'Invalid last name. 2-20 characters' | adminText"
+									[placeholder]="'required' | adminText" autocomplete="off" />
+							</ion-item>
+							<ion-item counter>
+								<ion-input type="text" inputmode="numeric" formControlName="zipCode"
+									[label]="'Zip code' | adminText" labelPlacement="stacked" aria-required="true"
+									[errorText]="'Invalid zip code. Must have 5 digits' | adminText"
+									maxlength="5" minlength="5" autocomplete="off" [placeholder]="'required' | adminText" />
+							</ion-item>
+						}
+					}
+				</ion-list>
+				<div class="search-buttons">
+					<ion-button color="danger" (click)="form().reset()" routerLink="/admin/search">
+						<ion-icon name="backspace-outline" slot="start" aria-hidden="true" />
+						<ion-label>{{ 'Reset' | adminText }}</ion-label>
+					</ion-button>
+					<ion-button (click)="search()" [routerLink]="results" [disabled]="!form().valid">
+						<ion-icon name="search-outline" slot="start" aria-hidden="true" />
+						<ion-label>{{ 'Search' | adminText }}</ion-label>
+					</ion-button>
+				</div>
+			</form>
 		</section>
 	</div>
 </ion-content>

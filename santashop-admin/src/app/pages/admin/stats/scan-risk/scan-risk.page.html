@@ -20,7 +20,7 @@
 					{{ 'Select Refresh scan risks to try again.' | adminText }}
 				</p>
 			</div>
-		} @else if (state.summaries.length === 0) {
+		} @else if (state.data.summaries.length === 0) {
 			<div class="state">
 				<h2>{{ 'No suspicious scans this season' | adminText }}</h2>
 				<p>
@@ -34,7 +34,7 @@
 			<ion-list
 				aria-label="{{ 'Shoppers with suspicious scans' | adminText }}"
 			>
-				@for (summary of state.summaries; track summary.customerId) {
+				@for (summary of state.data.summaries; track summary.customerId) {
 					<ion-item
 						button
 						detail
@@ -76,7 +76,7 @@
 					</ion-item>
 				}
 			</ion-list>
-			@if (state.hasMore) {
+			@if (state.data.hasMore) {
 				<ion-button expand="block" fill="outline" (click)="loadMore()">
 					{{ 'Load more' | adminText }}
 				</ion-button>

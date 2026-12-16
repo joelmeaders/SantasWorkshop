@@ -1,19 +1,13 @@
 import * as fc from 'fast-check';
 import { TestBed } from '@angular/core/testing';
 import type { User } from 'firebase/auth';
+import * as firebaseAuth from 'firebase/auth';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FIREBASE_AUTH } from '../tokens';
 import { AuthWrapper } from './_auth-wrapper';
 
-const sdk = vi.hoisted(() => ({
-	EmailAuthProvider: { credential: vi.fn() },
-	onAuthStateChanged: vi.fn(),
-	reauthenticateWithCredential: vi.fn(),
-	signInWithEmailAndPassword: vi.fn(),
-	updatePassword: vi.fn(),
-}));
-vi.mock('firebase/auth', () => sdk);
+const sdk = vi.mocked(firebaseAuth);
 const options = { seed: 20261213, numRuns: 20 };
 describe('AuthWrapper', () => {
 	let service: AuthWrapper;
@@ -38,12 +32,13 @@ describe('AuthWrapper', () => {
 				const stop = vi.fn(),
 					next = vi.fn(),
 					error = vi.fn();
-				const users = ids.map((uid) => (uid === null ? null : { uid }));
+				const users = ids.map((uid) => (uid === null ? null : { uid } as User));
 				const failure = new Error('auth failed');
 				sdk.onAuthStateChanged.mockImplementationOnce(
 					(_, emit, reject) => {
-						for (const user of users) emit(user);
-						if (failed) reject(failure);
+						const nextUser = typeof emit === 'function' ? emit : emit.next.bind(emit);
+						for (const user of users) nextUser(user);
+						if (failed) reject?.(failure);
 						return stop;
 					},
 				);
@@ -102,8 +97,8 @@ describe('AuthWrapper', () => {
 			fc.string(),
 			async (email, password) => {
 				const user = { email } as User;
-				const credential = {},
-					result = { user };
+				const credential = {} as firebaseAuth.EmailAuthCredential,
+					result = { user } as firebaseAuth.UserCredential;
 				vi.clearAllMocks();
 				await expect(
 					service.reauthenticateWithPassword(
@@ -121,7 +116,7 @@ describe('AuthWrapper', () => {
 					email,
 					password,
 				);
-				sdk.EmailAuthProvider.credential.mockReturnValue(credential);
+				vi.mocked(sdk.EmailAuthProvider.credential).mockReturnValue(credential);
 				sdk.reauthenticateWithCredential.mockResolvedValue(result);
 				expect(
 					await service.reauthenticateWithPassword(user, password),

@@ -36,48 +36,7 @@
 			</div>
 		} @else {
 			<p>{{ 'SUBMIT.CONFIRM_ADDED_CHILDREN' | translate }}</p>
-			<ion-list
-				class="submission-children-list"
-				[attr.aria-label]="'OVERVIEW.CHILDREN_TO_SUBMIT' | translate"
-			>
-				@for (child of children(); track child.id) {
-					<ion-item lines="none">
-						@if (child.toyType === 'boys') {
-							<ion-icon
-								name="man-outline"
-								slot="start"
-								aria-hidden="true"
-							/>
-						}
-						@if (child.toyType === 'girls') {
-							<ion-icon
-								name="woman-outline"
-								slot="start"
-								aria-hidden="true"
-							/>
-						}
-						@if (child.toyType === 'infants') {
-							<ion-icon
-								name="happy-outline"
-								slot="start"
-								aria-hidden="true"
-							/>
-						}
-						<ion-label
-							><strong
-								>{{ child.firstName }}
-								{{ child.lastName }}</strong
-							>
-							<p>
-								{{
-									(child.dateOfBirth ? calendarDate(child.dateOfBirth) : undefined)
-										| localizedDate: 'longDate'
-								}}
-							</p></ion-label
-						>
-					</ion-item>
-				}
-			</ion-list>
+			<app-registration-children mode="review" [children]="children()" />
 			@if (slot) {
 				<p>{{ 'SUBMIT.CONFIRM_DATE_TIME' | translate }}</p>
 				<ion-item lines="none"
@@ -122,36 +81,7 @@
 						novalidate
 					>
 						<ion-list lines="none">
-							<ion-item
-								><ion-input
-									fill="outline"
-									[label]="
-										'COMMON.NEW_EMAIL_ADDRESS' | translate
-									"
-									labelPlacement="floating"
-									formControlName="emailAddress"
-									type="email"
-									autocomplete="email"
-									[errorText]="
-										changeEmailForm.controls.emailAddress
-											| niceFormError
-											| translate: (changeEmailForm.controls.emailAddress.errors?.['minlength'] ?? changeEmailForm.controls.emailAddress.errors?.['maxlength'])
-									"
-							/></ion-item>
-							<ion-item
-								><ion-input
-									fill="outline"
-									[label]="'COMMON.PASSWORD' | translate"
-									labelPlacement="floating"
-									formControlName="password"
-									type="password"
-									autocomplete="current-password"
-									[errorText]="
-										changeEmailForm.controls.password
-											| niceFormError
-											| translate: (changeEmailForm.controls.password.errors?.['minlength'] ?? changeEmailForm.controls.password.errors?.['maxlength'])
-									"
-							/></ion-item>
+							<app-credential-fields context="ticket" [controls]="changeEmailForm.controls" />
 						</ion-list>
 						<p class="email-update-help">
 							{{ 'SUBMIT.UPDATE_EMAIL_HELP' | translate }}

@@ -13,7 +13,7 @@
 				<ion-card-title> {{ 'Sign in' | adminText }} </ion-card-title>
 			</ion-card-header>
 			<ion-card-content>
-				<form [formGroup]="form" (ngSubmit)="login()">
+				<form coreSubmitOnEnter [formGroup]="form" (ngSubmit)="login()">
 					<ion-item>
 						<ion-input
 							id="adminSignInEmail"
@@ -22,12 +22,8 @@
 							formControlName="emailAddress"
 							autocomplete="email"
 							type="email"
+							[errorText]="form.controls.emailAddress.dirty && form.controls.emailAddress.invalid ? ('Invalid email address' | adminText) : undefined"
 						/>
-						@if (form.controls['emailAddress'].dirty) {
-						<ion-note slot="error" color="danger">
-							{{ 'Invalid email address' | adminText }}
-						</ion-note>
-						}
 					</ion-item>
 					<ion-item>
 						<ion-input
@@ -37,13 +33,8 @@
 							formControlName="password"
 							autocomplete="current-password"
 							type="password"
-							(keydown.enter)="submitFromPassword($event)"
+							[errorText]="form.controls.password.dirty && form.controls.password.invalid ? ('Password is required' | adminText) : undefined"
 						/>
-						@if (form.controls['password'].dirty) {
-						<ion-note slot="error" color="danger">
-							{{ 'Password is required' | adminText }}
-						</ion-note>
-						}
 					</ion-item>
 					<ion-toolbar color="none">
 						<ion-button

@@ -34,6 +34,9 @@ const meta = {
 		await expect(
 			canvas.getByRole('heading', { name: 'Appointments by Day' }),
 		).toBeVisible();
+		expect(canvas.getByRole('img', {
+			name: /Children by Group.*Girls 25.*Boys 21.*Infants 5/,
+		})).toBeVisible();
 		await userEvent.click(canvas.getByText('Refresh report'));
 		const fixtures = getAdminStoryFixtures(canvasElement);
 		const loadedStats = fixtures.registrationStats$.value;

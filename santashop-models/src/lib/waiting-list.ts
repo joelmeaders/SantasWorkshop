@@ -1,3 +1,6 @@
+import type { Registration } from './registration';
+import type { PublishSettingsRequest, VersionedSettings } from './public-parameters-config';
+
 export const WAITING_LIST_REMOTE_CONFIG_KEY = 'santashop_waiting_list';
 
 export interface WaitingListSettings {
@@ -62,22 +65,30 @@ export interface WaitingListState {
 		| 'account-unavailable';
 }
 
+/** An existing member can leave even when the shop has stopped accepting new members. */
+export function waitingListState(
+	registration: Registration | undefined, settings: WaitingListSettings, hasCapacity: boolean,
+	active = registration?.waitingList?.active,
+): WaitingListState {
+	const state = (reason: WaitingListState['reason']): WaitingListState => ({
+		reason, active: reason === 'joined', canJoin: reason === 'eligible',
+	});
+	if (!registration) return state('account-unavailable');
+	if (registration.registrationSubmittedOn || registration.hasCheckedIn) return state('registered');
+	if (registration.dateTimeSlot) return state('appointment-selected');
+	if (active) return state('joined');
+	if (!settings.joiningEnabled) return state('disabled');
+	return state(hasCapacity ? 'capacity-available' : 'eligible');
+}
+
 export interface SetWaitingListMembershipRequest {
 	active: boolean;
 	mutationId: string;
 	source?: WaitingListSource;
 }
 
-export interface WaitingListSettingsResponse {
-	settings: WaitingListSettings;
-	etag: string;
-	version: string;
-}
-
-export interface PublishWaitingListSettingsRequest {
-	settings: WaitingListSettings;
-	expectedEtag: string;
-}
+export type WaitingListSettingsResponse = VersionedSettings<WaitingListSettings>;
+export type PublishWaitingListSettingsRequest = PublishSettingsRequest<WaitingListSettings>;
 
 export interface WaitingListEmailPreview {
 	language: 'en' | 'es';

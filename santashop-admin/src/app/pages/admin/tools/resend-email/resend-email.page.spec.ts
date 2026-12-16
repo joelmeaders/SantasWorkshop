@@ -59,6 +59,16 @@ describe('ResendEmailPage', () => {
 		component = TestBed.inject(ResendEmailPage);
 	});
 
+	it('queues one request per send gesture even if the form is submitted twice while busy', async () => {
+		getSearchIndexByEmailAddress$.mockReturnValue(of({ customerId: 'customer-1', emailAddress: 'a@example.test' }));
+		component.form.patchValue({ emailAddress: 'a@example.test' });
+		const first = component.searchAndSend();
+		const second = component.searchAndSend();
+		await Promise.all([first, second]);
+		expect(callable).toHaveBeenCalledExactlyOnceWith({ customerId: 'customer-1' });
+		expect(getSearchIndexByEmailAddress$).toHaveBeenCalledOnce();
+	});
+
 	it('shows a not-found alert and does not send an email without a search index', async () => {
 		component.form.controls['emailAddress'].setValue(
 			'MISSING@EXAMPLE.TEST',

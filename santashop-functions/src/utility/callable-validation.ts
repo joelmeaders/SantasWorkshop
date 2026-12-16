@@ -1,7 +1,7 @@
+import { isEmailAddress, type ChangeUserInfo } from '../models';
 import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import { getErrorCode, getErrorMessage } from './errors';
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const AUTH_ALREADY_EXISTS_CODES = new Set(['auth/email-already-exists']);
 const AUTH_INVALID_ARGUMENT_CODES = new Set([
 	'auth/invalid-display-name',
@@ -19,6 +19,37 @@ export class CallableValidationError extends Error {
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
 	typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** Reject extra fields before the request can reach a transaction. */
+export function requireObject(
+	value: unknown,
+	keys: readonly string[],
+	malformed?: string,
+	unsupported = malformed,
+): Record<string, unknown> {
+	if (!isRecord(value)) throw new HttpsError('invalid-argument', malformed ?? 'Request data must be an object.');
+	if (Object.keys(value).some((key) => !keys.includes(key)))
+		throw new HttpsError('invalid-argument', unsupported ?? 'Request contains unsupported fields.');
+	return value;
+}
+
+export function requireDocumentId(value: unknown, message = 'The record identifier is invalid.'): string {
+	if (typeof value !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/u.test(value)) {
+		throw new HttpsError('invalid-argument', message);
+	}
+	return value;
+}
+
+export const requireMutationId = (value: unknown): string => {
+	if (typeof value !== 'string' || !/^[A-Za-z0-9_-]{8,128}$/.test(value)) {
+		throw new HttpsError(
+			'invalid-argument',
+			'Mutation ID must contain 8-128 letters, numbers, underscores, or dashes.',
+		);
+	}
+
+	return value;
+};
 
 export const requireAuthenticatedUid = (
 	request: CallableRequest<unknown>,
@@ -48,7 +79,7 @@ export const requireArray = <T>(value: unknown, label: string): T[] => {
 	return value as T[];
 };
 
-export const requireTrimmedString = (value: unknown, label: string): string => {
+export const requireTrimmedString = (value: unknown, label: string, maxLength?: number): string => {
 	if (typeof value !== 'string') {
 		throw new CallableValidationError(`${label} must be a string.`);
 	}
@@ -57,9 +88,19 @@ export const requireTrimmedString = (value: unknown, label: string): string => {
 	if (!normalized) {
 		throw new CallableValidationError(`${label} is required.`);
 	}
-
+	if (maxLength !== undefined && normalized.length > maxLength)
+		throw new CallableValidationError(`${label} must be ${maxLength} characters or fewer.`);
 	return normalized;
 };
+
+export function requireContactNames(
+	data: Record<string, unknown>, maxLength?: number,
+): Pick<ChangeUserInfo, 'firstName' | 'lastName'> {
+	return {
+		firstName: requireTrimmedString(data['firstName'], 'First name', maxLength),
+		lastName: requireTrimmedString(data['lastName'], 'Last name', maxLength),
+	};
+}
 
 export const requireOptionalTrimmedString = (
 	value: unknown,
@@ -82,7 +123,7 @@ export const requireEmailAddress = (
 	label = 'Email address',
 ): string => {
 	const emailAddress = requireTrimmedString(value, label).toLowerCase();
-	if (emailAddress.length > 254 || !EMAIL_PATTERN.test(emailAddress)) {
+	if (!isEmailAddress(emailAddress)) {
 		throw new CallableValidationError(
 			`${label} must be a valid email address.`,
 		);

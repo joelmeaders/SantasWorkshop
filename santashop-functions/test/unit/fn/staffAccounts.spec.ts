@@ -144,7 +144,7 @@ it('normalizes staff roles identically on creation and role-only updates', async
 		minLength: 1,
 		maxLength: 8,
 	});
-	const write = db.getDocRef('staff/' + uid).set;
+	const write = db.getDocRef('staff/' + uid).create;
 	const name = fc.stringMatching(/^[A-Z][A-Z0-9]{0,15}$/);
 	await fc.assert(
 		fc.asyncProperty(name, selection, async (local, roles) => {
@@ -232,10 +232,7 @@ it('reserves review grants for owners and preserves other claims on revocation',
 		roles,
 		existingClaim: true,
 	});
-	expect(db.getDocRef('staff/' + uid).set).toHaveBeenLastCalledWith(
-		expect.objectContaining({ roles }),
-		{ merge: true },
-	);
+	expect(db.getDocRef('staff/' + uid).update).toHaveBeenLastCalledWith(expect.objectContaining({ roles }));
 	await update(request({ uid, roles: ['admin'] }, owner));
 	expect(claims).toHaveBeenLastCalledWith(uid, {
 		...admin,
@@ -256,15 +253,36 @@ it('synchronizes profile edits without saving passwords to the staff document', 
 		...fields,
 		password: patch.newPassword,
 	});
-	const write = db.getDocRef('staff/' + uid).set;
-	expect(write).toHaveBeenCalledWith(expect.objectContaining(fields), {
-		merge: true,
-	});
+	const write = db.getDocRef('staff/' + uid).update;
+	expect(write).toHaveBeenCalledWith(expect.objectContaining(fields));
 	expect(write.mock.calls[0]?.[0]).not.toHaveProperty('password');
 });
 
+it('keeps a staff login when its profile write committed but the acknowledgement was lost', async () => {
+	const path = 'staff/' + uid;
+	db.getDocRef(path).create.mockImplementationOnce(async (account) => {
+		db.setDocSnapshot(path, account);
+		throw new Error('Lost acknowledgement');
+	});
+	await expect(api.callableCreateStaffUser(request(profile, admin))).resolves.toBe(uid);
+	expect(db.deleteUser).not.toHaveBeenCalled();
+});
+
+it('never recreates a deleted staff entry from a late profile edit', async () => {
+	const ref = db.getDocRef('staff/' + uid);
+	let deleted = false;
+	db.updateUser.mockImplementationOnce(async () => { deleted = true; });
+	ref.set.mockImplementationOnce(async () => { deleted = false; });
+	ref.update.mockImplementationOnce(async () => {
+		if (deleted) throw new Error('Staff account has been removed');
+	});
+	await expect(api.callableUpdateStaffUser(request({ uid, displayName: 'Late Edit' }, admin)))
+		.rejects.toMatchObject({ code: 'internal' });
+	expect(deleted).toBe(true);
+});
+
 it('rolls back account creation when the staff write fails', async () => {
-	db.getDocRef('staff/' + uid).set.mockRejectedValue(
+	db.getDocRef('staff/' + uid).create.mockRejectedValue(
 		new Error('firestore failed'),
 	);
 	await expect(

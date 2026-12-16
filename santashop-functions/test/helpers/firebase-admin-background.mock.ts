@@ -117,7 +117,7 @@ export const createBackgroundAdminMock = (): BackgroundAdminMock => {
 			const snapshot = await ref.get();
 			await ref.update(value);
 			if (
-				ref.path.startsWith('tmp_registrationemails/') &&
+				(ref.path.startsWith('tmp_registrationemails/') || ref.path.startsWith('emailTemplates/')) &&
 				snapshot.exists
 			) {
 				const data = { ...snapshot.data(), ...value };

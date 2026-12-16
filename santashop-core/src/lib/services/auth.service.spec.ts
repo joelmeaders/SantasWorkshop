@@ -402,6 +402,46 @@ describe('AuthService', () => {
 			expect(service.emailChangeRecovery).toBeUndefined();
 		}
 	});
+
+	it.each(['email', 'password'])('abandons the %s change if reload returns another account or signs out', async (kind) => {
+		for (const current of [null, { ...mockUser, uid: 'next' }]) {
+			auth.reloadCurrentUser.mockResolvedValueOnce(current);
+			const change = kind === 'email'
+				? service.changeEmailAddress('old-password', 'new@example.test')
+				: service.changePassword('old-password', 'new-password');
+			await expect(change).rejects.toThrow();
+		}
+		expect(auth.signInWithEmailAndPassword).not.toHaveBeenCalled();
+		expect(auth.updatePassword).not.toHaveBeenCalled();
+		expect(functions.updateEmailAddress).not.toHaveBeenCalled();
+	});
+
+	it.each(['email', 'owner'])('rejects %s authorization when the session changes during token refresh', async (kind) => {
+		const token = deferred<string>();
+		vi.mocked(mockUser.getIdToken).mockClear().mockReturnValueOnce(token.promise);
+		const change = kind === 'email'
+			? service.changeEmailAddress('old-password', 'new@example.test')
+			: service.reauthenticate('old-password');
+		await vi.waitFor(() => expect(mockUser.getIdToken).toHaveBeenCalledWith(true));
+		auth.currentUser.mockReturnValue({ ...mockUser, uid: 'next' });
+		token.resolve('token');
+		await expect(change).rejects.toThrow();
+		expect(functions.updateEmailAddress).not.toHaveBeenCalled();
+		expect(auth.signOut).not.toHaveBeenCalled();
+	});
+
+	it('does not sign back into a previous account when an email change completes after an account switch', async () => {
+		const saved = deferred<{ data: boolean }>();
+		functions.updateEmailAddress.mockReturnValueOnce(saved.promise);
+		const change = service.changeEmailAddress('old-password', 'new@example.test');
+		await vi.waitFor(() => expect(functions.updateEmailAddress).toHaveBeenCalledOnce());
+		auth.currentUser.mockReturnValue({ ...mockUser, uid: 'next' });
+		saved.resolve({ data: true });
+		await expect(change).rejects.toThrow();
+		expect(auth.signInWithEmailAndPassword).toHaveBeenCalledOnce();
+		expect(auth.signOut).not.toHaveBeenCalled();
+	});
+
 	it('waits for a fresh token before requesting an email change', async () => {
 		const refresh = deferred<string>();
 		vi.mocked(mockUser.getIdToken)

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { RunJournal, arrivals, percentile } from './metrics.mjs';
 import { enforceBudget, costCeiling } from './monitor.mjs';
+import { checkInFixture, onsiteFixture } from './config.mjs';
 import { CustomerApi } from './customer.mjs';
 
 const journal = () =>
@@ -202,4 +203,33 @@ test('QR retrieval authorizes metadata before using the application download URL
 		(error) => error.code === 'Permission denied',
 	);
 	assert.equal(observed.length, 1);
+});
+
+test('on-site check-ins use a fresh submission ID and send only family details', () => {
+	const account = {
+		id: 'family', firstName: 'LoadQA', lastName: 'Fixture',
+		emailAddress: 'family@example.invalid', zipCode: '80202',
+		password: crypto.randomUUID(),
+	};
+	const submit = () => onsiteFixture(2026, 'run', 'slot', account);
+	const { mutationId, children, ...family } = submit();
+	assert.match(mutationId, /^[A-Za-z0-9_-]{8,128}$/);
+	assert.notEqual(submit().mutationId, mutationId);
+	assert.deepEqual(family, {
+		uid: 'run-family', firstName: 'LoadQA', lastName: 'Fixture',
+		emailAddress: account.emailAddress, zipCode: '80202',
+		qrcode: 'onsite', dateTimeSlot: { id: 'slot' },
+	});
+	assert.deepEqual(children.map(child => child.dateOfBirth), ['2025-01-15', '2022-01-15', '2019-01-15']);
+});
+
+test('edited check-ins send date-only births without changing the source or a later scan', () => {
+	const original = { uid: 'family', children: [{ firstName: 'Before', dateOfBirth: { seconds: 1 } }] };
+	const edited = checkInFixture(2026, original, true);
+	const plain = checkInFixture(2026, original);
+	assert.equal(edited.children[0].firstName, 'Edited');
+	assert.equal(edited.children[0].dateOfBirth, '2025-01-15');
+	assert.equal(plain.children[0].firstName, 'Child0');
+	assert.equal(original.children[0].firstName, 'Before');
+	assert.deepEqual(edited.children.slice(1), plain.children.slice(1));
 });

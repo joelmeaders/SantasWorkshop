@@ -1,6 +1,13 @@
+import { downloadText } from './download';
+
 export interface ReportLabel {
 	label: string;
-	description: string;
+	description?: string;
+	format?: 'calendar-date' | 'utc-date-time' | 'percent';
+}
+
+export function reportLabel(label: string, description: string, format?: ReportLabel['format']): ReportLabel {
+	return { label, description, format };
 }
 
 export type ReportCell = string | number | null | undefined | ReportLabel;
@@ -40,7 +47,8 @@ export function reportFilename(name: string): string {
 	const safeName = name
 		.toLowerCase()
 		.replace(/[^a-z0-9-]+/g, '-')
-		.replace(/^-+|-+$/g, '')
+		.replace(/^-+/, '')
+		.replace(/(?<=[a-z0-9])-+$/, '')
 		.slice(0, 100);
 	return `${safeName || 'report'}.csv`;
 }
@@ -49,16 +57,7 @@ export function downloadReportCsv(
 	name: string,
 	rows: readonly (readonly ReportCell[])[],
 ): void {
-	const url = URL.createObjectURL(
-		new Blob(['\uFEFF', createReportCsv(rows)], {
-			type: 'text/csv;charset=utf-8',
-		}),
-	);
-	const link = document.createElement('a');
-	link.href = url;
-	link.download = reportFilename(name);
-	link.click();
-	setTimeout(() => URL.revokeObjectURL(url), 0);
+	downloadText(reportFilename(name), '\uFEFF' + createReportCsv(rows), 'text/csv;charset=utf-8');
 }
 
 /** Firestore Lite returns Timestamp objects; older fixtures and saved reports use Dates. */

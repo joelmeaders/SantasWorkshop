@@ -1,3 +1,4 @@
+import type { ShopConfig } from '@santashop/core/customer';
 import { InjectionToken } from '@angular/core';
 import { doc, getDoc, type Firestore } from 'firebase/firestore/lite';
 
@@ -14,19 +15,7 @@ export interface FirestoreLiteDocumentReader {
 	): Promise<FirestoreLiteDocumentSnapshot>;
 }
 
-export interface CustomerAppConfig {
-	production: boolean;
-	appCheckEnabled: boolean;
-	appCheckKey: string;
-	programYear: number;
-	shopDays: number[];
-	emulatorPorts: {
-		auth: number;
-		functions: number;
-		firestore: number;
-		storage: number;
-	};
-}
+export type CustomerAppConfig = ShopConfig;
 
 export const CUSTOMER_APP_CONFIG = new InjectionToken<CustomerAppConfig>(
 	'customer-app-config',

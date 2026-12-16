@@ -21,34 +21,20 @@ const fixture = (
 	mode: OperationalNoticeMode,
 	options: WaitingStoryOptions = {},
 ): Story => ({ args: { mode }, decorators: waitingStoryDecorators(options) });
-const signIn: NonNullable<Story['play']> = async ({
-	canvasElement,
-}): Promise<void> => {
+async function openSignIn(canvasElement: HTMLElement): Promise<OperationalNoticeComponent> {
 	await userEvent.click(getIonButton(canvasElement, /Sign in/i));
 	const element = canvasElement.querySelector('app-operational-notice');
-	const component = (getDebugNode(element!) as DebugElement)
-		.componentInstance as OperationalNoticeComponent;
-	component.signInForm.setValue({
-		emailAddress: 'jordan@example.com',
-		password: 'StoryOnly123!',
-	});
-	await component.signIn();
+	return (getDebugNode(element!) as DebugElement).componentInstance as OperationalNoticeComponent;
+}
+
+const submitSignIn = (pending: boolean): NonNullable<Story['play']> => async ({ canvasElement }) => {
+	const component = await openSignIn(canvasElement);
+	component.signInForm.setValue({ emailAddress: 'jordan@example.com', password: crypto.randomUUID().slice(0, 13) });
+	const result = component.signIn();
+	if (!pending) await result;
 };
-const signInPending: NonNullable<Story['play']> = async ({
-	canvasElement,
-}): Promise<void> => {
-	await userEvent.click(getIonButton(canvasElement, /Sign in/i));
-	const component = (
-		getDebugNode(
-			canvasElement.querySelector('app-operational-notice')!,
-		) as DebugElement
-	).componentInstance as OperationalNoticeComponent;
-	component.signInForm.setValue({
-		emailAddress: 'jordan@example.com',
-		password: 'StoryOnly123!',
-	});
-	void component.signIn();
-};
+const signIn = submitSignIn(false);
+const signInPending = submitSignIn(true);
 export const MaintenanceSignedOut: Story = fixture('maintenance', {
 	currentUser: null,
 	signInResult: 'success',
@@ -95,12 +81,7 @@ export const MaintenanceSignInPending: Story = {
 export const MaintenancePasswordReset: Story = {
 	...fixture('maintenance', { currentUser: null }),
 	play: async ({ canvasElement }): Promise<void> => {
-		await userEvent.click(getIonButton(canvasElement, /Sign in/i));
-		const component = (
-			getDebugNode(
-				canvasElement.querySelector('app-operational-notice')!,
-			) as DebugElement
-		).componentInstance as OperationalNoticeComponent;
+		const component = await openSignIn(canvasElement);
 		component.signInForm.controls.emailAddress.setValue('jordan@example.com');
 		await component.resetPassword();
 	},
@@ -149,12 +130,7 @@ export const WeatherSignInPending: Story = {
 export const WeatherPasswordReset: Story = {
 	...fixture('weather', { currentUser: null }),
 	play: async ({ canvasElement }): Promise<void> => {
-		await userEvent.click(getIonButton(canvasElement, /Sign in/i));
-		const component = (
-			getDebugNode(
-				canvasElement.querySelector('app-operational-notice')!,
-			) as DebugElement
-		).componentInstance as OperationalNoticeComponent;
+		const component = await openSignIn(canvasElement);
 		component.signInForm.controls.emailAddress.setValue('jordan@example.com');
 		await component.resetPassword();
 	},
@@ -222,12 +198,7 @@ export const RegistrationClosedSignInPending: Story = {
 export const RegistrationClosedPasswordReset: Story = {
 	...fixture('registration-closed', { currentUser: null }),
 	play: async ({ canvasElement }): Promise<void> => {
-		await userEvent.click(getIonButton(canvasElement, /Sign in/i));
-		const component = (
-			getDebugNode(
-				canvasElement.querySelector('app-operational-notice')!,
-			) as DebugElement
-		).componentInstance as OperationalNoticeComponent;
+		const component = await openSignIn(canvasElement);
 		component.signInForm.controls.emailAddress.setValue('jordan@example.com');
 		await component.resetPassword();
 	},

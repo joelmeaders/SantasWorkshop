@@ -97,6 +97,28 @@ describe('HomePage', () => {
 		expect(loadingController.create).not.toHaveBeenCalled();
 	});
 
+	it('starts one sign-in and navigation for overlapping valid submissions', async () => {
+		const login = vi.spyOn(TestBed.inject(AuthService), 'login').mockResolvedValue({} as never);
+		const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+		vi.mocked(TestBed.inject(LoadingController).create, { partial: true }).mockResolvedValue({
+			present: vi.fn().mockResolvedValue(undefined), dismiss: vi.fn().mockResolvedValue(true),
+		});
+		component.signInForm.setValue({ emailAddress: 'parent@example.com', password: crypto.randomUUID().slice(0, 12) });
+		await Promise.all([component.onSignIn(), component.onSignIn()]);
+		expect(login).toHaveBeenCalledOnce();
+		expect(navigate).toHaveBeenCalledOnce();
+	});
+
+	it('does not confirm a password reset for a different address typed while the request was pending', async () => {
+		const reset = vi.spyOn(TestBed.inject(AuthService), 'resetPassword').mockResolvedValue(undefined);
+		component.reset.email.setValue('first@example.com');
+		const request = component.reset.submit();
+		component.reset.email.setValue('second@example.com');
+		await request;
+		expect(reset).toHaveBeenCalledExactlyOnceWith('first@example.com');
+		expect(component.reset.accepted()).toBe(false);
+	});
+
 	it('signs in and returns to a permitted requested URL', async (): Promise<void> => {
 		const authService = TestBed.inject(AuthService);
 		const router = TestBed.inject(Router);
@@ -153,14 +175,14 @@ describe('HomePage', () => {
 			emailAddress: 'parent@example.com',
 			password: 'secret123',
 		});
-		component.resetEmail.setValue('parent@example.com');
+		component.reset.email.setValue('parent@example.com');
 
 		const outcomes = vi.spyOn(
 			TestBed.inject(AnalyticsWrapper),
 			'logEventWithParams',
 		);
 		await component.onSignIn();
-		await component.resetPassword();
+		await component.reset.submit();
 		expect(outcomes).toHaveBeenCalledWith('workflow_action', {
 			operation: 'sign_in',
 			outcome: 'failed',
@@ -172,8 +194,8 @@ describe('HomePage', () => {
 			error_code: 'unknown',
 		});
 
-		expect(component.isResettingPassword()).toBe(false);
-		expect(component.resetEmailSent()).toBe(false);
+		expect(component.reset.pending()).toBe(false);
+		expect(component.reset.accepted()).toBe(false);
 		expect(errorHandler.handleError).toHaveBeenCalledTimes(2);
 		expect(errorHandler.handleError).toHaveBeenNthCalledWith(
 			1,
@@ -204,29 +226,31 @@ describe('HomePage', () => {
 			.spyOn(authService, 'resetPassword')
 			.mockReturnValue(request);
 		queryParamMap$.next(convertToParamMap({ mode: 'reset' }));
-		component.resetEmail.setValue('parent@example.com');
+		component.reset.email.setValue('parent@example.com');
 		const outcomes = vi.spyOn(
 			TestBed.inject(AnalyticsWrapper),
 			'logEventWithParams',
 		);
 
-		const firstRequest = component.resetPassword();
-		await component.resetPassword();
-		expect(component.isResettingPassword()).toBe(true);
+		const firstRequest = component.reset.submit();
+		await component.reset.submit();
+		expect(component.reset.pending()).toBe(true);
 		expect(reset).toHaveBeenCalledOnce();
-		expect(component.resetEmailSent()).toBe(false);
+		expect(component.reset.accepted()).toBe(false);
 
 		resolveRequest();
 		await firstRequest;
-		expect(component.isResettingPassword()).toBe(false);
+		expect(component.reset.pending()).toBe(false);
 		expect(outcomes).toHaveBeenCalledWith('workflow_action', {
 			operation: 'password_reset_request',
 			outcome: 'succeeded',
 		});
 
-		expect(component.resetEmailSent()).toBe(true);
-		component.resetPasswordForm();
-		expect(component.resetEmail.value).toBe('');
-		expect(component.resetEmailSent()).toBe(false);
+		expect(component.reset.accepted()).toBe(true);
+		await component.reset.submit();
+		expect(reset).toHaveBeenCalledOnce();
+		component.reset.clear();
+		expect(component.reset.email.value).toBe('');
+		expect(component.reset.accepted()).toBe(false);
 	});
 });

@@ -1,34 +1,23 @@
-import {
-	ChangeDetectionStrategy,
-	Component,
-	Injector,
-	Input,
-	inject,
-	signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, Injector, Input, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { AppStateService,
-	AuthService,
-	newAuthForm,
-} from '@santashop/core/customer';
 import { ReactiveFormsModule } from '@angular/forms';
+import { IonButton, IonContent } from '@ionic/angular/standalone';
+import { TranslateModule } from '@ngx-translate/core';
+import { AppStateService, AuthService, newAuthForm, SubmitOnEnterDirective } from '@santashop/core/customer';
 import { defaultWaitingListSettings } from '@santashop/models';
-import { of } from 'rxjs';
-import { WaitingListComponent } from '../waiting-list/waiting-list.component';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
-import { IonButton, IonContent, IonIcon,
-	IonInput,
-	IonItem,
-} from '@ionic/angular/standalone';
-import { addIcons } from 'ionicons';
-import { logoFacebook, logoInstagram } from 'ionicons/icons';
-import { map } from 'rxjs/operators';
+import { CustomerLanguageService } from '../../core/services/customer-language.service';
 import { ShopperAccessService } from '../../core/services/shopper-access.service';
+import { CredentialFieldsComponent } from '../../shared/credential-fields.component';
+import { SocialLinksComponent } from '../../shared/social-links.component';
+import { WaitingListComponent } from '../waiting-list/waiting-list.component';
 
-export type OperationalNoticeMode =
-	'maintenance'
-	| 'weather'
-	| 'registration-closed';
+const notices = {
+	maintenance: { image: 'maintenance', title: 'MAINTENANCE.1', messages: ['MAINTENANCE.2', 'MAINTENANCE.3'] },
+	weather: { image: 'bad-weather', title: 'REG_CLOSED.1', messages: ['BAD_WEATHER.1', 'BAD_WEATHER.2'] },
+	'registration-closed': { image: 'registration-closed', title: 'REG_CLOSED.1', messages: ['REG_CLOSED.4'] },
+};
+export type OperationalNoticeMode = keyof typeof notices;
+type AccountError = 'SIGNIN.INVALID_CREDENTIALS' | 'WAITING_LIST.RESET_ERROR';
 
 @Component({
 	selector: 'app-operational-notice',
@@ -36,98 +25,78 @@ export type OperationalNoticeMode =
 	styleUrls: ['./operational-notice.component.scss'],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	imports: [
-		TranslateModule, IonButton, IonContent, IonIcon,
-		IonInput,
-		IonItem,
-		ReactiveFormsModule,
-		WaitingListComponent,
+		SocialLinksComponent, TranslateModule, IonButton, IonContent, ReactiveFormsModule,
+		CredentialFieldsComponent, WaitingListComponent, SubmitOnEnterDirective,
 	],
 })
 export class OperationalNoticeComponent {
 	private readonly appState = inject(AppStateService);
-	private readonly translate = inject(TranslateService);
 	private readonly auth = inject(AuthService);
 	private readonly injector = inject(Injector);
-	public readonly user = toSignal(this.auth.currentUser$, {
-		initialValue: null,
+	private readonly language = toSignal(inject(CustomerLanguageService).language$);
+	private readonly messages = toSignal(this.appState.messageDoc$);
+	public readonly message = computed(() => {
+		const doc = this.messages();
+		return (this.language() === 'es' ? doc?.messageEs : doc?.messageEn) || null;
 	});
-	public readonly waitingListSettings = toSignal(
-		this.appState.waitingListSettings$ ?? of(defaultWaitingListSettings()),
-		{ initialValue: defaultWaitingListSettings() },
-	);
+	public readonly user = toSignal(this.auth.currentUser$, { initialValue: null });
+	public readonly waitingListSettings = toSignal(this.appState.waitingListSettings$, {
+		initialValue: defaultWaitingListSettings(),
+	});
+	public readonly manageMembership = new URLSearchParams(globalThis.location?.search).get('waitingList') === 'manage';
 	public readonly signInForm = newAuthForm();
-	public readonly manageMembership =
-		typeof window !== 'undefined' &&
-		new URLSearchParams(window.location.search).get('waitingList') === 'manage';
 	public readonly showSignIn = signal(false);
-	public readonly signingIn = signal(false);
-	public readonly signInError = signal(false);
-	public readonly resetError = signal(false);
-	public readonly resetSent = signal(false);
-	public async signIn(): Promise<void> {
-		if (this.signInForm.invalid || this.signingIn()) return;
-		this.signingIn.set(true);
-		this.signInError.set(false);
-		try {
-			const value = this.signInForm.getRawValue();
-			const credential = await this.auth.login({
-				emailAddress: value.emailAddress ?? '',
-				password: value.password ?? '',
-			});
-			if (credential?.user) {
-				try {
-					await this.injector.get(ShopperAccessService).verify(credential.user.uid);
-				} catch (error) {
-					await this.auth.logout(false);
-					throw error;
-				}
-			}
-		} catch {
-			this.signInError.set(true);
-		} finally {
-			this.signingIn.set(false);
-		}
-	}
-	public async resetPassword(): Promise<void> {
-		this.resetError.set(false);
-		this.resetSent.set(false);
-		const email = this.signInForm.controls.emailAddress;
-		if (email.invalid || this.signingIn()) return;
-		this.signingIn.set(true);
-		this.signInError.set(false);
-		try {
-			await this.auth.resetPassword(email.value ?? '');
-			this.resetSent.set(true);
-		} catch {
-			this.resetError.set(true);
-		} finally {
-			this.signingIn.set(false);
-		}
-	}
+	protected readonly busy = signal(false);
+	protected readonly feedback = signal<AccountError | 'FORGOTPASS.EMAIL_SENT' | null>(null);
 
 	@Input({ required: true }) public mode!: OperationalNoticeMode;
 
-	public get image(): string {
-		switch (this.mode) {
-			case 'maintenance':
-				return 'assets/images/maintenance.png';
-			case 'weather':
-				return 'assets/images/bad-weather.png';
-			default:
-				return 'assets/images/registration-closed.png';
-		}
+	protected get notice(): typeof notices[OperationalNoticeMode] {
+		return notices[this.mode];
 	}
-	public readonly message = toSignal(this.appState.messageDoc$.pipe(
-		map((doc) => {
-			const message =
-				this.translate.getCurrentLang() === 'en'
-					? doc.messageEn
-					: doc.messageEs;
-			return message?.length ? message : null;
-		}),
-	), { initialValue: null });
 
-	constructor() {
-		addIcons({ logoFacebook, logoInstagram });
+	public get image(): string {
+		return `assets/images/${this.notice.image}.png`;
+	}
+
+	public async signIn(): Promise<void> {
+		if (this.signInForm.invalid) return;
+		const { emailAddress, password } = this.signInForm.getRawValue();
+		if (!emailAddress || !password) return;
+		await this.run('SIGNIN.INVALID_CREDENTIALS', async () => {
+			const credentials = await this.auth.login({ emailAddress, password });
+			const uid = credentials?.user?.uid;
+			if (!uid) return;
+			try {
+				await this.injector.get(ShopperAccessService).verify(uid);
+			} catch (error) {
+				if (this.user()?.uid !== uid) return;
+				await this.auth.logout(false);
+				throw error;
+			}
+		});
+	}
+
+	public async resetPassword(): Promise<void> {
+		const email = this.signInForm.controls.emailAddress;
+		const address = email.value;
+		if (email.invalid || !address) return;
+		await this.run('WAITING_LIST.RESET_ERROR', async () => {
+			await this.auth.resetPassword(address);
+			if (address === email.value) this.feedback.set('FORGOTPASS.EMAIL_SENT');
+		});
+	}
+
+	private async run(error: AccountError, action: () => Promise<void>): Promise<void> {
+		if (this.busy()) return;
+		this.busy.set(true);
+		this.feedback.set(null);
+		try {
+			await action();
+		} catch {
+			this.feedback.set(error);
+		} finally {
+			this.busy.set(false);
+		}
 	}
 }

@@ -1,4 +1,4 @@
-import { GlobalAlert } from './global-alert';
+import type { GlobalAlert } from './global-alert';
 
 export interface PublicParameters {
 	registrationEnabled: boolean;

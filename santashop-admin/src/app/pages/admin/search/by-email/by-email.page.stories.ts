@@ -1,11 +1,12 @@
 import { type Meta, type StoryObj } from '@storybook/angular-vite';
 import { expect, userEvent, within } from 'storybook/test';
 import { adminStoryDecorators } from '../../../../../../../.storybook/admin/admin-story.providers';
-import { ByEmailPage } from './by-email.page';
+import { SearchPage } from '../search.page';
 
 const meta = {
 	title: 'Admin/Search/By Email',
-	component: ByEmailPage,
+	component: SearchPage,
+	args: { directMethod: 'email' },
 	decorators: adminStoryDecorators(),
 	parameters: {
 		docs: {
@@ -22,7 +23,7 @@ const meta = {
 		await expect(search).toHaveAttribute('disabled');
 		await userEvent.click(canvas.getByText('Reset'));
 	},
-} satisfies Meta<typeof ByEmailPage>;
+} satisfies Meta<SearchPage>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;

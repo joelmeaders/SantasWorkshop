@@ -1,37 +1,16 @@
-import { createAdminAlert } from '../../preferences/admin-overlays';
-import { AdminTextPipe } from '../../preferences/admin-text.pipe';
+import { ChangeDetectionStrategy, Component, inject, input, output } from '@angular/core';
 import {
-	Component,
-	ChangeDetectionStrategy,
-	inject,
-	output,
-	input,
-} from '@angular/core';
-import {
-	AlertController,
-	ModalController,
-	IonItemDivider,
-	IonLabel,
-	IonBadge,
-	IonButton,
-	IonIcon,
-	IonItem,
-	IonNote,
-	IonItemSliding,
-	IonItemOptions,
-	IonItemOption,
+	AlertController, ModalController, IonItemDivider, IonLabel, IonBadge, IonButton, IonIcon,
+	IonItem, IonNote, IonItemSliding, IonItemOptions, IonItemOption,
 } from '@ionic/angular/standalone';
-import { Child } from '@santashop/models';
-import { AddEditChildModalComponent } from '../add-edit-child-modal/add-edit-child-modal.component';
-import { AdminCalendarDatePipe } from '../../preferences/admin-calendar-date.pipe';
 import { dateToCalendarString } from '@santashop/core/admin/firestore';
+import type { Child } from '@santashop/models';
 import { addIcons } from 'ionicons';
-import {
-	addCircle,
-	createOutline,
-	menuOutline,
-	trashOutline,
-} from 'ionicons/icons';
+import { addCircle, createOutline, menuOutline, trashOutline } from 'ionicons/icons';
+import { AdminCalendarDatePipe } from '../../preferences/admin-calendar-date.pipe';
+import { confirmAdminAction } from '../../preferences/admin-overlays';
+import { AdminTextPipe } from '../../preferences/admin-text.pipe';
+import { AddEditChildModalComponent } from '../add-edit-child-modal/add-edit-child-modal.component';
 
 @Component({
 	selector: 'admin-manage-children',
@@ -39,18 +18,8 @@ import {
 	styleUrls: ['./manage-children.component.scss'],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	imports: [
-		AdminTextPipe,
-		AdminCalendarDatePipe,
-		IonItemDivider,
-		IonLabel,
-		IonBadge,
-		IonButton,
-		IonIcon,
-		IonItem,
-		IonNote,
-		IonItemSliding,
-		IonItemOptions,
-		IonItemOption,
+		AdminTextPipe, AdminCalendarDatePipe, IonItemDivider, IonLabel, IonBadge, IonButton,
+		IonIcon, IonItem, IonNote, IonItemSliding, IonItemOptions, IonItemOption,
 	],
 })
 export class ManageChildrenComponent {
@@ -59,6 +28,7 @@ export class ManageChildrenComponent {
 	private readonly alertController = inject(AlertController);
 
 	public readonly children = input<Child[]>([]);
+	public readonly disabled = input(false);
 	public readonly markRequiredFields = input(false);
 
 	public readonly adddedChild = output<Child>();
@@ -70,51 +40,31 @@ export class ManageChildrenComponent {
 	}
 
 	public async addEditChild(child?: Child): Promise<void> {
+		if (this.disabled()) return;
+		const siblings = this.children();
 		const modal = await this.modalController.create({
 			component: AddEditChildModalComponent,
 			componentProps: {
-				child,
+				child, siblings,
 				markRequiredFields: this.markRequiredFields(),
 			},
 		});
 
 		await modal.present();
-		const result = await modal.onDidDismiss();
-		if (!result.data || result.role === 'cancelled') return;
-
-		if (result.role === 'add') {
-			this.adddedChild.emit(result.data);
-		} else {
-			this.editedChild.emit(result.data);
-		}
+		const result = await modal.onDidDismiss<Child>();
+		if (!result.data || this.disabled() || siblings !== this.children()) return;
+		if (result.role === 'add') this.adddedChild.emit(result.data);
+		if (result.role === 'edit') this.editedChild.emit(result.data);
 	}
 
 	public async removeChild(childId: number): Promise<void> {
 		const child = this.children().find((e) => e.id === childId);
-		if (!child) return;
+		if (this.disabled() || !child) return;
 
-		const alert = await createAdminAlert(this.alertController, () => ({
+		const confirmed = await confirmAdminAction(this.alertController, () => ({
 			header: 'Are you sure?',
 			subHeader: `${child.firstName} ${child.lastName}`,
-			message: 'Delete this child from the registration?',
-			buttons: [
-				{
-					text: 'Cancel',
-					role: 'cancel',
-					cssClass: '',
-				},
-				{
-					text: 'OK',
-					role: 'confirm',
-					cssClass: '',
-				},
-			],
-		}));
-
-		await alert.present();
-		const result = await alert.onDidDismiss();
-		if (result.role === 'cancel') return;
-
-		this.removedChild.emit(childId);
+		}), 'OK');
+		if (confirmed && !this.disabled() && this.children().includes(child)) this.removedChild.emit(childId);
 	}
 }

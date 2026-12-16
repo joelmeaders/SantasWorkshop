@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { SendEmailCommand, type SESClientConfig } from '@aws-sdk/client-ses';
+import type { SendEmailCommand } from '@aws-sdk/client-ses';
 import type { QueryDocumentSnapshot } from 'firebase-admin/firestore';
 import {
 	isEmailSink,
@@ -7,15 +7,7 @@ import {
 } from '../../../scripts/load/functions/email-isolation';
 import { COLLECTION_SCHEMA, type Registration } from '../models';
 import { isEmailSendingEnabled } from '../utility/email-sending';
-import {
-	createEmailSendClient,
-	emailSendOptions,
-} from '../utility/email-transport';
-import {
-	REGISTRATION_EMAIL_RETURN_PATH,
-	REGISTRATION_EMAIL_SOURCE,
-	SES_REGION,
-} from '../utility/runtime-config';
+import { emailCommand, emailSendOptions, getEmailSendClient } from '../utility/email-transport';
 import {
 	assertRegistrationReviewEmulatorIsolation,
 	getRegistrationReviewDenylist,
@@ -55,22 +47,12 @@ interface DeliveryDependencies {
 	sink(payload: unknown, receiptKey: string): Promise<string>;
 	send(command: SendEmailCommand): Promise<string | undefined>;
 }
-let sesClient: ReturnType<typeof createEmailSendClient> | undefined;
 const defaults: DeliveryDependencies = {
 	enabled: isEmailSendingEnabled,
 	isSink: isEmailSink,
 	sink: (payload, receiptKey) =>
 		recordSimulatedEmail('registration', payload, receiptKey),
-	send: async (command) => {
-		sesClient ??= createEmailSendClient({
-			credentials: {
-				accessKeyId: process.env['AWS_ACCESS_KEY_ID'],
-				secretAccessKey: process.env['AWS_SECRET_ACCESS_KEY'],
-			},
-			region: SES_REGION,
-		} as SESClientConfig);
-		return (await sesClient.send(command, emailSendOptions())).MessageId;
-	},
+	send: async (command) => (await getEmailSendClient().send(command, emailSendOptions())).MessageId,
 };
 
 function matchesCurrentState(
@@ -198,19 +180,7 @@ export default async function sendRegistrationReviewEmail(
 	);
 	if (!job) return;
 
-	const command = new SendEmailCommand({
-		Destination: { ToAddresses: [job.recipient] },
-		ReplyToAddresses: [REVIEW_REPLY_TO],
-		Source: REGISTRATION_EMAIL_SOURCE,
-		ReturnPath: REGISTRATION_EMAIL_RETURN_PATH,
-		Message: {
-			Subject: { Charset: 'UTF-8', Data: job.subject },
-			Body: {
-				Text: { Charset: 'UTF-8', Data: job.text },
-				Html: { Charset: 'UTF-8', Data: job.html },
-			},
-		},
-	});
+	const command = emailCommand(job.recipient, job, REVIEW_REPLY_TO);
 	try {
 		if (sink) {
 			const receipt = createHash('sha256').update(ref.path).digest('hex');

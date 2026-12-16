@@ -1,107 +1,69 @@
-<admin-header
-	title="{{ 'Check-In: Review Info' | adminText }}"
-	backRoute="/admin/checkin/scan"
-/>
+<admin-header [title]="'Check-In: Review Info' | adminText" backRoute="/admin/checkin/scan" />
 
 <ion-content class="ion-padding-horizontal">
 	<div class="limited-container">
-		@if (registration(); as registration) {
-		<div class="form-list">
-			<ion-list-header color="none" class="review-instructions">
-				<span>
-					<h2>{{ 'Instructions' | adminText }}</h2>
-					<ion-note>
-						{{ 'Review the registration details. Check each child’s name and date of birth against their documents. Add, edit, or remove children if needed before checking in.' |
-						adminText }}
-					</ion-note>
-				</span>
-			</ion-list-header>
-			<ion-item-divider>
-				<ion-label> {{ 'Parent / Guardian' | adminText }} </ion-label>
-			</ion-item-divider>
-			<ion-item lines="none">
-				<ion-label>
-					<h1>
-						{{ registration?.firstName }} {{ registration?.lastName
-						}}
-					</h1>
-					<p>{{ registration?.emailAddress }}</p>
-					<p>
-						{{ 'Zip: {{v0}}' | adminText: {v0:
-						(registration?.zipCode)} }}
-					</p>
-					@if (registration?.dateTimeSlot?.dateTime) {
-					<p>
-						<ion-text color="primary">
-							{{ 'Reservation: {{v0}}' | adminText: {v0:
-							($safeNavigationMigration(registration.dateTimeSlot?.dateTime)
-							| adminDate:'medium')} }}
-						</ion-text>
-						@if (isAdmin()) {
-						<ion-button
-							fill="outline"
-							size="small"
-							(click)="editDateTime()"
-							color="dark"
-						>
-							{{ 'Change Date/Time' | adminText }}
-						</ion-button>
+		@let shopper = registration();
+		@if (shopper) {
+			<div class="form-list">
+				<ion-list-header color="none" class="review-instructions">
+					<span>
+						<h2>{{ 'Instructions' | adminText }}</h2>
+						<ion-note>
+							{{ 'Review the registration details. Check each child’s name and date of birth against their documents. Add, edit, or remove children if needed before checking in.' | adminText }}
+						</ion-note>
+					</span>
+				</ion-list-header>
+				<ion-item-divider>
+					<ion-label>{{ 'Parent / Guardian' | adminText }}</ion-label>
+				</ion-item-divider>
+				<ion-item lines="none">
+					<ion-label>
+						<h1>{{ shopper.firstName }} {{ shopper.lastName }}</h1>
+						<p>{{ shopper.emailAddress }}</p>
+						<p>{{ 'Zip: {{v0}}' | adminText: {v0: shopper.zipCode} }}</p>
+						@if (shopper.dateTimeSlot?.dateTime; as appointment) {
+							<p>
+								<ion-text color="primary">
+									{{ 'Reservation: {{v0}}' | adminText: {v0: (appointment | adminDate:'medium')} }}
+								</ion-text>
+								@if (isAdmin()) {
+									<ion-button fill="outline" size="small" color="dark" [disabled]="saving()" (click)="editDateTime()">
+										{{ 'Change Date/Time' | adminText }}
+									</ion-button>
+								}
+							</p>
 						}
-					</p>
-					}
-				</ion-label>
-			</ion-item>
-			<admin-manage-children
-				[children]="registration?.children ?? []"
-				(adddedChild)="addChild($event)"
-				(editedChild)="editChild($event)"
-				(removedChild)="removeChild($event)"
-			/>
-			<ion-item-divider class="success-divider">
-				<ion-label>
-					{{ 'Is all information correct and accurate?' | adminText }}
-				</ion-label>
-			</ion-item-divider>
-			@if (checkinEnabled() !== true) {
-			<ion-note color="danger">
-				{{ 'Check-In is not available at this time.' | adminText }}
-			</ion-note>
-			}
-			<ion-item
-				lines="none"
-				button
-				color="success"
-				class="confirm-button"
-				(click)="checkIn()"
-				[disabled]="checkinEnabled() !== true"
-			>
-				<ion-label>
-					<h1>{{ 'Yes, check in' | adminText }}</h1>
-				</ion-label>
-				<ion-icon
-					name="checkmark-circle"
-					slot="end"
-					size="large"
-					aria-hidden="true"
+					</ion-label>
+				</ion-item>
+				<admin-manage-children
+					[disabled]="saving()" [children]="shopper.children ?? []"
+					(adddedChild)="addChild($event)" (editedChild)="editChild($event)" (removedChild)="removeChild($event)"
 				/>
-			</ion-item>
-		</div>
+				<ion-item-divider class="success-divider">
+					<ion-label>{{ 'Is all information correct and accurate?' | adminText }}</ion-label>
+				</ion-item-divider>
+				@if (!checkinEnabled()) {
+					<ion-note color="danger">{{ 'Check-In is not available at this time.' | adminText }}</ion-note>
+				}
+				<ion-item lines="none" button color="success" class="confirm-button"
+					(click)="checkIn()" [disabled]="saving() || !checkinEnabled()">
+					<ion-label><h1>{{ 'Yes, check in' | adminText }}</h1></ion-label>
+					<ion-icon name="checkmark-circle" slot="end" size="large" aria-hidden="true" />
+				</ion-item>
+			</div>
 		} @else {
-		<div class="no-info ion-text-center ion-padding-top">
-			<h1>{{ 'No registration is open.' | adminText }}</h1>
-			<p>{{ 'Go back to scan a ticket or enter a code.' | adminText }}</p>
-			<ion-button [routerLink]="['..']">
-				{{ 'Go Back' | adminText }}
-			</ion-button>
-		</div>
+			<div class="no-info ion-text-center ion-padding-top">
+				<h1>{{ 'No registration is open.' | adminText }}</h1>
+				<p>{{ 'Go back to scan a ticket or enter a code.' | adminText }}</p>
+				<ion-button [routerLink]="['..']">{{ 'Go Back' | adminText }}</ion-button>
+			</div>
 		}
 		<div class="page-actions">
-			@if (registration(); as registration) { @if (isAdmin() &&
-			allowCancelRegistration()) {
-			<ion-button color="danger" (click)="cancelReservation()">
-				{{ 'Cancel Registration' | adminText }}
-			</ion-button>
-			} }
+			@if (shopper && isAdmin() && allowCancelRegistration()) {
+				<ion-button color="danger" [disabled]="saving()" (click)="cancelReservation()">
+					{{ 'Cancel Registration' | adminText }}
+				</ion-button>
+			}
 		</div>
 	</div>
 </ion-content>

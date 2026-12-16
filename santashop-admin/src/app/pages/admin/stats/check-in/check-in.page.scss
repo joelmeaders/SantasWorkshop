@@ -1,10 +1,4 @@
-h1 {
-	font-size: 3em;
-	font-weight: 700;
-	color: var(--admin-muted);
-	text-align: center;
-	margin-bottom: 0;
-}
+@use '../report-counts';
 
 h2 {
 	text-align: center;
@@ -12,29 +6,7 @@ h2 {
 	font-weight: 700;
 }
 
-h3 {
-	text-align: center;
-	width: auto;
-}
-
 .count-container {
-	padding: 6px;
-	text-align: center;
 	box-shadow: none;
 	border-radius: 24px;
-}
-
-.count-container {
-	padding: 12px 4px;
-}
-.count-container h1 {
-	margin: 0 0 6px;
-	font-size: 2rem;
-	color: var(--ion-text-color);
-}
-.count-container h2 {
-	margin: 0;
-	font-size: 1rem;
-	line-height: 1.4;
-	font-weight: 600;
 }

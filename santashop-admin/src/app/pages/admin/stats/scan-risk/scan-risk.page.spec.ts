@@ -33,8 +33,7 @@ describe('ScanRiskPage', () => {
 				component.refresh();
 				expect(component.state()).toEqual({
 					status: 'ready',
-					summaries: rows.slice(0, 20),
-					hasMore: count > 20,
+					data: { summaries: rows.slice(0, 20), hasMore: count > 20 },
 				});
 				expect(summaries).toHaveBeenLastCalledWith(2026, 21);
 			}),
@@ -51,8 +50,7 @@ describe('ScanRiskPage', () => {
 		expect(summaries).toHaveBeenCalledExactlyOnceWith(2026, 41);
 		expect(component.state()).toEqual({
 			status: 'ready',
-			summaries: [],
-			hasMore: false,
+			data: { summaries: [], hasMore: false },
 		});
 	});
 });

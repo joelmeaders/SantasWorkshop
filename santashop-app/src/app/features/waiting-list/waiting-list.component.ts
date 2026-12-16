@@ -13,7 +13,7 @@ import {
 import { toSignal } from '@angular/core/rxjs-interop';
 import { AppStateService, AuthService } from '@santashop/core/customer';
 import {
-	defaultWaitingListSettings,
+	defaultWaitingListSettings, waitingListState,
 	type DateTimeSlot,
 	type Registration,
 	type WaitingListSource,
@@ -21,7 +21,7 @@ import {
 } from '@santashop/models';
 import { IonButton, IonSpinner } from '@ionic/angular/standalone';
 import { TranslateModule } from '@ngx-translate/core';
-import { of } from 'rxjs';
+import { availableAppointments } from '../pre-registration/appointment-availability';
 import { WaitingListService } from './waiting-list.service';
 
 @Component({
@@ -60,7 +60,7 @@ export class WaitingListComponent {
 		initialValue: null,
 	});
 	public readonly settings = toSignal(
-		this.appState.waitingListSettings$ ?? of(defaultWaitingListSettings()),
+		this.appState.waitingListSettings$,
 		{ initialValue: defaultWaitingListSettings() },
 	);
 	public readonly loading = signal(false);
@@ -71,44 +71,21 @@ export class WaitingListComponent {
 	private readonly remote = signal<WaitingListState | undefined>(undefined);
 	private readonly membershipOverride = signal<boolean | undefined>(undefined);
 	private version = 0;
+	private readVersion = 0;
 	private request?: { active: boolean; mutationId: string };
+	private readonly openings = availableAppointments(this.slots).slots;
 	public readonly state = computed<WaitingListState | undefined>(() => {
 		if (!this.user()) return undefined;
 		if (!this.useLoadedData()) return this.remote();
 		const registration = this.registration();
 		if (!registration) return undefined;
-		if (
-			registration.registrationSubmittedOn ||
-			registration.dateTimeSlot ||
-			registration.hasCheckedIn
-		)
-			return {
-				active: false,
-				canJoin: false,
-				reason: registration.dateTimeSlot
-					? 'appointment-selected'
-					: 'registered',
-			};
-		const active =
-			this.membershipOverride() ?? registration.waitingList?.active ?? false;
-		if (active) return { active, canJoin: false, reason: 'joined' };
-		if (!this.settings().joiningEnabled)
-			return { active: false, canJoin: false, reason: 'disabled' };
-		if (this.dataError()) return undefined;
-		const slots = this.slots();
-		if (!slots) return undefined;
-		const available = slots.some(
-			(slot) =>
-				slot.enabled &&
-				slot.dateTime.valueOf() > Date.now() &&
-				(slot.slotsReserved ?? 0) < slot.maxSlots,
-		);
-		return {
-			active: false,
-			canJoin: !available,
-			reason: available ? 'capacity-available' : 'eligible',
-		};
+		const loaded = !this.dataError() && this.slots() !== undefined;
+		const state = waitingListState(registration, this.settings(), loaded && this.openings().length > 0,
+			this.membershipOverride());
+		// A failed or pending availability read is never evidence of a full schedule.
+		return state.canJoin && !loaded ? undefined : state;
 	});
+
 	constructor() {
 		effect(() => {
 			const registration = this.registration();
@@ -130,6 +107,9 @@ export class WaitingListComponent {
 			const local = this.useLoadedData();
 			untracked(() => {
 				this.version++;
+				this.readVersion++;
+				this.loading.set(false);
+				this.busy.set(false);
 				this.remote.set(undefined);
 				this.membershipOverride.set(undefined);
 				this.error.set(false);
@@ -145,16 +125,16 @@ export class WaitingListComponent {
 			this.retry.emit();
 			return;
 		}
-		const version = this.version;
+		const version = ++this.readVersion;
 		this.loading.set(true);
 		this.error.set(false);
 		try {
 			const value = await this.service.read();
-			if (version === this.version) this.remote.set(value);
+			if (version === this.readVersion) this.remote.set(value);
 		} catch {
-			if (version === this.version) this.error.set(true);
+			if (version === this.readVersion) this.error.set(true);
 		} finally {
-			if (version === this.version) this.loading.set(false);
+			if (version === this.readVersion) this.loading.set(false);
 		}
 	}
 	public async change(active: boolean): Promise<void> {
@@ -182,7 +162,7 @@ export class WaitingListComponent {
 		} catch {
 			if (version === this.version) this.error.set(true);
 		} finally {
-			this.busy.set(false);
+			if (version === this.version) this.busy.set(false);
 		}
 	}
 }

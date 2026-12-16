@@ -44,6 +44,12 @@ test.describe('admin schedule editor - edit and bulk update', () => {
 		await navigateToScheduleEditorViaLanding(page);
 		await clickIonCheckbox(page, '#selectSchedule-slot-1');
 		await clickIonCheckbox(page, '#selectSchedule-slot-2');
+		const toggle = page.locator('#selectAllSchedulesButton');
+		await expect(toggle).toContainText('Clear all');
+		await toggle.getByRole('button').press('Space');
+		await expect(toggle).toContainText('Select all');
+		await toggle.getByRole('button').press('Enter');
+		await expect(toggle).toContainText('Clear all');
 		await page
 			.locator('#scheduleRow-slot-1 .slot-editor > summary')
 			.click();

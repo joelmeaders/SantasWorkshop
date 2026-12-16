@@ -9,18 +9,9 @@ import {
 	AppUpdateService,
 } from '../services/app-update.service';
 
-export interface AppUpdatePromptCopy {
-	readyTitle: string;
-	readyMessage: string;
-	failedTitle: string;
-	failedMessage: string;
-	unrecoverableTitle: string;
-	unrecoverableMessage: string;
-	reloadLabel: string;
-	laterLabel: string;
-}
+export type AppUpdatePromptCopy = typeof DEFAULT_APP_UPDATE_PROMPT_COPY;
 
-export const DEFAULT_APP_UPDATE_PROMPT_COPY: AppUpdatePromptCopy = {
+export const DEFAULT_APP_UPDATE_PROMPT_COPY = {
 	readyTitle: 'A fresh update is ready',
 	readyMessage:
 		'You can keep going and update later. Refreshing now may erase information you have not saved.',
@@ -43,7 +34,7 @@ export const DEFAULT_APP_UPDATE_PROMPT_COPY: AppUpdatePromptCopy = {
 				class="app-update-prompt"
 				role="status"
 				aria-live="polite"
-				[attr.aria-labelledby]="'app-update-title'"
+				aria-labelledby="app-update-title"
 			>
 				<h2 id="app-update-title">{{ titleFor(notice) }}</h2>
 				<p>{{ messageFor(notice) }}</p>
@@ -132,21 +123,15 @@ export const DEFAULT_APP_UPDATE_PROMPT_COPY: AppUpdatePromptCopy = {
 	changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AppUpdatePromptComponent {
-	private readonly service = inject(AppUpdateService);
-
 	@Input() public copy: AppUpdatePromptCopy = DEFAULT_APP_UPDATE_PROMPT_COPY;
 
-	public readonly updateService = this.service;
+	public readonly updateService = inject(AppUpdateService);
 
 	public titleFor(notice: Exclude<AppUpdateNotice, null>): string {
-		if (notice === 'ready') return this.copy.readyTitle;
-		if (notice === 'failed') return this.copy.failedTitle;
-		return this.copy.unrecoverableTitle;
+		return this.copy[`${notice}Title`];
 	}
 
 	public messageFor(notice: Exclude<AppUpdateNotice, null>): string {
-		if (notice === 'ready') return this.copy.readyMessage;
-		if (notice === 'failed') return this.copy.failedMessage;
-		return this.copy.unrecoverableMessage;
+		return this.copy[`${notice}Message`];
 	}
 }

@@ -92,7 +92,7 @@ export function provideFunctionsMock(): Provider { return { provide: FIREBASE_FU
 export function provideCallables(endpoints: Record<string, Mock>): Provider {
 	return {
 		provide: FunctionsWrapper,
-		useValue: { callableWrapper: (name: string): Mock => endpoints[name] },
+		useValue: { ...endpoints, callableWrapper: (name: string): Mock => endpoints[name] },
 	};
 }
 

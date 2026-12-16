@@ -79,12 +79,9 @@
 					}}
 				</p>
 				<admin-report-table
-					caption="{{
-						'Arrival timing by scheduled day' | adminText
-					}}"
+					caption="Arrival timing by scheduled day"
 					[columns]="dayColumns"
 					[rows]="dayRows()"
-					[columnFormats]="{ '0': 'calendar-date' }"
 					filename="scheduled-vs-actual-check-in"
 				/>
 			} @else {

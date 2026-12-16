@@ -1,39 +1,17 @@
 import { AdminLanguageService } from '../../preferences/admin-language.service';
 import { AdminTimeSlotPipe } from '../../preferences/admin-time-slot.pipe';
-import { createAdminAlert } from '../../preferences/admin-overlays';
+import { presentAdminAlert } from '../../preferences/admin-overlays';
 import { AdminDatePipe } from '../../preferences/admin-date.pipe';
 import { AdminTextPipe } from '../../preferences/admin-text.pipe';
+import { ChangeDetectionStrategy, Component, Input, computed, inject, signal } from '@angular/core';
 import {
-	ChangeDetectionStrategy,
-	Component,
-	Input,
-	computed,
-	inject,
-	signal,
-} from '@angular/core';
-import {
-	AlertController,
-	ModalController,
-	IonHeader,
-	IonToolbar,
-	IonTitle,
-	IonButton,
-	IonContent,
-	IonList,
-	IonListHeader,
-	IonAccordionGroup,
-	IonAccordion,
-	IonItem,
-	IonLabel,
-	IonText,
-	IonCard,
-	IonCardHeader,
-	IonNote,
+	AlertController, ModalController, IonHeader, IonToolbar, IonTitle, IonButton, IonContent,
+	IonList, IonListHeader, IonAccordionGroup, IonAccordion, IonItem, IonLabel, IonText,
+	IonCard, IonCardHeader, IonNote,
 } from '@ionic/angular/standalone';
-import { Observable, map, of, switchMap, distinctUntilChanged } from 'rxjs';
+import { type Observable, map, of, switchMap } from 'rxjs';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
-import type { DateTimeSlot } from '@santashop/models';
-import { createZonedDate, getZonedDateKey } from '@santashop/models';
+import { type DateTimeSlot, appointmentDays, sameAppointment, hasSlotCapacity } from '@santashop/models';
 
 @Component({
 	selector: 'admin-date-time-modal',
@@ -41,24 +19,8 @@ import { createZonedDate, getZonedDateKey } from '@santashop/models';
 	styleUrls: ['./date-time-modal.component.scss'],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	imports: [
-		AdminTimeSlotPipe,
-		AdminTextPipe,
-		AdminDatePipe,
-		IonHeader,
-		IonToolbar,
-		IonTitle,
-		IonButton,
-		IonContent,
-		IonList,
-		IonListHeader,
-		IonAccordionGroup,
-		IonAccordion,
-		IonItem,
-		IonLabel,
-		IonText,
-		IonCard,
-		IonCardHeader,
-		IonNote,
+		AdminTimeSlotPipe, AdminTextPipe, AdminDatePipe, IonHeader, IonToolbar, IonTitle, IonButton, IonContent,
+		IonList, IonListHeader, IonAccordionGroup, IonAccordion, IonItem, IonLabel, IonText, IonCard, IonCardHeader, IonNote,
 	],
 })
 export class DateTimeModalComponent {
@@ -73,96 +35,40 @@ export class DateTimeModalComponent {
 		this.slotsInput.set(slots);
 	}
 
-	public readonly selectedSlot = signal<DateTimeSlot | undefined>(undefined);
-	private readonly slotsStream$ = toObservable(this.slotsInput).pipe(
+	public readonly availableSlots = toSignal(toObservable(this.slotsInput).pipe(
 		switchMap((slots) => slots),
-		map((slots: DateTimeSlot[]) =>
-			slots.filter(
-				(slot) =>
-					slot.enabled && (slot.slotsReserved ?? 0) < slot.maxSlots,
-			),
-		),
-		distinctUntilChanged(
-			(prev, curr) => JSON.stringify(prev) === JSON.stringify(curr),
-		),
-	);
-	public readonly availableSlots = toSignal(this.slotsStream$, {
-		initialValue: [],
-	});
-	public readonly availableDays = computed(() =>
-		this.availableSlots().reduce<number[]>((days, slot) => {
-			const day = createZonedDate(
-				getZonedDateKey(slot.dateTime),
-				0,
-			).getTime();
-			if (!days.includes(day)) days.push(day);
-			return days;
-		}, []),
-	);
-	public readonly availableSlotsByDay = computed(() => {
-		const slotsByDay = new Map<number, DateTimeSlot[]>();
-		for (const slot of this.availableSlots()) {
-			const day = createZonedDate(
-				getZonedDateKey(slot.dateTime),
-				0,
-			).getTime();
-			const slots = slotsByDay.get(day) ?? [];
-			slots.push(slot);
-			slotsByDay.set(day, slots);
-		}
-		return slotsByDay;
-	});
+		map((slots) => slots.filter((slot) => slot.enabled && hasSlotCapacity(slot))),
+	), { initialValue: [] });
+	public readonly choiceExpired = signal(false);
+	public readonly availableDays = computed(() => appointmentDays(this.availableSlots()));
 
 	public async selectDateTime(slot?: DateTimeSlot): Promise<void> {
-		const hasSlot = !!this.currentSlot;
-		let shouldChange = false;
-
-		if (hasSlot && slot) {
-			shouldChange = await this.confirmChangeDate();
-		}
-
-		if (!hasSlot || shouldChange) {
-			this.selectedSlot.set(slot);
-			await this.dismiss();
-		}
+		if (this.currentSlot && (!slot || !(await this.confirmChangeDate()))) return;
+		const latest = slot && this.availableSlots().find((choice) => sameAppointment(slot, choice));
+		this.choiceExpired.set(!!slot && !latest);
+		if (!this.choiceExpired()) await this.dismiss(latest);
 	}
 
 	public spotsRemaining(slot: DateTimeSlot): string {
-		const spots = slot.maxSlots - (slot.slotsReserved ?? 0);
-
-		if (!slot.enabled || spots <= 0)
-			return this.language.text('Unavailable');
-
-		return this.language.text(
-			spots === 1 ? '{{count}} spot' : '{{count}} spots',
-			{ count: spots },
-		);
+		if (!slot.enabled || !hasSlotCapacity(slot)) return this.language.text('Unavailable');
+		const count = slot.maxSlots - (slot.slotsReserved ?? 0);
+		return this.language.text(count === 1 ? '{{count}} spot' : '{{count}} spots', { count });
 	}
 
-	public async dismiss(): Promise<void> {
-		const slot = this.selectedSlot();
+	public async dismiss(slot?: DateTimeSlot): Promise<void> {
 		await this.modalController.dismiss(slot);
 	}
 
 	private async confirmChangeDate(): Promise<boolean> {
-		const alert = await createAdminAlert(this.alertController, () => ({
+		const alert = await presentAdminAlert(this.alertController, () => ({
 			header: 'Confirm Changes',
 			subHeader: 'Are you sure you want to change the date/time?',
-			message:
-				'The slot this customer already has may no longer be available if you continue.',
+			message: 'The slot this customer already has may no longer be available if you continue.',
 			buttons: [
-				{
-					text: 'Go Back',
-					role: 'cancel',
-				},
-				{
-					text: 'Continue',
-				},
+				{ text: 'Go Back', role: 'cancel' },
+				{ text: 'Continue', role: 'confirm' },
 			],
 		}));
-
-		await alert.present();
-
-		return alert.onDidDismiss().then((e) => e.role !== 'cancel');
+		return (await alert.onDidDismiss()).role === 'confirm';
 	}
 }

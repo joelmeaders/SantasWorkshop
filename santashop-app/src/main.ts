@@ -1,14 +1,11 @@
 import { enableProdMode } from '@angular/core';
 import { bootstrapApplication } from '@angular/platform-browser';
-import { initializeApp } from 'firebase/app';
-import { getAnalytics } from 'firebase/analytics';
-import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
-import { connectAuthEmulator, getAuth } from 'firebase/auth';
+import { ReCaptchaEnterpriseProvider } from 'firebase/app-check';
+import { firebaseApi } from '@santashop/core/customer';
 import {
 	connectFirestoreEmulator,
 	getFirestore,
 } from 'firebase/firestore/lite';
-import { connectFunctionsEmulator, getFunctions } from 'firebase/functions';
 import { connectStorageEmulator, getStorage } from 'firebase/storage';
 import { AppComponent } from './app/app.component';
 import { routes } from './app/app.routes';
@@ -21,18 +18,12 @@ import { config } from './config';
 import { firebaseConfig } from './firebase.config';
 
 const firebaseDependencies: FirebaseBootstrapDependencies = {
-	initializeApp,
-	initializeAppCheck,
+	...firebaseApi,
 	ReCaptchaEnterpriseProvider,
-	getAuth,
-	connectAuthEmulator,
 	getStorage,
 	connectStorageEmulator,
-	getFunctions,
-	connectFunctionsEmulator,
 	getFirestoreLite: getFirestore,
 	connectFirestoreLiteEmulator: connectFirestoreEmulator,
-	getAnalytics,
 };
 
 startCustomerApplication(() =>

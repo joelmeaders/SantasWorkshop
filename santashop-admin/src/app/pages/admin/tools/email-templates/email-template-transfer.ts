@@ -1,12 +1,10 @@
 import {
 	EMAIL_TEMPLATE_RUNTIME_FIELDS,
-	isCustomerLanguage,
-	type EmailTemplateDeliveryProfile,
+	isCustomerLanguage, isEmailTemplateDeliveryProfile, templateFieldNames,
 	type EmailTemplatePackage,
 	type SaveEmailTemplateRevisionRequest,
 } from '@santashop/models';
 import {
-	mergeTemplateFieldDefinitions,
 	validateHandlebarsSyntax,
 } from './email-template-editor.helpers';
 
@@ -57,11 +55,8 @@ export const parseTemplatePackage = (
 	)
 		throw new Error('Unsupported template package format or version.');
 	const source = record(envelope['template']);
-	const deliveryProfile = stringField(
-		source,
-		'deliveryProfile',
-	) as EmailTemplateDeliveryProfile;
-	if (!Object.hasOwn(EMAIL_TEMPLATE_RUNTIME_FIELDS, deliveryProfile))
+	const deliveryProfile = stringField(source, 'deliveryProfile');
+	if (!isEmailTemplateDeliveryProfile(deliveryProfile))
 		throw new Error('Unsupported delivery profile.');
 	if (!isCustomerLanguage(source['language']))
 		throw new Error('Language must be en or es.');
@@ -95,12 +90,8 @@ export const parseTemplatePackage = (
 	const names = new Set(fieldMappings.map((field) => field.name));
 	if (names.size !== fieldMappings.length)
 		throw new Error('Field mappings must have unique names.');
-	const detected = mergeTemplateFieldDefinitions(
-		html + '\n' + textPart,
-		subjectPart,
-		fieldMappings,
-	);
-	if (detected.some((field) => !names.has(field.name)))
+	const detected = templateFieldNames([html, textPart, subjectPart], 'draft');
+	if (detected.some((name) => !names.has(name)))
 		throw new Error('Every placeholder needs a field mapping.');
 	return {
 		key: stringField(source, 'key'),

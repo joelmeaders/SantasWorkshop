@@ -1,14 +1,8 @@
-const fs = require('node:fs');
-const path = require('node:path');
+const { FUNCTION_SCHEDULES } = require('../config.functions.cjs');
+const { verifyJsonFiles } = require('./verify-functions-input.cjs');
 
-const SCHEDULED_FUNCTIONS = [
-	'scheduledCheckInStats',
-	'scheduledDateTimeSlotCounters',
-	'scheduledFirestoreBackup',
-	'scheduledRegistrationReview',
-	'scheduledRegistrationStats',
-	'scheduledUserStats',
-];
+const SCHEDULED_FUNCTIONS = [...Object.keys(FUNCTION_SCHEDULES), 'scheduledRegistrationReview']
+	.sort((left, right) => left.localeCompare(right, 'en'));
 const TASK_FUNCTION = 'ownerOperationWorker';
 const TASK_FUNCTIONS = { [TASK_FUNCTION]: 3, waitingListEmailWorker: 5 };
 const EVENT_FUNCTIONS = {
@@ -27,217 +21,101 @@ const EVENT_FUNCTIONS = {
 	},
 };
 
-const resourceId = (name) =>
-	String(name || '')
-		.split('/')
-		.pop();
+const resourceId = ({ name }) => String(name || '').split('/').at(-1);
 
-const assertEqual = (actual, expected, message) => {
-	if (actual !== expected) {
-		throw new Error(`${message}: expected ${expected}, received ${actual}`);
+function assertEqual(actual, expected, message) {
+	if (actual !== expected) throw new Error(`${message}: expected ${expected}, received ${actual}`);
+}
+
+function managedById(items, expected, label) {
+	const byId = new Map(items.map((item) => [resourceId(item), item]));
+	if (items.length !== expected.length || expected.some((id) => !byId.has(id))) {
+		throw new Error(`Firebase-managed ${label} do not match the expected set: expected ${expected}, received ${items.map(resourceId)}`);
 	}
-};
+	return byId;
+}
 
-const verifyManagedResources = ({
-	schedulerJobs,
-	taskQueues,
-	eventarcTriggers,
-	project,
-	region,
-	timeZone,
-	schedules,
-}) => {
-	const expectedJobs = SCHEDULED_FUNCTIONS.map(
-		(functionName) => `firebase-schedule-${functionName}-${region}`,
-	);
-	const managedJobs = schedulerJobs.filter((job) =>
-		resourceId(job.name).startsWith('firebase-schedule-'),
-	);
-	const actualJobs = managedJobs.map((job) => resourceId(job.name)).sort();
-	assertEqual(
-		JSON.stringify(actualJobs),
-		JSON.stringify([...expectedJobs].sort()),
-		'Firebase-managed Cloud Scheduler jobs do not match the expected set',
-	);
+function verifyJob(job, functionName, { region, project, schedules, timeZone }) {
+	const name = resourceId(job);
+	const schedule = functionName === 'scheduledRegistrationReview' ? '0 2 * * *' : schedules[functionName];
+	assertEqual(job.state, 'ENABLED', `${name} state`);
+	assertEqual(job.schedule, schedule, `${name} schedule`);
+	assertEqual(job.timeZone, timeZone, `${name} time zone`);
 
-	for (const functionName of SCHEDULED_FUNCTIONS) {
-		const jobName = `firebase-schedule-${functionName}-${region}`;
-		const job = managedJobs.find(
-			(entry) => resourceId(entry.name) === jobName,
-		);
-		assertEqual(job.state, 'ENABLED', `${jobName} state`);
-		assertEqual(
-			job.schedule,
-			functionName === 'scheduledRegistrationReview'
-				? '0 2 * * *'
-				: schedules[functionName],
-			`${jobName} schedule`,
-		);
-		assertEqual(job.timeZone, timeZone, `${jobName} time zone`);
-		const targetUri = job.httpTarget?.uri;
-		if (!targetUri) {
-			throw new Error(`${jobName} is missing its HTTP target.`);
-		}
-		const target = new URL(targetUri);
-		const functionAlias = `https://${region}-${project}.cloudfunctions.net/${functionName}`;
-		const isRunTarget =
-			target.hostname.startsWith(`${functionName.toLowerCase()}-`) &&
-			target.hostname.endsWith('.a.run.app') &&
-			target.pathname === '/';
-		if (
-			target.protocol !== 'https:' ||
-			target.username ||
-			target.password ||
-			target.port ||
-			target.search ||
-			target.hash ||
-			(!isRunTarget && target.href !== functionAlias)
-		) {
-			throw new Error(
-				`${jobName} has an unexpected HTTP target: ${targetUri}`,
-			);
-		}
-		assertEqual(
-			job.httpTarget?.httpMethod,
-			'POST',
-			`${jobName} HTTP method`,
-		);
-		assertEqual(
-			new URL(job.httpTarget?.oidcToken?.audience || '').href,
-			target.href,
-			`${jobName} OIDC audience`,
-		);
+	const http = job.httpTarget;
+	if (!http?.uri) throw new Error(`${name} is missing its HTTP target.`);
+	const url = new URL(http.uri);
+	const alias = `https://${region}-${project}.cloudfunctions.net/${functionName}`;
+	const run = url.hostname.startsWith(`${functionName.toLowerCase()}-`) &&
+		url.hostname.endsWith('.a.run.app') && url.pathname === '/';
+	if (url.protocol !== 'https:' || url.username || url.password || url.port || url.search || url.hash ||
+		(!run && url.href !== alias)) {
+		throw new Error(`${name} has an unexpected HTTP target: ${http.uri}`);
 	}
+	assertEqual(http.httpMethod, 'POST', `${name} HTTP method`);
+	assertEqual(new URL(http.oidcToken?.audience || '').href, url.href, `${name} OIDC audience`);
+}
 
-	let verifiedQueueCount = 0;
-	for (const [expectedQueue, attempts] of Object.entries(TASK_FUNCTIONS)) {
-		const managedQueues = taskQueues.filter(
-			(queue) => resourceId(queue.name) === expectedQueue,
-		);
-		assertEqual(
-			JSON.stringify(
-				managedQueues.map((queue) => resourceId(queue.name)).sort(),
-			),
-			JSON.stringify([expectedQueue]),
-			'Firebase-managed Cloud Tasks queues do not match the expected set',
-		);
-		const queue = managedQueues[0];
-		assertEqual(queue.state, 'RUNNING', `${expectedQueue} state`);
-		assertEqual(
-			Number(queue.rateLimits?.maxConcurrentDispatches),
-			1,
-			`${expectedQueue} maximum concurrent dispatches`,
-		);
-		assertEqual(
-			Number(queue.rateLimits?.maxDispatchesPerSecond),
-			1,
-			`${expectedQueue} maximum dispatches per second`,
-		);
-		assertEqual(
-			Number(queue.retryConfig?.maxAttempts),
-			attempts,
-			`${expectedQueue} maximum attempts`,
-		);
-
-		verifiedQueueCount += managedQueues.length;
-	}
-	const managedTriggers = eventarcTriggers.filter(
-		(trigger) => trigger.labels?.['goog-managed-by'] === 'cloudfunctions',
+function verifyQueues(taskQueues) {
+	const queues = managedById(
+		taskQueues.filter((queue) => Object.hasOwn(TASK_FUNCTIONS, resourceId(queue))),
+		Object.keys(TASK_FUNCTIONS), 'Cloud Tasks queues',
 	);
-	const eventFunctions = Object.entries(EVENT_FUNCTIONS);
-	assertEqual(
-		managedTriggers.length,
-		eventFunctions.length,
-		'Cloud Functions-managed Eventarc trigger count',
-	);
-	for (const [functionName, expected] of eventFunctions) {
-		const destination = `projects/${project}/locations/${region}/functions/${functionName}`;
-		const triggers = managedTriggers.filter(
-			(trigger) => trigger.destination?.cloudFunction === destination,
-		);
-		assertEqual(triggers.length, 1, `${functionName} destination count`);
-		const filters = Object.fromEntries(
-			(triggers[0].eventFilters || []).map((filter) => [
-				filter.attribute,
-				filter.value,
-			]),
-		);
-		assertEqual(filters.type, expected.type, `${functionName} event type`);
-		assertEqual(
-			filters.document,
-			expected.document,
-			`${functionName} document filter`,
-		);
+	for (const [name, queue] of queues) {
+		assertEqual(queue.state, 'RUNNING', `${name} state`);
+		assertEqual(Number(queue.rateLimits?.maxConcurrentDispatches), 1, `${name} maximum concurrent dispatches`);
+		assertEqual(Number(queue.rateLimits?.maxDispatchesPerSecond), 1, `${name} maximum dispatches per second`);
+		assertEqual(Number(queue.retryConfig?.maxAttempts), TASK_FUNCTIONS[name], `${name} maximum attempts`);
 	}
+	return queues.size;
+}
 
+function verifyTriggers({ eventarcTriggers, project, region }) {
+	const managed = eventarcTriggers.filter((trigger) => trigger.labels?.['goog-managed-by'] === 'cloudfunctions');
+	const events = Object.entries(EVENT_FUNCTIONS);
+	assertEqual(managed.length, events.length, 'Cloud Functions-managed Eventarc trigger count');
+	for (const [name, expected] of events) {
+		const destination = `projects/${project}/locations/${region}/functions/${name}`;
+		const triggers = managed.filter((trigger) => trigger.destination?.cloudFunction === destination);
+		assertEqual(triggers.length, 1, `${name} destination count`);
+		const filters = Object.fromEntries((triggers[0].eventFilters || []).map(({ attribute, value }) => [attribute, value]));
+		assertEqual(filters.type, expected.type, `${name} event type`);
+		assertEqual(filters.document, expected.document, `${name} document filter`);
+	}
+	return managed.length;
+}
+
+function verifyManagedResources(input) {
+	const jobId = (name) => `firebase-schedule-${name}-${input.region}`;
+	const jobs = managedById(
+		input.schedulerJobs.filter((job) => resourceId(job).startsWith('firebase-schedule-')),
+		SCHEDULED_FUNCTIONS.map(jobId), 'Cloud Scheduler jobs',
+	);
+	for (const name of SCHEDULED_FUNCTIONS) verifyJob(jobs.get(jobId(name)), name, input);
 	return {
-		schedulerJobs: managedJobs.length,
-		taskQueues: verifiedQueueCount,
-		eventarcTriggers: managedTriggers.length,
+		schedulerJobs: jobs.size,
+		taskQueues: verifyQueues(input.taskQueues),
+		eventarcTriggers: verifyTriggers(input),
 	};
-};
+}
 
-const readJson = (filePath) =>
-	JSON.parse(fs.readFileSync(path.resolve(filePath), 'utf8'));
-
-const requiredEnvironment = (name) => {
+function requiredEnvironment(name) {
 	const value = process.env[name];
-	if (!value) {
-		throw new Error(`Missing required environment variable ${name}.`);
-	}
+	if (!value) throw new Error(`Missing required environment variable ${name}.`);
 	return value;
-};
+}
 
-const main = () => {
-	const [schedulerPath, tasksPath, eventarcPath] = process.argv.slice(2);
-	if (!schedulerPath || !tasksPath || !eventarcPath) {
-		throw new Error(
-			'Usage: node scripts/verify-functions-managed-resources.cjs <scheduler.json> <tasks.json> <eventarc.json>',
-		);
-	}
-
-	const summary = verifyManagedResources({
-		schedulerJobs: readJson(schedulerPath),
-		taskQueues: readJson(tasksPath),
-		eventarcTriggers: readJson(eventarcPath),
-		project: requiredEnvironment('SANTASHOP_FIREBASE_PROJECT'),
-		region: requiredEnvironment('SANTASHOP_FUNCTION_REGION'),
-		timeZone: requiredEnvironment('SANTASHOP_TIME_ZONE'),
-		schedules: {
-			scheduledCheckInStats: requiredEnvironment(
-				'SCHEDULED_CHECKIN_STATS',
-			),
-			scheduledDateTimeSlotCounters: requiredEnvironment(
-				'SCHEDULED_DATETIME_SLOT_COUNTERS',
-			),
-			scheduledFirestoreBackup: requiredEnvironment(
-				'SCHEDULED_FIRESTORE_BACKUP',
-			),
-			scheduledRegistrationStats: requiredEnvironment(
-				'SCHEDULED_REGISTRATION_STATS',
-			),
-			scheduledUserStats: requiredEnvironment('SCHEDULED_USER_STATS'),
-		},
-	});
-
-	console.log(
-		`Verified ${summary.schedulerJobs} Scheduler jobs, ${summary.taskQueues} task queue, and ${summary.eventarcTriggers} Eventarc trigger.`,
-	);
-};
-
-module.exports = {
-	EVENT_FUNCTIONS,
-	SCHEDULED_FUNCTIONS,
-	TASK_FUNCTION,
-	TASK_FUNCTIONS,
-	verifyManagedResources,
-};
+module.exports = { EVENT_FUNCTIONS, SCHEDULED_FUNCTIONS, TASK_FUNCTION, TASK_FUNCTIONS, verifyManagedResources };
 
 if (require.main === module) {
-	try {
-		main();
-	} catch (error) {
-		console.error(error instanceof Error ? error.message : String(error));
-		process.exitCode = 1;
-	}
+	verifyJsonFiles(['scheduler', 'tasks', 'eventarc'], (schedulerJobs, taskQueues, eventarcTriggers) => {
+		const { schedulerJobs: jobs, taskQueues: queues, eventarcTriggers: triggers } = verifyManagedResources({
+			schedulerJobs, taskQueues, eventarcTriggers,
+			project: requiredEnvironment('SANTASHOP_FIREBASE_PROJECT'),
+			region: requiredEnvironment('SANTASHOP_FUNCTION_REGION'),
+			timeZone: requiredEnvironment('SANTASHOP_TIME_ZONE'),
+			schedules: Object.fromEntries(Object.entries(FUNCTION_SCHEDULES).map(([name, key]) => [name, requiredEnvironment(key)])),
+		});
+		return `Verified ${jobs} Scheduler jobs, ${queues} task queue, and ${triggers} Eventarc trigger.`;
+	});
 }

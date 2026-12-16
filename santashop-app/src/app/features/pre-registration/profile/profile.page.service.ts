@@ -1,65 +1,39 @@
 import { Injectable, OnDestroy, inject, signal } from '@angular/core';
+import type { AbstractControl } from '@angular/forms';
+import { TranslateService } from '@ngx-translate/core';
 import { EmailChangeRecoveryService } from '../../../core/services/email-change-recovery.service';
 import { Router } from '@angular/router';
 import {
-	ErrorHandlerService,
-	AuthService,
-	FireRepoLite,
-	AnalyticsWrapper,
-	trackAnalyticsOperation,
-	FunctionsWrapper,
+	ErrorHandlerService, AuthService, FireRepoLite, AnalyticsWrapper, trackAnalyticsOperation, FunctionsWrapper, newAuthForm,
 } from '@santashop/core';
-import { AlertController, LoadingController } from '@ionic/angular/standalone';
+import { COLLECTION_SCHEMA, User, ChangeUserInfo, IError } from '@santashop/models';
 import {
-	COLLECTION_SCHEMA,
-	User,
-	ChangeUserInfo,
-	IError,
-} from '@santashop/models';
-import { TranslateService } from '@ngx-translate/core';
-import {
-	BehaviorSubject,
-	combineLatest,
-	Observable,
-	Subject,
-	of,
-	defer,
-	catchError,
-	startWith,
+	BehaviorSubject, combineLatest, of, defer, catchError, startWith, map, shareReplay, switchMap,
 } from 'rxjs';
-import { map, shareReplay, switchMap, takeUntil, tap } from 'rxjs/operators';
+import { CustomerDialogs } from '../../../shared/customer-dialogs';
 import { newChangeInfoForm } from './change-info/change-info.form';
-import { changeEmailForm, changePasswordForm } from './profile.form';
+import { changePasswordForm } from './profile.form';
 
-@Injectable({
-	providedIn: 'root',
-})
+@Injectable({ providedIn: 'root' })
 export class ProfilePageService implements OnDestroy {
 	private readonly httpService = inject(FireRepoLite);
 	private readonly authService = inject(AuthService);
 	private readonly emailRecovery = inject(EmailChangeRecoveryService);
 	private readonly functions = inject(FunctionsWrapper);
 	private readonly errorHandler = inject(ErrorHandlerService);
-	private readonly alertController = inject(AlertController);
-	private readonly loadingController = inject(LoadingController);
+	private readonly dialogs = inject(CustomerDialogs);
 	private readonly router = inject(Router);
-	private readonly translateService = inject(TranslateService);
 	private readonly analytics = inject(AnalyticsWrapper);
-
-	private readonly destroy$ = new Subject<void>();
+	private readonly translate = inject(TranslateService);
 	private profileUid: string | undefined;
 	private profileVersion = 0;
 	private readonly profileUpdates$ = new BehaviorSubject<Partial<User>>({});
 
+	public readonly saving = signal(false);
 	public readonly profileForm = newChangeInfoForm();
-
-	public readonly changeEmailForm = changeEmailForm();
+	public readonly changeEmailForm = newAuthForm();
 	public readonly recoveringEmail = signal(false);
-
 	public readonly changePasswordForm = changePasswordForm();
-
-	private readonly getUser$ = (uuid: string): Observable<User | undefined> =>
-		this.httpService.collection<User>(COLLECTION_SCHEMA.users).read(uuid);
 
 	public readonly userProfile$ = this.authService.currentUser$.pipe(
 		switchMap((user) => {
@@ -67,7 +41,7 @@ export class ProfilePageService implements OnDestroy {
 				this.profileUid = user?.uid;
 				this.profileVersion++;
 				this.profileUpdates$.next({});
-				this.profileForm.reset();
+				this.saving.set(false);
 				this.changeEmailForm.reset();
 				this.recoveringEmail.set(false);
 				this.changePasswordForm.reset();
@@ -79,147 +53,91 @@ export class ProfilePageService implements OnDestroy {
 				});
 				this.recoveringEmail.set(true);
 			}
-			return user
-				? combineLatest([
-						defer(() => this.getUser$(user.uid)),
-						this.profileUpdates$,
-					]).pipe(
-						map(([profile, updates]) =>
-							profile ? { ...profile, ...updates } : undefined,
-						),
-						catchError(() => of(undefined)),
-						startWith(undefined),
-					)
-				: of(undefined);
+			if (!user) return of(undefined);
+			const record$ = defer(() => this.httpService.collection<User>(COLLECTION_SCHEMA.users).read(user.uid));
+			return combineLatest([record$, this.profileUpdates$]).pipe(
+				map(([record, updates]) => record ? { ...record, ...updates } : undefined),
+				catchError(() => of(undefined)),
+				startWith(undefined),
+			);
 		}),
-		takeUntil(this.destroy$),
-		shareReplay(1),
+		shareReplay({ bufferSize: 1, refCount: true }),
 	);
 
-	public readonly setUserFormSubscription = this.userProfile$
-		.pipe(
-			takeUntil(this.destroy$),
-			tap((user) => {
-				if (!user) {
-					this.profileForm.reset();
-					return;
-				}
-				this.profileForm.patchValue({
-					firstName: user.firstName,
-					lastName: user.lastName,
-					zipCode: user.zipCode,
-				});
-			}),
-		)
-		.subscribe();
+	private readonly profileSubscription = this.userProfile$.subscribe((user) => {
+		if (!user) return this.profileForm.reset();
+		const { firstName, lastName, zipCode } = user;
+		this.profileForm.patchValue({ firstName, lastName, zipCode });
+	});
 
 	public ngOnDestroy(): void {
-		this.destroy$.next();
-		this.destroy$.complete();
+		this.profileVersion++;
+		this.profileSubscription.unsubscribe();
 	}
 
-	public async updatePublicProfile(): Promise<void> {
-		const newInfo = this.profileForm.value as ChangeUserInfo;
-		const version = this.profileVersion;
-
-		const loader = await this.loadingController.create({
-			message: 'Updating account...',
-		});
-
-		await loader.present();
-
-		try {
-			await trackAnalyticsOperation(
-				this.analytics,
-				'profile_update',
-				() => this.functions.changeAccountInformation(newInfo),
-			);
-			this.analytics.logEvent('profile_update_info');
+	public updatePublicProfile(): Promise<void> {
+		const info = this.profileForm.getRawValue() as ChangeUserInfo;
+		return this.save('profile', this.profileForm, () => this.functions.changeAccountInformation(info), async (current) => {
 			await this.authService.refreshCurrentUser();
-			if (version !== this.profileVersion) return;
-			this.profileUpdates$.next({
-				...this.profileUpdates$.value,
-				...newInfo,
-				zipCode: newInfo.zipCode,
-			});
-			this.router.navigate(['/pre-registration/profile']);
-		} catch (error) {
-			await this.errorHandler.handleError(error as IError);
-		} finally {
-			await loader.dismiss().catch(() => false);
-		}
-	}
-
-	public async changeEmailAddress(): Promise<void> {
-		if (this.changeEmailForm.invalid) {
-			this.changeEmailForm.markAllAsTouched();
-			return;
-		}
-		const value = this.changeEmailForm.value;
-
-		await trackAnalyticsOperation(this.analytics, 'email_update', () =>
-			this.authService.changeEmailAddress(
-				value.password!,
-				value.emailAddress!,
-			),
-		)
-			.then(async () => {
-				this.analytics.logEvent('profile_update_email');
-				this.recoveringEmail.set(false);
-				await this.emailChangedAlert();
-				this.changeEmailForm.reset();
-				await this.router.navigate(['/pre-registration/profile']);
-			})
-			.catch(async (error) => {
-				await this.emailRecovery.recover(error);
-				await this.errorHandler.handleError(error);
-			});
-	}
-
-	public async changePassword(): Promise<void> {
-		if (this.changePasswordForm.invalid) {
-			this.changePasswordForm.markAllAsTouched();
-			return;
-		}
-		const value = this.changePasswordForm.value;
-
-		await trackAnalyticsOperation(this.analytics, 'password_update', () =>
-			this.authService.changePassword(
-				value.oldPassword!,
-				value.newPassword!,
-			),
-		)
-			.then(() => {
-				this.analytics.logEvent('profile_update_password');
-				this.changePasswordForm.reset();
-				return this.passwordChangedAlert();
-			})
-			.catch((error) => this.errorHandler.handleError(error));
-
-		this.router.navigate(['/pre-registration/profile']);
-	}
-
-	public async emailChangedAlert(): Promise<any> {
-		const alert = await this.alertController.create({
-			header: this.translateService.instant('PROFILE.DONE'),
-			message: this.translateService.instant('PROFILE.EMAIL_UPDATED'),
-			buttons: ['Ok'],
+			if (current()) this.profileUpdates$.next(info);
 		});
+	}
 
-		await alert.present();
+	public changeEmailAddress(): Promise<void> {
+		const { password, emailAddress } = this.changeEmailForm.getRawValue();
+		return this.save('email', this.changeEmailForm, () => this.authService.changeEmailAddress(password!, emailAddress!), async (current) => {
+			this.recoveringEmail.set(false);
+			await this.emailChangedAlert();
+			if (current()) this.changeEmailForm.reset();
+		});
+	}
+
+	public changePassword(): Promise<void> {
+		const { oldPassword, newPassword } = this.changePasswordForm.getRawValue();
+		return this.save('password', this.changePasswordForm, () => this.authService.changePassword(oldPassword!, newPassword!), async () => {
+			this.changePasswordForm.reset();
+			await this.passwordChangedAlert();
+		});
+	}
+
+	private async save(
+		section: 'profile' | 'email' | 'password', form: AbstractControl,
+		request: () => Promise<unknown>, onSaved: (current: () => boolean) => Promise<void>,
+	): Promise<void> {
+		if (this.saving()) return;
+		if (!form.valid) return form.markAllAsTouched();
+		const version = this.profileVersion;
+		const current = (): boolean => this.profileVersion === version;
+		const write = async (): Promise<void> => {
+			if (!current()) return;
+			await trackAnalyticsOperation(this.analytics, `${section}_update`, request);
+			if (!current()) return;
+			this.analytics.logEvent(section === 'profile' ? 'profile_update_info' : `profile_update_${section}`);
+			await onSaved(current);
+		};
+
+		this.saving.set(true);
+		try {
+			if (section === 'profile') await this.dialogs.whileLoading(this.translate.instant('PROFILE.UPDATING'), write);
+			else await write();
+		} catch (error) {
+			// Email recovery can sign out and back in, and checks the restored account itself.
+			const recovered = section === 'email' && await this.emailRecovery.recover(error);
+			if (recovered || current()) await this.errorHandler.handleError(error as IError);
+			if (section !== 'password') return;
+		} finally {
+			if (current()) this.saving.set(false);
+		}
+		if (current()) await this.router.navigate(['/pre-registration/profile']);
+	}
+
+	public async emailChangedAlert(): ReturnType<HTMLIonAlertElement['onDidDismiss']> {
+		const alert = await this.dialogs.notify('PROFILE.DONE', 'PROFILE.EMAIL_UPDATED', 'Ok');
 		return alert.onDidDismiss();
 	}
 
-	public async passwordChangedAlert(): Promise<any> {
-		const alert = await this.alertController.create({
-			header: this.translateService.instant('PROFILE.PASSWORD_CHANGED'),
-			message: this.translateService.instant(
-				'PROFILE.PASSWORD_CHANGED_TEXT',
-			),
-			buttons: ['Ok'],
-		});
-
-		await alert.present();
+	public async passwordChangedAlert(): ReturnType<HTMLIonAlertElement['onDidDismiss']> {
+		const alert = await this.dialogs.notify('PROFILE.PASSWORD_CHANGED', 'PROFILE.PASSWORD_CHANGED_TEXT', 'Ok');
 		return alert.onDidDismiss();
 	}
 }

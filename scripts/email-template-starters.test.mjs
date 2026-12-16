@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { generateStarters } from './generate-2026-email-templates.mjs';
+import { tmpdir } from 'node:os';
+import { join, sep } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import test from 'node:test';
 
 const directory = new URL(
@@ -9,6 +13,21 @@ const directory = new URL(
 const filenames = readdirSync(directory).filter((name) =>
 	name.endsWith('.json'),
 );
+
+test('regenerating the seasonal starters reproduces the eight editor packages', async (t) => {
+	const temp = mkdtempSync(join(tmpdir(), 'santashop-starters-'));
+	t.after(() => rmSync(temp, { recursive: true, force: true }));
+	const output = pathToFileURL(temp + sep);
+	await generateStarters({ output, waitingListOnly: true });
+	assert.deepEqual(readdirSync(temp).sort(), filenames.filter((name) => name.startsWith('waiting-list-')).sort());
+	await generateStarters({ output });
+	assert.deepEqual(readdirSync(temp).sort(), [...filenames].sort());
+	for (const name of filenames) {
+		const generated = readFileSync(new URL(name, output), 'utf8');
+		const expected = readFileSync(new URL(name, directory), 'utf8').replaceAll('\r\n', '\n');
+		assert.equal(generated, expected, name);
+	}
+});
 
 test('the complete bilingual starter set is present', () => {
 	assert.deepEqual(

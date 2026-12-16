@@ -1,47 +1,25 @@
-import { computed } from '@angular/core';
-import { AdminLanguageService } from '../../../../shared/preferences/admin-language.service';
-import { AdminTextPipe } from '../../../../shared/preferences/admin-text.pipe';
 import { KeyValuePipe } from '@angular/common';
-import {
-	ChangeDetectionStrategy,
-	Component,
-	DestroyRef,
-	inject,
-	signal,
-} from '@angular/core';
-import {
-	NonNullableFormBuilder,
-	ReactiveFormsModule,
-	Validators,
-} from '@angular/forms';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { AuthService, PROGRAM_YEAR } from '@santashop/core/admin/firestore';
 import {
-	OwnerOperation,
-	OwnerOperationType,
-	PreviewOwnerOperationResponse,
+	ownerOperationNeedsYear, type OwnerOperation, type OwnerOperationType, type PreviewOwnerOperationResponse,
 } from '@santashop/models';
 import {
-	IonButton,
-	IonCard,
-	IonCardContent,
-	IonCardHeader,
-	IonCardTitle,
-	IonContent,
-	IonInput,
-	IonItem,
-	IonNote,
-	IonSelect,
-	IonSelectOption,
-	IonSpinner,
+	IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonContent,
+	IonInput, IonItem, IonNote, IonSelect, IonSelectOption, IonSpinner,
 } from '@ionic/angular/standalone';
 import { HeaderComponent } from '../../../../shared/components/header/header.component';
+import { StatusPoller } from '../../../../shared/helpers/status-poller';
+import { AdminLanguageService } from '../../../../shared/preferences/admin-language.service';
+import { AdminTextPipe } from '../../../../shared/preferences/admin-text.pipe';
 import { OwnerOperationsService } from './owner-operations.service';
 
 interface OperationOption {
 	value: OwnerOperationType;
 	label: string;
 	description: string;
-	needsYear: boolean;
 }
 
 @Component({
@@ -50,22 +28,8 @@ interface OperationOption {
 	styleUrls: ['./owner-operations.page.scss'],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	imports: [
-		AdminTextPipe,
-		KeyValuePipe,
-		ReactiveFormsModule,
-		HeaderComponent,
-		IonButton,
-		IonCard,
-		IonCardContent,
-		IonCardHeader,
-		IonCardTitle,
-		IonContent,
-		IonInput,
-		IonItem,
-		IonNote,
-		IonSelect,
-		IonSelectOption,
-		IonSpinner,
+		AdminTextPipe, KeyValuePipe, ReactiveFormsModule, HeaderComponent, IonButton, IonCard, IonCardContent,
+		IonCardHeader, IonCardTitle, IonContent, IonInput, IonItem, IonNote, IonSelect, IonSelectOption, IonSpinner,
 	],
 })
 export class OwnerOperationsPage {
@@ -74,112 +38,87 @@ export class OwnerOperationsPage {
 	private readonly authService = inject(AuthService);
 	private readonly formBuilder = inject(NonNullableFormBuilder);
 	private readonly programYear = inject(PROGRAM_YEAR);
-	private readonly destroyRef = inject(DestroyRef);
-	private pollTimer?: ReturnType<typeof setTimeout>;
-	private pollVersion = 0;
+	private selection = 0;
 	public readonly operationId = signal<string | undefined>(undefined);
 
+	public readonly needsYear = ownerOperationNeedsYear;
 	public readonly options: readonly OperationOption[] = [
 		{
-			value: 'queue-reminder-emails',
-			label: 'Queue reminder emails',
-			description:
-				'Preview eligible registrations and queue event reminders.',
-			needsYear: true,
+			value: 'queue-reminder-emails', label: 'Queue reminder emails',
+			description: 'Preview eligible registrations and queue event reminders.',
 		},
 		{
-			value: 'export-marketing-emails',
-			label: 'Export marketing emails',
+			value: 'export-marketing-emails', label: 'Export marketing emails',
 			description: 'Create a private CSV of newsletter subscribers.',
-			needsYear: false,
 		},
 		{
-			value: 'export-registered-emails',
-			label: 'Export registered emails',
-			description:
-				'Create a private CSV of submitted registrations for a year.',
-			needsYear: true,
+			value: 'export-registered-emails', label: 'Export registered emails',
+			description: 'Create a private CSV of submitted registrations for a year.',
 		},
 		{
-			value: 'repair-checkin-flags',
-			label: 'Repair check-in flags',
-			description:
-				'Mark registrations that already have a matching check-in.',
-			needsYear: false,
+			value: 'repair-checkin-flags', label: 'Repair check-in flags',
+			description: 'Mark registrations that already have a matching check-in.',
 		},
 		{
-			value: 'rebuild-checkin-stats',
-			label: 'Rebuild check-in statistics',
-			description:
-				'Recompute one year of check-in statistics without double counting.',
-			needsYear: true,
+			value: 'rebuild-checkin-stats', label: 'Rebuild check-in statistics',
+			description: 'Recompute one year of check-in statistics without double counting.',
 		},
 		{
-			value: 'yearly-reset',
-			label: 'Run yearly reset',
-			description:
-				'Require a marketing export, back up Firestore, then remove customer accounts, seasonal data, and old schedules.',
-			needsYear: true,
+			value: 'yearly-reset', label: 'Run yearly reset',
+			description: 'Require a marketing export, back up Firestore, then remove customer accounts, seasonal data, and old schedules.',
 		},
 	];
 
 	public readonly form = this.formBuilder.group({
-		operation: this.formBuilder.control<OwnerOperationType>(
-			'queue-reminder-emails',
-			Validators.required,
-		),
-		programYear: this.formBuilder.control(this.programYear, [
-			Validators.required,
-			Validators.min(2000),
-		]),
+		operation: this.formBuilder.control<OwnerOperationType>('queue-reminder-emails', Validators.required),
+		programYear: this.formBuilder.control(this.programYear, [Validators.required, Validators.min(2000)]),
 		password: this.formBuilder.control('', Validators.required),
 		confirmationPhrase: this.formBuilder.control('', Validators.required),
 	});
 
-	public readonly preview = signal<PreviewOwnerOperationResponse | undefined>(
-		undefined,
-	);
+	public readonly preview = signal<PreviewOwnerOperationResponse | undefined>(undefined);
 	public readonly operation = signal<OwnerOperation | undefined>(undefined);
 	public readonly busy = signal(false);
 	private readonly statusMessageSource = signal<string | (() => string)>('');
 	public readonly statusMessage = computed(() => {
 		const value = this.statusMessageSource();
-		return typeof value === 'function'
-			? value()
-			: this.language.text(value);
+		return typeof value === 'function' ? value() : this.language.text(value);
 	});
 	public readonly errorMessage = signal('');
+	private readonly poller = new StatusPoller<OwnerOperation>(
+		2000, (id) => this.service.get(id), (job) => this.updateStatus(job),
+		(error) => {
+			this.showError(error);
+			this.busy.set(false);
+		},
+	);
 
 	constructor() {
-		this.destroyRef.onDestroy(() => {
-			this.stopPolling();
+		this.form.controls.programYear.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => {
+			if (!this.operationId()) this.resetOperation();
 		});
 	}
 
 	public selectedOption(): OperationOption {
-		return (
-			this.options.find(
-				(option) => option.value === this.form.controls.operation.value,
-			) ?? this.options[0]
-		);
+		return this.options.find(({ value }) => value === this.form.controls.operation.value) ?? this.options[0];
+	}
+
+	private resetOperation(): void {
+		this.selection++;
+		this.poller.stop();
+		this.operationId.set(undefined);
+		this.operation.set(undefined);
+		this.preview.set(undefined);
+		this.errorMessage.set('');
+		this.busy.set(false);
+		this.statusMessageSource.set('');
+		this.form.controls.password.setValue('');
 	}
 
 	public onOperationChange(): void {
-		this.stopPolling();
-		this.operationId.set(undefined);
-		this.busy.set(false);
-		this.preview.set(undefined);
-		this.operation.set(undefined);
-		this.errorMessage.set('');
-		this.statusMessageSource.set('');
-		const selected = this.selectedOption();
-		if (selected.value === 'yearly-reset') {
-			this.form.controls.programYear.setValue(
-				new Date().getFullYear() - 1,
-			);
-		} else {
-			this.form.controls.programYear.setValue(this.programYear);
-		}
+		this.resetOperation();
+		const reset = this.selectedOption().value === 'yearly-reset';
+		this.form.controls.programYear.setValue(reset ? new Date().getFullYear() - 1 : this.programYear, { emitEvent: false });
 	}
 
 	public stageLabel(stage: string | undefined): string {
@@ -190,86 +129,65 @@ export class OwnerOperationsPage {
 				})
 			: this.language.text(stage);
 	}
-	public resultMessage(operation: OwnerOperation): string {
-		const result = operation.result;
+
+	public resultMessage({ result }: OwnerOperation): string {
 		if (!result) return '';
-		if (typeof result['rows'] === 'number')
-			return this.language.text(
-				'Created an export with {{count}} rows.',
-				{
-					count: result['rows'],
-				},
-			);
-		if (typeof result['repaired'] === 'number')
-			return this.language.text(
-				'Repaired {{count}} registration check-in flags.',
-				{ count: result['repaired'] },
-			);
-		if (typeof result['records'] === 'number')
-			return this.language.text(
-				'Rebuilt check-in statistics from {{count}} records.',
-				{ count: result['records'] },
-			);
-		if (typeof result['created'] === 'number')
-			return this.language.text(
-				'Created {{created}} schedules and skipped {{skipped}} existing schedules.',
-				{ created: result['created'], skipped: result['skipped'] },
-			);
+		const counts = {
+			rows: 'Created an export with {{count}} rows.',
+			repaired: 'Repaired {{count}} registration check-in flags.',
+			records: 'Rebuilt check-in statistics from {{count}} records.',
+		};
+		for (const [key, message] of Object.entries(counts)) {
+			const count = result[key];
+			if (typeof count === 'number') return this.language.text(message, { count });
+		}
+		if (typeof result['created'] === 'number') {
+			return this.language.text('Created {{created}} schedules and skipped {{skipped}} existing schedules.',
+				{ created: result['created'], skipped: result['skipped'] });
+		}
 		return this.language.text(result.message ?? '');
 	}
 
 	public async createPreview(): Promise<void> {
-		this.stopPolling();
-		this.operationId.set(undefined);
-		this.operation.set(undefined);
+		this.resetOperation();
+		const selection = this.selection;
+		const { value } = this.selectedOption();
 		this.busy.set(true);
-		this.errorMessage.set('');
 		this.statusMessageSource.set('Calculating the operation preview…');
 		try {
-			const selected = this.selectedOption();
 			const preview = await this.service.preview({
-				operation: selected.value,
-				...(selected.needsYear
-					? { programYear: this.form.controls.programYear.value }
-					: {}),
+				operation: value, ...(this.needsYear(value) ? { programYear: this.form.controls.programYear.value } : {}),
 			});
+			if (selection !== this.selection) return;
 			this.preview.set(preview);
 			this.form.controls.confirmationPhrase.setValue('');
-			this.statusMessageSource.set(
-				'Preview ready. Reauthenticate and type the exact confirmation phrase.',
-			);
+			this.statusMessageSource.set('Preview ready. Reauthenticate and type the exact confirmation phrase.');
 		} catch (error) {
-			this.showError(error);
+			if (selection === this.selection) this.showError(error);
 		} finally {
-			this.busy.set(false);
+			if (selection === this.selection) this.busy.set(false);
 		}
 	}
 
 	public async start(): Promise<void> {
 		if (this.busy() || this.operationId()) return;
 		const preview = this.preview();
-		if (!preview || this.form.invalid) {
-			this.form.markAllAsTouched();
-			return;
-		}
+		if (!preview || this.form.invalid) return this.form.markAllAsTouched();
 		this.busy.set(true);
 		this.errorMessage.set('');
-		this.statusMessageSource.set(
-			'Reauthenticating and starting the operation…',
-		);
+		this.statusMessageSource.set('Reauthenticating and starting the operation…');
+		const { password, confirmationPhrase } = this.form.controls;
 		try {
-			await this.authService.reauthenticate(
-				this.form.controls.password.value,
-			);
-			const started = await this.service.start({
-				previewId: preview.previewId,
-				confirmationPhrase: this.form.controls.confirmationPhrase.value,
-			});
-			this.form.controls.password.setValue('');
+			await this.authService.reauthenticate(password.value);
+			if (preview !== this.preview()) return;
+			const started = await this.service.start({ previewId: preview.previewId, confirmationPhrase: confirmationPhrase.value });
+			if (preview !== this.preview()) return;
+			password.setValue('');
 			this.operationId.set(started.operationId);
 			this.statusMessageSource.set('Operation queued.');
 			await this.refreshStatus();
 		} catch (error) {
+			if (preview !== this.preview()) return;
 			this.showError(error);
 			this.busy.set(false);
 		}
@@ -287,56 +205,23 @@ export class OwnerOperationsPage {
 	}
 
 	public async refreshStatus(): Promise<void> {
-		const operationId = this.operationId();
-		if (!operationId) return;
-		this.stopPolling();
+		const id = this.operationId();
+		if (!id) return;
 		this.busy.set(true);
 		this.errorMessage.set('');
-		const version = this.pollVersion;
-		try {
-			await this.poll(operationId, version);
-		} catch (error) {
-			if (version !== this.pollVersion) return;
-			this.showError(error);
-			this.busy.set(false);
-		}
+		await this.poller.start(id);
 	}
 
-	private stopPolling(): void {
-		this.pollVersion++;
-		if (this.pollTimer) clearTimeout(this.pollTimer);
-		this.pollTimer = undefined;
-	}
-
-	private async poll(
-		operationId: string,
-		version = this.pollVersion,
-	): Promise<void> {
-		const current = await this.service.get(operationId);
-		if (version !== this.pollVersion) return;
+	private updateStatus(current: OwnerOperation): boolean {
 		this.operation.set(current);
-		this.statusMessageSource.set(() =>
-			this.language.text('{{v0}}: {{v1}}', {
-				v0: this.language.text(current.operation),
-				v1: this.stageLabel(current.stage ?? current.status),
-			}),
-		);
-		if (current.status === 'succeeded' || current.status === 'failed') {
-			this.busy.set(false);
-			if (current.status === 'failed') {
-				this.errorMessage.set(
-					current.errorMessage ?? 'The operation failed.',
-				);
-			}
-			return;
-		}
-		this.pollTimer = setTimeout(() => {
-			void this.poll(operationId, version).catch((error) => {
-				if (version !== this.pollVersion) return;
-				this.showError(error);
-				this.busy.set(false);
-			});
-		}, 2000);
+		this.statusMessageSource.set(() => this.language.text('{{v0}}: {{v1}}', {
+			v0: this.language.text(current.operation), v1: this.stageLabel(current.stage ?? current.status),
+		}));
+		const failed = current.status === 'failed';
+		if (failed) this.errorMessage.set(current.errorMessage ?? 'The operation failed.');
+		const active = !failed && current.status !== 'succeeded';
+		this.busy.set(active);
+		return active;
 	}
 
 	private showError(error: unknown): void {

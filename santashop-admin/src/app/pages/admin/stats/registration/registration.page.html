@@ -2,27 +2,8 @@
 
 <ion-content class="ion-padding"
 	><div class="report-workspace">
-		<div class="page-actions">
-			<ion-item>
-				<ion-select
-					label="{{ 'Program year' | adminText }}"
-					labelPlacement="stacked"
-					okText="{{ 'OK' | adminText }}"
-					cancelText="{{ 'Cancel' | adminText }}"
-					[(ngModel)]="year"
-					(ionChange)="refreshYear.next()"
-				>
-					@for (years of schedule; track years.year) {
-					<ion-select-option [value]="years.year">
-						{{ years.year }}
-					</ion-select-option>
-					}
-				</ion-select>
-			</ion-item>
-			<ion-button fill="outline" (click)="refresh()">
-				{{ 'Refresh report' | adminText }}
-			</ion-button>
-		</div>
+		<admin-report-actions class="page-actions" [schedule]="schedule" [year]="year"
+			(selected)="selectYear($event)" (refresh)="refresh()" />
 
 		@if (state(); as state) { @if (state.status === 'loading') {
 		<p role="status">{{ 'Loading report…' | adminText }}</p>
@@ -58,53 +39,17 @@
 				</ion-col>
 			</ion-row>
 			<ion-row class="ion-justify-content-center">
-				<ion-col
-					sizeXs="12"
-					sizeSm="6"
-					sizeMd="4"
-					sizeLg="3"
-					class="ion-margin-horizontal"
-				>
-					@if (hasScheduleData()) {
-					<div class="count-container">
-						<h1>{{ registrationCountBySchedule() | adminText }}</h1>
-						<h2>{{ 'Registrations' | adminText }}</h2>
-					</div>
-					} @else {
-					<div class="count-container">
-						<h1>{{ registrationCount() | adminText }}</h1>
-						<h2>{{ 'Registrations' | adminText }}</h2>
-					</div>
-					}
-				</ion-col>
-				<ion-col
-					sizeXs="12"
-					sizeSm="6"
-					sizeMd="4"
-					sizeLg="3"
-					class="ion-margin-horizontal"
-				>
-					@if (childCount(); as count) {
-					<div class="count-container">
-						<h1>{{ count | adminText }}</h1>
-						<h2>{{ 'Children' | adminText }}</h2>
-					</div>
-					}
-				</ion-col>
-				<ion-col
-					sizeXs="12"
-					sizeSm="6"
-					sizeMd="4"
-					sizeLg="3"
-					class="ion-margin-horizontal"
-				>
-					@if (childrenPerCustomer(); as count) {
-					<div class="count-container">
-						<h1>{{ count | adminNumber: '1.0-2' }}</h1>
-						<h2>{{ 'Children per Shopper' | adminText }}</h2>
-					</div>
-					}
-				</ion-col>
+				@for (count of counts; track count.label) {
+					<ion-col sizeXs="12" sizeSm="6" sizeMd="4" sizeLg="3" class="ion-margin-horizontal">
+						@let value = count.value();
+						@if (value || count.showZero) {
+							<div class="count-container">
+								<h1>{{ count.decimal ? (value | adminNumber: '1.0-2') : (value | adminText) }}</h1>
+								<h2>{{ count.label | adminText }}</h2>
+							</div>
+						}
+					</ion-col>
+				}
 			</ion-row>
 
 			@if (capacityByDay().length) { @let capacities = capacityByDay();
@@ -126,15 +71,8 @@
 								{{ capacity.percent | adminNumber: '1.0-1' }}%
 							</div>
 						</div>
-						<canvas
-							baseChart
-							[data]="capacity.chartData | adminChart"
-							[options]="
-											chartOptions | adminChartOptions
-										"
-							[legend]="false"
-							type="doughnut"
-						></canvas>
+						<admin-report-chart kind="totals" [data]="capacity.chartData"
+							[heading]="('Capacity by Day' | adminText) + ', ' + capacity.label" />
 						<div class="capacity-card__meta">
 							<span>
 								{{ 'Booked: {{v0}}' | adminText: {v0:
@@ -166,33 +104,14 @@
 				<ion-col size="12">
 					<h2>{{ 'Appointments by Day' | adminText }}</h2>
 				</ion-col>
-				@for (slot of slots; track slot; let i = $index) {
+				@for (slot of slots; track slot.datasets[0].label) {
 				<ion-col sizeXs="12" sizeSm="12" sizeMd="6" sizeLg="6">
 					<h3>
 						{{ '{{v0}} - Total: {{ v1 }}' | adminText: {v0:
 						(slot.datasets[0].label), v1:
 						(getTotalCount(slot.datasets[0].data))} }}
 					</h3>
-					<canvas
-						baseChart
-						[options]="
-										barChartOptions | adminChartOptions
-									"
-						[data]="
-										{
-											datasets: slot.datasets,
-											labels: [
-												'10am',
-												'11am',
-												'12pm',
-												'1pm',
-												'2pm',
-											],
-										} | adminChart
-									"
-						[legend]="false"
-						type="bar"
-					></canvas>
+					<admin-report-chart heading="Appointments by Day" kind="appointments" [data]="slot" />
 				</ion-col>
 				}
 			</ion-row>
@@ -204,7 +123,7 @@
 					</ion-title>
 				</ion-col>
 			</ion-row>
-			} @if (girlBoyInfantCounts(); as gender) {
+			}
 			<ion-row class="ion-justify-content-evenly">
 				<ion-col
 					sizeXs="12"
@@ -215,31 +134,7 @@
 				>
 					<h2>{{ 'Children by Group' | adminText }}</h2>
 					@if (!statsNull()) {
-					<canvas
-						baseChart
-						[options]="chartOptions | adminChartOptions"
-						[data]="
-										{
-											datasets: [
-												{
-													data: gender,
-													backgroundColor:
-														colorSettings.backgroundColor,
-													borderColor:
-														colorSettings.borderColor,
-													borderWidth: 1,
-												},
-											],
-											labels: [
-												'Girls',
-												'Boys',
-												'Infants',
-											],
-										} | adminChart
-									"
-						[legend]="false"
-						type="doughnut"
-					></canvas>
+					<admin-report-chart kind="totals" heading="Children by Group" [data]="groupChart()" />
 					} @else {
 					<ion-title>
 						{{ 'No child group data for this year' | adminText }}
@@ -253,24 +148,15 @@
 						{{ 'The four largest groups are shown separately. Other
 						includes all remaining ZIP codes.' | adminText }}
 					</p>
-					<canvas
-						baseChart
-						[data]="pieData | adminChart"
-						[options]="
-										zipCodeOptions | adminChartOptions
-									"
-						[legend]="false"
-						type="doughnut"
-					></canvas>
+					<admin-report-chart kind="zip-totals" heading="Shoppers by ZIP Code" [data]="pieData" />
 				</ion-col>
 				}
 			</ion-row>
-			}
 			<ion-row>
 				<ion-col size="12">
 					<h2>{{ 'Report details' | adminText }}</h2>
 					<admin-report-table
-						caption="{{ 'Appointments' | adminText }}"
+						caption="Appointments"
 						[columns]="appointmentColumns"
 						[rows]="appointmentRows()"
 						[displayRows]="appointmentDisplayRows()"
@@ -283,7 +169,7 @@
 			<ion-row
 				><ion-col size="12">
 					<admin-report-table
-						caption="{{ 'Registration ZIP codes' | adminText }}"
+						caption="Registration ZIP codes"
 						[columns]="zipColumns"
 						[rows]="zipRows()"
 						[totals]="zipTotals()"
@@ -300,12 +186,9 @@
 						information." | adminText }}
 					</p>
 					<admin-report-table
-						caption="{{
-									'Registration progress' | adminText
-								}}"
-						[columns]="['Status', 'Total or rate']"
+						caption="Registration progress"
+						[columns]="outcomeColumns"
 						[rows]="outcomeRows()"
-						[columnFormats]="{ '1': 'percent' }"
 						[filename]="'registration-outcomes-' + year"
 						[exportContext]="registrationExportContext()"
 					/>
@@ -322,16 +205,9 @@
 						when registrations are removed.' | adminText }}
 					</p>
 					<admin-report-table
-						caption="{{
-									'Daily registration totals' | adminText
-								}}"
+						caption="Daily registration totals"
 						[columns]="snapshotColumns"
 						[rows]="snapshotRows()"
-						[columnFormats]="{
-									'0': 'calendar-date',
-									'1': 'utc-date-time',
-									'7': 'percent',
-								}"
 						[filename]="'registration-snapshots-' + year"
 						[exportContext]="registrationExportContext()"
 					/>

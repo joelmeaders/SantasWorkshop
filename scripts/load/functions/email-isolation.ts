@@ -41,7 +41,7 @@ export const isEmailSink = (): boolean => {
 export const recordSimulatedEmail = async (
 	kind: 'registration' | 'password-reset' | 'template-test',
 	content: unknown,
-	id = randomUUID(),
+	id: string = randomUUID(),
 ): Promise<string> => {
 	if (!isEmailSink())
 		throw new Error('The isolated email sink is not enabled.');

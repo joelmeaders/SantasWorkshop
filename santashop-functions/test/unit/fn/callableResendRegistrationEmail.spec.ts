@@ -90,3 +90,14 @@ it('queues the current appointment for the shopper or an administrator only when
 		],
 	});
 });
+
+it('rejects a malformed recovery identifier before looking up or replacing a job', async () => {
+	const db = createCheckInAdminMock();
+	const { callableResendRegistrationEmail: resend } = await loadCheckInAdminHandlers(db);
+	for (const invalid of [null, false, true, 0, 12, ['job'], {}, '', 'a/b', 'x'.repeat(129)]) {
+		const data = { recoverQueueId: invalid as unknown as string };
+		await expect(resend(createCallableRequest(data, { uid: 'staff', roles: ['admin'] })))
+			.rejects.toMatchObject({ code: 'invalid-argument', message: 'Email queue ID is invalid.' });
+	}
+	expect(db.getDocRef('tmp_registrationemails/generated-onsite-id').create).not.toHaveBeenCalled();
+});

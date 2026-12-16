@@ -6,6 +6,10 @@ export const SHOPPER_ACCESS_REASONS = [
 
 export type ShopperAccessReason = (typeof SHOPPER_ACCESS_REASONS)[number];
 
+export function isShopperAccessReason(value: unknown): value is ShopperAccessReason {
+	return SHOPPER_ACCESS_REASONS.some((reason) => reason === value);
+}
+
 export interface ShopperAccessStatus {
 	disabled: boolean;
 	hasActiveRegistration: boolean;

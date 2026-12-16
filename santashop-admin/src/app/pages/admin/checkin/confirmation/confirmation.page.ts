@@ -25,7 +25,6 @@ import {
 		IonContent,
 		IonText,
 		IonButton,
-		IonRouterLink,
 	],
 })
 export class ConfirmationPage {

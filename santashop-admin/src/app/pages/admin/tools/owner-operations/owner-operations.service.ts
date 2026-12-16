@@ -1,8 +1,5 @@
-import { Injectable, inject } from '@angular/core';
-import {
-	FunctionsWrapper,
-	HttpsCallableResult,
-} from '@santashop/core/admin/firestore';
+import { Injectable } from '@angular/core';
+import { AdminCallables } from '../../../../shared/services/admin-callables';
 import {
 	GetOwnerExportUrlResponse,
 	GetOwnerOperationRequest,
@@ -14,48 +11,20 @@ import {
 } from '@santashop/models';
 
 @Injectable({ providedIn: 'root' })
-export class OwnerOperationsService {
-	private readonly functions = inject(FunctionsWrapper);
-
-	public async preview(
-		request: PreviewOwnerOperationRequest,
-	): Promise<PreviewOwnerOperationResponse> {
-		const result: HttpsCallableResult<PreviewOwnerOperationResponse> =
-			await this.functions.callableWrapper<
-				PreviewOwnerOperationRequest,
-				PreviewOwnerOperationResponse
-			>('callablePreviewOwnerOperation')(request);
-		return result.data;
+export class OwnerOperationsService extends AdminCallables {
+	public preview(request: PreviewOwnerOperationRequest): Promise<PreviewOwnerOperationResponse> {
+		return this.invoke('callablePreviewOwnerOperation', request);
 	}
 
-	public async start(
-		request: StartOwnerOperationRequest,
-	): Promise<StartOwnerOperationResponse> {
-		const result: HttpsCallableResult<StartOwnerOperationResponse> =
-			await this.functions.callableWrapper<
-				StartOwnerOperationRequest,
-				StartOwnerOperationResponse
-			>('callableStartOwnerOperation')(request);
-		return result.data;
+	public start(request: StartOwnerOperationRequest): Promise<StartOwnerOperationResponse> {
+		return this.invoke('callableStartOwnerOperation', request);
 	}
 
-	public async get(operationId: string): Promise<OwnerOperation> {
-		const result: HttpsCallableResult<OwnerOperation> =
-			await this.functions.callableWrapper<
-				GetOwnerOperationRequest,
-				OwnerOperation
-			>('callableGetOwnerOperation')({ operationId });
-		return result.data;
+	public get(operationId: string): Promise<OwnerOperation> {
+		return this.invoke('callableGetOwnerOperation', { operationId } satisfies GetOwnerOperationRequest);
 	}
 
-	public async getExportUrl(
-		operationId: string,
-	): Promise<GetOwnerExportUrlResponse> {
-		const result: HttpsCallableResult<GetOwnerExportUrlResponse> =
-			await this.functions.callableWrapper<
-				GetOwnerOperationRequest,
-				GetOwnerExportUrlResponse
-			>('callableGetOwnerExportUrl')({ operationId });
-		return result.data;
+	public getExportUrl(operationId: string): Promise<GetOwnerExportUrlResponse> {
+		return this.invoke('callableGetOwnerExportUrl', { operationId } satisfies GetOwnerOperationRequest);
 	}
 }

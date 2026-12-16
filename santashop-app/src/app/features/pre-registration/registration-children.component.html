@@ -1,0 +1,48 @@
+@let editing = mode() === 'edit';
+@let ticket = mode() === 'ticket';
+@let label = editing ? 'OVERVIEW.REGISTERED_CHILDREN' : 'OVERVIEW.CHILDREN_TO_SUBMIT';
+<ion-list
+	[class]="ticket ? 'children-ticket-list' : editing ? 'children-list' : 'submission-children-list'"
+	[attr.aria-label]="ticket ? null : (label | translate)"
+>
+	@if (ticket) {
+		<ion-item lines="none">
+			<p>
+				<ion-text color="xmasred"><strong>{{ 'CHILDREN.YOUR_CHILDREN' | translate }}</strong></ion-text>
+				<br />
+			</p>
+		</ion-item>
+	}
+	@for (child of children(); track mode() === 'ticket' ? child : child.id) {
+		@let name = child.firstName + ' ' + child.lastName;
+		@let birthday = (child.dateOfBirth ? calendarDate(child.dateOfBirth) : undefined) | localizedDate: 'longDate';
+		<ion-item
+			[attr.data-child-id]="editing ? child.id : null"
+			[button]="editing" [detail]="editing" [disabled]="editing && busy()"
+			[lines]="editing && !$last ? 'full' : 'none'" (click)="editing && edit.emit(child)"
+			[class.infant-style]="ticket && child.toyType === 'infants'"
+			[class.boys-style]="ticket && child.toyType === 'boys'"
+			[class.girls-style]="ticket && child.toyType === 'girls'"
+		>
+			@if (child.toyType) {
+				<ion-icon [name]="icons[child.toyType]" [size]="ticket ? 'large' : undefined" slot="start" aria-hidden="true" />
+			} @else if (editing) {
+				<ion-icon name="alert-circle" color="danger" slot="start" aria-hidden="true" />
+			}
+			@if (ticket) {
+				<ion-card-header>
+					<ion-card-title>{{ name }}</ion-card-title>
+					<ion-card-subtitle>{{ birthday }}</ion-card-subtitle>
+				</ion-card-header>
+			} @else {
+				<ion-label [class.ion-text-wrap]="editing">
+					@if (editing) { <h2>{{ name }}</h2> } @else { <strong>{{ name }}</strong> }
+					<p>{{ birthday }}</p>
+					@if (editing && !child.toyType) {
+						<ion-note color="danger">{{ 'CHILDREN.INVALID_TOYTYPE' | translate }}</ion-note>
+					}
+				</ion-label>
+			}
+		</ion-item>
+	}
+</ion-list>

@@ -31,8 +31,8 @@ describe('Staff accounts', () => {
 	const readMany = vi.fn(),
 		collection = vi.fn().mockReturnValue({ readMany });
 	const create = vi.fn().mockResolvedValue({ data: 'staff-2' }),
-		update = vi.fn(),
-		remove = vi.fn();
+		update = vi.fn().mockResolvedValue({ data: undefined }),
+		remove = vi.fn().mockResolvedValue({ data: undefined });
 	const editor = vi.fn(),
 		alert = vi.fn();
 	let page: UsersPage;
@@ -108,6 +108,23 @@ describe('Staff accounts', () => {
 				],
 			},
 		);
+	});
+
+	it('does not apply an editor result to another staff account or after losing owner access', async () => {
+		const other = { ...staff, uid: 'other' };
+		const opened = { ...staff, roles: ['admin' as const] };
+		for (const reply of [other, opened]) {
+			isOwner$.next(true);
+			editor.mockResolvedValueOnce({
+				present: vi.fn(),
+				onDidDismiss: async () => {
+					if (reply === opened) isOwner$.next(false);
+					return { role: 'update', data: reply };
+				},
+			});
+			await page.editUser(opened);
+		}
+		expect(update).not.toHaveBeenCalled();
 	});
 
 	it('routes confirmed changes to the matching callable, refreshing only after success', async () => {

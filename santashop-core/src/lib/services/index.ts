@@ -8,5 +8,6 @@ export * from './app-update.service';
 export * from './auth.service';
 export * from './error-handler.service';
 export * from './fire-repo-lite.service';
+export * from './appointment-slots';
 
 export * from './remote-config-public-parameters.service';

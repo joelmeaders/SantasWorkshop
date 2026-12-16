@@ -1,21 +1,20 @@
 import * as fc from 'fast-check';
-import { ByCodePage } from './by-code/by-code.page';
-import { ByEmailPage } from './by-email/by-email.page';
-import { ByNamePage } from './by-name/by-name.page';
+import { SearchPage } from './search.page';
+import { provideRouter } from '@angular/router';
 import { ResultsPage } from './results/results.page';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { firstValueFrom, of, Subject, Subscription, throwError } from 'rxjs';
 import { limit, orderBy, where } from 'firebase/firestore/lite';
-import type { RegistrationSearchIndex, User } from '@santashop/models';
+import { COLLECTION_SCHEMA, type RegistrationSearchIndex, type User } from '@santashop/models';
 import {
 	AdminReadRepository,
 	type AdminReadCollection,
 } from '../../../shared/services/admin-read-repository.service';
-import { SearchService, type SearchState } from './search.service';
+import { LookupService, type SearchState } from '../../../shared/services/lookup.service';
 
 describe('Staff search', () => {
-	let service: SearchService;
+	let service: LookupService;
 	let reads: ReturnType<
 		typeof vi.fn<AdminReadCollection<RegistrationSearchIndex>['readMany']>
 	>;
@@ -35,22 +34,20 @@ describe('Staff search', () => {
 		states = [];
 		TestBed.configureTestingModule({
 			providers: [
-				ByCodePage,
-				ByEmailPage,
-				ByNamePage,
+				provideRouter([]),
+				SearchPage,
 				ResultsPage,
 				{
 					provide: AdminReadRepository,
 					useValue: {
-						collection: vi
-							.fn()
-							.mockReturnValueOnce({ readMany: reads })
-							.mockReturnValueOnce({ readMany: userReads }),
+						collection: (name: string) => ({
+							readMany: name === COLLECTION_SCHEMA.registrationSearchIndex ? reads : userReads,
+						}),
 					},
 				},
 			],
 		});
-		service = TestBed.inject(SearchService);
+		service = TestBed.inject(LookupService);
 		subscriptions.add(
 			service.state$.subscribe((state) => states.push(state)),
 		);
@@ -67,9 +64,7 @@ describe('Staff search', () => {
 	});
 
 	it('limits searches, normalizes case and preserves leading ZIP zeros through each form', async () => {
-		const byName = TestBed.inject(ByNamePage);
-		const byEmail = TestBed.inject(ByEmailPage);
-		const byCode = TestBed.inject(ByCodePage);
+		const page = TestBed.inject(SearchPage);
 		await fc.assert(
 			fc.asyncProperty(
 				fc.stringMatching(/^[A-Z][a-z]{1,10}$/),
@@ -79,15 +74,17 @@ describe('Staff search', () => {
 					const emailAddress = lastName + '@EXAMPLE.TEST';
 					const name = lastName.toLowerCase(),
 						email = emailAddress.toLowerCase();
-					byName.form.setValue({ lastName, zipCode });
-					byEmail.form.setValue({ emailAddress });
-					byCode.form.setValue({ code });
+					page.forms.name.setValue({ lastName, zipCode });
+					page.forms.email.setValue({ emailAddress });
+					page.forms.code.setValue({ code });
 					reads.mockClear();
-					for (const source of [byName, byEmail, byCode]) {
-						expect(source.form.valid).toBe(true);
-						source.search();
-						source.reset();
-						expect(source.form.valid).toBe(false);
+					for (const key of ['name', 'email', 'code'] as const) {
+						page.choice.set(key);
+						expect(page.form().valid).toBe(true);
+						expect(page.search()).toBe(true);
+						page.form().reset();
+						expect(page.form().valid).toBe(false);
+						expect(page.search()).toBe(false);
 					}
 					expect(reads.mock.calls.map(([query]) => query)).toEqual([
 						[
@@ -156,6 +153,22 @@ describe('Staff search', () => {
 			),
 			{ seed: 20261213, numRuns: 20 },
 		);
+	});
+
+	it('keeps the active search and its refresh criteria when another page reads a single index entry', async () => {
+		const row = (customerId: string): RegistrationSearchIndex => ({
+			customerId, firstName: 'Test', lastName: 'Fixture', emailAddress: customerId + '@example.test', zip: '01234',
+		});
+		const match = row('active');
+		const other = row('other');
+		reads.mockReturnValueOnce(of([match])).mockReturnValueOnce(of([other])).mockReturnValueOnce(of([match]));
+		service.searchByCode('DEMO123');
+		const previous = states.at(-1);
+		expect(await firstValueFrom(service.getSearchIndexByEmailAddress$(other.emailAddress))).toEqual(other);
+		expect(states.at(-1)).toEqual(previous);
+		service.refresh();
+		expect(reads.mock.calls[2][0]).toEqual([where('code', '==', 'DEMO123'), limit(50)]);
+		expect(states.at(-1)).toEqual({ status: 'ready', results: [match] });
 	});
 
 	it('shares one read, replaces a pending query, and clears on reset', () => {

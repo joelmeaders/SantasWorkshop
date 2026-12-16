@@ -340,9 +340,14 @@ test.describe('registration review through the signed-in Admin workspace', () =>
 					name: /^Disable shopper access$/i,
 				}),
 			).toBeDisabled();
-			await dialog
-				.getByRole('combobox', { name: /reason/i })
-				.selectOption('duplicate-registration');
+			const reason = dialog.getByRole('combobox', { name: /reason/i });
+			await reason.selectOption('duplicate-registration');
+			await page.keyboard.press('Escape');
+			await expect(dialog).toBeHidden();
+			await expect(disable).toBeFocused();
+			await page.keyboard.press('Enter');
+			await expect(reason).toHaveValue('');
+			await reason.selectOption('duplicate-registration');
 			await replaceDocument(
 				request,
 				'registrations/' + left,

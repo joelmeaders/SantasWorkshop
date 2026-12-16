@@ -1,3 +1,4 @@
+import { AdminLanguageService } from '../../../../shared/preferences/admin-language.service';
 import * as fc from 'fast-check';
 import {
 	createComponentWithoutTemplate,
@@ -6,6 +7,9 @@ import {
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { of, Subject, throwError } from 'rxjs';
+import {
+	compareRegistrations, includedChildCount,
+} from './registration-review-comparison.component';
 import { RegistrationReviewPageComponent } from './registration-review-page.component';
 import {
 	REGISTRATION_REVIEW_READER,
@@ -84,7 +88,8 @@ describe('RegistrationReviewPageComponent', () => {
 
 	it('makes no disabled requests and starts fresh pagination when the scoped search changes', () => {
 		component.next();
-		expect(component.comparisonRecords()).toEqual([]);
+		expect(component.detail().state).toBe('idle');
+		expect(detail).not.toHaveBeenCalled();
 		expect(list).not.toHaveBeenCalled();
 		enable();
 		component.previous();
@@ -173,7 +178,7 @@ describe('RegistrationReviewPageComponent', () => {
 					const excluded = flags.filter(
 						(f) => f.removed || f.enabled === false,
 					);
-					expect(component.includedChildCount(children)).toBe(
+					expect(includedChildCount(children)).toBe(
 						flags.length - excluded.length,
 					);
 				},
@@ -209,27 +214,31 @@ describe('RegistrationReviewPageComponent', () => {
 			component.open(entry.id);
 			component.retryDetail();
 			TestBed.tick();
+			const result = component.detail();
+			if (result.state !== 'ready') throw Error('Expected the selected case');
 			expect(
-				component
-					.comparisonRecords()
+				compareRegistrations(result.value)
 					.map(({ id, record }) => [id, record?.id]),
 			).toEqual(order.map((id) => [id, id]));
 		}
-		expect(component.formatAppointment(early)).toBe(
+		const language = TestBed.inject(AdminLanguageService);
+		expect(language.eventTime(early, 'appointment')).toBe(
 			'Nov 15, 2026, 9:12 AM MT',
 		);
-		expect(component.formatAppointment('Dec 8, 10:00 AM')).toBe(
+		expect(language.eventTime('Dec 8, 10:00 AM', 'appointment')).toBe(
 			'Dec 8, 10:00 AM',
 		);
-		expect(component.formatAppointment('')).toBe('Not available');
-		expect(component.formatTime('bad')).toBe('Not available');
+		expect(language.eventTime('', 'appointment')).toBe('Not available');
+		expect(language.eventTime('bad')).toBe('Not available');
 	});
 
 	it('rejects invalid status changes and ignores late replies for a different case', () => {
 		enable();
 		component.open(entry.id);
 		TestBed.tick();
-		expect(component.comparisonRecords().map((r) => r.id)).toEqual(
+		const result = component.detail();
+		if (result.state !== 'ready') throw Error('Expected the selected case');
+		expect(compareRegistrations(result.value).map((r) => r.id)).toEqual(
 			entry.registrations,
 		);
 		for (const status of ['unknown', 'new']) {
@@ -246,6 +255,44 @@ describe('RegistrationReviewPageComponent', () => {
 		expect(component.selectedId()).toBe('NEXT');
 		expect(component.feedback()).toBe('');
 	});
+	it('keeps the next note draft when the previous receipt arrives', () => {
+		enable();
+		component.open(entry.id);
+		TestBed.tick();
+		const response = new Subject<NonNullable<ReviewCaseDetail['notes']>[number]>();
+		appendNote.mockReturnValue(response);
+		component.note.set('First note');
+		component.appendNote();
+		component.note.set('Next draft');
+		response.next({ id: 'n1', author: 'Reviewer', at: entry.lastActionAt, text: 'First note' });
+		TestBed.tick();
+		expect(component.note()).toBe('Next draft');
+		expect(component.noteSaving()).toBe(false);
+		component.appendNote();
+		expect(appendNote.mock.calls[1][0].text).toBe('Next draft');
+		expect(appendNote.mock.calls[1][0].noteId).not.toBe(appendNote.mock.calls[0][0].noteId);
+	});
+
+	it('ignores an old resolution after the reviewer leaves and reopens a case', () => {
+		enable();
+		component.open(entry.id);
+		TestBed.tick();
+		const response = new Subject<ReviewCaseDetail>();
+		setStatus.mockReturnValue(response);
+		component.updateStatusDraft('resolved');
+		component.saveStatus();
+		component.open('NEXT');
+		TestBed.tick();
+		component.open(entry.id);
+		TestBed.tick();
+		component.note.set('A fresh draft');
+		response.next({ ...entry, status: 'resolved' });
+		expect(component.selectedId()).toBe(entry.id);
+		expect(component.note()).toBe('A fresh draft');
+		expect(component.statusSaving()).toBe(false);
+		expect(component.feedback()).toBe('');
+	});
+
 	it('keeps a stable note ID on a lost receipt and clears detail after resolving from the open queue', () => {
 		enable();
 		component.open(entry.id);
@@ -260,9 +307,11 @@ describe('RegistrationReviewPageComponent', () => {
 				),
 			)
 			.mockReturnValueOnce(response);
-		component.note.set('   ');
-		expect(component.noteValid()).toBe(false);
-		component.appendNote();
+		for (const text of ['   ', '...', 'test\u0000note', 'a'.repeat(1_001)]) {
+			component.note.set(text);
+			expect(component.noteValid()).toBe(false);
+			component.appendNote();
+		}
 		expect(appendNote).not.toHaveBeenCalled();
 		component.note.set('  Synthetic retry note  ');
 		expect(component.noteValid()).toBe(true);

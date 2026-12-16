@@ -81,65 +81,12 @@
 				</ion-label>
 			</ion-list-header>
 
-			<ion-accordion-group [multiple]="true">
-				@for (day of availableDays(); track day) {
-					<ion-accordion [value]="day">
-						<ion-item slot="header">
-							<ion-label>
-								<h2>
-									{{
-										day
-											| localizedDate
-												: 'EEEE, MMMM d'
-												: 'America/Denver'
-									}}
-								</h2>
-							</ion-label>
-						</ion-item>
-						<ion-list slot="content">
-							@for (
-								slot of availableSlotsByDay(day);
-								track slot.id
-							) {
-								<ion-item
-									[button]="true"
-									[disabled]="
-										!slot.enabled ||
-										spotsRemaining(slot) ===
-											'Unavailable' ||
-										isCurrentSlot(slot)
-									"
-									(click)="selectSlot(slot)"
-									[color]="
-										isCurrentSlot(slot)
-											? 'light'
-											: undefined
-									"
-									[detail]="true"
-									[attr.data-change-slot-id]="slot.id"
-								>
-									<ion-label>
-										<h3>{{ slot.dateTime | timeSlot }}</h3>
-										@if (isCurrentSlot(slot)) {
-											<ion-text color="primary">
-												<p>
-													<strong>{{
-														'CONFIRMATION.CURRENT_SELECTION'
-															| translate
-													}}</strong>
-												</p>
-											</ion-text>
-										}
-									</ion-label>
-									<ion-note slot="end">
-										{{ spotsRemaining(slot) }}
-									</ion-note>
-								</ion-item>
-							}
-						</ion-list>
-					</ion-accordion>
-				}
-			</ion-accordion-group>
+			<app-appointment-options
+				[days]="availableDays()"
+				[current]="currentSlotValue()"
+				[changing]="true"
+				(chosen)="selectSlot($event)"
+			/>
 		</section>
 	}
 </ion-content>

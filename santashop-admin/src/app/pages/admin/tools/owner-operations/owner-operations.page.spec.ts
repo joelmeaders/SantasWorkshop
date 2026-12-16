@@ -65,6 +65,40 @@ describe('OwnerOperationsPage', () => {
 		expect(component.busy()).toBe(false);
 	});
 
+	it('ignores previews returned after choosing another operation', async () => {
+		const pending = deferred<{ previewId: string }>();
+		preview.mockReturnValueOnce(pending.promise);
+		const request = component.createPreview();
+		component.form.controls.operation.setValue('yearly-reset');
+		component.onOperationChange();
+		pending.resolve({ previewId: 'old' });
+		await request;
+		expect(component.preview()).toBeUndefined();
+		expect(component.busy()).toBe(false);
+		expect(component.statusMessage()).toBe('');
+	});
+
+	it.each(['operation', 'year'])('requires a fresh preview if the %s changes during sign-in', async (field) => {
+		preview.mockResolvedValueOnce({ previewId: 'prior' });
+		await component.createPreview();
+		component.form.patchValue({ password: 'pass', confirmationPhrase: 'CONFIRM' });
+		const auth = deferred();
+		reauthenticate.mockReturnValueOnce(auth.promise);
+		const request = component.start();
+		expect(reauthenticate).toHaveBeenCalledOnce();
+		if (field === 'year') component.form.controls.programYear.setValue(2025);
+		else {
+			component.form.controls.operation.setValue('yearly-reset');
+			component.onOperationChange();
+		}
+		auth.resolve();
+		await request;
+		expect(start).not.toHaveBeenCalled();
+		expect(component.preview()).toBeUndefined();
+		expect(component.busy()).toBe(false);
+		expect(component.statusMessage()).toBe('');
+	});
+
 	it('marks invalid forms touched instead of starting a privileged operation', async () => {
 		await component.start();
 

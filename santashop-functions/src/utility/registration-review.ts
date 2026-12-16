@@ -1,4 +1,11 @@
 import { createHash, createHmac } from 'node:crypto';
+import {
+	parseCalendarDate, reviewNoteMaxLength, reviewTiers, type ReviewCase, type ReviewMatchTier as ReviewTier,
+	type ReviewQueueStatus as ReviewStatus, type ReviewQueueSummary,
+} from '../models';
+
+export { normalizeReviewNote as normalizeRegistrationReviewNote } from '../models';
+export { reviewNoteMaxLength as REGISTRATION_REVIEW_NOTE_MAX_LENGTH, reviewTiers, type ReviewCase, type ReviewStatus };
 
 type ChildIdentity = {
 	firstName: string;
@@ -31,76 +38,7 @@ export type PreparedRegistration = Pick<
 	zip: string;
 };
 
-export const reviewTiers = [
-	'strict',
-	'balanced',
-	'broader',
-	'partial-roster',
-] as const;
-type ReviewTier = (typeof reviewTiers)[number];
-
-type MatchEvidence = {
-	firstNameMatches: number;
-	exactDateMatches: number;
-	fullNameMatches: number;
-	dobConflicts: number;
-	missingDobComparisons: number;
-	sameAdultName: boolean;
-	reliableContact: boolean;
-	sameZip: boolean;
-	rosterSizes: readonly [number, number];
-};
-
-export type ReviewStatus =
-	'new' | 'pending-shopper-response' | 'hold' | 'resolved';
-
-type ReviewEvent =
-	| { type: 'flagged'; at: string }
-	| {
-			type: 'action-taken';
-			at: string;
-			actorUid: string;
-			action: string;
-			registrationId: string;
-	  }
-	| {
-			type: 'status-changed';
-			at: string;
-			actorUid: string;
-			from: ReviewStatus;
-			to: ReviewStatus;
-	  };
-
-export type ReviewCase = {
-	id: string;
-	season: number;
-	registrations: readonly [string, string];
-	tier: ReviewTier;
-	evidence: MatchEvidence;
-	status: ReviewStatus;
-	lastActionAt: string;
-	history: readonly ReviewEvent[];
-};
-
-export const REGISTRATION_REVIEW_NOTE_MAX_LENGTH = 1000;
-
-export type ReviewNote = {
-	id: string;
-	text: string;
-	actorUid: string;
-	at: string;
-};
-
-export function normalizeRegistrationReviewNote(value: unknown): string | null {
-	if (typeof value !== 'string') return null;
-	const text = value.replace(/\r\n?/gu, '\n').trim();
-	return text.length <= REGISTRATION_REVIEW_NOTE_MAX_LENGTH &&
-		/[\p{L}\p{N}\p{S}]/u.test(text) &&
-		!/(?![\n\t])\p{Cc}/u.test(text)
-		? text
-		: null;
-}
-
+type MatchEvidence = ReviewQueueSummary['evidence'];
 export type ReviewCheckpoint = {
 	// This cursor is a job-source cursor, not a client timestamp.
 	cursor: number;
@@ -175,8 +113,7 @@ function dobKey(value = ''): string {
 	)
 		return '';
 	const key = value.slice(0, 10);
-	const date = new Date(`${key}T00:00:00.000Z`);
-	return date.toISOString().slice(0, 10) === key ? key : '';
+	return parseCalendarDate(key) ? key : '';
 }
 
 function rosterByFirst(
@@ -210,12 +147,9 @@ function intersection(
 	return matches;
 }
 
-function compare(
-	left: PreparedRegistration,
-	right: PreparedRegistration,
-	leftNames: ReadonlyMap<string, PreparedChild[]>,
-	rightNames: ReadonlyMap<string, PreparedChild[]>,
-): MatchEvidence {
+function compare(left: PreparedRegistration, right: PreparedRegistration): MatchEvidence {
+	const leftNames = rosterByFirst(left.children);
+	const rightNames = rosterByFirst(right.children);
 	let firstNameMatches = 0;
 	let exactDateMatches = 0;
 	let fullNameMatches = 0;
@@ -315,13 +249,46 @@ function orderedPair(left: string, right: string): [string, string] {
 	return left.localeCompare(right, 'en') < 0 ? [left, right] : [right, left];
 }
 
-/** Compute a case reference without comparing or exposing roster evidence. */
-export function registrationReviewCaseId(
-	season: number,
-	left: string,
-	right: string,
-): string {
-	return pairId(season, orderedPair(left, right));
+/** One entry per first name and family, including the number of children with that name. */
+export type ReviewRosterIndex = Map<string, Map<PreparedRegistration, number>>;
+
+export function indexReviewRoster(index: ReviewRosterIndex, registration: PreparedRegistration): void {
+	for (const { first } of registration.children) {
+		if (!first) continue;
+		const families = index.get(first) ?? new Map<PreparedRegistration, number>();
+		families.set(registration, (families.get(registration) ?? 0) + 1);
+		index.set(first, families);
+	}
+}
+
+// The smallest qualifying pair has two matching children. Count each child at most once.
+export function reviewCandidates(index: ReviewRosterIndex, changed: PreparedRegistration): PreparedRegistration[] {
+	const overlap = new Map<PreparedRegistration, number>();
+	for (const [first, children] of rosterByFirst(changed.children)) {
+		for (const [other, count] of index.get(first) ?? []) {
+			if (other.id === changed.id || other.accountId === changed.accountId) continue;
+			const matches = Math.min(children.length, count);
+			overlap.set(other, (overlap.get(other) ?? 0) + matches);
+		}
+	}
+	return [...overlap].filter(([, count]) => count >= 2).map(([row]) => row);
+}
+
+export function reviewPair(
+	changed: PreparedRegistration, other: PreparedRegistration, at: string, knownCaseIds?: ReadonlySet<string>,
+): ReviewCase | undefined {
+	const { season } = changed;
+	const registrations = orderedPair(changed.id, other.id);
+	const id = pairId(season, registrations);
+	if (knownCaseIds?.has(id)) return;
+	const [left, right] = registrations[0] === changed.id ? [changed, other] : [other, changed];
+	const evidence = compare(left, right);
+	const tier = selectTier(evidence);
+	if (!tier) return;
+	return {
+		id, season, registrations, tier, evidence,
+		status: 'new', lastActionAt: at, history: [{ type: 'flagged', at }],
+	};
 }
 
 // Only changed records drive matching. Already flagged families stay in the
@@ -340,68 +307,17 @@ export function detectRegistrationReviewPairs({
 	at: string;
 }): ReviewCase[] {
 	if (changedIds.size === 0) return [];
-	const byFirst = new Map<string, PreparedRegistration[]>();
-	const active = population.filter((r) => r.active && r.season === season);
-	const rosters = new Map(
-		active.map((r) => [r.id, rosterByFirst(r.children)]),
-	);
-	for (const registration of active) {
-		for (const first of rosters.get(registration.id)?.keys() ?? []) {
-			const matches = byFirst.get(first) ?? [];
-			matches.push(registration);
-			byFirst.set(first, matches);
-		}
-	}
+	const active = population.filter((row) => row.active && row.season === season);
+	const index: ReviewRosterIndex = new Map();
+	for (const row of active) indexReviewRoster(index, row);
 
 	const cases: ReviewCase[] = [];
 	for (const changed of active) {
 		if (!changedIds.has(changed.id)) continue;
-		const names = rosters.get(changed.id) ?? new Map();
-		const candidates = new Map<PreparedRegistration, number>();
-		for (const [first, leftGroup] of names) {
-			for (const other of byFirst.get(first) ?? []) {
-				if (
-					other.id === changed.id ||
-					other.accountId === changed.accountId ||
-					(changedIds.has(other.id) && other.id < changed.id)
-				)
-					continue;
-				const rightGroup = rosters.get(other.id)?.get(first);
-				if (!rightGroup) continue;
-				candidates.set(
-					other,
-					(candidates.get(other) ?? 0) +
-						Math.min(leftGroup.length, rightGroup.length),
-				);
-			}
-		}
-		for (const [other, possible] of candidates) {
-			if (possible < 2) continue;
-			const registrations = orderedPair(changed.id, other.id);
-			const id = pairId(season, registrations);
-			if (knownCaseIds.has(id)) continue;
-			const [left, right] =
-				registrations[0] === changed.id
-					? [changed, other]
-					: [other, changed];
-			const evidence = compare(
-				left,
-				right,
-				rosters.get(left.id) ?? new Map(),
-				rosters.get(right.id) ?? new Map(),
-			);
-			const tier = selectTier(evidence);
-			if (!tier) continue;
-			cases.push({
-				id,
-				season,
-				registrations,
-				tier,
-				evidence,
-				status: 'new',
-				lastActionAt: at,
-				history: [{ type: 'flagged', at }],
-			});
+		for (const other of reviewCandidates(index, changed)) {
+			if (changedIds.has(other.id) && other.id < changed.id) continue;
+			const review = reviewPair(changed, other, at, knownCaseIds);
+			if (review) cases.push(review);
 		}
 	}
 	return cases.sort(compareReviewPriority);

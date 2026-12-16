@@ -32,6 +32,20 @@ const meta = {
 		await expect(
 			canvas.getByText('Add all children 11 years old or younger'),
 		).toBeVisible();
+		for (const [name, value, error] of [
+			['Email', 'invalid', 'Must be a valid email address'],
+			['Zip Code', '123', 'Enter 5 digit zip code'],
+		]) {
+			const input = canvas.getByRole('textbox', { name });
+			await userEvent.type(input, value);
+			await userEvent.tab();
+			await waitFor(() => expect(input).toHaveAccessibleDescription(error));
+		}
+		const newsletter = canvas.getByRole('checkbox', { name: 'Receive occasional emails about our events and services' });
+		await userEvent.click(newsletter);
+		await waitFor(() => expect(newsletter).toBeChecked());
+		component.reset();
+		await waitFor(() => expect(newsletter).toHaveAttribute('aria-checked', 'false'));
 		await component.addChild(demoChildren[0]);
 		await expect(await canvas.findByText('Ava Rivera')).toBeVisible();
 		await component.removeChild(demoChildren[0].id);

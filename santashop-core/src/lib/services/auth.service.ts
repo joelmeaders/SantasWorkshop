@@ -1,56 +1,38 @@
 import { Injectable, inject } from '@angular/core';
+import type { IdTokenResult, User, UserCredential } from 'firebase/auth';
 import {
-	distinctUntilChanged,
-	filter,
-	catchError,
-	startWith,
-	map,
-	shareReplay,
-	switchMap,
-	tap,
-} from 'rxjs/operators';
-import { defer, of, merge, Observable, Subject } from 'rxjs';
-import { AuthWrapper } from './_auth-wrapper';
+	catchError, defer, distinctUntilChanged, filter, map, merge, Observable, of, shareReplay,
+	startWith, Subject, switchMap, tap,
+} from 'rxjs';
 import {
-	Auth,
-	StaffRole,
-	UserEmailUid,
-	type EmailChangeRequest,
+	canCheckInToken, emailRecoveryMessage, isAdminToken, isOwnerToken, type Auth,
+	type EmailChangeRecoveryDetails, type EmailChangeRequest, type StaffRole, type UserEmailUid,
 } from '@santashop/models';
+import { AuthWrapper } from './_auth-wrapper';
 import { FunctionsWrapper } from './_functions-wrapper';
-import {
-	type IdTokenResult,
-	type User,
-	type UserCredential,
-} from 'firebase/auth';
 
-@Injectable({
-	providedIn: 'root',
-})
+interface PendingChange {
+	uid: string;
+	request: EmailChangeRequest;
+}
+
+@Injectable({ providedIn: 'root' })
 export class AuthService {
 	private readonly authWrapper = inject(AuthWrapper);
 	private readonly functionsWrapper = inject(FunctionsWrapper);
 	private readonly refreshedUser$ = new Subject<User | null>();
-	private pendingEmailChange?: EmailChangeRequest & { uid: string };
+	private pendingEmailChange?: PendingChange;
 	private recoveredEmail?: { uid: string; emailAddress: string };
 
-	public get emailChangeRecovery():
-		{ uid: string; emailAddress: string } | undefined {
-		return this.authWrapper.currentUser()?.uid === this.recoveredEmail?.uid
-			? this.recoveredEmail
-			: undefined;
+	public get emailChangeRecovery(): { uid: string; emailAddress: string } | undefined {
+		return this.authWrapper.currentUser()?.uid === this.recoveredEmail?.uid ? this.recoveredEmail : undefined;
 	}
 
-	/**
-	 * Stream of the current identity, triggered on auth state and refreshes
-	 */
 	public readonly currentUser$: Observable<User | null> = merge(
-		this.authWrapper.authState().pipe(distinctUntilChanged()),
-		this.refreshedUser$,
+		this.authWrapper.authState().pipe(distinctUntilChanged()), this.refreshedUser$,
 	).pipe(
 		tap((user) => {
-			if (user?.uid !== this.recoveredEmail?.uid)
-				this.recoveredEmail = undefined;
+			if (user?.uid !== this.recoveredEmail?.uid) this.recoveredEmail = undefined;
 		}),
 		shareReplay(1),
 	);
@@ -61,254 +43,149 @@ export class AuthService {
 		return user;
 	}
 
-	public readonly getCurrentUserToken = (): Promise<IdTokenResult | null> =>
-		this.authWrapper.getCurrentUserToken();
+	public readonly getCurrentUserToken = (): Promise<IdTokenResult | null> => this.authWrapper.getCurrentUserToken();
 
-	/**
-	 * Stream of user email and uid
-	 */
-	public readonly emailAndUid$: Observable<UserEmailUid | null> =
-		this.currentUser$.pipe(
-			map((user) =>
-				user ? { emailAddress: user.email, uid: user.uid } : null,
-			),
-			distinctUntilChanged(),
-			shareReplay(1),
-		);
-
-	/** No identity is emitted until the SDK has finished initializing. */
-	public readonly uid$: Observable<string | null> = this.currentUser$.pipe(
-		map((user) => user?.uid ?? null),
+	public readonly emailAndUid$: Observable<UserEmailUid | null> = this.currentUser$.pipe(
+		map((user) => user ? { emailAddress: user.email, uid: user.uid } : null),
 		distinctUntilChanged(),
 		shareReplay(1),
 	);
 
-	/** Pending claims clear visible privileges. Guards use claimsResolved$. */
+	/** No identity is emitted until the SDK has finished initializing. */
+	public readonly uid$: Observable<string | null> = this.currentUser$.pipe(
+		map((user) => user?.uid ?? null), distinctUntilChanged(), shareReplay(1),
+	);
+
+	/** Pending claims clear visible privileges. Guards wait for claimsResolved$. */
 	private readonly claimsState$ = this.currentUser$.pipe(
-		switchMap((user) =>
-			user
-				? defer(() => user.getIdTokenResult(false)).pipe(
-						map((token) => ({
-							loading: false,
-							claims: token.claims,
-						})),
-						catchError(() => of({ loading: false, claims: null })),
-						startWith({ loading: true, claims: null }),
-					)
-				: of({ loading: false, claims: null }),
-		),
+		switchMap((user) => {
+			const signedOut = { loading: false, claims: null };
+			if (!user) return of(signedOut);
+			return defer(() => user.getIdTokenResult(false)).pipe(
+				map(({ claims }) => ({ loading: false, claims })),
+				catchError(() => of(signedOut)),
+				startWith({ loading: true, claims: null }),
+			);
+		}),
 		shareReplay(1),
 	);
-	public readonly claimsResolved$ = this.claimsState$.pipe(
-		filter((state) => !state.loading),
-		map((state) => state.claims),
-	);
-	private readonly claims$ = this.claimsState$.pipe(
-		map((state) => state.claims),
-	);
-	public readonly isAdmin$ = this.hasRole('admin');
-	public readonly isOwner$ = this.claims$.pipe(
-		map((claims) => claims?.['owner'] === true),
-	);
+	public readonly claimsResolved$ = this.claimsState$.pipe(filter((state) => !state.loading), map((state) => state.claims));
+	private readonly claims$ = this.claimsState$.pipe(map((state) => state.claims));
 	public readonly roles$: Observable<StaffRole[]> = this.claims$.pipe(
-		map((claims) =>
-			Array.isArray(claims?.['roles'])
-				? (claims['roles'] as StaffRole[])
-				: [],
-		),
+		map((claims) => Array.isArray(claims?.['roles']) ? claims['roles'] as StaffRole[] : []),
 	);
-	public readonly isCheckin$ = this.hasRole('checkin');
-	public readonly isElevated$ = this.claims$.pipe(
-		map(
-			(claims) =>
-				claims?.['owner'] === true ||
-				(Array.isArray(claims?.['roles']) &&
-					(claims['roles'].includes('admin') ||
-						claims['roles'].includes('checkin'))),
-		),
-	);
+	public readonly isOwner$ = this.claims$.pipe(map(isOwnerToken));
+	public readonly isAdmin$ = this.claims$.pipe(map(isAdminToken));
+	public readonly isCheckin$ = this.claims$.pipe(map(canCheckInToken));
+	public readonly isElevated$ = this.isCheckin$;
+
 	public hasRole(role: StaffRole): Observable<boolean> {
-		return this.claims$.pipe(
-			map(
-				(claims) =>
-					claims?.['owner'] === true ||
-					(Array.isArray(claims?.['roles']) &&
-						(claims['roles'].includes('admin') ||
-							claims['roles'].includes(role))),
-			),
-		);
+		return this.claims$.pipe(map((claims) =>
+			isAdminToken(claims) || (Array.isArray(claims?.['roles']) && claims['roles'].includes(role)),
+		));
 	}
 
 	public async reauthenticate(password: string): Promise<void> {
 		const user = this.authWrapper.currentUser();
-		if (!user) {
-			throw new Error('User must be signed in.');
-		}
-
+		if (!user) throw new Error('User must be signed in.');
 		await this.authWrapper.reauthenticateWithPassword(user, password);
-		await user.getIdToken(true);
+		await this.confirmSession(user);
 	}
 
-	/** Requests password recovery without disclosing whether the account exists. */
+	private requireAccount(uid: string, user = this.authWrapper.currentUser()): User {
+		if (user?.uid !== uid) throw new Error('The signed-in account changed. Sign in again.');
+		return user;
+	}
+
+	private async confirmSession(user: User): Promise<void> {
+		await user.getIdToken(true);
+		this.requireAccount(user.uid);
+	}
+
 	public async resetPassword(emailAddress: string): Promise<void> {
 		await this.functionsWrapper.requestPasswordReset(emailAddress);
 	}
 
-	/**
-	 * Change user password. Refreshes the identity, logs in, then changes password.
-	 */
-	public async changePassword(
-		oldPassword: string,
-		newPassword: string,
-	): Promise<void> {
+	private async verifyPassword(password: string): Promise<User> {
 		const user = this.authWrapper.currentUser();
-
 		if (!user) throw new Error('User cannot be null');
-
-		const currentUser = (await this.refreshCurrentUser()) ?? user;
-
-		const auth: Auth = {
-			emailAddress: currentUser.email as string,
-			password: oldPassword,
-		};
-
-		const credential = await this.login(auth);
-		return this.authWrapper.updatePassword(
-			credential.user ?? this.authWrapper.currentUser() ?? currentUser,
-			newPassword,
-		);
+		const current = this.requireAccount(user.uid, await this.refreshCurrentUser());
+		const credential = await this.login({ emailAddress: current.email!, password });
+		this.requireAccount(current.uid);
+		return this.requireAccount(current.uid, credential.user);
 	}
 
-	/**
-	 * Changes the user email address. Refreshes the identity, logs the user
-	 * in, changes the email address, then refreshes the identity again.
-	 */
-	public async changeEmailAddress(
-		password: string,
-		newEmailAddress: string,
-	): Promise<void> {
+	public async changePassword(oldPassword: string, newPassword: string): Promise<void> {
+		const current = await this.verifyPassword(oldPassword);
+		await this.authWrapper.updatePassword(current, newPassword);
+	}
+
+	public async changeEmailAddress(password: string, newEmailAddress: string): Promise<void> {
 		this.recoveredEmail = undefined;
-		const user = this.authWrapper.currentUser();
-
-		if (!user) throw new Error('User cannot be null');
-
-		const currentUser = (await this.refreshCurrentUser()) ?? user;
-
-		const auth: Auth = {
-			emailAddress: currentUser.email as string,
-			password,
-		};
-
-		const credential = await this.login(auth);
-		await credential.user.getIdToken(true);
-		const target = newEmailAddress.trim().toLowerCase();
-		if (
-			this.pendingEmailChange?.uid !== currentUser.uid ||
-			this.pendingEmailChange.emailAddress !== target
-		) {
+		const current = await this.verifyPassword(password);
+		await this.confirmSession(current);
+		const emailAddress = newEmailAddress.trim().toLowerCase();
+		if (this.pendingEmailChange?.uid !== current.uid || this.pendingEmailChange.request.emailAddress !== emailAddress) {
 			this.pendingEmailChange = {
-				uid: currentUser.uid,
-				mutationId: crypto.randomUUID(),
-				emailAddress: target,
-				expectedEmailAddress: currentUser.email!,
+				uid: current.uid,
+				request: { mutationId: crypto.randomUUID(), emailAddress, expectedEmailAddress: current.email! },
 			};
 		}
-		const request: EmailChangeRequest = {
-			mutationId: this.pendingEmailChange.mutationId,
-			emailAddress: target,
-			expectedEmailAddress: this.pendingEmailChange.expectedEmailAddress,
-		};
+		const change = this.pendingEmailChange;
 		try {
-			await this.functionsWrapper.updateEmailAddress(request);
+			await this.functionsWrapper.updateEmailAddress(change.request);
 		} catch (error) {
-			const details = (
-				error as {
-					details?: {
-						reason?: string;
-						mutationId?: string;
-						targetEmailAddress?: string;
-					};
-				}
-			).details;
-			if (
-				details?.reason === 'email-change-incomplete' &&
-				details.targetEmailAddress === target &&
-				details.mutationId
-			) {
-				this.pendingEmailChange.mutationId = details.mutationId;
-			}
-			// Admin email changes can invalidate the token and make reload sign out.
-			let identity: User | null = null;
-			let sessionInvalidated = false;
-			try {
-				identity = await this.refreshCurrentUser();
-			} catch (reloadError) {
-				const code = (reloadError as { code?: string })?.code;
-				if (
-					code !== 'auth/user-token-expired' &&
-					code !== 'auth/invalid-user-token'
-				)
-					throw error;
-				sessionInvalidated = true;
-			}
-			if (identity && identity.uid !== currentUser.uid) throw error;
-			if (identity?.email === target || sessionInvalidated) {
-				let recovered: UserCredential;
-				try {
-					recovered = await this.login({
-						emailAddress: target,
-						password,
-					});
-				} catch {
-					throw error;
-				}
-				if (recovered.user.uid !== currentUser.uid) {
-					await this.authWrapper.signOut();
-					throw new Error(
-						'Email recovery did not match the original account. Sign in again.',
-						{ cause: error },
-					);
-				}
-				if (this.authWrapper.currentUser()?.uid !== currentUser.uid)
-					throw error;
-				this.recoveredEmail = {
-					uid: recovered.user.uid,
-					emailAddress: target,
-				};
-				this.refreshedUser$.next(recovered.user);
-				throw Object.assign(
-					new Error(
-						'Your sign-in email is ' +
-							target +
-							'. Save the same email again to finish updating your records.',
-						{ cause: error },
-					),
-					{ emailChangeRecovery: this.recoveredEmail },
-				);
-			}
+			return this.recoverEmail(change, password, error);
+		}
+		this.requireAccount(change.uid);
+		const signedIn = await this.login({ emailAddress: newEmailAddress, password });
+		this.requireAccount(change.uid, signedIn.user);
+		this.requireAccount(change.uid, await this.refreshCurrentUser());
+		if (this.pendingEmailChange === change) this.pendingEmailChange = undefined;
+	}
+
+	private async recoverEmail(change: PendingChange, password: string, error: unknown): Promise<never> {
+		const { uid, request } = change;
+		const { emailAddress } = request;
+		const details = (error as { details?: Partial<EmailChangeRecoveryDetails> })?.details;
+		if (details?.reason === 'email-change-incomplete' && details.targetEmailAddress === emailAddress && details.mutationId)
+			change.request = { ...request, mutationId: details.mutationId };
+
+		// Admin email changes can invalidate the token and make reload sign out.
+		let retry: boolean;
+		try {
+			const identity = await this.refreshCurrentUser();
+			retry = identity?.uid === uid && identity.email === emailAddress;
+		} catch (reloadError) {
+			const code = (reloadError as { code?: string })?.code;
+			retry = code === 'auth/user-token-expired' || code === 'auth/invalid-user-token';
+		}
+		const active = this.authWrapper.currentUser();
+		if (!retry || (active && active.uid !== uid)) throw error;
+		let recovered: UserCredential;
+		try {
+			recovered = await this.login({ emailAddress, password });
+		} catch {
 			throw error;
 		}
-		await this.login({ emailAddress: newEmailAddress, password });
-		await this.refreshCurrentUser();
-		this.pendingEmailChange = undefined;
-	}
-
-	/**
-	 * Logs the user in via email/password
-	 */
-	public login(auth: Auth): Promise<UserCredential> {
-		return this.authWrapper.signInWithEmailAndPassword(
-			auth.emailAddress,
-			auth.password,
-		);
-	}
-
-	/**
-	 * Logs the user out, then triggers browser reload.
-	 */
-	public async logout(reload = true): Promise<void> {
-		await this.authWrapper.signOut().then(() => {
-			if (reload) document.location.reload();
+		if (recovered.user.uid !== uid) {
+			await this.authWrapper.signOut();
+			throw new Error('Email recovery did not match the original account. Sign in again.', { cause: error });
+		}
+		if (this.authWrapper.currentUser()?.uid !== uid) throw error;
+		this.recoveredEmail = { uid, emailAddress };
+		this.refreshedUser$.next(recovered.user);
+		throw Object.assign(new Error(emailRecoveryMessage(emailAddress), { cause: error }), {
+			emailChangeRecovery: this.recoveredEmail,
 		});
+	}
+
+	public login({ emailAddress, password }: Auth): Promise<UserCredential> {
+		return this.authWrapper.signInWithEmailAndPassword(emailAddress, password);
+	}
+
+	public async logout(reload = true): Promise<void> {
+		await this.authWrapper.signOut();
+		if (reload) document.location.reload();
 	}
 }

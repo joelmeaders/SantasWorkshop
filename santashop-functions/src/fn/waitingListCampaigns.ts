@@ -1,36 +1,21 @@
-import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
+import type { CollectionReference, DocumentSnapshot, Query, Timestamp } from 'firebase-admin/firestore';
 import { getFunctions } from 'firebase-admin/functions';
-import type {
-	Timestamp,
-	CollectionReference,
-	Query,
-} from 'firebase-admin/firestore';
+import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import admin from '../firebase-admin';
 import {
-	COLLECTION_SCHEMA,
-	type PublicParameters,
-	type WaitingListCampaign,
-	type WaitingListCampaignPreview,
-	type WaitingListEmailPreview,
+	COLLECTION_SCHEMA, type PublicParameters, type WaitingListCampaign,
+	type WaitingListCampaignPreview, type WaitingListEmailPreview,
 } from '../models';
+import { getBookingNow } from '../utility/booking-clock';
 import { requireOwner } from '../utility/capabilities';
-import { PROGRAM_YEAR } from '../utility/runtime-config';
 import { FUNCTION_REGION } from '../utility/function-region';
 import { getPublicParameters, getPublicParametersForMutation } from '../utility/public-parameters';
+import { PROGRAM_YEAR } from '../utility/runtime-config';
+import { loadWaitingListEmails, waitingListSendingAllowed, waitingListSendRate } from '../utility/waiting-list-email';
 import { getWaitingListSettings } from '../utility/waiting-list-settings';
-import { waitingListSendingAllowed } from '../utility/waiting-list-email';
-import {
-	loadWaitingListEmails,
-	waitingListSendRate,
-} from '../utility/waiting-list-email';
-import { getBookingNow } from '../utility/booking-clock';
+import { requireObject, requireMutationId } from '../utility/callable-validation';
+import { requireOpenPreRegistration } from './registrationMutationSupport';
 import { hasWaitingListCapacity } from './waitingList';
-import {
-	requireObject,
-	requireOnlyKeys,
-	requireMutationId,
-	requireOpenPreRegistration,
-} from './registrationMutationSupport';
 
 export interface StoredWaitingListCampaign {
 	simulated?: boolean;
@@ -48,62 +33,82 @@ export interface StoredWaitingListCampaign {
 	leaseToken?: string;
 	message?: string;
 }
+
 export interface WaitingListWorkerRequest {
 	campaignId: string;
 	generation: number;
 }
+
 export const campaignCollection = (): CollectionReference =>
 	admin.firestore().collection(COLLECTION_SCHEMA.waitingListCampaigns);
 export const activeWaitingListQuery = (cutoff: Date): Query =>
-	admin
-		.firestore()
-		.collection(COLLECTION_SCHEMA.registrations)
+	admin.firestore().collection(COLLECTION_SCHEMA.registrations)
 		.where('programYear', '==', PROGRAM_YEAR)
 		.where('waitingList.active', '==', true)
 		.where('waitingList.joinedOn', '<=', cutoff)
 		.orderBy('waitingList.joinedOn')
 		.orderBy('__name__');
-export const enqueueWaitingListCampaign = async (
-	campaignId: string,
-	generation: number,
-): Promise<void> => {
+export const campaignDate = (value: Timestamp | Date): Date => value instanceof Date ? value : value.toDate();
+
+export async function enqueueWaitingListCampaign(campaignId: string, generation: number): Promise<void> {
 	await getFunctions(admin.app())
-		.taskQueue<WaitingListWorkerRequest>(
-			`locations/${FUNCTION_REGION}/functions/waitingListEmailWorker`,
-		)
+		.taskQueue<WaitingListWorkerRequest>(`locations/${FUNCTION_REGION}/functions/waitingListEmailWorker`)
 		.enqueue({ campaignId, generation });
-};
-export const campaignDate = (value: Timestamp | Date): Date =>
-	value instanceof Date ? value : value.toDate();
+}
 
-/** A lost enqueue response must not pause a task that already started or a later resume. */
-const pauseQueuedCampaign = async (
-	id: string,
-	generation: number,
-): Promise<void> => {
+const count = async (query: Query): Promise<number> => (await query.count().get()).data().count;
+
+function campaignId(request: CallableRequest<unknown>): string {
+	requireOwner(request);
+	return requireMutationId(requireObject(request.data, ['campaignId'])['campaignId']);
+}
+
+function recordOf(snapshot: DocumentSnapshot): StoredWaitingListCampaign {
+	if (!snapshot.exists) throw new HttpsError('not-found', 'Campaign was not found.');
+	return snapshot.data() as StoredWaitingListCampaign;
+}
+
+async function statusOf(id: string, snapshot?: DocumentSnapshot): Promise<WaitingListCampaign> {
 	const ref = campaignCollection().doc(id);
-	await admin.firestore().runTransaction(async (transaction) => {
-		const snapshot = await transaction.get(ref);
-		const record = snapshot.data() as StoredWaitingListCampaign | undefined;
-		if (record?.generation !== generation || record.status !== 'queued')
-			return;
-		transaction.update(ref, {
-			status: 'paused',
-			message: 'The job could not start. Resume this campaign.',
-			updatedAt: new Date(),
-		});
-	});
-};
+	const record = recordOf(snapshot ?? await ref.get());
+	const deliveries = ref.collection('deliveries');
+	const [accepted, skipped, failed, uncertain] = await Promise.all(
+		['accepted', 'skipped', 'failed', 'uncertain'].map((state) => count(deliveries.where('state', '==', state))),
+	);
+	return {
+		id, accepted, skipped, failed, uncertain,
+		simulated: record.simulated === true,
+		programYear: record.programYear,
+		status: record.status,
+		createdAt: campaignDate(record.createdAt).toISOString(),
+		updatedAt: campaignDate(record.updatedAt).toISOString(),
+		memberCount: record.memberCount,
+		...(record.message ? { message: record.message } : {}),
+	};
+}
 
-const preview = async (
-	readParameters: () => Promise<PublicParameters> = getPublicParameters,
-): Promise<WaitingListCampaignPreview> => {
+async function dispatch(id: string, generation: number): Promise<WaitingListCampaign> {
+	try {
+		await enqueueWaitingListCampaign(id, generation);
+	} catch {
+		// A lost enqueue response must never pause a task that started or a later resume.
+		const ref = campaignCollection().doc(id);
+		await admin.firestore().runTransaction(async (tx) => {
+			const record = (await tx.get(ref)).data() as StoredWaitingListCampaign | undefined;
+			if (record?.generation !== generation || record.status !== 'queued') return;
+			tx.update(ref, {
+				status: 'paused', message: 'The job could not start. Resume this campaign.', updatedAt: new Date(),
+			});
+		});
+	}
+	return statusOf(id);
+}
+
+async function preview(readParameters: () => Promise<PublicParameters>): Promise<WaitingListCampaignPreview> {
 	const blockedReasons: string[] = [];
-	const settings = await getWaitingListSettings();
-	if (!settings.emailSendingEnabled)
+	if (!(await getWaitingListSettings()).emailSendingEnabled)
 		blockedReasons.push('Waiting-list email sending is disabled.');
-	if (!(await waitingListSendingAllowed()))
-		blockedReasons.push('Email delivery is disabled or unavailable.');
+	if (!(await waitingListSendingAllowed())) blockedReasons.push('Email delivery is disabled or unavailable.');
 	try {
 		requireOpenPreRegistration(await readParameters());
 	} catch {
@@ -116,226 +121,88 @@ const preview = async (
 		emails = await loadWaitingListEmails();
 		if (Buffer.byteLength(JSON.stringify(emails), 'utf8') > 700_000) {
 			emails = [];
-			blockedReasons.push(
-				'Waiting-list templates are too large. Use smaller templates.',
-			);
+			blockedReasons.push('Waiting-list templates are too large. Use smaller templates.');
 		}
 	} catch {
-		blockedReasons.push(
-			'Publish English and Spanish waiting-list templates.',
-		);
+		blockedReasons.push('Publish English and Spanish waiting-list templates.');
 	}
-	const memberCount = (
-		await activeWaitingListQuery(new Date()).count().get()
-	).data().count;
+	const memberCount = await count(activeWaitingListQuery(new Date()));
 	if (!memberCount) blockedReasons.push('The waiting list is empty.');
-	return {
-		memberCount,
-		canSend: blockedReasons.length === 0,
-		blockedReasons,
-		emails,
-	};
-};
+	return { memberCount, canSend: blockedReasons.length === 0, blockedReasons, emails };
+}
 
-export const previewWaitingListCampaign = async (
-	request: CallableRequest<unknown>,
-): Promise<WaitingListCampaignPreview> => {
+export async function previewWaitingListCampaign(request: CallableRequest<unknown>): Promise<WaitingListCampaignPreview> {
 	requireOwner(request);
-	requireOnlyKeys(requireObject(request.data), []);
-	return preview();
-};
+	requireObject(request.data, []);
+	return preview(getPublicParameters);
+}
 
-export const startWaitingListCampaign = async (
-	request: CallableRequest<unknown>,
-): Promise<WaitingListCampaign> => {
+function requireReviewedEmails(emails: WaitingListEmailPreview[], value: unknown): void {
+	const revisions = requireObject(value, ['en', 'es']);
+	for (const { language, revisionId, templateKey } of emails) {
+		const expected = requireObject(revisions[language], ['templateKey', 'revisionId']);
+		if (expected['revisionId'] !== revisionId || expected['templateKey'] !== templateKey)
+			throw new HttpsError('aborted', 'Templates changed. Preview the campaign again.');
+	}
+}
+
+export async function startWaitingListCampaign(request: CallableRequest<unknown>): Promise<WaitingListCampaign> {
 	const actor = requireOwner(request);
-	const data = requireObject(request.data);
-	requireOnlyKeys(data, ['mutationId', 'revisions']);
+	const data = requireObject(request.data, ['mutationId', 'revisions']);
 	const id = requireMutationId(data['mutationId']);
 	const ref = campaignCollection().doc(id);
 	const existing = await ref.get();
-	if (existing.exists)
-		return getWaitingListCampaign({ ...request, data: { campaignId: id } });
+	if (existing.exists) return statusOf(id, existing);
+
 	const candidate = await preview(getPublicParametersForMutation);
-	if (!candidate.canSend)
-		throw new HttpsError(
-			'failed-precondition',
-			candidate.blockedReasons.join(' '),
-		);
-	const revisions = requireObject(data['revisions']);
-	requireOnlyKeys(revisions, ['en', 'es']);
-	if (
-		candidate.emails.some((email) => {
-			const expected = requireObject(revisions[email.language]);
-			requireOnlyKeys(expected, ['templateKey', 'revisionId']);
-			return (
-				expected['revisionId'] !== email.revisionId ||
-				expected['templateKey'] !== email.templateKey
-			);
-		})
-	)
-		throw new HttpsError(
-			'aborted',
-			'Templates changed. Preview the campaign again.',
-		);
-	// Never use production SES from normal emulator tests.
-	const sendRate =
-		process.env['FUNCTIONS_EMULATOR'] === 'true'
-			? 1
-			: await waitingListSendRate();
+	if (!candidate.canSend) throw new HttpsError('failed-precondition', candidate.blockedReasons.join(' '));
+	requireReviewedEmails(candidate.emails, data['revisions']);
+	const simulated = process.env['FUNCTIONS_EMULATOR'] === 'true';
+	const sendRate = simulated ? 1 : await waitingListSendRate();
 	const now = new Date();
-	const memberCount = (await activeWaitingListQuery(now).count().get()).data()
-		.count;
+	const memberCount = await count(activeWaitingListQuery(now));
 	const lock = campaignCollection().doc('_lock');
-	const created = await admin
-		.firestore()
-		.runTransaction(async (transaction) => {
-			const [snapshot, lockSnapshot] = await Promise.all([
-				transaction.get(ref),
-				transaction.get(lock),
-			]);
-			if (snapshot.exists) return false;
-			if (lockSnapshot.data()?.['campaignId'])
-				throw new HttpsError(
-					'failed-precondition',
-					'Finish or resume the current waiting-list campaign first.',
-				);
-			transaction.create(ref, {
-				programYear: PROGRAM_YEAR,
-				actorUid: actor.uid,
-				simulated: process.env['FUNCTIONS_EMULATOR'] === 'true',
-				status: 'queued',
-				createdAt: now,
-				updatedAt: now,
-				memberCount,
-				emails: candidate.emails,
-				sendRate,
-				generation: 1,
-			} satisfies StoredWaitingListCampaign);
-			transaction.set(lock, { campaignId: id });
-			return true;
-		});
-	try {
-		if (created) await enqueueWaitingListCampaign(id, 1);
-	} catch {
-		await pauseQueuedCampaign(id, 1);
-	}
-	return getWaitingListCampaign({ ...request, data: { campaignId: id } });
-};
+	const created = await admin.firestore().runTransaction(async (tx) => {
+		const [snapshot, currentLock] = await Promise.all([tx.get(ref), tx.get(lock)]);
+		if (snapshot.exists) return false;
+		if (currentLock.data()?.['campaignId'])
+			throw new HttpsError('failed-precondition', 'Finish or resume the current waiting-list campaign first.');
+		tx.create(ref, {
+			programYear: PROGRAM_YEAR, actorUid: actor.uid, simulated, status: 'queued',
+			createdAt: now, updatedAt: now, memberCount, emails: candidate.emails, sendRate, generation: 1,
+		} satisfies StoredWaitingListCampaign);
+		tx.set(lock, { campaignId: id });
+		return true;
+	});
+	return created ? dispatch(id, 1) : statusOf(id);
+}
 
-export const getWaitingListCampaign = async (
-	request: CallableRequest<unknown>,
-): Promise<WaitingListCampaign> => {
+export async function getWaitingListCampaign(request: CallableRequest<unknown>): Promise<WaitingListCampaign> {
+	return statusOf(campaignId(request));
+}
+
+export async function listWaitingListCampaigns(request: CallableRequest<unknown>): Promise<WaitingListCampaign[]> {
 	requireOwner(request);
-	const data = requireObject(request.data);
-	requireOnlyKeys(data, ['campaignId']);
-	const id = requireMutationId(data['campaignId']);
+	requireObject(request.data, []);
+	const snapshot = await campaignCollection().where('programYear', '==', PROGRAM_YEAR)
+		.orderBy('createdAt', 'desc').limit(10).get();
+	return Promise.all(snapshot.docs.map((doc) => statusOf(requireMutationId(doc.id), doc)));
+}
+
+export async function resumeWaitingListCampaign(request: CallableRequest<unknown>): Promise<WaitingListCampaign> {
+	const id = campaignId(request);
+	if (!(await getWaitingListSettings()).emailSendingEnabled || !(await waitingListSendingAllowed()))
+		throw new HttpsError('failed-precondition', 'Enable waiting-list email delivery before resuming.');
 	const ref = campaignCollection().doc(id);
-	const snapshot = await ref.get();
-	if (!snapshot.exists)
-		throw new HttpsError('not-found', 'Campaign was not found.');
-	const record = snapshot.data() as StoredWaitingListCampaign;
-	const states = ['accepted', 'skipped', 'failed', 'uncertain'] as const;
-	const counts = await Promise.all(
-		states.map(
-			async (state) =>
-				(
-					await ref
-						.collection('deliveries')
-						.where('state', '==', state)
-						.count()
-						.get()
-				).data().count,
-		),
-	);
-	return {
-		id,
-		simulated: record.simulated === true,
-		programYear: record.programYear,
-		status: record.status,
-		createdAt: campaignDate(record.createdAt).toISOString(),
-		updatedAt: campaignDate(record.updatedAt).toISOString(),
-		memberCount: record.memberCount,
-		accepted: counts[0],
-		skipped: counts[1],
-		failed: counts[2],
-		uncertain: counts[3],
-		...(record.message ? { message: record.message } : {}),
-	};
-};
-
-export const listWaitingListCampaigns = async (
-	request: CallableRequest<unknown>,
-): Promise<WaitingListCampaign[]> => {
-	requireOwner(request);
-	requireOnlyKeys(requireObject(request.data), []);
-	const snapshot = await campaignCollection()
-		.where('programYear', '==', PROGRAM_YEAR)
-		.orderBy('createdAt', 'desc')
-		.limit(10)
-		.get();
-	return Promise.all(
-		snapshot.docs.map((doc) =>
-			getWaitingListCampaign({
-				...request,
-				data: { campaignId: doc.id },
-			}),
-		),
-	);
-};
-
-export const resumeWaitingListCampaign = async (
-	request: CallableRequest<unknown>,
-): Promise<WaitingListCampaign> => {
-	requireOwner(request);
-	const data = requireObject(request.data);
-	requireOnlyKeys(data, ['campaignId']);
-	const id = requireMutationId(data['campaignId']);
-	if (
-		!(await getWaitingListSettings()).emailSendingEnabled ||
-		!(await waitingListSendingAllowed())
-	)
-		throw new HttpsError(
-			'failed-precondition',
-			'Enable waiting-list email delivery before resuming.',
-		);
-	const ref = campaignCollection().doc(id);
-	const generation = await admin
-		.firestore()
-		.runTransaction(async (transaction) => {
-			const snapshot = await transaction.get(ref);
-			if (!snapshot.exists)
-				throw new HttpsError('not-found', 'Campaign was not found.');
-			const record = snapshot.data() as StoredWaitingListCampaign;
-			if (
-				record.programYear !== PROGRAM_YEAR ||
-				record.status === 'completed'
-			)
-				throw new HttpsError(
-					'failed-precondition',
-					'This campaign cannot be resumed.',
-				);
-			if (
-				record.leaseUntil &&
-				campaignDate(record.leaseUntil).valueOf() > Date.now()
-			)
-				throw new HttpsError(
-					'failed-precondition',
-					'The campaign is still running.',
-				);
-			transaction.update(ref, {
-				status: 'queued',
-				generation: record.generation + 1,
-				leaseToken: '',
-				updatedAt: new Date(),
-				message: '',
-			});
-			return record.generation + 1;
-		});
-	try {
-		await enqueueWaitingListCampaign(id, generation);
-	} catch {
-		await pauseQueuedCampaign(id, generation);
-	}
-	return getWaitingListCampaign(request);
-};
+	const generation = await admin.firestore().runTransaction(async (tx) => {
+		const record = recordOf(await tx.get(ref));
+		if (record.programYear !== PROGRAM_YEAR || record.status === 'completed')
+			throw new HttpsError('failed-precondition', 'This campaign cannot be resumed.');
+		if (record.leaseUntil && campaignDate(record.leaseUntil).valueOf() > Date.now())
+			throw new HttpsError('failed-precondition', 'The campaign is still running.');
+		const next = record.generation + 1;
+		tx.update(ref, { status: 'queued', generation: next, leaseToken: '', updatedAt: new Date(), message: '' });
+		return next;
+	});
+	return dispatch(id, generation);
+}

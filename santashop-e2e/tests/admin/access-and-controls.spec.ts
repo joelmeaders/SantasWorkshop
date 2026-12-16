@@ -147,7 +147,6 @@ test.describe('staff identity, authorization, and runtime controls', () => {
 		const searches = [
 			{
 				button: 'Name & Zip Code',
-				host: 'admin-by-name',
 				fields: [
 					['Last name', 'Operator'],
 					['Zip code', '80202'],
@@ -155,12 +154,10 @@ test.describe('staff identity, authorization, and runtime controls', () => {
 			},
 			{
 				button: 'Email Address',
-				host: 'admin-by-email',
 				fields: [['Email', 'checkin-lookup-registration-e2e@test.com']],
 			},
 			{
 				button: 'Registration Code',
-				host: 'admin-by-code',
 				fields: [['Code', 'LOOKUP01']],
 			},
 		] as const;
@@ -169,7 +166,7 @@ test.describe('staff identity, authorization, and runtime controls', () => {
 			await page
 				.getByRole('button', { name: search.button, exact: true })
 				.click();
-			const form = page.locator(search.host);
+			const form = page.getByRole('form', { name: search.button, exact: true });
 			const field = (name: string): Locator =>
 				form.getByRole('textbox', { name, exact: true, disabled: false });
 			for (const [label, value] of search.fields) await field(label).fill(value);

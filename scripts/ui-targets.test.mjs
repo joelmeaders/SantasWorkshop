@@ -260,3 +260,42 @@ test('CLI deployment recovery retains all validations and includes rules/indexes
 		},
 	);
 });
+
+test('combining changes can never drop a required check or deployment target', () => {
+	const paths = [
+		'santashop-core/src/index.ts', 'santashop-admin/src/admin.page.stories.ts',
+		'santashop-functions/src/index.ts', 'santashop-app/src/index.html',
+		'vitest.admin.config.mjs', '.github/workflows/release-gate.yml',
+		'santashop-e2e/tests/admin/smoke.spec.ts', 'storage.rules', 'CHANGELOG.md',
+	];
+	fc.assert(fc.property(fc.array(fc.constantFrom(...paths)), (changes) => {
+		const result = selectChanges(changes);
+		assert.deepEqual(result, selectChanges([...changes].reverse()));
+		for (const path of changes) {
+			const required = selectChanges([path]);
+			for (const key of ['shared', 'functions', 'tooling']) {
+				if (required[key]) assert.ok(result[key], path + ' requires ' + key);
+			}
+			for (const key of ['ui', 'e2e', 'storybook', 'deploy']) {
+				for (const name of required[key]) assert.ok(result[key].includes(name), path + ' requires ' + name);
+			}
+		}
+	}), { seed: 20261214, examples: [[[paths[0], paths[4]]]] });
+});
+
+test('shared load settings also build the Functions isolation probe', () => {
+	assert.deepEqual(selectChanges(['scripts/load/network.json']), {
+		...empty, functions: true, tooling: true, e2e: ['app', 'admin'], deploy: ['functions'],
+	});
+});
+
+test('the hosting verifier selects its contract tests and both UI checks', () => {
+	const both = ['app', 'admin'];
+	assert.deepEqual(selectChanges(['scripts/verify-hosting-cache.mjs']), {
+		...empty, ui: both, storybook: both, e2e: both, tooling: true,
+	});
+});
+
+test('the Git helper used by CI and load tooling does not publish a site', () => {
+	assert.deepEqual(selectChanges(['scripts/git.mjs']), { ...empty, tooling: true });
+});

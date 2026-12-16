@@ -66,6 +66,7 @@ describe('owner waiting list controls', () => {
 	});
 	it.each([
 		['*', 'invalid-argument'],
+		[' * ', 'invalid-argument'],
 		['stale', 'aborted'],
 	])('rejects version %s without publishing', async (etag, code) => {
 		await expect(publish(etag)).rejects.toMatchObject({ code });

@@ -107,6 +107,24 @@ describe('SignUpPage', () => {
 		);
 	});
 
+	it('requires confirmation of the address that will be submitted, even during rapid retries', async () => {
+		const email = component.form.controls.emailAddress;
+		email.setValue('first@example.test');
+		alerts.create.mockResolvedValue({
+			present: vi.fn(),
+			onDidDismiss: async () => {
+				email.setValue('corrected@example.test');
+				return { role: 'confirm' };
+			},
+		});
+		await Promise.all([component.onCreateAccount(), component.onCreateAccount()]);
+		expect(onboard).not.toHaveBeenCalled();
+		expect(alerts.create).toHaveBeenCalledOnce();
+		await component.onCreateAccount();
+		expect(alerts.create).toHaveBeenLastCalledWith(expect.objectContaining({ subHeader: email.value }));
+		expect(onboard).toHaveBeenCalledOnce();
+	});
+
 	it('only onboards and records confirmation for a supplied email and explicit confirmation', async () => {
 		const analytics = TestBed.inject(AnalyticsWrapper);
 		const event = vi.spyOn(analytics, 'logEvent');
@@ -182,9 +200,9 @@ describe('SignUpPage', () => {
 		const log = vi.spyOn(TestBed.inject(AnalyticsWrapper), 'logEvent');
 		const present = vi.fn();
 		modals.create.mockResolvedValue({ present } as never);
-		await component.showPrivacyPolicyModal();
+		await component.showLegalDocument('privacy');
 		expect(present).toHaveBeenCalledOnce();
-		await component.showTermsConditionsModal();
+		await component.showLegalDocument('terms');
 		expect(present).toHaveBeenCalledTimes(2);
 		expect(log).toHaveBeenCalledWith('viewed_privacypolicy');
 		expect(log).toHaveBeenCalledWith('viewed_termsofservice');

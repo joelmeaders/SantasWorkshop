@@ -1,34 +1,12 @@
-/* eslint-disable @typescript-eslint/no-unused-vars */
 import { Injectable, inject } from '@angular/core';
-import {
-	ActivatedRouteSnapshot,
-	CanActivate,
-	CanActivateChild,
-	RouterStateSnapshot,
-} from '@angular/router';
-import { Observable, of, switchMap } from 'rxjs';
+import type { CanActivate, CanActivateChild } from '@angular/router';
+import { map, type Observable } from 'rxjs';
 import { CheckinService } from '../services/checkin.service';
 
-@Injectable({
-	providedIn: 'root',
-})
+@Injectable({ providedIn: 'root' })
 export class CheckedInGuard implements CanActivate, CanActivateChild {
-	private readonly checkinService = inject(CheckinService);
-
-	public canActivate(
-		_route: ActivatedRouteSnapshot,
-		_state: RouterStateSnapshot,
-	): Observable<boolean> {
-		return this.checkinService.hasCheckIn$.pipe(
-			switchMap((hasCheckIn) => (hasCheckIn ? of(false) : of(true))),
-		);
-	}
-	public canActivateChild(
-		_childRoute: ActivatedRouteSnapshot,
-		_state: RouterStateSnapshot,
-	): Observable<boolean> {
-		return this.checkinService.hasCheckIn$.pipe(
-			switchMap((hasCheckIn) => (hasCheckIn ? of(false) : of(true))),
-		);
-	}
+	private readonly allowed = inject(CheckinService).hasCheckIn$.pipe(map((checked) => !checked));
+	public readonly canActivate: (...args: Parameters<CanActivate['canActivate']>) => Observable<boolean> =
+		() => this.allowed;
+	public readonly canActivateChild = this.canActivate;
 }

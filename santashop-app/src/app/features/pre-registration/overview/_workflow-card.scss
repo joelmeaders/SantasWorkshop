@@ -1,0 +1,22 @@
+.workflow-card {
+	margin: 0 0 1.25rem;
+}
+
+.card-guidance {
+	color: var(--santa-muted);
+	margin-top: 0;
+}
+
+.card-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.65rem;
+	justify-content: flex-end;
+	margin-top: 1.25rem;
+}
+
+@media (max-width: 480px) {
+	.card-actions ion-button {
+		flex: 1 1 auto;
+	}
+}

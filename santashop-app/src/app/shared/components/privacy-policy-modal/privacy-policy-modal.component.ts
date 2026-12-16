@@ -1,42 +1,13 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
-import {
-	ModalController,
-	IonContent,
-	IonHeader,
-	IonToolbar,
-	IonTitle,
-	IonButtons,
-	IonButton,
-	IonIcon,
-} from '@ionic/angular/standalone';
-import { TranslateModule } from '@ngx-translate/core';
-import { addIcons } from 'ionicons';
-import { closeCircle } from 'ionicons/icons';
+import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { LegalModal, legalModalImports } from '../legal-modal';
 
 @Component({
 	selector: 'app-privacy-policy-modal',
-	templateUrl: './privacy-policy-modal.component.html',
-	styleUrls: ['./privacy-policy-modal.component.scss'],
+	templateUrl: '../legal-modal.html',
+	styleUrl: '../legal-modal.scss',
 	changeDetection: ChangeDetectionStrategy.OnPush,
-	imports: [
-		IonHeader,
-		IonToolbar,
-		IonTitle,
-		IonButtons,
-		IonButton,
-		IonIcon,
-		IonContent,
-		TranslateModule,
-	],
+	imports: legalModalImports,
 })
-export class PrivacyPolicyModalComponent {
-	private readonly modalController = inject(ModalController);
-
-	constructor() {
-		addIcons({ closeCircle });
-	}
-
-	public onDismiss(): void {
-		this.modalController.dismiss();
-	}
+export class PrivacyPolicyModalComponent extends LegalModal {
+	protected readonly privacy = true;
 }

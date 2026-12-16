@@ -37,6 +37,7 @@ import {
 	ErrorHandlerService,
 	FunctionsWrapper,
 	PROGRAM_YEAR,
+	newAuthForm,
 } from '@santashop/core/customer';
 import { FireRepoLite } from '@santashop/core';
 import type {
@@ -59,7 +60,6 @@ import { CustomerLanguageService } from '../../santashop-app/src/app/core/servic
 import { PreRegistrationService } from '../../santashop-app/src/app/core/services/pre-registration.service';
 import { ProfilePageService } from '../../santashop-app/src/app/features/pre-registration/profile/profile.page.service';
 import {
-	changeEmailForm,
 	changePasswordForm,
 } from '../../santashop-app/src/app/features/pre-registration/profile/profile.form';
 import { newChangeInfoForm } from '../../santashop-app/src/app/features/pre-registration/profile/change-info/change-info.form';
@@ -616,6 +616,7 @@ function createProfilePageService(
 	controls: CustomerStoryControls,
 ): Pick<
 	ProfilePageService,
+	| 'saving'
 	| 'profileForm'
 	| 'changeEmailForm'
 	| 'recoveringEmail'
@@ -628,8 +629,9 @@ function createProfilePageService(
 	const profileForm = newChangeInfoForm();
 	profileForm.patchValue(controls.userProfile$.value);
 	return {
+		saving: signal(false),
 		profileForm,
-		changeEmailForm: changeEmailForm(),
+		changeEmailForm: newAuthForm(),
 		recoveringEmail: signal(false),
 		changePasswordForm: changePasswordForm(),
 		userProfile$: controls.userProfile$.asObservable(),

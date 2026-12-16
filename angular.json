@@ -259,6 +259,11 @@
 								"output": "./assets"
 							},
 							{
+								"glob": "referring-agencies.json",
+								"input": "santashop-core/src/assets",
+								"output": "./assets"
+							},
+							{
 								"glob": "robots.txt",
 								"input": "santashop-app/src",
 								"output": "./"

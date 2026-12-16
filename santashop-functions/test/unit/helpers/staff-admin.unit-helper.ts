@@ -108,23 +108,8 @@ export const createStaffAdminMock = (): StaffAdminMock => {
 
 export const loadStaffAdminHandlers = async (
 	adminMock: StaffAdminMock,
-): Promise<{
-	callableCreateStaffUser: typeof import('../../../src/fn/callableCreateStaffUser').default;
-	callableUpdateStaffUser: typeof import('../../../src/fn/callableUpdateStaffUser').default;
-	callableDeleteStaffUser: typeof import('../../../src/fn/callableDeleteStaffUser').default;
-}> => {
+): Promise<typeof import('../../../src/fn/staffAccounts')> => {
 	vi.resetModules();
 	vi.doMock('firebase-admin', () => adminMock.module);
-
-	const [createModule, updateModule, deleteModule] = await Promise.all([
-		import('../../../src/fn/callableCreateStaffUser'),
-		import('../../../src/fn/callableUpdateStaffUser'),
-		import('../../../src/fn/callableDeleteStaffUser'),
-	]);
-
-	return {
-		callableCreateStaffUser: createModule.default,
-		callableUpdateStaffUser: updateModule.default,
-		callableDeleteStaffUser: deleteModule.default,
-	};
+	return import('../../../src/fn/staffAccounts');
 };

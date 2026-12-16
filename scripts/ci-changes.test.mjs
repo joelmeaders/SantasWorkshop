@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
+import { runGit } from './git.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -8,8 +8,7 @@ import { changesBetween } from './ci-changes.mjs';
 
 test('PR merge-base excludes unrelated master changes and renames include old consumers', () => {
 	const directory = mkdtempSync(join(tmpdir(), 'santashop-ci-diff-'));
-	const git = (args) =>
-		execFileSync('git', args, { cwd: directory, encoding: 'utf8' });
+	const git = (args) => runGit(['-C', directory, ...args]);
 	const commit = (name) => {
 		git(['add', '.']);
 		git([

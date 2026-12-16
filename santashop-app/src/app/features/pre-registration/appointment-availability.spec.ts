@@ -87,6 +87,8 @@ describe('appointment availability before and after booking', () => {
 		const check = fc.asyncProperty(
 			fc.array(input, { maxLength: 12 }),
 			async (entries) => {
+				selected.mockClear();
+				modalController.dismiss.mockClear();
 				const values = entries.map(([offset, ...rest], i) =>
 					slot(String(i), now + offset, ...rest),
 				);
@@ -104,7 +106,7 @@ describe('appointment availability before and after booking', () => {
 					expect(list.map((s) => s.id)).toEqual(ids);
 				expect(change.hasAlternatives()).toBe(ids.length > 0);
 				for (const value of values) {
-					if (!value.enabled || value.dateTime.valueOf() <= now) {
+					if (!ids.includes(String(value.id))) {
 						schedule.select(value);
 						await change.selectSlot(value);
 					}
@@ -143,22 +145,14 @@ describe('appointment availability before and after booking', () => {
 				),
 			);
 			setSlots(values);
-			const days = schedule.availableSlotDays();
-			expect(days.map((d) => d.key)).toEqual(
-				groups.map((_, i) => '2026-12-' + (12 + i)),
-			);
-			expect(change.availableDays()).toEqual(
-				groups.map((_, i) => Date.UTC(2026, 11, 12 + i, 12)),
-			);
-			const expected = groups.map((list, i) =>
-				list.map((h) => i + '-' + h),
-			);
-			expect(days.map((d) => d.slots.map((s) => s.id))).toEqual(expected);
-			expect(
-				change
-					.availableDays()
-					.map((d) => change.availableSlotsByDay(d).map((s) => s.id)),
-			).toEqual(expected);
+			const dates = groups.map((_, i) => '2026-12-' + (12 + i));
+			const denver = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Denver' });
+			const expected = groups.map((list, i) => list.map((h) => i + '-' + h));
+			for (const days of [schedule.availableSlotDays(), change.availableDays()]) {
+				expect(days.map((d) => d.dateKey)).toEqual(dates);
+				expect(days.map((d) => denver.format(d.dateTime))).toEqual(dates);
+				expect(days.map((d) => d.slots.map((s) => s.id))).toEqual(expected);
+			}
 		});
 		fc.assert(check, {
 			seed: 20261213,
@@ -213,9 +207,29 @@ describe('appointment availability before and after booking', () => {
 		slots.next([current]);
 
 		expect(change.availableDays()).toHaveLength(1);
-		expect(change.availableSlotsByDay(change.availableDays()[0])).toEqual([
-			available,
-		]);
+		expect(change.availableDays()[0].slots).toEqual([available]);
+	});
+	it('rechecks a stale click against the latest offers and the booked appointment', async () => {
+		setSlots([current, available]);
+		await change.selectSlot(current);
+		for (const latest of [
+			[],
+			[{ ...available, slotsReserved: available.maxSlots }],
+			[{ ...available, dateTime: new Date(available.dateTime.valueOf() + 60_000) }],
+		]) {
+			setSlots(latest);
+			schedule.select(available);
+			await change.selectSlot(available);
+		}
+		expect(selected).not.toHaveBeenCalled();
+		expect(modalController.dismiss).not.toHaveBeenCalled();
+		setSlots([available]);
+		card.setInput('busy', true);
+		schedule.select(available);
+		card.setInput('busy', false);
+		card.setInput('canChooseDateTime', false);
+		schedule.select(available);
+		expect(selected).not.toHaveBeenCalled();
 	});
 	it('distinguishes cancellation from an explicit change', async () => {
 		card.setInput('dateTimeSlot', current);
@@ -229,12 +243,8 @@ describe('appointment availability before and after booking', () => {
 		schedule.select(available);
 		expect(selected).toHaveBeenCalledExactlyOnceWith(available);
 		expect(schedule.expanded()).toBe(false);
-		expect(change.spotsRemaining({ ...available, slotsReserved: 2 })).toBe(
-			'1 spot',
-		);
-		expect(change.spotsRemaining({ ...available, enabled: false })).toBe(
-			'Unavailable',
-		);
+		await change.selectSlot({ ...available, enabled: false });
+		expect(modalController.dismiss).not.toHaveBeenCalled();
 		expect(change.isCurrentSlot(current)).toBe(true);
 		expect(change.isCurrentSlot(available)).toBe(false);
 		await change.cancel();

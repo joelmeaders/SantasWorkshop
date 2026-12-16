@@ -1,4 +1,4 @@
-import { AgeGroup, CheckInStats, Registration, ToyType } from '../models';
+import { AgeGroup, type CheckInStats, type Registration, ToyType } from '../models';
 
 const hasValue = (value: unknown): boolean => {
 	return value !== undefined && value !== null && value !== '';
@@ -31,7 +31,7 @@ export const isPartialRegistrationComplete = (
 };
 
 export const calculateRegistrationStats = (
-	registration: Registration,
+	registration: Pick<Registration, 'children' | 'qrcode' | 'zipCode'>,
 	isEdit: boolean,
 ): CheckInStats => {
 	const children = registration.children ?? [];

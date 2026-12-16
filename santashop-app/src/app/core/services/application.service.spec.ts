@@ -117,6 +117,18 @@ describe('ApplicationService', () => {
 		expect(activeModal).toBeUndefined();
 	});
 
+	it('removes a cleared closure notice under an unrelated dialog without dismissing that dialog', async () => {
+		const dismissNotice = vi.fn();
+		const dismissOther = vi.fn();
+		modalController.getTop.mockResolvedValueOnce(undefined);
+		modalController.create.mockResolvedValueOnce({ present: vi.fn(), dismiss: dismissNotice });
+		await service.openModal('weather');
+		modalController.getTop.mockResolvedValue({ component: { name: 'OtherModal' }, dismiss: dismissOther });
+		await service.openModal();
+		expect(dismissOther).not.toHaveBeenCalled();
+		expect(dismissNotice).toHaveBeenCalledOnce();
+	});
+
 	it('does not dismiss a non-notice modal and tears down subscriptions', async (): Promise<void> => {
 		const dismiss = vi.fn().mockResolvedValue(undefined);
 		modalController.getTop.mockResolvedValue({ component: { name: 'OtherModal' }, dismiss });

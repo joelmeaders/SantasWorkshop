@@ -1,57 +1,27 @@
-import { AdminReadRepository } from '../../../shared/services/admin-read-repository.service';
 import { Injectable, inject } from '@angular/core';
-import { orderBy, QueryConstraint } from 'firebase/firestore/lite';
+import { orderBy } from 'firebase/firestore/lite';
 import { FunctionsWrapper } from '@santashop/core/admin/firestore';
 import {
-	COLLECTION_SCHEMA,
-	CreateStaffUser,
-	DeleteStaffUser,
-	StaffAccount,
-	UpdateStaffUser,
+	COLLECTION_SCHEMA, type CreateStaffUser, type DeleteStaffUser, type StaffAccount, type UpdateStaffUser,
 } from '@santashop/models';
-import {
-	BehaviorSubject,
-	catchError,
-	filter,
-	map,
-	of,
-	shareReplay,
-	startWith,
-	switchMap,
-} from 'rxjs';
+import { BehaviorSubject, filter, map, shareReplay } from 'rxjs';
+import { readOn } from '../../../shared/helpers/refreshable-read';
+import { AdminReadRepository } from '../../../shared/services/admin-read-repository.service';
 
 @Injectable({ providedIn: 'root' })
 export class StaffService {
-	private readonly repoService = inject(AdminReadRepository);
 	private readonly functions = inject(FunctionsWrapper);
-
-	private readonly staffCollection =
-		this.repoService.collection<StaffAccount>(COLLECTION_SCHEMA.staff);
-
+	private readonly staff = inject(AdminReadRepository).collection<StaffAccount>(COLLECTION_SCHEMA.staff);
 	private readonly refreshTrigger = new BehaviorSubject<void>(undefined);
-	public readonly state$ = this.refreshTrigger.pipe(
-		switchMap(() =>
-			this.staffCollection
-				.readMany(
-					[orderBy('displayName', 'asc')] as QueryConstraint[],
-					'uid',
-				)
-				.pipe(
-					map((accounts) => ({ status: 'ready' as const, accounts })),
-					startWith({
-						status: 'loading' as const,
-						accounts: [] as StaffAccount[],
-					}),
-					catchError(() =>
-						of({
-							status: 'error' as const,
-							accounts: [] as StaffAccount[],
-						}),
-					),
-				),
-		),
+
+	public readonly state$ = readOn(this.refreshTrigger, () =>
+		this.staff.readMany([orderBy('displayName', 'asc')], 'uid'),
+	).pipe(
+		map(({ status, data }) => ({ status, accounts: data ?? [] })),
 		shareReplay({ bufferSize: 1, refCount: true }),
 	);
+
+	// Keep the last good roster visible during a refresh or a failed read.
 	public readonly staffAccounts$ = this.state$.pipe(
 		filter((state) => state.status === 'ready'),
 		map((state) => state.accounts),
@@ -61,26 +31,21 @@ export class StaffService {
 		this.refreshTrigger.next();
 	}
 
-	public async createStaffUser(data: CreateStaffUser): Promise<string> {
-		const result = await this.functions.callableWrapper<
-			CreateStaffUser,
-			string
-		>('callableCreateStaffUser')(data);
+	private async change<Input, Output>(name: string, input: Input): Promise<Output> {
+		const result = await this.functions.callableWrapper<Input, Output>(name)(input);
 		this.refresh();
 		return result.data;
 	}
 
-	public async updateStaffUser(data: UpdateStaffUser): Promise<void> {
-		await this.functions.callableWrapper<UpdateStaffUser, void>(
-			'callableUpdateStaffUser',
-		)(data);
-		this.refresh();
+	public createStaffUser(data: CreateStaffUser): Promise<string> {
+		return this.change<CreateStaffUser, string>('callableCreateStaffUser', data);
 	}
 
-	public async deleteStaffUser(uid: string): Promise<void> {
-		await this.functions.callableWrapper<DeleteStaffUser, void>(
-			'callableDeleteStaffUser',
-		)({ uid });
-		this.refresh();
+	public updateStaffUser(data: UpdateStaffUser): Promise<void> {
+		return this.change<UpdateStaffUser, void>('callableUpdateStaffUser', data);
+	}
+
+	public deleteStaffUser(uid: string): Promise<void> {
+		return this.change<DeleteStaffUser, void>('callableDeleteStaffUser', { uid });
 	}
 }

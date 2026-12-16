@@ -4,7 +4,7 @@
 			<img
 				src="assets/DSCS-Santa-Body_Red.png"
 				class="sm-logo"
-				alt="logo with santa claus"
+				[alt]="'COMMON.LOGO_ALT' | translate"
 			/>
 			@if (user(); as user) {
 				<h2 class="user-greeting">
@@ -17,12 +17,11 @@
 		<ion-button
 			id="menuButton"
 			class="menu-button"
-			[attr.aria-label]="'COMMON.OPEN_ACCOUNT_HELP_MENU' | translate"
 			slot="end"
 			fill="clear"
 			(click)="menu($event)"
-			(keyup.enter)="menu($event)"
 		>
+			<span class="visually-hidden">{{ 'COMMON.OPEN_ACCOUNT_HELP_MENU' | translate }}</span>
 			<ion-icon
 				slot="icon-only"
 				name="menu-sharp"

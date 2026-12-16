@@ -1,0 +1,13 @@
+{
+	"privateGoogleAccess": {
+		"range": "199.36.153.8/30",
+		"addresses": ["199.36.153.8", "199.36.153.9", "199.36.153.10", "199.36.153.11"]
+	},
+	"connectorSubnet": "10.253.0.0/28",
+	"connectorInfrastructure": "35.199.224.0/19",
+	"domains": {
+		"googleapis": "googleapis.com.",
+		"run": "run.app.",
+		"functions": "cloudfunctions.net."
+	}
+}

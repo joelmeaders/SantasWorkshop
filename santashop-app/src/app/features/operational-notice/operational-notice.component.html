@@ -1,19 +1,8 @@
 <ion-content>
 	<div class="notice" role="alert" aria-live="assertive">
 		<h1>
-			@switch (mode) {
-				@case ('maintenance') {
-					{{ 'MAINTENANCE.1' | translate }}
-				}
-				@case ('weather') {
-					{{ 'REG_CLOSED.1' | translate }}
-				}
-				@default {
-					{{ 'REG_CLOSED.1' | translate }}<br />{{
-						'REG_CLOSED.2' | translate
-					}}
-				}
-			}
+			{{ notice.title | translate }}
+			@if (mode === 'registration-closed') { <br />{{ 'REG_CLOSED.2' | translate }} }
 		</h1>
 
 		<div class="notice-image-frame">
@@ -23,26 +12,14 @@
 			/>
 		</div>
 
-		@let noticeMessage = message();
-		@if (noticeMessage) {
-			<h2>{{ noticeMessage }}</h2>
-		} @else {
-			<h2>
-				@switch (mode) {
-					@case ('maintenance') {
-						{{ 'MAINTENANCE.2' | translate }}
-						{{ 'MAINTENANCE.3' | translate }}
-					}
-					@case ('weather') {
-						{{ 'BAD_WEATHER.1' | translate }}
-						{{ 'BAD_WEATHER.2' | translate }}
-					}
-					@default {
-						{{ 'REG_CLOSED.4' | translate }}
-					}
-				}
-			</h2>
-		}
+		<h2>
+			@if (message(); as custom) { {{ custom }} }
+			@else if (notice.messages[1]; as second) {
+				{{ notice.messages[0] | translate }} {{ second | translate }}
+			} @else {
+				{{ notice.messages[0] | translate }}
+			}
+		</h2>
 
 		@if (user()) {
 			<app-waiting-list [source]="mode" />
@@ -64,37 +41,16 @@
 						'COMMON.SIGN_IN' | translate
 					}}</ion-button>
 				} @else {
-					<form [formGroup]="signInForm" (ngSubmit)="signIn()">
-						<ion-item
-							><ion-input
-								type="email"
-								autocomplete="email"
-								formControlName="emailAddress"
-								[label]="'COMMON.EMAIL_ADDRESS' | translate"
-								labelPlacement="stacked"
-						/></ion-item>
-						<ion-item
-							><ion-input
-								type="password"
-								autocomplete="current-password"
-								formControlName="password"
-								[label]="'COMMON.PASSWORD' | translate"
-								labelPlacement="stacked"
-						/></ion-item>
-						@if (signInError()) {
-							<p role="alert">{{ 'SIGNIN.INVALID_CREDENTIALS' | translate }}</p>
-						}
-						@if (resetError()) {
-							<p role="alert">{{ 'WAITING_LIST.RESET_ERROR' | translate }}</p>
-						}
-						@if (resetSent()) {
-							<p role="status">{{ 'FORGOTPASS.EMAIL_SENT' | translate }}</p>
+					<form coreSubmitOnEnter [formGroup]="signInForm" (ngSubmit)="signIn()">
+						<app-credential-fields context="notice" [controls]="signInForm.controls" />
+						@if (feedback(); as status) {
+							<p [attr.role]="status === 'FORGOTPASS.EMAIL_SENT' ? 'status' : 'alert'">{{ status | translate }}</p>
 						}
 						<ion-button
 							type="submit"
-							[disabled]="signInForm.invalid || signingIn()"
+							[disabled]="signInForm.invalid || busy()"
 							>{{
-								(signingIn() ? 'WAITING_LIST.SIGNING_IN' : 'COMMON.SIGN_IN')
+								(busy() ? 'WAITING_LIST.SIGNING_IN' : 'COMMON.SIGN_IN')
 									| translate
 							}}</ion-button
 						>
@@ -102,7 +58,7 @@
 							fill="clear"
 							type="button"
 							[disabled]="
-								signInForm.controls.emailAddress.invalid || signingIn()
+								signInForm.controls.emailAddress.invalid || busy()
 							"
 							(click)="resetPassword()"
 							>{{ 'SIGNIN.FORGOT_PASSWORD' | translate }}</ion-button
@@ -112,32 +68,7 @@
 			</section>
 		}
 		<nav [attr.aria-label]="'OPERATIONAL_NOTICE.SOCIAL_LINKS' | translate">
-			<ion-button
-				shape="round" fill="solid" size="large" color="primary"
-				rel="noopener noreferrer"
-				href="https://www.facebook.com/denversantaclausshop/"
-				target="_blank"
-				[attr.aria-label]="'OPERATIONAL_NOTICE.FACEBOOK' | translate"
-			>
-				<ion-icon
-					name="logo-facebook"
-					slot="icon-only"
-					aria-hidden="true"
-				/>
-			</ion-button>
-			<ion-button
-				shape="round" fill="solid" size="large" color="primary"
-				rel="noopener noreferrer"
-				href="https://www.instagram.com/denversantaclausshop/"
-				target="_blank"
-				[attr.aria-label]="'OPERATIONAL_NOTICE.INSTAGRAM' | translate"
-			>
-				<ion-icon
-					name="logo-instagram"
-					slot="icon-only"
-					aria-hidden="true"
-				/>
-			</ion-button>
+			<app-social-links [descriptive]="true" />
 		</nav>
 	</div>
 </ion-content>

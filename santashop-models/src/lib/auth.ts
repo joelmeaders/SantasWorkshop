@@ -9,6 +9,16 @@ export interface EmailChangeRequest {
 	expectedEmailAddress: string;
 }
 
+export interface EmailChangeRecoveryDetails {
+	reason: 'email-change-incomplete';
+	mutationId: string;
+	targetEmailAddress: string;
+	emailAddress: string | null;
+}
+
+export const emailRecoveryMessage = (email: string): string =>
+	`Your sign-in email is ${email}. Save the same email again to finish updating your records.`;
+
 export interface UserEmailUid {
 	emailAddress: string | null;
 	uid: string;

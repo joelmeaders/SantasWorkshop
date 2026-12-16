@@ -291,13 +291,8 @@ describe('isolated test email delivery', () => {
 				{ roles: ['admin'] },
 			),
 		);
-		expect(
-			background.getDocRef('emailTemplates/registration-confirmation')
-				.set,
-		).toHaveBeenCalledWith(
-			expect.objectContaining({ publishedRevisionId: 'rev-1' }),
-			{ merge: true },
-		);
+		const saved = await background.getDocRef('emailTemplates/registration-confirmation').get();
+		expect(saved.data()).toMatchObject({ publishedRevisionId: 'rev-1' });
 	});
 
 	it('renders the published confirmation revision before recording simulated completion', async () => {

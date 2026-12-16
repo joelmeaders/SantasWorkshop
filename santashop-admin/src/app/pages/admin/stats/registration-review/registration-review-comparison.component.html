@@ -1,0 +1,63 @@
+@let review = this.review();
+<section class="flag-summary" aria-labelledby="flag-title">
+	<h3 id="flag-title" class="flag-heading">{{ 'Why this case was flagged' | adminText }}</h3>
+	<dl class="evidence">
+		<div>
+			<dt>{{ 'First-name matches' | adminText }}</dt>
+			<dd>{{ review.evidence.firstNameMatches | adminText }}</dd>
+		</div>
+		<div>
+			<dt>{{ 'First name and birth date matches' | adminText }}</dt>
+			<dd>{{ review.evidence.exactDateMatches | adminText }}</dd>
+		</div>
+	</dl>
+</section>
+<div class="comparison">
+	@for (entry of comparisonRecords(); track entry.id) {
+		@if (entry.record; as record) {
+			@let count = includedChildCount(record.children);
+			<article class="record" [attr.aria-label]="record.id">
+				<p class="eyebrow">{{ 'Registration' | adminText }} {{ $index + 1 }}</p>
+				<header class="record-heading">
+					<h3>{{ record.name }}</h3>
+					<span class="roster-count">{{ count }} {{ (count === 1 ? 'child' : 'children') | adminText }}</span>
+				</header>
+				<p class="case-reference">{{ 'Registration ID' | adminText }}: {{ record.id }}</p>
+				@if (entry.states.length) {
+					<ul class="record-states" [attr.aria-label]="'Registration status' | adminText">
+						@for (state of entry.states; track state) {
+							<li>{{ state | adminText }}</li>
+						}
+					</ul>
+				}
+				<dl class="record-facts">
+					<dt>{{ 'Email' | adminText }}</dt>
+					<dd>{{ record.email }}</dd>
+					<dt>{{ 'Appointment' | adminText }}</dt>
+					<dd>{{ language.eventTime(record.appointment, 'appointment') }}</dd>
+					<dt>{{ 'Submitted' | adminText }}</dt>
+					<dd>{{ language.eventTime(record.submitted) }}</dd>
+				</dl>
+				<h4 class="roster-heading">{{ 'Children on this registration' | adminText }}</h4>
+				<ul class="roster">
+					@for (child of record.children; track $index) {
+						<li>
+							<span>{{ child.name }}</span>
+							<span class="child-birth-date">{{ child.birthDate }}</span>
+							@if (isRemoved(child)) {
+								<small>{{ 'Removed' | adminText }}</small>
+							}
+						</li>
+					}
+				</ul>
+				<admin-registration-review-tools [caseId]="review.id" [record]="record"
+					[claims]="claims()" (updated)="updated.emit($event)" />
+			</article>
+		} @else {
+			<article class="record">
+				<p class="case-reference">{{ 'Registration ID' | adminText }}: {{ entry.id }}</p>
+				<p>{{ 'This registration is unavailable. Don’t assume the available one is a duplicate.' | adminText }}</p>
+			</article>
+		}
+	}
+</div>

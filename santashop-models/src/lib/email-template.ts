@@ -9,48 +9,23 @@ export const EMAIL_TEMPLATE_KEYS = {
 export type BuiltInEmailTemplateKey =
 	(typeof EMAIL_TEMPLATE_KEYS)[keyof typeof EMAIL_TEMPLATE_KEYS];
 
-export const EMAIL_TEMPLATE_DELIVERY_PROFILES = {
-	waitingListCapacity: EMAIL_TEMPLATE_KEYS.waitingListCapacity,
-	registrationConfirmation: EMAIL_TEMPLATE_KEYS.registrationConfirmation,
-	eventReminder: EMAIL_TEMPLATE_KEYS.eventReminder,
-	registrationCancellation: EMAIL_TEMPLATE_KEYS.registrationCancellation,
-} as const;
+export const EMAIL_TEMPLATE_DELIVERY_PROFILES = EMAIL_TEMPLATE_KEYS;
+export type EmailTemplateDeliveryProfile = BuiltInEmailTemplateKey;
 
-export type EmailTemplateDeliveryProfile =
-	(typeof EMAIL_TEMPLATE_DELIVERY_PROFILES)[keyof typeof EMAIL_TEMPLATE_DELIVERY_PROFILES];
+const ticketFields = ['registrationUrl', 'firstName', 'eventName', 'qrCodeUrl', 'code', 'dateTime'] as const;
+export const EMAIL_TEMPLATE_RUNTIME_FIELDS: Readonly<Record<EmailTemplateDeliveryProfile, readonly string[]>> = {
+	[EMAIL_TEMPLATE_KEYS.waitingListCapacity]: ['firstName', 'eventName', 'registrationUrl', 'waitingListUrl'],
+	[EMAIL_TEMPLATE_KEYS.registrationCancellation]: ['registrationUrl', 'firstName', 'eventName', 'dateTime'],
+	[EMAIL_TEMPLATE_KEYS.registrationConfirmation]: ticketFields,
+	[EMAIL_TEMPLATE_KEYS.eventReminder]: ticketFields,
+};
 
-export const EMAIL_TEMPLATE_RUNTIME_FIELDS: Readonly<
-	Record<EmailTemplateDeliveryProfile, readonly string[]>
-> = {
-	[EMAIL_TEMPLATE_DELIVERY_PROFILES.waitingListCapacity]: [
-		'firstName',
-		'eventName',
-		'registrationUrl',
-		'waitingListUrl',
-	],
-	[EMAIL_TEMPLATE_DELIVERY_PROFILES.registrationCancellation]: [
-		'registrationUrl',
-		'firstName',
-		'eventName',
-		'dateTime',
-	],
-	[EMAIL_TEMPLATE_DELIVERY_PROFILES.registrationConfirmation]: [
-		'registrationUrl',
-		'firstName',
-		'eventName',
-		'qrCodeUrl',
-		'code',
-		'dateTime',
-	],
-	[EMAIL_TEMPLATE_DELIVERY_PROFILES.eventReminder]: [
-		'registrationUrl',
-		'firstName',
-		'eventName',
-		'qrCodeUrl',
-		'code',
-		'dateTime',
-	],
-} as const;
+export const TEMPLATE_KEY_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+export const AWS_TEMPLATE_NAME_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+
+export function isEmailTemplateDeliveryProfile(value: string): value is EmailTemplateDeliveryProfile {
+	return Object.hasOwn(EMAIL_TEMPLATE_RUNTIME_FIELDS, value);
+}
 
 export interface EmailTemplateFieldDefinition {
 	name: string;
@@ -59,18 +34,21 @@ export interface EmailTemplateFieldDefinition {
 	description?: string;
 }
 
-export interface EmailTemplateSummary {
+export interface EmailTemplateContent {
 	language?: CustomerLanguage;
 	textPart?: string;
 	seasonalReviewRequired?: boolean;
 	seasonalDetailsReviewed?: boolean;
-	key: string;
 	deliveryProfile: EmailTemplateDeliveryProfile;
+	subjectPart: string;
+	fieldMappings: EmailTemplateFieldDefinition[];
+}
+
+export interface EmailTemplateSummary extends EmailTemplateContent {
+	key: string;
 	displayName: string;
 	description?: string;
-	subjectPart: string;
 	awsTemplateName: string;
-	fieldMappings: EmailTemplateFieldDefinition[];
 	currentRevisionId?: string;
 	currentRevisionNumber?: number;
 	publishedRevisionId?: string;
@@ -80,19 +58,12 @@ export interface EmailTemplateSummary {
 	updatedOn: Date;
 }
 
-export interface EmailTemplateRevision {
-	language?: CustomerLanguage;
-	textPart?: string;
-	seasonalReviewRequired?: boolean;
-	seasonalDetailsReviewed?: boolean;
+export interface EmailTemplateRevision extends EmailTemplateContent {
 	id: string;
 	templateKey: string;
-	deliveryProfile: EmailTemplateDeliveryProfile;
 	revisionNumber: number;
-	subjectPart: string;
 	htmlStoragePath: string;
 	htmlFileName: string;
-	fieldMappings: EmailTemplateFieldDefinition[];
 	notes?: string;
 	createdOn: Date;
 	createdByUid?: string;
@@ -121,28 +92,17 @@ export interface GetEmailTemplateRevisionResponse {
 	html: string;
 }
 
-export interface SaveEmailTemplateRevisionRequest {
+export interface SaveEmailTemplateRevisionRequest extends EmailTemplateContent {
 	createOnly?: boolean;
-	language?: CustomerLanguage;
-	textPart?: string;
-	seasonalReviewRequired?: boolean;
-	seasonalDetailsReviewed?: boolean;
 	key: string;
-	deliveryProfile: EmailTemplateDeliveryProfile;
 	displayName: string;
 	description?: string;
 	awsTemplateName: string;
-	subjectPart: string;
 	html: string;
-	fieldMappings: EmailTemplateFieldDefinition[];
 	notes?: string;
 }
 
-export interface SaveEmailTemplateRevisionResponse {
-	template: EmailTemplateSummary;
-	revision: EmailTemplateRevision;
-	html: string;
-}
+export type SaveEmailTemplateRevisionResponse = GetEmailTemplateRevisionResponse;
 
 export interface DeleteEmailTemplateRequest {
 	key: string;
@@ -159,16 +119,9 @@ export interface PublishEmailTemplateResponse {
 	renderedHtml: string;
 }
 
-export interface SendTestEmailTemplateRequest {
-	language?: CustomerLanguage;
-	textPart?: string;
-	seasonalReviewRequired?: boolean;
-	seasonalDetailsReviewed?: boolean;
+export interface SendTestEmailTemplateRequest extends EmailTemplateContent {
 	recipientEmail: string;
-	deliveryProfile: EmailTemplateDeliveryProfile;
-	subjectPart: string;
 	html: string;
-	fieldMappings: EmailTemplateFieldDefinition[];
 }
 
 export interface SendTestEmailTemplateResponse {
@@ -181,4 +134,25 @@ export interface EmailTemplatePackage {
 	format: 'santashop-email-template';
 	version: 1;
 	template: SaveEmailTemplateRevisionRequest;
+}
+
+// Delivery reads Firestore timestamps. The staff client can receive either serialized timestamp format.
+function publicationTime(template: EmailTemplateSummary): number {
+	const value: unknown = template.publishedOn || template.updatedOn;
+	if (value && typeof value === 'object') {
+		if ('toDate' in value && typeof value.toDate === 'function') return value.toDate().getTime();
+		const timestamp = value as Record<string, unknown>;
+		for (const prefix of ['_', '']) {
+			const seconds = timestamp[prefix + 'seconds'];
+			if (typeof seconds === 'number') {
+				const nanos = Number(timestamp[prefix + 'nanoseconds'] ?? 0);
+				return seconds * 1000 + Math.floor(nanos / 1_000_000);
+			}
+		}
+	}
+	return new Date(value as Date | string).getTime();
+}
+
+export function newestPublicationFirst(left: EmailTemplateSummary, right: EmailTemplateSummary): number {
+	return publicationTime(right) - publicationTime(left) || left.key.localeCompare(right.key);
 }

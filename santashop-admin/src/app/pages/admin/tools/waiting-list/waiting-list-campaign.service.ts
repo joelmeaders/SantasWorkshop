@@ -1,5 +1,5 @@
-import { Injectable, inject } from '@angular/core';
-import { FunctionsWrapper } from '@santashop/core/admin/firestore';
+import { Injectable } from '@angular/core';
+import { AdminCallables } from '../../../../shared/services/admin-callables';
 import type {
 	WaitingListCampaign,
 	WaitingListCampaignPreview,
@@ -8,48 +8,24 @@ import type {
 } from '@santashop/models';
 
 @Injectable({ providedIn: 'root' })
-export class WaitingListCampaignService {
-	private readonly functions = inject(FunctionsWrapper);
-	public async preview(): Promise<WaitingListCampaignPreview> {
-		return (
-			await this.functions.callableWrapper<
-				Record<string, never>,
-				WaitingListCampaignPreview
-			>('previewWaitingListCampaign')({})
-		).data;
+export class WaitingListCampaignService extends AdminCallables {
+	public preview(): Promise<WaitingListCampaignPreview> {
+		return this.invoke('previewWaitingListCampaign', {});
 	}
-	public async start(
-		request: StartWaitingListCampaignRequest,
-	): Promise<WaitingListCampaign> {
-		return (
-			await this.functions.callableWrapper<
-				StartWaitingListCampaignRequest,
-				WaitingListCampaign
-			>('startWaitingListCampaign')(request)
-		).data;
+
+	public start(request: StartWaitingListCampaignRequest): Promise<WaitingListCampaign> {
+		return this.invoke('startWaitingListCampaign', request);
 	}
-	public async read(campaignId: string): Promise<WaitingListCampaign> {
-		return (
-			await this.functions.callableWrapper<
-				WaitingListCampaignRequest,
-				WaitingListCampaign
-			>('getWaitingListCampaign')({ campaignId })
-		).data;
+
+	public read(campaignId: string): Promise<WaitingListCampaign> {
+		return this.invoke('getWaitingListCampaign', { campaignId } satisfies WaitingListCampaignRequest);
 	}
-	public async list(): Promise<WaitingListCampaign[]> {
-		return (
-			await this.functions.callableWrapper<
-				Record<string, never>,
-				WaitingListCampaign[]
-			>('listWaitingListCampaigns')({})
-		).data;
+
+	public list(): Promise<WaitingListCampaign[]> {
+		return this.invoke('listWaitingListCampaigns', {});
 	}
-	public async resume(campaignId: string): Promise<WaitingListCampaign> {
-		return (
-			await this.functions.callableWrapper<
-				WaitingListCampaignRequest,
-				WaitingListCampaign
-			>('resumeWaitingListCampaign')({ campaignId })
-		).data;
+
+	public resume(campaignId: string): Promise<WaitingListCampaign> {
+		return this.invoke('resumeWaitingListCampaign', { campaignId } satisfies WaitingListCampaignRequest);
 	}
 }

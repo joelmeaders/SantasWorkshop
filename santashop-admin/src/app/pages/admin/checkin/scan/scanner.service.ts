@@ -1,67 +1,29 @@
-import {
-	readAdminPreference,
-	saveAdminPreference,
-} from '../../../../shared/preferences/admin-theme.service';
-import { createAdminAlert } from '../../../../shared/preferences/admin-overlays';
-import { Injectable, OnDestroy, inject } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AlertController } from '@ionic/angular/standalone';
-import { BehaviorSubject, Subject } from 'rxjs';
-import {
-	takeUntil,
-	distinctUntilChanged,
-	map,
-	shareReplay,
-} from 'rxjs/operators';
+import { BehaviorSubject, distinctUntilChanged, map } from 'rxjs';
+import { presentAdminAlert } from '../../../../shared/preferences/admin-overlays';
+import { readPreference, savePreference } from '@santashop/core/admin';
+
+const cameraPreferenceKey = 'santashop-admin-scanner-camera';
 
 @Injectable()
-export class ScannerService implements OnDestroy {
+export class ScannerService {
 	private readonly alertController = inject(AlertController);
-
-	private readonly $destroy = new Subject<void>();
+	private preferredDeviceId = readPreference(cameraPreferenceKey);
+	private readonly hasPermissions = new BehaviorSubject(false);
+	private readonly availableDevices = new BehaviorSubject<MediaDeviceInfo[] | undefined>(undefined);
+	private readonly currentDevice = new BehaviorSubject<MediaDeviceInfo | undefined>(undefined);
 
 	public readonly formatsEnabled: number[] = [11];
-
-	private readonly hasPermissions = new BehaviorSubject<boolean>(false);
-	public readonly $hasPermissions = this.hasPermissions.pipe(
-		takeUntil(this.$destroy),
-		shareReplay(1),
-	);
-
-	private readonly availableDevices = new BehaviorSubject<
-		MediaDeviceInfo[] | undefined
-	>(undefined);
-	public readonly $availableDevices = this.availableDevices.pipe(
-		takeUntil(this.$destroy),
-		shareReplay(1),
-	);
-
-	private readonly cameraPreferenceKey = 'santashop-admin-scanner-camera';
-	private preferredDeviceId = readAdminPreference(this.cameraPreferenceKey);
-
-	private readonly currentDevice = new BehaviorSubject<
-		MediaDeviceInfo | undefined
-	>(undefined);
+	public readonly $hasPermissions = this.hasPermissions.pipe(takeUntilDestroyed());
+	public readonly $availableDevices = this.availableDevices.pipe(takeUntilDestroyed());
 	public readonly $currentDevice = this.currentDevice.pipe(
-		takeUntil(this.$destroy),
-		distinctUntilChanged((prev, curr) => prev?.deviceId === curr?.deviceId),
-		shareReplay(1),
+		distinctUntilChanged((previous, next) => previous?.deviceId === next?.deviceId),
+		takeUntilDestroyed(),
 	);
-
-	public readonly $deviceToUse = this.$currentDevice.pipe(
-		takeUntil(this.$destroy),
-		map((current) => current ?? undefined),
-		shareReplay(1),
-	);
-
-	public readonly $deviceId = this.currentDevice.pipe(
-		takeUntil(this.$destroy),
-		map((current) => (current ? current.deviceId : '')),
-		shareReplay(1),
-	);
-
-	public async ngOnDestroy(): Promise<void> {
-		this.$destroy.next();
-	}
+	public readonly $deviceToUse = this.$currentDevice;
+	public readonly $deviceId = this.currentDevice.pipe(map((device) => device?.deviceId ?? ''), takeUntilDestroyed());
 
 	public setCurrentDevice(device: MediaDeviceInfo | undefined): void {
 		this.currentDevice.next(device);
@@ -73,75 +35,37 @@ export class ScannerService implements OnDestroy {
 
 	public selectInitialDevice(): void {
 		// Select before starting a stream, so a broken default camera cannot override the preference.
-		const preferred = this.availableDevices
-			.getValue()
-			?.find((device) => device.deviceId === this.preferredDeviceId);
-		const devices = this.availableDevices.getValue() ?? [];
-		const fallback =
-			devices.find((device) =>
-				/back|trás|rear|traseira|environment|ambiente/i.test(device.label),
-			) ?? devices.at(-1);
-		this.setCurrentDevice(preferred ?? fallback);
+		const devices = this.availableDevices.value ?? [];
+		const preferred = devices.find((device) => device.deviceId === this.preferredDeviceId);
+		const rear = devices.find((device) => /back|trás|rear|traseira|environment|ambiente/i.test(device.label));
+		this.setCurrentDevice(preferred ?? rear ?? devices.at(-1));
 	}
 
-	public onDeviceSelectChange($event: { detail?: { value?: string } }): void {
-		// deviceId
-		const deviceId = $event?.detail?.value;
-
-		if (deviceId == null) {
-			return;
-		}
-
-		const currentDevice = this.currentDevice.getValue();
-
-		if (currentDevice?.deviceId === deviceId) {
-			return;
-		}
-
-		const devices = this.availableDevices.getValue();
-		const device = devices?.find((d) => d.deviceId === deviceId);
-
-		if (!device && deviceId !== '') return;
+	public onDeviceSelectChange(event: { detail?: { value?: string } }): void {
+		const id = event?.detail?.value;
+		if (id == null || id === this.currentDevice.value?.deviceId) return;
+		const device = this.availableDevices.value?.find((entry) => entry.deviceId === id);
+		if (!device && id !== '') return;
 		if (device) {
-			this.preferredDeviceId = device.deviceId;
 			// Store only the opaque ID locally, never camera labels or scanned data.
-			saveAdminPreference(this.cameraPreferenceKey, device.deviceId);
+			this.preferredDeviceId = device.deviceId;
+			savePreference(cameraPreferenceKey, device.deviceId);
 		}
 		this.setCurrentDevice(device);
 	}
 
 	public onDeviceChange(device: MediaDeviceInfo): void {
-		const currentDevice = this.currentDevice.getValue();
-
-		if (!!currentDevice && device?.deviceId === currentDevice.deviceId)
-			return;
-
-		this.setCurrentDevice(device);
+		if (this.currentDevice.value?.deviceId !== device?.deviceId) this.setCurrentDevice(device);
 	}
 
 	public onHasPermission(value: boolean): void {
 		this.hasPermissions.next(value);
 	}
 
-	public async onScanError(error: {
-		name?: string;
-		message?: string;
-	}): Promise<void> {
-		await this.handleError(error);
-		this.onDeviceSelectChange({ detail: { value: '' } });
-	}
-
-	private async handleError(error: {
-		name?: string;
-		message?: string;
-	}): Promise<void> {
-		const alert = await createAdminAlert(this.alertController, () => ({
-			header: 'Error',
-			subHeader: error.name,
-			message: error.message,
-			buttons: ['Ok'],
+	public async onScanError(error: { name?: string; message?: string }): Promise<void> {
+		await presentAdminAlert(this.alertController, () => ({
+			header: 'Error', subHeader: error.name, message: error.message, buttons: ['Ok'],
 		}));
-
-		await alert.present();
+		this.setCurrentDevice(undefined);
 	}
 }

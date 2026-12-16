@@ -198,6 +198,23 @@ test('known root helpers retain runtime callers without expanding sibling E2E su
 	]);
 });
 
+test('a changed helper reaches all runtime callers once through a cycle, without deploying sibling test suites', () => {
+	const scripts = {
+		'storybook:build': 'pnpm run storybook:prepare-assets',
+		'storybook:prepare-assets': 'pnpm run storybook:build && node prepare.mjs',
+		'ci:app:build': 'npm run storybook:prepare-assets',
+		'ci:admin:build': 'pnpm storybook:build',
+		'ci:admin:test': 'pnpm run storybook:build',
+		'functions:test': 'pnpm run storybook:prepare-assets',
+	};
+	const after = { ...scripts, 'storybook:prepare-assets': 'node replacement.mjs' };
+	for (const [from, to] of [[scripts, after], [after, scripts]]) {
+		const changes = configImpact('package.json', json({ scripts: from }), json({ scripts: to }));
+		assert.deepEqual(changes, ['.storybook/__tooling__', input('admin'), input('app')]);
+		assert.deepEqual(selectChanges(changes).deploy, ['app', 'admin']);
+	}
+});
+
 test('root test scripts stay validation-only when a build invokes them', () => {
 	const before = {
 		scripts: {

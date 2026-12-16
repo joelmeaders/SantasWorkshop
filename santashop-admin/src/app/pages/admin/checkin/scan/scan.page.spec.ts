@@ -301,6 +301,20 @@ describe('ScanPage', () => {
 		);
 	});
 
+	it('keeps the original method when a late camera event arrives during manual resolution', async () => {
+		const context = TestBed.inject(CheckInContextService);
+		vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+		let finish!: (result: unknown) => void;
+		resolve.mockReturnValueOnce(new Promise((done) => { finish = done; }));
+		await scan('MANUAL01', 'manual');
+		component.scanCode('CAMERA02');
+		finish({ disposition: 'eligible', registration: { uid: 'customer-1' } });
+		await Promise.resolve();
+		expect(resolve).toHaveBeenCalledExactlyOnceWith({ code: 'MANUAL01', inputMethod: 'manual' });
+		expect(await firstValueFrom(context.currentRegistration$)).toMatchObject({ uid: 'customer-1' });
+		expect(await firstValueFrom(context.inputMethod$)).toBe('manual');
+	});
+
 	it('surfaces validation errors from the registration resolver', async () => {
 		resolve.mockRejectedValueOnce(new Error('Resolver unavailable'));
 		await scan('ABCDEFGH', 'camera');

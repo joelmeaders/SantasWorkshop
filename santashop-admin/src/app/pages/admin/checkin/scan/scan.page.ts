@@ -1,49 +1,24 @@
 import { AdminLanguageService } from '../../../../shared/preferences/admin-language.service';
-import { createAdminAlert } from '../../../../shared/preferences/admin-overlays';
+import { adminMessage, createAdminAlert, presentAdminAlert } from '../../../../shared/preferences/admin-overlays';
 import { AdminTextPipe } from '../../../../shared/preferences/admin-text.pipe';
-import {
-	Component,
-	effect,
-	ChangeDetectionStrategy,
-	inject,
-	signal,
-	viewChild,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, effect, inject, signal, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import {
-	AlertController,
-	IonContent,
-	IonButton,
-	IonItem,
-	IonIcon,
-	IonSelect,
-	IonSelectOption,
-	PopoverOptions,
+	AlertController, IonContent, IonButton, IonItem, IonIcon, IonSelect, IonSelectOption,
 } from '@ionic/angular/standalone';
 import {
-	catchError,
-	distinctUntilChanged,
-	EMPTY,
-	from,
-	map,
-	Observable,
-	of,
-	Subject,
-	Subscription,
-	switchMap,
-	tap,
-	throttleTime,
+	catchError, from, ignoreElements, map, Observable, of, Subject, Subscription, switchMap, throttleTime,
 } from 'rxjs';
 import { ScannerService } from './scanner.service';
-import { CheckInContextService } from '../../../../shared/services/check-in-context.service';
+import { CheckInContextService, isBlockedScan } from '../../../../shared/services/check-in-context.service';
 import { ZXingScannerComponent, ZXingScannerModule } from '@zxing/ngx-scanner';
 import { AnalyticsWrapper, filterNil } from '@santashop/core/admin/firestore';
 import { HeaderComponent } from '../../../../shared/components/header/header.component';
 import { addIcons } from 'ionicons';
 import { camera } from 'ionicons/icons';
 import {
-	type ResolveRegistrationScanRequest,
+	isRegistrationCode, type ResolveRegistrationScanRequest,
 	type ResolveRegistrationScanResult,
 } from '@santashop/models';
 import { RegistrationScanService } from '../../../../shared/services/registration-scan.service';
@@ -76,128 +51,68 @@ export class ScanPage {
 	private readonly router = inject(Router);
 
 	public readonly cameraEnabled = signal(false);
-	public readonly deviceId = toSignal(this.scannerService.$deviceId, {
-		initialValue: '',
-	});
-	public readonly availableDevices = toSignal(
-		this.scannerService.$availableDevices,
-		{ initialValue: undefined },
-	);
+	public readonly deviceId = toSignal(this.scannerService.$deviceId, { initialValue: '' });
+	public readonly availableDevices = toSignal(this.scannerService.$availableDevices);
 	public readonly formatsEnabled = this.scannerService.formatsEnabled;
-	public readonly deviceToUse = toSignal(this.scannerService.$deviceToUse, {
-		initialValue: undefined,
-	});
-	public readonly hasPermissions = toSignal(
-		this.scannerService.$hasPermissions,
-		{ initialValue: false },
-	);
-
-	protected readonly scanResult = new Subject<
-		ResolveRegistrationScanRequest | undefined
-	>();
-	private readonly scanResultFilter$ = this.scanResult.asObservable().pipe(
-		distinctUntilChanged(),
-		throttleTime(3000),
-		switchMap((request) => this.badCodeFilter(request)),
-		filterNil(),
-	);
-
-	private readonly setRegistration$ = (): Observable<void | boolean> =>
-		this.scanResultFilter$.pipe(
-			tap((request) => (this.lastInputMethod = request.inputMethod)),
-			switchMap((request) =>
-				from(this.registrationScan.resolve(request)).pipe(
-					map((result) => ({ result, scannedCode: request.code })),
-					catchError((error: unknown) =>
-						from(this.scanResolutionError(error)).pipe(
-							switchMap(() => EMPTY),
-						),
-					),
-				),
-			),
-			switchMap(({ result, scannedCode }) => {
-				this.logDisposition(result);
-				if (result.disposition === 'eligible') {
-					this.checkinContext.setRegistration(
-						result.registration,
-						this.lastInputMethod,
-					);
-					return this.router.navigate(['/admin/checkin/review']);
-				}
-				if (
-					result.disposition === 'duplicate-accidental' ||
-					result.disposition === 'duplicate-risk' ||
-					result.disposition === 'cancelled'
-				) {
-					this.checkinContext.setBlockedScan(result, scannedCode);
-					return this.router.navigate([
-						'/admin/checkin/duplicate',
-						result.registration.uid,
-					]);
-				}
-				return this.cannotFindRegistrationAlert(
-					result.disposition === 'incomplete',
-				);
-			}),
-		);
-
+	public readonly deviceToUse = toSignal(this.scannerService.$deviceToUse);
+	public readonly hasPermissions = toSignal(this.scannerService.$hasPermissions, { initialValue: false });
 	public readonly scanError = new Subject<Error>();
-	private readonly scanError$ = this.scanError.asObservable().pipe(
-		throttleTime(5000),
-		switchMap((error) => this.scannerService.onScanError(error)),
-	);
-
-	private readonly invalidCode = new Subject<void>();
-	private readonly notifyInvalidCode$ = this.invalidCode.asObservable().pipe(
-		tap(() => this.disableScanner()),
-		switchMap(() => this.invalidCodeAlert()),
-	);
-
+	private readonly scanResult = new Subject<ResolveRegistrationScanRequest>();
 	private readonly scanner = viewChild<ZXingScannerComponent>('scanner');
-
-	protected readonly interfaceOptions: Partial<PopoverOptions> = {
-		alignment: 'center',
-		side: 'top',
-		showBackdrop: true,
-		backdropDismiss: true,
-	};
-
-	private routeToReviewPageSubscription?: Subscription;
-	private scanErrorSubscription?: Subscription;
-	private invalidCodeSubscription?: Subscription;
+	private active?: Subscription;
 
 	constructor() {
 		addIcons({ camera });
+		inject(DestroyRef).onDestroy(() => this.active?.unsubscribe());
 		effect((onCleanup) => {
 			const scanner = this.scanner();
 			if (!scanner || !this.cameraEnabled()) return;
 			let cancelled = false;
-			onCleanup(() => {
-				cancelled = true;
-			});
+			onCleanup(() => { cancelled = true; });
 			void this.initializeScanner(scanner, () => cancelled);
 		});
 	}
 
 	public ionViewWillEnter(): void {
-		this.scanErrorSubscription = this.scanError$.subscribe();
-		this.routeToReviewPageSubscription =
-			this.setRegistration$().subscribe();
-		this.invalidCodeSubscription = this.notifyInvalidCode$.subscribe();
-
-		// Keep camera access opt-in. Manual check-in is a complete flow and should
-		// not trigger a permission prompt or camera startup cost on page entry.
+		// Opening this page must never ask for camera permission. Manual entry works independently.
 		this.cameraEnabled.set(false);
+		this.active?.unsubscribe();
+		this.active = new Subscription();
+		this.active.add(this.scanError.pipe(
+			throttleTime(5000),
+			switchMap((error) => this.scannerService.onScanError(error)),
+		).subscribe());
+		this.active.add(this.scanResult.pipe(
+			throttleTime(3000),
+			switchMap((request) => this.badCodeFilter(request)),
+			filterNil(),
+			switchMap((request) => from(this.registrationScan.resolve(request)).pipe(
+				map((result) => ({ request, result })),
+				catchError((error) => from(this.scanResolutionError(error)).pipe(ignoreElements())),
+			)),
+			switchMap(({ request, result }) => this.showResult(request, result)),
+		).subscribe());
 	}
 
 	public ionViewWillLeave(): void {
-		this.scanErrorSubscription?.unsubscribe();
-		this.scanErrorSubscription = undefined;
-		this.routeToReviewPageSubscription?.unsubscribe();
-		this.routeToReviewPageSubscription = undefined;
-		this.invalidCodeSubscription?.unsubscribe();
-		this.invalidCodeSubscription = undefined;
+		this.active?.unsubscribe();
+		this.active = undefined;
 		this.disableScanner();
+	}
+
+	private showResult(
+		request: ResolveRegistrationScanRequest, result: ResolveRegistrationScanResult,
+	): Promise<void | boolean> {
+		this.logDisposition(result);
+		if (result.disposition === 'eligible') {
+			this.checkinContext.setRegistration(result.registration, request.inputMethod);
+			return this.router.navigate(['/admin/checkin/review']);
+		}
+		if (isBlockedScan(result)) {
+			this.checkinContext.setBlockedScan(result, request.code);
+			return this.router.navigate(['/admin/checkin/duplicate', result.registration.uid]);
+		}
+		return this.cannotFindRegistrationAlert(result.disposition === 'incomplete');
 	}
 
 	public disableScanner(): void {
@@ -215,7 +130,6 @@ export class ScanPage {
 	}
 
 	public onDeviceSelectChange($event: { detail?: { value?: string } }): void {
-		// deviceId
 		this.scannerService.onDeviceSelectChange($event);
 	}
 
@@ -235,8 +149,9 @@ export class ScanPage {
 	}
 
 	public enterCodeManually(): void {
-		// Triggers the invalid code process so the user can enter the code manually
-		this.invalidCode.next();
+		if (!this.active) return;
+		this.disableScanner();
+		void this.invalidCodeAlert();
 	}
 
 	public enableCamera(): void {
@@ -264,7 +179,7 @@ export class ScanPage {
 		let message = 'Manually type the code located below the QR image';
 		const alertOkHandler = (value: Record<string, string>): boolean => {
 			const code = (value[0] ?? '').trim();
-			if (!/^[A-Za-z0-9]{8}$/.test(code)) {
+			if (!isRegistrationCode(code)) {
 				message =
 					'Enter 8 letters or numbers, as shown below the QR image.';
 				alert.message = this.language.text(message);
@@ -304,13 +219,9 @@ export class ScanPage {
 			backdropDismiss: true,
 		}));
 		await alert.present();
-		await alert.onDidDismiss();
 	}
 
-	private lastInputMethod: 'camera' | 'manual' = 'camera';
-
 	protected submitCameraScan(code: string): void {
-		this.lastInputMethod = 'camera';
 		this.scanResult.next({ code, inputMethod: 'camera' });
 	}
 
@@ -329,36 +240,20 @@ export class ScanPage {
 	private async cannotFindRegistrationAlert(
 		incomplete = false,
 	): Promise<void> {
-		const alert = await createAdminAlert(this.alertController, () => ({
-			header: incomplete
-				? 'Registration is incomplete'
-				: 'Registration not found',
+		await presentAdminAlert(this.alertController, () => ({
+			header: incomplete ? 'Registration is incomplete' : 'Registration not found',
 			message: incomplete
 				? 'That registration is incomplete and cannot be checked in.'
 				: 'That registration could not be found',
 			buttons: [
 				{ text: 'Ok' },
-				{
-					text: 'Try Search',
-					role: 'search',
-					handler: (): Promise<boolean> =>
-						this.router.navigate(['admin/search']),
-				},
+				{ text: 'Try Search', role: 'search', handler: (): Promise<boolean> => this.router.navigate(['admin/search']) },
 			],
 		}));
-
-		await alert.present();
 	}
 
 	private async scanResolutionError(error: unknown): Promise<void> {
-		const alert = await createAdminAlert(this.alertController, () => ({
-			header: 'Unable to validate code',
-			message:
-				error instanceof Error
-					? error.message
-					: 'Try the scan again or contact a DSCS member.',
-			buttons: ['OK'],
-		}));
-		await alert.present();
+		await adminMessage(this.alertController, 'Unable to validate code',
+			error instanceof Error ? error.message : 'Try the scan again or contact a DSCS member.');
 	}
 }

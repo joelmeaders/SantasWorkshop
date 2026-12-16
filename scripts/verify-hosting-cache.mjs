@@ -3,11 +3,6 @@ import { readFile, stat } from 'node:fs/promises';
 import { basename, resolve } from 'node:path';
 import { ADMIN_REVIEW_CALLABLES } from './verify-admin-hosted-callables.mjs';
 
-const rawArguments = process.argv.slice(2);
-const allowUnhashedOutput = rawArguments.includes('--allow-unhashed');
-const [firebaseConfigPath = 'firebase.json', ...outputRoots] = rawArguments.filter(
-	(argument) => argument !== '--allow-unhashed',
-);
 const HASHED_BUNDLE_SOURCE = '**/*-????????*.@(css|js)';
 const IMMUTABLE_CACHE_CONTROL = 'public,max-age=31536000,immutable';
 const STATIC_CACHE_CONTROL = 'public,max-age=3600';
@@ -28,220 +23,123 @@ const STATIC_CACHE_SOURCES = new Set([
 	'**/*.@(avif|eot|gif|ico|jpeg|jpg|otf|png|ttf|webp|woff|woff2)',
 ]);
 
-const firebaseConfig = JSON.parse(
-	await readFile(resolve(firebaseConfigPath), 'utf8'),
-);
-const angularConfig = JSON.parse(
-	await readFile(resolve('angular.json'), 'utf8'),
-);
-const hostingTargets = Array.isArray(firebaseConfig.hosting)
-	? firebaseConfig.hosting
-	: [firebaseConfig.hosting];
+async function readJson(file) {
+	return JSON.parse(await readFile(file, 'utf8'));
+}
 
-for (const targetName of ['santashop-app', 'santashop-admin']) {
-	const target = hostingTargets.find(
-		(candidate) => candidate.target === targetName,
-	);
-	assert.ok(target, `Missing Firebase Hosting target: ${targetName}`);
-
-	const fallbackIndex = target.rewrites.findIndex(
-		(rewrite) => rewrite.source === '**',
-	);
-	for (const name of SAME_ORIGIN_CALLABLES[targetName]) {
-		const path = `/${name}`;
-		const index = target.rewrites.findIndex(
-			(rewrite) => rewrite.source === path,
-		);
-		assert.ok(
-			index >= 0 && index < fallbackIndex,
-			`${targetName}: ${path} must route to Functions before the SPA fallback`,
-		);
-		assert.equal(target.rewrites[index].function?.functionId, name);
-		assert.equal(target.rewrites[index].function?.region, 'us-central1');
+function verifyRoutes({ target, rewrites }, callables) {
+	const fallback = rewrites.findIndex(({ source }) => source === '**');
+	for (const name of callables) {
+		const index = rewrites.findIndex(({ source }) => source === '/' + name);
+		assert.ok(index >= 0 && index < fallback, `${target}: /${name} must route to Functions before the SPA fallback`);
+		assert.equal(rewrites[index].function?.functionId, name);
+		assert.equal(rewrites[index].function?.region, 'us-central1');
 	}
+}
 
-	const cacheRules = target.headers.flatMap((definition, index) =>
+function verifyHeaders({ target, headers }) {
+	const rules = headers.flatMap((definition, index) =>
 		definition.headers
-			.filter((header) => header.key.toLowerCase() === 'cache-control')
-			.map((header) => ({ ...header, source: definition.source, index })),
+			.filter(({ key }) => key.toLowerCase() === 'cache-control')
+			.map(({ value }) => ({ source: definition.source, value, index })),
 	);
-	const baselineIndex = cacheRules.findIndex(
-		(rule) => rule.source === '**' && rule.value === 'no-cache',
-	);
-	assert.notEqual(
-		baselineIndex,
-		-1,
-		`${targetName}: all request paths need a no-cache baseline`,
-	);
-
-	const immutableRule = cacheRules.find(
-		(rule) => rule.source === HASHED_BUNDLE_SOURCE,
-	);
-	assert.ok(
-		immutableRule,
-		`${targetName}: missing immutable cache rule for hashed bundles`,
-	);
-	assert.equal(
-		immutableRule.value,
-		IMMUTABLE_CACHE_CONTROL,
-		`${targetName}: hashed bundle cache policy changed`,
-	);
-	assert.ok(
-		immutableRule.index > cacheRules[baselineIndex].index,
-		`${targetName}: hashed bundle rule must override the no-cache baseline`,
-	);
-
+	function position(source, policy) {
+		const rule = rules.find((candidate) => candidate.source === source);
+		assert.equal(rule?.value, policy, `${target}: expected ${policy} for ${source}`);
+		return rule.index;
+	}
+	const baseline = position('**', 'no-cache');
+	const immutable = position(HASHED_BUNDLE_SOURCE, IMMUTABLE_CACHE_CONTROL);
 	for (const source of STATIC_CACHE_SOURCES) {
-		const staticRule = cacheRules.find((rule) => rule.source === source);
-		assert.ok(
-			staticRule,
-			`${targetName}: missing bounded cache rule for ${source}`,
-		);
-		assert.equal(
-			staticRule.value,
-			STATIC_CACHE_CONTROL,
-			`${targetName}: static asset cache policy changed for ${source}`,
-		);
-		assert.ok(
-			staticRule.index > cacheRules[baselineIndex].index &&
-			staticRule.index < immutableRule.index,
-			`${targetName}: static asset rule must sit between baseline and immutable rules`,
-		);
+		const index = position(source, STATIC_CACHE_CONTROL);
+		assert.ok(index > baseline && index < immutable,
+			`${target}: static asset rule for ${source} must sit between baseline and immutable rules`);
 	}
+	for (const rule of rules) {
+		if (rule.value === IMMUTABLE_CACHE_CONTROL)
+			assert.equal(rule.source, HASHED_BUNDLE_SOURCE, `${target}: only content-hashed CSS and JS can be immutable`);
+	}
+}
 
-	for (const rule of cacheRules) {
-		if (rule.value === IMMUTABLE_CACHE_CONTROL) {
-			assert.equal(
-				rule.source,
-				HASHED_BUNDLE_SOURCE,
-				`${targetName}: only content-hashed CSS and JS can be immutable`,
-			);
+function verifyShell(assetGroups, file, generated) {
+	const shell = assetGroups?.find(({ name }) => name === 'app-shell');
+	assert.ok(shell, `${file}: app-shell asset group is required`);
+	const files = generated ? shell.urls : shell.resources.files;
+	assert.ok(files?.includes('/index.html'), `${file}: app-shell must include /index.html`);
+	const main = generated ? files.some((url) => /^\/main(?:-[^/]+)?\.js$/.test(url)) : files.includes('/main*.js');
+	const styles = generated ? files.some((url) => /^\/styles(?:-[^/]+)?\.css$/.test(url)) : files.includes('/styles*.css');
+	assert.ok(main, `${file}: app-shell must include the main bundle`);
+	assert.ok(styles, `${file}: app-shell must include the styles bundle`);
+}
+
+function verifyWorker({ index, dataGroups, assetGroups }, file, generated) {
+	assert.equal(index, '/index.html', `${file}: service worker must use the deployed SPA index`);
+	assert.ok(generated ? !dataGroups?.length : dataGroups === undefined,
+		`${file}: service worker must not cache API responses`);
+	verifyShell(assetGroups, file, generated);
+	for (const group of assetGroups) {
+		if (!generated)
+			assert.equal(group.resources.urls, undefined, `${file}: cache same-origin files only`);
+		const paths = generated ? [...(group.urls ?? []), ...(group.patterns ?? [])] : group.resources.files ?? [];
+		for (const path of paths) {
+			assert.match(path, /^\/(?![\\/])/, `${file}: service worker resource must be same-origin: ${path}`);
 		}
 	}
 }
 
-for (const projectName of ['santashop-app', 'santashop-admin']) {
-	const build = angularConfig.projects[projectName].architect.build;
-	const production = build.configurations.production;
-	const development = build.configurations.development;
-	assert.equal(
-		production.outputHashing,
-		'all',
-		`${projectName}: production builds must hash all output bundles`,
-	);
-	const expectedServiceWorker = `${projectName}/ngsw-config.json`;
-	assert.equal(
-		production.serviceWorker,
-		expectedServiceWorker,
-		`${projectName}: production builds must generate the service worker manifest`,
-	);
-	assert.equal(
-		development.serviceWorker,
-		expectedServiceWorker,
-		`${projectName}: deployable development builds must generate the service worker manifest`,
-	);
-
-	const serviceWorkerConfig = JSON.parse(
-		await readFile(resolve(expectedServiceWorker), 'utf8'),
-	);
-	assert.equal(
-		serviceWorkerConfig.index,
-		'/index.html',
-		`${projectName}: service worker must use the deployed SPA index`,
-	);
-	const shellFiles = serviceWorkerConfig.assetGroups
-		?.find((assetGroup) => assetGroup.name === 'app-shell')?.resources?.files;
-	assert.ok(shellFiles, `${projectName}: app-shell asset group is required`);
-	for (const shellFile of ['/index.html', '/main*.js', '/styles*.css']) {
-		assert.ok(
-			shellFiles.includes(shellFile),
-			`${projectName}: app-shell must include ${shellFile}`,
-		);
+async function verifyProject(project, { production, development }) {
+	assert.equal(production.outputHashing, 'all', `${project}: production builds must hash all output bundles`);
+	const file = `${project}/ngsw-config.json`;
+	for (const build of [production, development]) {
+		assert.equal(build.serviceWorker, file, `${project}: deployable builds must generate the service worker manifest`);
 	}
-	assert.equal(
-		serviceWorkerConfig.dataGroups,
-		undefined,
-		`${projectName}: service worker must not cache API responses`,
-	);
-	for (const assetGroup of serviceWorkerConfig.assetGroups ?? []) {
-		assert.equal(
-			assetGroup.resources.urls,
-			undefined,
-			`${projectName}: service worker must cache same-origin files only`,
-		);
-		for (const file of assetGroup.resources.files ?? []) {
-			assert.match(
-				file,
-				/^\//,
-				`${projectName}: service worker file pattern must be same-origin: ${file}`,
-			);
-		}
+	verifyWorker(await readJson(file), file, false);
+}
+
+function hasContentHash(bundle) {
+	// Earlier hyphens cannot rescue an invalid suffix after the last candidate.
+	const stem = basename(bundle).replace(/\.(?:css|js)$/, '');
+	const separator = stem.lastIndexOf('-', stem.length - 9);
+	return separator > 0 && /^[A-Za-z0-9_-]{8,}$/.test(stem.slice(separator + 1));
+}
+
+async function verifyOutput(root, allowUnhashed) {
+	const manifest = resolve(root, 'ngsw.json');
+	verifyWorker(await readJson(manifest), manifest, true);
+	await stat(resolve(root, 'ngsw-worker.js'));
+	const index = resolve(root, 'index.html');
+	const html = await readFile(index, 'utf8');
+	const bundles = new Set();
+	for (const [, asset] of html.matchAll(/\b(?:src|href)=["']([^"']+)["']/gi)) {
+		if (/^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(asset)) continue;
+		const { pathname } = new URL(asset, 'https://localhost/');
+		if (/\.(?:css|js)$/i.test(pathname)) bundles.add(pathname);
+	}
+	assert.ok(bundles.size, `${index}: no local CSS or JS bundles found`);
+	for (const path of bundles) {
+		await stat(resolve(root, '.' + path));
+		if (!allowUnhashed)
+			assert.ok(hasContentHash(path), `${index}: production bundle is not content-hashed: ${path}`);
 	}
 }
 
-for (const outputRoot of outputRoots) {
-	const root = resolve(outputRoot);
-	const indexPath = resolve(root, 'index.html');
-	const html = await readFile(indexPath, 'utf8');
-	const manifestPath = resolve(root, 'ngsw.json');
-	const workerPath = resolve(root, 'ngsw-worker.js');
-	const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
-	assert.equal(
-		manifest.index,
-		'/index.html',
-		`${manifestPath}: generated service worker must use the deployed SPA index`,
-	);
-	assert.ok(
-		!manifest.dataGroups?.length,
-		`${manifestPath}: generated service worker must not cache API responses`,
-	);
-	const shell = manifest.assetGroups?.find(
-		(assetGroup) => assetGroup.name === 'app-shell',
-	);
-	assert.ok(shell, `${manifestPath}: generated app-shell group is required`);
-	assert.ok(
-		shell.urls?.includes('/index.html'),
-		`${manifestPath}: generated app shell must include index.html`,
-	);
-	assert.ok(
-		shell.urls?.some((url) => /^\/main(?:-[^/]+)?\.js$/.test(url)),
-		`${manifestPath}: generated app shell must include the main bundle`,
-	);
-	assert.ok(
-		shell.urls?.some((url) => /^\/styles(?:-[^/]+)?\.css$/.test(url)),
-		`${manifestPath}: generated app shell must include the styles bundle`,
-	);
-	for (const assetGroup of manifest.assetGroups ?? []) {
-		for (const url of [...(assetGroup.urls ?? []), ...(assetGroup.patterns ?? [])]) {
-			assert.match(
-				url,
-				/^\//,
-				`${manifestPath}: generated service worker resource must be same-origin: ${url}`,
-			);
-		}
+export async function verifyHostingCache(args) {
+	const [config = 'firebase.json', ...roots] = args.filter((arg) => arg !== '--allow-unhashed');
+	const { hosting } = await readJson(config);
+	const targets = Array.isArray(hosting) ? hosting : [hosting];
+	const { projects } = await readJson('angular.json');
+	for (const [name, callables] of Object.entries(SAME_ORIGIN_CALLABLES)) {
+		const target = targets.find((candidate) => candidate.target === name);
+		assert.ok(target, `Missing Firebase Hosting target: ${name}`);
+		verifyRoutes(target, callables);
+		verifyHeaders(target);
+		await verifyProject(name, projects[name].architect.build.configurations);
 	}
-	const assets = [
-		...html.matchAll(/(?:src|href)=["']([^"']+\.(?:css|js))["']/gi),
-	]
-		.map(([, asset]) => asset)
-		.filter((asset) => !/^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(asset));
-
-	assert.ok(assets.length, `${indexPath}: no local CSS or JS bundles found`);
-	await stat(manifestPath);
-	await stat(workerPath);
-	for (const asset of assets) {
-		const assetPath = resolve(root, asset.split(/[?#]/, 1)[0]);
-		await stat(assetPath);
-		if (!allowUnhashedOutput) {
-			assert.match(
-				basename(assetPath),
-				/^[^/]+-[A-Za-z0-9_-]{8,}\.(?:css|js)$/,
-				`${indexPath}: production bundle is not content-hashed: ${asset}`,
-			);
-		}
-	}
+	for (const root of roots) await verifyOutput(root, args.includes('--allow-unhashed'));
+	return roots.length;
 }
 
-console.log(
-	`Hosting cache policy is valid for ${outputRoots.length} checked build output(s).`,
-);
+if (import.meta.main) {
+	const count = await verifyHostingCache(process.argv.slice(2));
+	console.log(`Hosting cache policy is valid for ${count} checked build output(s).`);
+}

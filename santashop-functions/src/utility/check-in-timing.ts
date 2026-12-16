@@ -12,7 +12,8 @@ export function collectCheckInTiming(
 	programYear: number,
 	timeZone: string,
 	now: Date,
-): TimingPair[] {
+): { pairs: TimingPair[]; checkedInIds: Set<string> } {
+	const checkedInIds = new Set<string>();
 	const localYear = new Intl.DateTimeFormat('en', {
 		timeZone,
 		year: 'numeric',
@@ -34,6 +35,7 @@ export function collectCheckInTiming(
 			pairs.push({ kind: 'walkIn' });
 			continue;
 		}
+		if (checkedIn) checkedInIds.add(checkIn.id);
 		const booking = bookings.get(checkIn.id);
 		const appointment = readStatsDate(booking?.dateTimeSlot?.dateTime);
 		const submitted = readStatsDate(booking?.registrationSubmittedOn);
@@ -53,7 +55,7 @@ export function collectCheckInTiming(
 		}
 		pairs.push({ kind: 'paired', appointment, checkedIn });
 	}
-	return pairs;
+	return { pairs, checkedInIds };
 }
 
 export function summarizeCheckInTiming(

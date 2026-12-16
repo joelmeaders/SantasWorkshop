@@ -1,8 +1,9 @@
+import { deferred } from '../../../../../test-helpers/vitest';
 import { TestBed } from '@angular/core/testing';
 import { AlertController } from '@ionic/angular/standalone';
 import { AuthService, FireRepoLite } from '@santashop/core';
 import type { CheckIn } from '@santashop/models';
-import { BehaviorSubject, finalize, firstValueFrom } from 'rxjs';
+import { BehaviorSubject, finalize, firstValueFrom, map } from 'rxjs';
 import { TranslateService } from '@ngx-translate/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CheckinService } from './checkin.service';
@@ -37,7 +38,7 @@ describe('CheckinService', () => {
 			providers: [
 				{ provide: TranslateService, useValue: { instant } },
 				{ provide: FireRepoLite, useValue: { collection } },
-				{ provide: AuthService, useValue: { currentUser$, logout } },
+				{ provide: AuthService, useValue: { uid$: currentUser$.pipe(map(user => user?.uid ?? null)), logout } },
 				{
 					provide: AlertController,
 					useValue: { create: createAlert },
@@ -101,6 +102,25 @@ describe('CheckinService', () => {
 		expect(stopped).toHaveBeenCalledOnce();
 		checkin$.next({ inStats: false });
 		expect(createAlert).not.toHaveBeenCalled();
+	});
+
+	it('dismisses an opening check-in notice without signing out the returning shopper', async () => {
+		const opening = deferred<void>();
+		const dismiss = vi.fn().mockResolvedValue(true);
+		createAlert.mockResolvedValueOnce({
+			present: present.mockReturnValueOnce(opening.promise),
+			dismiss, onDidDismiss,
+		});
+		TestBed.inject(CheckinService);
+		currentUser$.next({ uid: 'first' });
+		checkin$.next({ inStats: true });
+		await vi.waitFor(() => expect(present).toHaveBeenCalledOnce());
+		currentUser$.next(null);
+		checkin$.next(undefined);
+		currentUser$.next({ uid: 'first' });
+		opening.resolve();
+		await vi.waitFor(() => expect(dismiss).toHaveBeenCalledOnce());
+		expect(logout).not.toHaveBeenCalled();
 	});
 
 	it('does not log out a new identity when an old check-in alert finishes', async () => {

@@ -15,6 +15,7 @@ describe('queueReminderEmails', () => {
 		(await import('../../../src/fn/queueReminderEmails')).default;
 	const eligible = (uid = 'customer-1') => ({
 		uid,
+		programYear: 2025,
 		qrcode: 'ABCD1234',
 		qrCodeStoragePath: `registrations/${uid}/code.png`,
 		qrCodeGeneratedOn: new Date('2025-12-01T00:00:00.000Z'),
@@ -136,5 +137,36 @@ describe('queueReminderEmails', () => {
 			{ eventReminderFailedOn: expect.any(Date) },
 			{ merge: true },
 		);
+	});
+
+	it.each([
+		{ programYear: 2026 },
+		{ uid: 'reassigned' },
+	])('leaves a replaced registration alone after the preview with %o', async (change) => {
+		const queue = await loadQueue();
+		adminMock.setCollectionDocs('registrations', [{ id: 'customer-1', data: eligible() }]);
+		adminMock.setDocSnapshot('registrations/customer-1', { ...eligible(), ...change });
+		await expect(queue(2025)).resolves.toEqual({ success: 0, failed: 0 });
+		expect(adminMock.getDocRef('tmp_registrationemails/generated-0').create).not.toHaveBeenCalled();
+		expect(adminMock.getDocRef('registrations/customer-1').set).not.toHaveBeenCalled();
+	});
+
+	it('cannot redirect a reminder to another document through a stale stored uid', async () => {
+		const queue = await loadQueue();
+		adminMock.setCollectionDocs('registrations', [{ id: 'customer-1', data: eligible('other') }]);
+		adminMock.setDocSnapshot('registrations/other', eligible('other'));
+		const result = await queue(2025);
+		expect(result.success).toBe(0);
+		expect(adminMock.getDocRef('tmp_registrationemails/generated-0').create).not.toHaveBeenCalled();
+		expect(adminMock.getDocRef('registrations/other').set).not.toHaveBeenCalled();
+	});
+
+	it('does not record a failed attempt against a new season', async () => {
+		const queue = await loadQueue();
+		adminMock.setCollectionDocs('registrations', [{ id: 'customer-1', data: eligible() }]);
+		adminMock.runTransaction.mockRejectedValueOnce(new Error('temporary interruption'));
+		adminMock.setDocSnapshot('registrations/customer-1', { ...eligible(), programYear: 2026 });
+		await expect(queue(2025)).resolves.toEqual({ success: 0, failed: 1 });
+		expect(adminMock.getDocRef('registrations/customer-1').set).not.toHaveBeenCalled();
 	});
 });

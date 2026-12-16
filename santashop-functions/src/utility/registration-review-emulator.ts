@@ -1,3 +1,4 @@
+import type { ReviewCaseWithNotes, ReviewNoteRequest, ReviewQueuePage, ReviewStatusRequest } from '../models';
 import type { App } from 'firebase-admin/app';
 import { getFirestore, type DocumentReference } from 'firebase-admin/firestore';
 import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
@@ -5,7 +6,6 @@ import {
 	planRegistrationReviewBatch,
 	type PreparedRegistration,
 	type ReviewCase,
-	type ReviewStatus,
 } from './registration-review';
 import {
 	addReviewNote,
@@ -13,8 +13,6 @@ import {
 	listReviewCases,
 	makeStoredReviewCase,
 	setReviewStatus,
-	type ReviewCaseDetail,
-	type ReviewCaseSummary,
 	type ReviewQueueRequest,
 } from './registration-review-store';
 
@@ -114,7 +112,7 @@ export async function listRegistrationReviewEmulatorCases(
 	app: App,
 	season: number,
 	request: CallableRequest<ReviewQueueRequest>,
-): Promise<{ cases: ReviewCaseSummary[]; nextCursor: string | null }> {
+): Promise<ReviewQueuePage> {
 	return listReviewCases(reviewScope(app, season), season, request);
 }
 
@@ -122,14 +120,14 @@ export async function getRegistrationReviewEmulatorCase(
 	app: App,
 	season: number,
 	request: CallableRequest<{ id: string }>,
-): Promise<ReviewCaseDetail> {
+): Promise<ReviewCaseWithNotes> {
 	return getReviewCase(reviewScope(app, season), request);
 }
 
 export async function setRegistrationReviewEmulatorStatus(
 	app: App,
 	season: number,
-	request: CallableRequest<{ id: string; status: ReviewStatus }>,
+	request: CallableRequest<ReviewStatusRequest>,
 	at: string,
 ): Promise<ReviewCase> {
 	return setReviewStatus(reviewScope(app, season), request, at);
@@ -138,8 +136,8 @@ export async function setRegistrationReviewEmulatorStatus(
 export async function addRegistrationReviewEmulatorNote(
 	app: App,
 	season: number,
-	request: CallableRequest<{ id: string; noteId: string; text: string }>,
+	request: CallableRequest<ReviewNoteRequest>,
 	at: string,
-): Promise<ReviewCaseDetail> {
+): Promise<ReviewCaseWithNotes> {
 	return addReviewNote(reviewScope(app, season), request, at);
 }

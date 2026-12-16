@@ -5,12 +5,15 @@
 		"SUBMIT": "Enviar"
 	},
 	"HOME": {
-		"WELCOME_MESSAGE": "¡Registro en<br/>Denver Santa Claus Shop!",
+		"LOADING_OPTIONS": "Cargando opciones de la cuenta",
+		"WELCOME_MESSAGE": "¡Registro en",
+		"WELCOME_MESSAGE_CONTINUED": "Denver Santa Claus Shop!",
 		"CREATE_ACCOUNT": "Crear una cuenta",
 		"SIGN_IN_INST": "¿Ya creaste una cuenta para este año?",
 		"CHOOSE_PATH": "¿Cómo desea continuar?"
 	},
 	"COMMON": {
+		"LOGO_ALT": "Logotipo con Santa Claus",
 		"EMAIL_ADDRESS": "Correo electrónico",
 		"NEW_EMAIL_ADDRESS": "Nuevo correo electrónico",
 		"PASSWORD": "Contraseña",
@@ -29,7 +32,7 @@
 		"REQUIRED_FIELD": "Esto es obligatorio",
 		"CANCEL": "Cancelar",
 		"REQUIRED_CHOICE": "Selección requerida",
-		"CLOSE": "Cerca",
+		"CLOSE": "Cerrar",
 		"OK": "Aceptar",
 		"ERROR": "Error",
 		"YES": "Sí",
@@ -160,6 +163,7 @@
 		"SAVE_EMAIL": "Guardar correo electrónico"
 	},
 	"CONFIRMATION": {
+		"QR_ALT": "Código QR de registro",
 		"PARKING_DIRECTIONS": "El estacionamiento está en el lado oeste del edificio, con acceso desde Brighton Blvd.",
 		"EVENT_INFORMATION": "Haga clic aquí para obtener información sobre el evento",
 		"QR_CODE": "Código QR",
@@ -177,6 +181,8 @@
 		"LOADING_APPOINTMENTS": "Buscando citas disponibles…",
 		"APPOINTMENTS_LOAD_ERROR": "No pudimos cargar las citas. Tu cita actual sigue reservada. Cierra esta ventana e inténtalo de nuevo.",
 		"CURRENT_DATETIME": "Fecha y hora actual",
+		"SPOT": "1 cupo",
+		"SPOTS": "{{count}} cupos",
 		"CURRENT_SELECTION": "Selección actual",
 		"UPDATING_REGISTRATION": "Actualizando registro...",
 		"CANCELLING_REGISTRATION": "Cancelando registro...",
@@ -202,6 +208,7 @@
 		"VISIT_BUTTON": "Envíenos un mensaje en Facebook"
 	},
 	"PROFILE": {
+		"UPDATING": "Actualizando la cuenta...",
 		"SETTINGS_INTRO": "Administre su información de contacto, correo electrónico y contraseña en un solo lugar.",
 		"CHANGE_EMAIL": "Cambiar correo electrónico",
 		"SAVE_CHANGES": "Guardar cambios",
@@ -371,6 +378,7 @@
 		"FIELDSMATCH": "Las contraseñas no coinciden"
 	},
 	"LANGUAGE": {
+		"SWITCH": "Cambiar el idioma entre español e inglés",
 		"SAVE_ERROR_TITLE": "No se guardó el idioma del correo",
 		"SAVE_ERROR": "El idioma de la aplicación cambió, pero no pudimos guardar el idioma de tus correos. Inténtalo de nuevo.",
 		"RETRY": "Intentar de nuevo",

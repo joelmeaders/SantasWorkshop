@@ -1,0 +1,19 @@
+@for (field of names; track field.key) {
+	@let control = controls()[field.key];
+	<ion-item>
+		<ion-input type="text" fill="outline" labelPlacement="floating"
+			[label]="field.label | translate" [autocomplete]="field.autocomplete"
+			[formControlName]="field.key" [attr.formControlName]="field.key"
+			[attr.id]="signup() ? field.key : null" [autofocus]="signup() && $first"
+			[errorText]="control | niceFormError | translate: (control.errors?.['minlength'] ?? control.errors?.['maxlength'])"
+		/>
+	</ion-item>
+}
+@let zip = controls().zipCode;
+<ion-item>
+	<ion-input type="text" fill="outline" labelPlacement="floating" formControlName="zipCode"
+		[label]="'SIGNUP.ZIP_CODE' | translate" inputmode="numeric" autocomplete="postal-code"
+		[attr.id]="signup() ? 'zipCode' : null" maxlength="5" [minlength]="signup() ? 5 : null"
+		[errorText]="zip | niceFormError | translate: (zip.errors?.['minlength'] ?? zip.errors?.['maxlength'])"
+	/>
+</ion-item>

@@ -37,26 +37,12 @@
 							detail
 							lines="full"
 							(click)="setValue(ref)"
-							[disabled]="ref === '----------'"
 						>
 							<ion-label class="ref-choices">{{
 								ref | adminText
 							}}</ion-label>
 						</ion-item>
 					}
-					<ng-template #agency>
-						<ion-item
-							button
-							detail
-							lines="full"
-							(click)="setValue(ref)"
-							[disabled]="ref === '----------'"
-						>
-							<ion-label class="ref-choices">{{
-								ref | adminText
-							}}</ion-label>
-						</ion-item>
-					</ng-template>
 				}
 			</ion-item-group>
 		</ion-list>

@@ -1,3 +1,5 @@
+import { getDebugNode } from '@angular/core';
+import { TranslateService } from '@ngx-translate/core';
 import type { Meta, StoryObj } from '@storybook/angular-vite';
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 import { customerStoryDecorators } from '../../../../../../.storybook/registration/customer-story.helpers';
@@ -36,6 +38,14 @@ export const SignedInCustomer: Story = {
 			'aria-hidden',
 			'true',
 		);
+		const translate = getDebugNode(menu)?.injector.get(TranslateService);
+		if (!translate) throw new Error('Missing customer language provider');
+		const button = menu.shadowRoot?.querySelector('button');
+		translate.use('es');
+		await waitFor(() => expect(canvas.getByRole('img', { name: 'Logotipo con Santa Claus' })).toBeVisible());
+		await waitFor(() => expect(button).toHaveAccessibleName('Abrir el menú de cuenta y ayuda'));
+		translate.use('en');
+		await waitFor(() => expect(button).toHaveAccessibleName('Open account and help menu'));
 		expect(menu).toBeEnabled();
 		await userEvent.click(menu);
 		expect(openMenu).toHaveBeenCalledOnce();

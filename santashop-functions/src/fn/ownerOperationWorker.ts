@@ -1,20 +1,21 @@
+import { storedDate } from '../utility/date-time-format';
 import { AsyncParser } from '@json2csv/node';
 import type { DeleteUsersResult } from 'firebase-admin/auth';
-import { getFunctions } from 'firebase-admin/functions';
+import {
+	EXPORT_RETENTION_MS, RESET_COLLECTIONS, isSeasonRestricted, marketingAudience,
+	operationQueue, operationRef, registeredAudience, releaseLock, updateOperation, failOperation, type StoredOperation,
+} from './ownerOperationStore';
 import {
 	COLLECTION_SCHEMA,
-	OwnerOperationCounts,
-	OwnerOperationResult,
-	OwnerOperationType,
-	OwnerScheduleSlotInput,
+	type CheckIn, type CheckInStats,
+	type OwnerOperationCounts,
+	type OwnerOperationResult,
+	type OwnerScheduleSlotInput,
 } from '../models';
 import admin from '../firebase-admin';
 import { createFunctionLogger } from '../utility/observability';
-import { FUNCTION_REGION } from '../utility/function-region';
-import {
-	FIRESTORE_BACKUP_BUCKET,
-	SHOP_TIME_ZONE,
-} from '../utility/runtime-config';
+import { FIRESTORE_BACKUP_BUCKET } from '../utility/runtime-config';
+import { checkInHour, countVisit } from '../utility/checkin-stats';
 import {
 	assertRecentMarketingExport,
 	isOwnerOperationSeasonOpen,
@@ -22,116 +23,49 @@ import {
 import { customerAuthUserBatches } from './ownerOperationAuthUsers';
 
 const log = createFunctionLogger('ownerOperationWorker');
-const EXPORT_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 const BACKUP_WAIT_LIMIT_MS = 60 * 60 * 1000;
 // Firebase Auth permits one batch deletion request per second.
 // https://firebase.google.com/docs/auth/limits#account_creation_and_deletion_limits
 const AUTH_DELETE_INTERVAL_MS = 1100;
 const AUTH_DELETE_MAX_ATTEMPTS = 5;
 const QR_PAGE_SIZE = 250;
+const REPAIR_PAGE_SIZE = 250;
 const QR_DELETE_CONCURRENCY = 10;
 
 class BackupWaitExpiredError extends Error {}
 
-interface WorkerRequest {
-	operationId: string;
+// The SDK's long-running operation client expects a serializable protobuf request.
+class BackupStatusRequest {
+	constructor(public readonly name: string) {}
+	public toJSON(): { name: string } {
+		return { name: this.name };
+	}
 }
 
-interface StoredOperation {
-	operation: OwnerOperationType;
-	status: 'queued' | 'backing-up' | 'running' | 'succeeded' | 'failed';
-	projectId: string;
-	programYear?: number;
-	slots?: OwnerScheduleSlotInput[];
-	actorUid: string;
-	counts: OwnerOperationCounts;
-	progress: OwnerOperationCounts;
-	stage: string;
-	createdAt: admin.firestore.Timestamp | Date;
-	purgeStartedAt?: admin.firestore.Timestamp | Date;
-	backupOperationName?: string;
-	backupLocation?: string;
-	exportPath?: string;
-}
+type WorkerOperation = Omit<StoredOperation, 'updatedAt'>;
 
 type WorkerResult = OwnerOperationResult & {
 	exportPath?: string;
 	deferred?: boolean;
 };
 
-interface CheckInRecord {
-	customerId?: string;
-	registrationCode?: string;
+type CheckInRecord = Pick<CheckIn, 'customerId' | 'registrationCode'> & {
 	checkInDateTime?: admin.firestore.Timestamp | Date;
-	inStats?: boolean;
-	stats?: {
-		children?: number;
-		modifiedAtCheckIn?: boolean;
-	};
-}
-
-interface CheckInBucket {
-	dateKey: string;
-	date: number;
-	hour: number;
-	customerCount: number;
-	pregisteredCount: number;
-	modifiedCount: number;
-	childCount: number;
-}
-
-const operationRef = (operationId: string) =>
-	admin
-		.firestore()
-		.collection(COLLECTION_SCHEMA.ownerOperations)
-		.doc(operationId);
-
-const updateOperation = async (
-	operationId: string,
-	update: Record<string, unknown>,
-): Promise<void> => {
-	await operationRef(operationId).set(
-		{ ...update, updatedAt: new Date() },
-		{ merge: true },
-	);
-};
-
-const enqueueContinuation = async (operationId: string): Promise<void> => {
-	await getFunctions(admin.app())
-		.taskQueue<WorkerRequest>(
-			`locations/${FUNCTION_REGION}/functions/ownerOperationWorker`,
-		)
-		.enqueue({ operationId }, { scheduleDelaySeconds: 30 });
-};
-
-const releaseLock = async (
-	operation: OwnerOperationType,
-	operationId: string,
-): Promise<void> => {
-	const db = admin.firestore();
-	const lockRef = db
-		.collection(COLLECTION_SCHEMA.ownerOperationLocks)
-		.doc(operation);
-	await db.runTransaction(async (transaction) => {
-		const lock = await transaction.get(lockRef);
-		if (lock.exists && lock.data()?.['operationId'] === operationId) {
-			await transaction.delete(lockRef);
-		}
-	});
+	stats?: Partial<CheckInStats>;
 };
 
 const requireOperationDate = (
 	value: admin.firestore.Timestamp | Date | undefined,
 	field: string,
 ): Date => {
-	const date = value instanceof Date ? value : value?.toDate?.();
-	if (!(date instanceof Date) || !Number.isFinite(date.getTime())) {
+	const date = storedDate(value);
+	if (!date || !Number.isFinite(date.getTime())) {
 		throw new Error(`Owner operation has an invalid ${field}.`);
 	}
 	return date;
 };
 
-const assertBackupWaitWithinLimit = (operation: StoredOperation): void => {
+const assertBackupWaitWithinLimit = (operation: WorkerOperation): void => {
 	const createdAt = requireOperationDate(operation.createdAt, 'createdAt');
 	if (Date.now() - createdAt.getTime() >= BACKUP_WAIT_LIMIT_MS) {
 		throw new BackupWaitExpiredError(
@@ -140,44 +74,8 @@ const assertBackupWaitWithinLimit = (operation: StoredOperation): void => {
 	}
 };
 
-const toDate = (
-	value: admin.firestore.Timestamp | Date | undefined,
-): Date | undefined => {
-	if (!value) return undefined;
-	return value instanceof Date ? value : value.toDate();
-};
-
-const localDateParts = (
-	date: Date,
-): {
-	year: number;
-	month: number;
-	day: number;
-	hour: number;
-	dateKey: string;
-} => {
-	const parts = new Intl.DateTimeFormat('en-US', {
-		timeZone: SHOP_TIME_ZONE,
-		year: 'numeric',
-		month: 'numeric',
-		day: 'numeric',
-		hour: 'numeric',
-		hourCycle: 'h23',
-	}).formatToParts(date);
-	const read = (type: Intl.DateTimeFormatPartTypes): number =>
-		Number(parts.find((part) => part.type === type)?.value);
-	const year = read('year');
-	const month = read('month');
-	const day = read('day');
-	const hour = read('hour');
-	const dateKey = `${year.toString().padStart(4, '0')}-${month
-		.toString()
-		.padStart(2, '0')}-${day.toString().padStart(2, '0')}`;
-	return { year, month, day, hour, dateKey };
-};
-
 const executeReminderQueue = async (
-	operation: StoredOperation,
+	operation: WorkerOperation,
 ): Promise<OwnerOperationResult> => {
 	const result = await (
 		await import('./queueReminderEmails')
@@ -214,27 +112,12 @@ const cleanupExpiredExports = async (): Promise<void> => {
 
 const executeExport = async (
 	operationId: string,
-	operation: StoredOperation,
+	operation: WorkerOperation,
 ): Promise<OwnerOperationResult & { exportPath: string }> => {
 	const isMarketing = operation.operation === 'export-marketing-emails';
-	let rows: Array<Record<string, unknown>>;
-	if (isMarketing) {
-		const snapshot = await admin
-			.firestore()
-			.collection(COLLECTION_SCHEMA.users)
-			.where('newsletter', '==', true)
-			.get();
-		rows = snapshot.docs.map((doc) => doc.data());
-	} else {
-		const snapshot = await admin
-			.firestore()
-			.collection(COLLECTION_SCHEMA.registrations)
-			.where('programYear', '==', operation.programYear)
-			.get();
-		rows = snapshot.docs
-			.map((doc) => doc.data())
-			.filter((record) => Boolean(record['registrationSubmittedOn']));
-	}
+	const rows = isMarketing
+		? (await marketingAudience().get()).docs.map((doc) => doc.data())
+		: await registeredAudience(operation.programYear as number);
 	const parser = new AsyncParser({
 		fields: ['emailAddress', 'firstName', 'lastName', 'zipCode'],
 	});
@@ -266,139 +149,87 @@ const executeExport = async (
 	};
 };
 
-const executeRepairCheckInFlags = async (): Promise<OwnerOperationResult> => {
-	const snapshot = await admin
-		.firestore()
-		.collection(COLLECTION_SCHEMA.checkins)
-		.get();
-	const writer = admin.firestore().bulkWriter();
-	let repaired = 0;
-	for (const doc of snapshot.docs) {
-		const checkin = doc.data() as CheckInRecord;
-		const uid = checkin.customerId ?? doc.id;
-		if (!uid || uid === 'onsite') continue;
-		const registrationRef = admin
-			.firestore()
-			.collection(COLLECTION_SCHEMA.registrations)
-			.doc(uid);
-		const registration = await registrationRef.get();
-		if (
-			registration.exists &&
-			registration.data()?.['hasCheckedIn'] !== true
-		) {
-			writer.set(
-				registrationRef,
-				{ hasCheckedIn: true },
-				{ merge: true },
-			);
-			repaired++;
-		}
-	}
-	await writer.close();
-	return {
-		message: `Repaired ${repaired} registration check-in flags.`,
-		repaired,
-	};
-};
+// Closing a BulkWriter waits for pending requests, but each write reports its own failure.
+// Drain the whole group before the worker reports success or releases the operation lock.
+async function finishGroup(requests: Promise<unknown>[]): Promise<void> {
+	const failure = (await Promise.allSettled(requests)).find((result) => result.status === 'rejected');
+	if (failure) throw failure.reason;
+}
 
-const executeRebuildCheckInStats = async (
-	programYear: number,
-): Promise<OwnerOperationResult> => {
-	const snapshot = await admin
-		.firestore()
-		.collection(COLLECTION_SCHEMA.checkins)
-		.get();
-	const buckets = new Map<string, CheckInBucket>();
+const checkIns = async (): Promise<admin.firestore.QueryDocumentSnapshot[]> =>
+	(await admin.firestore().collection(COLLECTION_SCHEMA.checkins).get()).docs;
+
+async function executeRepairCheckInFlags(): Promise<OwnerOperationResult> {
+	const db = admin.firestore();
+	const registrations = db.collection(COLLECTION_SCHEMA.registrations);
+	const customers = new Set<string>();
+	for (const doc of await checkIns()) {
+		const uid = (doc.data() as CheckInRecord).customerId ?? doc.id;
+		if (uid && uid !== 'onsite') customers.add(uid);
+	}
+
+	const refs = Array.from(customers, (uid) => registrations.doc(uid));
+	const missing: admin.firestore.DocumentReference[] = [];
+	for (let start = 0; start < refs.length; start += REPAIR_PAGE_SIZE) {
+		const page = refs.slice(start, start + REPAIR_PAGE_SIZE);
+		const snapshots = await db.getAll(...page, { fieldMask: ['hasCheckedIn'] });
+		snapshots.forEach((snapshot, index) => {
+			if (snapshot.exists && snapshot.data()?.['hasCheckedIn'] !== true) missing.push(page[index]);
+		});
+	}
+
+	const writer = db.bulkWriter();
+	const writes = missing.map((ref) => writer.set(ref, { hasCheckedIn: true }, { merge: true }));
+	await finishGroup([...writes, writer.close()]);
+	const repaired = missing.length;
+	return { message: `Repaired ${repaired} registration check-in flags.`, repaired };
+}
+
+async function executeRebuildCheckInStats(programYear: number): Promise<OwnerOperationResult> {
+	const db = admin.firestore();
+	const buckets = new Map<string, ReturnType<typeof countVisit>>();
 	const selected: admin.firestore.DocumentReference[] = [];
-	for (const doc of snapshot.docs) {
+	for (const doc of await checkIns()) {
 		const checkin = doc.data() as CheckInRecord;
-		const date = toDate(checkin.checkInDateTime);
+		const date = checkin.checkInDateTime;
 		if (!date) continue;
-		const local = localDateParts(date);
+		const local = checkInHour(date instanceof Date ? date : date.toDate());
 		if (local.year !== programYear) continue;
 		selected.push(doc.ref);
 		const key = `${local.dateKey}-${local.hour}`;
-		const current = buckets.get(key) ?? {
-			dateKey: local.dateKey,
-			date: local.day,
-			hour: local.hour,
-			customerCount: 0,
-			pregisteredCount: 0,
-			modifiedCount: 0,
-			childCount: 0,
-		};
-		current.customerCount++;
-		current.childCount += checkin.stats?.children ?? 0;
-		if (checkin.registrationCode !== 'onsite') {
-			current.pregisteredCount++;
-		}
-		if (checkin.stats?.modifiedAtCheckIn) {
-			current.modifiedCount++;
-		}
-		buckets.set(key, current);
+		buckets.set(key, countVisit(local, checkin, buckets.get(key)));
 	}
-	const writer = admin.firestore().bulkWriter();
-	for (const ref of selected) {
-		writer.set(ref, { inStats: true }, { merge: true });
-	}
-	writer.set(
-		admin
-			.firestore()
-			.collection(COLLECTION_SCHEMA.stats)
-			.doc(`checkin-${programYear}`),
-		{
-			lastUpdated: new Date(),
-			dateTimeCount: Array.from(buckets.values()).sort(
-				(left, right) =>
-					left.dateKey.localeCompare(right.dateKey) ||
-					left.hour - right.hour,
-			),
-		},
-		{ merge: false },
-	);
-	await writer.close();
-	return {
-		message: `Rebuilt check-in statistics from ${selected.length} records.`,
-		records: selected.length,
-	};
-};
 
-const executeScheduleInitialization = async (
-	slots: OwnerScheduleSlotInput[],
-): Promise<OwnerOperationResult> => {
-	const refs = slots.map((slot) => {
-		const stableId = `${slot.programYear}-${slot.dateTime.replaceAll(
-			/[^0-9]/g,
-			'',
-		)}`;
-		return admin
-			.firestore()
-			.collection(COLLECTION_SCHEMA.dateTimeSlots)
-			.doc(stableId);
+	const ref = db.collection(COLLECTION_SCHEMA.stats).doc(`checkin-${programYear}`);
+	const dateTimeCount = Array.from(buckets.values()).sort(
+		(left, right) => left.dateKey.localeCompare(right.dateKey) || left.hour - right.hour,
+	);
+	const writer = db.bulkWriter();
+	const writes = selected.map((visit) => writer.set(visit, { inStats: true }, { merge: true }));
+	writes.push(writer.set(ref, { lastUpdated: new Date(), dateTimeCount }, { merge: false }));
+	await finishGroup([...writes, writer.close()]);
+	const records = selected.length;
+	return { message: `Rebuilt check-in statistics from ${records} records.`, records };
+}
+
+async function executeScheduleInitialization(slots: OwnerScheduleSlotInput[]): Promise<OwnerOperationResult> {
+	const db = admin.firestore();
+	const schedules = db.collection(COLLECTION_SCHEMA.dateTimeSlots);
+	const refs = slots.map((slot) => schedules.doc(`${slot.programYear}-${slot.dateTime.replaceAll(/[^0-9]/g, '')}`));
+	const snapshots = await db.getAll(...refs);
+	const writer = db.bulkWriter();
+	const writes = snapshots.flatMap((snapshot, index) => {
+		if (snapshot.exists) return [];
+		const { programYear, dateTime, maxSlots, enabled } = slots[index];
+		return [writer.create(refs[index], {
+			programYear, dateTime: new Date(dateTime), maxSlots, enabled, slotsReserved: 0, lastUpdated: new Date(),
+		})];
 	});
-	const snapshots = await admin.firestore().getAll(...refs);
-	const writer = admin.firestore().bulkWriter();
-	let created = 0;
-	snapshots.forEach((snapshot, index) => {
-		if (snapshot.exists) return;
-		const slot = slots[index];
-		writer.create(refs[index], {
-			programYear: slot.programYear,
-			dateTime: new Date(slot.dateTime),
-			maxSlots: slot.maxSlots,
-			enabled: slot.enabled,
-			slotsReserved: 0,
-			lastUpdated: new Date(),
-		});
-		created++;
-	});
-	await writer.close();
-	return {
-		message: `Created ${created} schedules and skipped ${slots.length - created} existing schedules.`,
-		created,
-		skipped: slots.length - created,
-	};
-};
+	await finishGroup([...writes, writer.close()]);
+	const created = writes.length;
+	const skipped = slots.length - created;
+	return { message: `Created ${created} schedules and skipped ${skipped} existing schedules.`, created, skipped };
+}
 
 const deleteAuthBatch = async (users: string[]): Promise<DeleteUsersResult> => {
 	for (let attempt = 0; ; attempt++) {
@@ -449,145 +280,74 @@ const deleteRegistrationQrs = async (): Promise<void> => {
 			maxResults: QR_PAGE_SIZE,
 			...(pageToken ? { pageToken } : {}),
 		});
-		for (
-			let offset = 0;
-			offset < files.length;
-			offset += QR_DELETE_CONCURRENCY
-		) {
-			// Await the whole group before surfacing an error or releasing the lock.
-			const results = await Promise.allSettled(
-				files
-					.slice(offset, offset + QR_DELETE_CONCURRENCY)
-					.map((file) =>
-						bucket.file(file.name).delete({ ignoreNotFound: true }),
-					),
-			);
-			const failure = results.find(
-				(result) => result.status === 'rejected',
-			);
-			if (failure?.status === 'rejected') throw failure.reason;
+		for (let offset = 0; offset < files.length; offset += QR_DELETE_CONCURRENCY) {
+			const group = files.slice(offset, offset + QR_DELETE_CONCURRENCY);
+			await finishGroup(group.map((file) => bucket.file(file.name).delete({ ignoreNotFound: true })));
 		}
 		pageToken = nextQuery?.pageToken;
 	} while (pageToken);
 };
 
-export const executeYearlyReset = async (
-	operationId: string,
-	operation: StoredOperation,
-): Promise<WorkerResult> => {
-	const backupLocation =
-		operation.backupLocation ??
-		`${FIRESTORE_BACKUP_BUCKET.replace(
-			/\/$/,
-			'',
-		)}/yearly-reset/${operation.programYear}/${operationId}`;
+async function ensureBackup(
+	operationId: string, operation: WorkerOperation, backupLocation: string,
+): Promise<'ready' | { deferred: true; message: string }> {
+	assertBackupWaitWithinLimit(operation);
+	const client = new admin.firestore.v1.FirestoreAdminClient();
+	const name = operation.backupOperationName;
+	if (name) {
+		const [backup] = await client.operationsClient.getOperation(new BackupStatusRequest(name));
+		if (backup.error) throw new Error(`Firestore backup failed: ${backup.error.message ?? 'unknown error'}`);
+		assertBackupWaitWithinLimit(operation);
+		if (backup.done) return 'ready';
+		await updateOperation(operationId, { status: 'backing-up', stage: 'waiting-for-backup' });
+	} else {
+		await updateOperation(operationId, { status: 'backing-up', stage: 'starting-backup', backupLocation });
+		const [backup] = await client.exportDocuments({
+			name: client.databasePath(operation.projectId, '(default)'),
+			outputUriPrefix: backupLocation,
+			collectionIds: [],
+		});
+		if (!backup.name) throw new Error('Firestore did not return a backup operation name.');
+		// Persist the handle even when starting the export crosses the deadline.
+		await updateOperation(operationId, { backupOperationName: backup.name, stage: 'waiting-for-backup' });
+	}
+
+	// Both starting and polling may take us past the deadline. Only a pending backup can schedule more work.
+	assertBackupWaitWithinLimit(operation);
+	await operationQueue().enqueue({ operationId }, { scheduleDelaySeconds: 30 });
+	return { deferred: true, message: name ? 'Firestore backup is still running.' : 'Firestore backup started.' };
+}
+
+export async function executeYearlyReset(operationId: string, operation: WorkerOperation): Promise<WorkerResult> {
+	const backupLocation = operation.backupLocation ??
+		`${FIRESTORE_BACKUP_BUCKET.replace(/\/$/, '')}/yearly-reset/${operation.programYear}/${operationId}`;
 	if (operation.purgeStartedAt !== undefined) {
 		// A retry must finish an existing purge, even after the backup deadline.
 		requireOperationDate(operation.purgeStartedAt, 'purgeStartedAt');
-		if (!operation.backupOperationName) {
-			throw new Error(
-				'A started purge is missing its backup operation name.',
-			);
-		}
+		if (!operation.backupOperationName) throw new Error('A started purge is missing its backup operation name.');
 	} else {
-		assertBackupWaitWithinLimit(operation);
-		const client = new admin.firestore.v1.FirestoreAdminClient();
-		const databaseName = client.databasePath(
-			operation.projectId,
-			'(default)',
-		);
-		if (!operation.backupOperationName) {
-			await updateOperation(operationId, {
-				status: 'backing-up',
-				stage: 'starting-backup',
-				backupLocation,
-			});
-			const [backupOperation] = await client.exportDocuments({
-				name: databaseName,
-				outputUriPrefix: backupLocation,
-				collectionIds: [],
-			});
-			if (!backupOperation.name) {
-				throw new Error(
-					'Firestore did not return a backup operation name.',
-				);
-			}
-			// Save the external handle even when the export request crosses the deadline.
-			await updateOperation(operationId, {
-				backupOperationName: backupOperation.name,
-				stage: 'waiting-for-backup',
-			});
-			assertBackupWaitWithinLimit(operation);
-			await enqueueContinuation(operationId);
-			return { message: 'Firestore backup started.', deferred: true };
-		}
-
-		const [backupOperation] = await client.operationsClient.getOperation({
-			name: operation.backupOperationName,
-		});
-		if (backupOperation.error) {
-			throw new Error(
-				`Firestore backup failed: ${backupOperation.error.message ?? 'unknown error'}`,
-			);
-		}
-		assertBackupWaitWithinLimit(operation);
-		if (!backupOperation.done) {
-			await updateOperation(operationId, {
-				status: 'backing-up',
-				stage: 'waiting-for-backup',
-			});
-			assertBackupWaitWithinLimit(operation);
-			await enqueueContinuation(operationId);
-			return {
-				message: 'Firestore backup is still running.',
-				deferred: true,
-			};
-		}
-
-		// Persist before any deletion; stage/progress alone cannot identify a partial purge.
+		const backup = await ensureBackup(operationId, operation, backupLocation);
+		if (backup !== 'ready') return backup;
+		// Persist before any deletion. Stage and progress alone cannot identify a partial purge.
 		await updateOperation(operationId, {
-			status: 'running',
-			stage: 'purging-firestore',
-			purgeStartedAt: new Date(),
+			status: 'running', stage: 'purging-firestore', purgeStartedAt: new Date(),
 		});
 	}
-	const collections = [
-		COLLECTION_SCHEMA.waitingListCampaigns,
-		COLLECTION_SCHEMA.users,
-		COLLECTION_SCHEMA.registrations,
-		COLLECTION_SCHEMA.registrationSearchIndex,
-		COLLECTION_SCHEMA.children,
-		COLLECTION_SCHEMA.checkins,
-		COLLECTION_SCHEMA.cancellations,
-		COLLECTION_SCHEMA.registrationScanAttempts,
-		COLLECTION_SCHEMA.shopperAccess,
-		COLLECTION_SCHEMA.registrationScanRiskSummaries,
-		COLLECTION_SCHEMA.editedRegistrations,
-		COLLECTION_SCHEMA.onSiteRegistrations,
-		COLLECTION_SCHEMA.tmpRegistrationEmails,
-		COLLECTION_SCHEMA.dateTimeSlots,
-	];
-	const progress: OwnerOperationCounts = { ...(operation.progress ?? {}) };
-	for (const collection of collections) {
+
+	const db = admin.firestore();
+	const progress = { ...operation.progress };
+	for (const collection of Object.values(RESET_COLLECTIONS)) {
 		const stageKey = `firestore:${collection}`;
 		if (progress[stageKey] === 1) continue;
-		await admin
-			.firestore()
-			.recursiveDelete(admin.firestore().collection(collection));
+		await db.recursiveDelete(db.collection(collection));
 		progress[stageKey] = 1;
-		await updateOperation(operationId, {
-			stage: `purged-${collection}`,
-			progress,
-		});
+		await updateOperation(operationId, { stage: `purged-${collection}`, progress });
 	}
 	if (progress['authComplete'] !== 1) {
 		await deleteCustomerAuthUsers(operationId, progress);
 		progress['authComplete'] = 1;
 	}
-	await updateOperation(operationId, {
-		stage: 'purging-registration-qrs',
-		progress,
-	});
+	await updateOperation(operationId, { stage: 'purging-registration-qrs', progress });
 	if (progress['qrComplete'] !== 1) {
 		await deleteRegistrationQrs();
 		progress['qrComplete'] = 1;
@@ -598,11 +358,11 @@ export const executeYearlyReset = async (
 		deletedAuthUsers: progress['deletedAuthUsers'] ?? 0,
 		backupLocation,
 	};
-};
+}
 
 const executeOperation = async (
 	operationId: string,
-	operation: StoredOperation,
+	operation: WorkerOperation,
 ): Promise<WorkerResult> => {
 	switch (operation.operation) {
 		case 'queue-reminder-emails':
@@ -622,14 +382,14 @@ const executeOperation = async (
 };
 
 export default async function ownerOperationWorker(request: {
-	data: WorkerRequest;
+	data: { operationId: string };
 }): Promise<void> {
 	const operationId = request.data.operationId;
 	const snapshot = await operationRef(operationId).get();
 	if (!snapshot.exists) {
 		throw new Error(`Owner operation ${operationId} does not exist.`);
 	}
-	const operation = snapshot.data() as StoredOperation;
+	const operation = snapshot.data() as WorkerOperation;
 	if (
 		operation.status === 'succeeded' ||
 		(operation.status === 'failed' && operation.stage === 'backup-timeout')
@@ -639,12 +399,7 @@ export default async function ownerOperationWorker(request: {
 	}
 	let shouldReleaseLock = true;
 	try {
-		if (
-			['yearly-reset', 'rebuild-checkin-stats'].includes(
-				operation.operation,
-			) &&
-			!isOwnerOperationSeasonOpen()
-		) {
+		if (isSeasonRestricted(operation.operation) && !isOwnerOperationSeasonOpen()) {
 			throw new Error(
 				'The owner-operation execution window closed before work began.',
 			);
@@ -669,26 +424,12 @@ export default async function ownerOperationWorker(request: {
 			...(exportPath ? { exportPath } : {}),
 			completedAt: new Date(),
 		});
-		log.info('Owner operation completed', {
-			operationId,
-			operation: operation.operation,
-		});
+		log.info('Owner operation completed', { operationId, operation: operation.operation });
 	} catch (error) {
 		const backupTimedOut = error instanceof BackupWaitExpiredError;
-		log.error(
-			'Owner operation failed',
-			{ operationId, operation: operation.operation },
-			error,
-		);
-		await updateOperation(operationId, {
-			status: 'failed',
-			stage: backupTimedOut ? 'backup-timeout' : 'failed',
-			errorMessage:
-				error instanceof Error
-					? error.message
-					: 'Owner operation failed.',
-			completedAt: new Date(),
-		});
+		log.error('Owner operation failed', { operationId, operation: operation.operation }, error);
+		const message = error instanceof Error ? error.message : 'Owner operation failed.';
+		await failOperation(operationId, backupTimedOut ? 'backup-timeout' : 'failed', message);
 		if (!backupTimedOut) throw error;
 	} finally {
 		if (shouldReleaseLock) {

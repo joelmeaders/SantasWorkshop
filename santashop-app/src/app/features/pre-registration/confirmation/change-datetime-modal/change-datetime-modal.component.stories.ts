@@ -61,9 +61,20 @@ export const AvailableAppointments: Story = {
 		if (!element) throw new Error('Live appointment host was not rendered');
 		const host = (getDebugNode(element) as DebugElement)
 			.componentInstance as LiveAppointmentsStoryComponent;
-		expect(
-			canvasElement.querySelector('[data-change-slot-id="sat-morning"]'),
-		).toBeInTheDocument();
+		const current = canvasElement.querySelector('[data-change-slot-id="sat-morning"]');
+		const other = canvasElement.querySelector('[data-change-slot-id="sat-afternoon"]');
+		expect(current).toHaveProperty('disabled', true);
+		expect(other).toHaveProperty('disabled', false);
+		expect(current).toHaveTextContent('28 spots');
+		expect(other).toHaveTextContent('1 spot');
+		const translate = (getDebugNode(element) as DebugElement).injector.get(TranslateService);
+		translate.use('es');
+		await waitFor(() => {
+			expect(current).toHaveTextContent('Selección actual');
+			expect(current).toHaveTextContent('28 cupos');
+			expect(other).toHaveTextContent('1 cupo');
+		});
+		translate.use('en');
 
 		const replacement = {
 			...storySlots[0],

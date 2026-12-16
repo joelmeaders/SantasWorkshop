@@ -666,7 +666,7 @@ test.describe('check-in and staff registration operations', () => {
 		).toBeVisible();
 	});
 
-	for (const action of ['edit', 'add'] as const) {
+	for (const action of ['edit', 'add', 'keyboard'] as const) {
 		test(`CHECKIN-CHILD-${action} persists a child-only change at check-in`, async ({
 			page,
 			request,
@@ -677,7 +677,19 @@ test.describe('check-in and staff registration operations', () => {
 			await signInAdminViaUi(page, defaultAdminAccount());
 			await scanManualCode(page, registration.code);
 			await expect(page).toHaveURL(/\/admin\/checkin\/review$/);
-			if (action === 'edit') {
+			if (action === 'keyboard') {
+				const row = page.getByRole('button', { name: /Test Child/ });
+				await expect(row).toBeVisible();
+				await row.press('Enter');
+				const edit = page.getByRole('button', { name: 'Edit', exact: true });
+				await expect(edit).toBeVisible();
+				await page.keyboard.press('Tab');
+				await expect(edit).toBeFocused();
+				await page.keyboard.press('Tab');
+				await expect(page.getByRole('button', { name: 'Delete', exact: true })).toBeFocused();
+				await page.keyboard.press('Shift+Tab');
+				await page.keyboard.press('Enter');
+			} else if (action === 'edit') {
 				await page
 					.getByRole('heading', { name: 'Test Child', exact: true })
 					.click();
@@ -799,6 +811,14 @@ test.describe('check-in and staff registration operations', () => {
 		]);
 		await signInAdminViaUi(page, defaultAdminAccount());
 		await page.goto('/admin/pre-registration');
+		const chooseTime = async (): Promise<void> => {
+			await page.locator('ion-select[formControlName="dateTimeSlot"]').click();
+			await page.locator('ion-alert').getByRole('radio').first().click();
+			await page
+				.locator('ion-alert')
+				.getByRole('button', { name: 'OK', exact: true })
+				.click();
+		};
 		const enterRegistration = async (): Promise<void> => {
 			await fillIonicInput(
 				page,
@@ -825,12 +845,7 @@ test.describe('check-in and staff registration operations', () => {
 				.locator('ion-modal')
 				.getByText('SNAP', { exact: true })
 				.click();
-			await page.locator('ion-select[formControlName="dateTimeSlot"]').click();
-			await page.locator('ion-alert').getByRole('radio').first().click();
-			await page
-				.locator('ion-alert')
-				.getByRole('button', { name: 'OK', exact: true })
-				.click();
+			await chooseTime();
 			await page.locator('admin-manage-children ion-item[button]').click();
 			const modal = page.locator('ion-modal');
 			await expect(modal).toBeVisible({ timeout: 10000 });
@@ -861,9 +876,22 @@ test.describe('check-in and staff registration operations', () => {
 				childDateOfBirth,
 			);
 			await modal.getByRole('button', { name: /save/i }).click();
-			await page.getByText('Yes, continue', { exact: true }).click();
 		};
+		const submit = page.getByText('Yes, continue', { exact: true });
 		await enterRegistration();
+		const movedTime = e2eDateTime(12, 16, 18);
+		await seedDateTimeSlots([{
+			id: 'pre-register-slot', programYear: E2E_PROGRAM_YEAR, dateTime: movedTime, maxSlots: 8,
+		}]);
+		await submit.click();
+		const changed = page.locator('ion-alert');
+		await expect(changed).toContainText('The selected appointment has changed.');
+		await expect(changed).toContainText('Pick a date and time');
+		await changed.getByRole('button', { name: 'OK', exact: true }).press('Enter');
+		await expect(page.locator('ion-input[formControlName="firstName"] input')).toHaveValue('Pre');
+		await expect(page.getByText('Kid One', { exact: true })).toBeVisible();
+		await chooseTime();
+		await submit.click();
 		await expect(page.locator('ion-alert')).toContainText(
 			'Registration Complete',
 			{ timeout: 20000 },
@@ -882,7 +910,7 @@ test.describe('check-in and staff registration operations', () => {
 			lastName: 'Registered',
 			emailAddress: email,
 			zipCode: '80202',
-			dateTimeSlot: { id: 'pre-register-slot' },
+			dateTimeSlot: { id: 'pre-register-slot', dateTime: movedTime },
 		});
 		expect(before.registration.children).toEqual([
 			expect.objectContaining({
@@ -915,6 +943,7 @@ test.describe('check-in and staff registration operations', () => {
 		);
 		await expect(page.getByText('Kid One', { exact: true })).toHaveCount(0);
 		await enterRegistration();
+		await submit.click();
 		await expect(page.locator('ion-alert')).toContainText(
 			'This customer already has an account.',
 		);

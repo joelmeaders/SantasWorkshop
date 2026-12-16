@@ -1,11 +1,11 @@
 <ion-text color="xmasred" class="language">
-	Español
+	<span lang="es">Español</span>
 	<ion-toggle
 		id="languageToggle"
-		aria-label="Switch language between Español and English"
+		[attr.aria-label]="'LANGUAGE.SWITCH' | translate"
 		[checked]="currentLanguage() === 'en'"
 		mode="ios"
-		(ionChange)="toggleLanguage($event)"
+		(ionChange)="toggleLanguage($event.detail.checked)"
 	/>
-	English
+	<span lang="en">English</span>
 </ion-text>

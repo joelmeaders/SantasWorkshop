@@ -28,14 +28,17 @@
 			{{ 'Available Dates/Times' | adminText }}
 		</ion-list-header>
 
+		@if (choiceExpired()) {
+			<p role="alert">{{ 'That appointment is no longer available. Please choose another time.' | adminText }}</p>
+		}
 		@let days = availableDays();
 		@if (days.length) {
-			<ion-accordion-group color="light" [value]="days[0]?.toString()">
-				@for (day of days; track day) {
-					<ion-accordion [value]="day.toString()">
+			<ion-accordion-group color="light" [value]="days[0].dateKey">
+				@for (day of days; track day.dateKey) {
+					<ion-accordion [value]="day.dateKey">
 						<ion-item slot="header" color="light">
 							<ion-label>
-								{{ day | adminDate: 'EEEE, MMMM d' }}
+								{{ day.dateTime | adminDate: 'EEEE, MMMM d' }}
 							</ion-label>
 						</ion-item>
 						<ion-list
@@ -43,10 +46,7 @@
 							color="light"
 							class="time-options ion-no-padding"
 						>
-							@for (
-								slot of availableSlotsByDay().get(day) ?? [];
-								track slot
-							) {
+							@for (slot of day.slots; track slot.id ?? slot.dateTime.getTime()) {
 								<ion-item
 									color="light"
 									(click)="selectDateTime(slot)"

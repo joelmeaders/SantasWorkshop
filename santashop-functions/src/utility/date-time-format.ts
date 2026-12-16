@@ -6,25 +6,26 @@ type TimestampLike = Pick<Timestamp, 'toDate'>;
 
 export type DateTimeValue = Date | string | TimestampLike;
 
-const isTimestampLike = (value: DateTimeValue): value is TimestampLike => {
-	return typeof value === 'object' && value !== null && 'toDate' in value;
-};
-
-export const normalizeDateTime = (value: DateTimeValue): Date => {
-	if (value instanceof Date) {
-		return value;
+/** Accept only native dates and Firestore timestamps for persisted operational timestamps. */
+export function storedDate(value: unknown): Date | undefined {
+	if (value instanceof Date) return value;
+	if (value && typeof value === 'object' && 'toDate' in value && typeof value.toDate === 'function') {
+		const date: unknown = value.toDate();
+		if (date instanceof Date) return date;
 	}
+	return undefined;
+}
 
-	if (typeof value === 'string') {
-		return new Date(value);
-	}
+/** Request payloads and historical exports can also contain date strings. */
+export function readDateTime(value: unknown): Date | undefined {
+	const date = typeof value === 'string' ? new Date(value) : storedDate(value);
+	return date && Number.isFinite(date.getTime()) ? date : undefined;
+}
 
-	if (isTimestampLike(value)) {
-		return value.toDate();
-	}
-
-	return new Date(value);
-};
+export function normalizeDateTime(value: DateTimeValue): Date {
+	if (value instanceof Date) return value;
+	return typeof value === 'object' && value !== null && 'toDate' in value ? value.toDate() : new Date(value);
+}
 
 export const formatRegistrationDateTime = (
 	value: DateTimeValue,

@@ -1,217 +1,73 @@
-import { assertRegistrationReviewAllowed } from '../utility/registration-review-denylist-access';
-import { getBookingNow } from '../utility/booking-clock';
-import { createMutationPublicParametersReader } from '../utility/public-parameters';
 import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import admin from '../firebase-admin';
-import {
-	COLLECTION_SCHEMA,
-	EMAIL_TEMPLATE_KEYS,
-	type DateTimeSlot,
-	type Registration,
-} from '../models';
+import { COLLECTION_SCHEMA, type ChangeAppointmentRequest, type DateTimeSlot } from '../models';
+import { assertRegistrationReviewAllowed } from '../utility/registration-review-denylist-access';
+import { getBookingNow } from '../utility/booking-clock';
 import { isAdminToken } from '../utility/capabilities';
-import { requireAuthenticatedUid } from '../utility/callable-validation';
-import { formatRegistrationDateTime } from '../utility/date-time-format';
+import { readDateTime } from '../utility/date-time-format';
+import { deliveryTimestamps } from '../utility/registration-delivery';
+import { appointmentEmail } from '../utility/registration-documents';
 import { createFunctionLogger } from '../utility/observability';
-import {
-	MUTATION_RECEIPTS_SUBCOLLECTION,
-	getStoredMutationResult,
-	requireEnabledCurrentSlot,
-	requireReviewedAppointment,
-	requireMutationId,
-	requireObject,
-	requireOnlyKeys,
-	type MutationReceipt,
-} from './registrationMutationSupport';
+import { mutateRegistration, mutationRequest, registrationTarget } from './registrationMutation';
+import { requireEnabledCurrentSlot, requireReviewedAppointment, requireSlotId } from './registrationMutationSupport';
 
 const log = createFunctionLogger('changeRegistrationDateTime');
 
-interface ChangeRegistrationData {
-	mutationId: string;
-	slotId: string;
-	reviewedDateTime?: string;
-	registrationUid?: string;
-}
-
-const requireSlotId = (value: unknown): string => {
-	if (typeof value !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(value)) {
-		throw new HttpsError('invalid-argument', 'Slot ID is invalid.');
-	}
-	return value;
-};
-
-const requireRegistrationUid = (value: unknown): string | undefined => {
-	if (value === undefined) return undefined;
-	if (typeof value !== 'string' || !value.trim()) {
-		throw new HttpsError(
-			'invalid-argument',
-			'Registration UID is invalid.',
-		);
-	}
-	return value;
-};
-
 export default async function changeRegistrationDateTime(
-	request: CallableRequest<ChangeRegistrationData>,
+	request: CallableRequest<ChangeAppointmentRequest>,
 ): Promise<true> {
-	const actorUid = requireAuthenticatedUid(request);
-	const data = requireObject(request.data);
-	requireOnlyKeys(data, [
-		'mutationId',
-		'slotId',
-		'registrationUid',
-		'reviewedDateTime',
-	]);
-	const mutationId = requireMutationId(data['mutationId']);
-	const requestedUid = requireRegistrationUid(data['registrationUid']);
+	const { uid: actorUid, data, mutationId } = mutationRequest(request, 'slotId', 'registrationUid', 'reviewedDateTime');
 	const isAdmin = isAdminToken(request.auth?.token);
-	if (requestedUid && !isAdmin) {
-		throw new HttpsError(
-			'permission-denied',
-			'Only staff can change another registration.',
-		);
-	}
-	const uid = requestedUid ?? actorUid;
+	const uid = registrationTarget(actorUid, data['registrationUid'], isAdmin, 'change');
 	const slotId = requireSlotId(data['slotId']);
 	const db = admin.firestore();
-	const registrationRef = db.doc(`${COLLECTION_SCHEMA.registrations}/${uid}`);
-	const slotRef = db.doc(`${COLLECTION_SCHEMA.dateTimeSlots}/${slotId}`);
-	const emailRef = db
-		.collection(COLLECTION_SCHEMA.tmpRegistrationEmails)
-		.doc();
-	const receiptRef = registrationRef
-		.collection(MUTATION_RECEIPTS_SUBCOLLECTION)
-		.doc(mutationId);
-
-	const readParameters = createMutationPublicParametersReader();
+	const relatedRef = db.doc(`${COLLECTION_SCHEMA.dateTimeSlots}/${slotId}`);
+	const emailRef = db.collection(COLLECTION_SCHEMA.tmpRegistrationEmails).doc();
+	const mutation = { uid, mutationId, operation: 'changeRegistrationDateTime', relatedRef } as const;
 	try {
-		await db.runTransaction(async (transaction) => {
-			const [registrationSnapshot, slotSnapshot, receiptSnapshot] =
-				await Promise.all([
-					transaction.get(registrationRef),
-					transaction.get(slotRef),
-					transaction.get(receiptRef),
-				]);
-			const cached = getStoredMutationResult(
-				receiptSnapshot.exists
-					? (receiptSnapshot.data() as MutationReceipt)
-					: undefined,
-				'changeRegistrationDateTime',
-			);
-			if (cached) return;
-
-			const registration = registrationSnapshot.data() as
-				Registration | undefined;
-			if (!registration) {
-				throw new HttpsError(
-					'not-found',
-					`Registration not found for ${uid}.`,
-				);
-			}
-			await assertRegistrationReviewAllowed(
-				db,
-				{ uid, email: registration.emailAddress },
-				transaction,
-			);
+		return await mutateRegistration(mutation, async (context) => {
+			const { transaction, ref, registration, related, readParameters } = context;
+			if (!registration) throw new HttpsError('not-found', `Registration not found for ${uid}.`);
+			await assertRegistrationReviewAllowed(db, { uid, email: registration.emailAddress }, transaction);
 			if (!registration.registrationSubmittedOn) {
-				throw new HttpsError(
-					'failed-precondition',
-					'Registration is not submitted.',
-				);
+				throw new HttpsError('failed-precondition', 'Registration is not submitted.');
 			}
 			if (!registration.qrCodeStoragePath) {
-				throw new HttpsError(
-					'failed-precondition',
-					'Registration QR image is unavailable.',
-				);
+				throw new HttpsError('failed-precondition', 'Registration QR image is unavailable.');
 			}
 			if (registration.hasCheckedIn) {
-				throw new HttpsError(
-					'failed-precondition',
-					'Cannot change registration after check-in.',
-				);
+				throw new HttpsError('failed-precondition', 'Cannot change registration after check-in.');
 			}
 
 			const parameters = await readParameters();
 			const now = await getBookingNow(db);
 			if (!parameters?.admin?.allowChangeRegistration) {
-				throw new HttpsError(
-					'failed-precondition',
-					'Registration changes are currently unavailable.',
-				);
+				throw new HttpsError('failed-precondition', 'Registration changes are currently unavailable.');
 			}
 
-			// The requested slot already being stored is an equivalent retry/no-op.
-			if (registration.dateTimeSlot?.id === slotId) {
-				transaction.create(receiptRef, {
-					operation: 'changeRegistrationDateTime',
-					result: true,
-					completedOn: new Date(),
-				} satisfies MutationReceipt);
-				return;
+			// Older clients send just an ID. A reviewed time can move under that same ID.
+			const reviewed = data['reviewedDateTime'];
+			const current = registration.dateTimeSlot;
+			if (current?.id === slotId) {
+				if (reviewed === undefined) return new Date();
+				const selected = requireReviewedAppointment(reviewed, related?.['dateTime']);
+				if (selected.getTime() === readDateTime(current.dateTime)?.getTime()) return new Date();
 			}
-
-			const slot = requireEnabledCurrentSlot(
-				slotSnapshot.data() as DateTimeSlot | undefined,
-				slotId,
-				now,
-				!isAdmin,
-			);
-			if (data['reviewedDateTime'] !== undefined)
-				requireReviewedAppointment(
-					data['reviewedDateTime'],
-					slot.dateTime,
-				);
+			const slot = requireEnabledCurrentSlot(related as DateTimeSlot | undefined, slotId, now, !isAdmin, reviewed);
+			// Capacity remains eventually consistent. Never update a slot counter here.
 			const queuedOn = new Date();
-			const emailRecord = {
-				registrationUid: uid,
-				code: registration.qrcode,
-				qrCodeStoragePath: registration.qrCodeStoragePath,
-				email: registration.emailAddress,
-				name: registration.firstName,
-				appointmentDateTime: slot.dateTime,
-				formattedDateTime: formatRegistrationDateTime(slot.dateTime),
-				appointmentSlotId: slot.id,
-				templateKey: EMAIL_TEMPLATE_KEYS.registrationConfirmation,
-				queuedOn,
-				queueSource: 'date-time-change',
-				deliveryRequestedOn: queuedOn,
-				deliveryState: 'queued',
-				failedOn: false,
-				lastErrorMessage: false,
-				lastErrorDetails: false,
-			};
-			const registrationUpdate = {
-				previousDateTimeSlot: registration.dateTimeSlot,
+			transaction.set(ref, {
+				previousDateTimeSlot: current,
 				dateTimeSlot: { id: slot.id, dateTime: slot.dateTime },
 				includedInCounts: false,
-				reminderEmailQueuedOn: queuedOn,
-				reminderEmailSentOn: false,
-				reminderEmailFailedOn: false,
-			};
-
-			// Capacity remains eventually consistent: this never updates a slot counter.
-			transaction.set(registrationRef, registrationUpdate, {
-				merge: true,
-			});
-			transaction.create(emailRef, emailRecord);
-			transaction.create(receiptRef, {
-				operation: 'changeRegistrationDateTime',
-				result: true,
-				completedOn: queuedOn,
-			} satisfies MutationReceipt);
+				...deliveryTimestamps('reminderEmail', queuedOn),
+			}, { merge: true });
+			transaction.create(emailRef, appointmentEmail(uid, registration, slot, queuedOn, 'date-time-change'));
+			return queuedOn;
 		});
-		return true;
 	} catch (error) {
 		if (error instanceof HttpsError) throw error;
-		log.error(
-			'Failed to change registration date/time slot',
-			{ uid, actorUid, slotId },
-			error,
-		);
-		throw new HttpsError(
-			'internal',
-			'Unable to change registration appointment.',
-		);
+		log.error('Failed to change registration date/time slot', { uid, actorUid, slotId }, error);
+		throw new HttpsError('internal', 'Unable to change registration appointment.');
 	}
 }

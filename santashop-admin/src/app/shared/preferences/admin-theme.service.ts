@@ -1,22 +1,7 @@
+import { readPreference, savePreference } from '@santashop/core/admin';
 import { Injectable, signal, OnDestroy } from '@angular/core';
 
 export type AdminTheme = 'system' | 'light' | 'dark';
-
-export function readAdminPreference(key: string): string | null {
-	try {
-		return localStorage.getItem(key);
-	} catch {
-		return null;
-	}
-}
-
-export function saveAdminPreference(key: string, value: string): void {
-	try {
-		localStorage.setItem(key, value);
-	} catch {
-		/* Keep the session preference when storage is blocked. */
-	}
-}
 
 @Injectable({ providedIn: 'root' })
 export class AdminThemeService implements OnDestroy {
@@ -32,12 +17,12 @@ export class AdminThemeService implements OnDestroy {
 
 	public setTheme(theme: AdminTheme): void {
 		this.theme.set(theme);
-		saveAdminPreference('santashop-admin-theme', theme);
+		savePreference('santashop-admin-theme', theme);
 		this.apply();
 	}
 
 	private savedTheme(): AdminTheme {
-		const saved = readAdminPreference('santashop-admin-theme');
+		const saved = readPreference('santashop-admin-theme');
 		return saved === 'light' || saved === 'dark' ? saved : 'system';
 	}
 

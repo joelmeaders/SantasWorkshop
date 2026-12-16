@@ -1,56 +1,13 @@
 import { Injectable, inject } from '@angular/core';
+import { withAdminLoading } from '../preferences/admin-overlays';
 import { LoadingController } from '@ionic/angular/standalone';
-import {
-	type CheckInRequest,
-	type OnSiteRegistrationRequest,
-	Registration,
-	type ScanInputMethod,
-} from '@santashop/models';
-import {
-	FunctionsWrapper,
-	dateToCalendarString,
-	HttpsCallableResult,
-} from '@santashop/core/admin/firestore';
+import type { CheckInRequest, OnSiteRegistrationRequest, Registration, ScanInputMethod } from '@santashop/models';
+import { AdminCallables } from './admin-callables';
+import { registrationChildren } from '../helpers/registration-children';
 
-@Injectable({
-	providedIn: 'root',
-})
-export class CheckInService {
-	private readonly functions = inject(FunctionsWrapper);
+@Injectable({ providedIn: 'root' })
+export class CheckInService extends AdminCallables {
 	private readonly loadingController = inject(LoadingController);
-
-	private readonly checkInFn = (
-		request: CheckInRequest,
-	): Promise<HttpsCallableResult<number>> =>
-		this.functions.callableWrapper<CheckInRequest, number>('checkIn')(
-			request,
-		);
-
-	private readonly checkInWithEditFn = (
-		request: CheckInRequest,
-	): Promise<HttpsCallableResult<number>> =>
-		this.functions.callableWrapper<CheckInRequest, number>(
-			'checkInWithEdit',
-		)(request);
-
-	private readonly onSiteRegistrationFn = (
-		registration: OnSiteRegistrationRequest,
-	): Promise<HttpsCallableResult<number>> =>
-		this.functions.callableWrapper<OnSiteRegistrationRequest, number>(
-			'onSiteRegistration',
-		)(registration);
-
-	private normalizeBirthDates(registration: Registration): Registration {
-		return {
-			...registration,
-			children: registration.children?.map((child) => ({
-				...child,
-				dateOfBirth: new Date(
-					`${dateToCalendarString(child.dateOfBirth)}T00:00:00.000Z`,
-				),
-			})),
-		};
-	}
 
 	public async checkIn(
 		registration: Registration,
@@ -58,59 +15,19 @@ export class CheckInService {
 		inputMethod: ScanInputMethod = 'camera',
 	): Promise<number> {
 		if (!registration?.uid) throw new Error('Invalid registration');
-
-		const loading = await this.loadingController.create({
-			message: 'Saving check-in...',
-			translucent: true,
-			backdropDismiss: false,
-		});
-
-		await loading.present();
-
-		try {
-			const partialRegistration = {
-				uid: registration.uid,
-				qrcode: registration.qrcode,
-				zipCode: registration.zipCode,
-				children: this.normalizeBirthDates(registration).children,
-				hasCheckedIn: true,
-			} as Partial<Registration>;
-
+		return withAdminLoading(this.loadingController, 'Saving check-in...', () => {
+			const { uid, qrcode, zipCode, children } = registration;
 			const request: CheckInRequest = {
-				registration: partialRegistration,
+				registration: { uid, qrcode, zipCode, children: registrationChildren(children), hasCheckedIn: true },
 				inputMethod,
 			};
-			const response = isEdit
-				? await this.checkInWithEditFn(request)
-				: await this.checkInFn(request);
-
-			return response.data;
-		} finally {
-			if (await this.loadingController.getTop())
-				await this.loadingController.dismiss();
-		}
+			return this.invoke(isEdit ? 'checkInWithEdit' : 'checkIn', request);
+		});
 	}
 
-	public async onSiteRegistration(
-		registration: OnSiteRegistrationRequest,
-	): Promise<number> {
-		const loading = await this.loadingController.create({
-			message: 'Saving registration...',
-			translucent: true,
-			backdropDismiss: false,
-		});
-
-		await loading.present();
-
-		try {
-			const response = await this.onSiteRegistrationFn({
-				...this.normalizeBirthDates(registration),
-				mutationId: registration.mutationId,
-			});
-			return response.data;
-		} finally {
-			if (await this.loadingController.getTop())
-				await this.loadingController.dismiss();
-		}
+	public onSiteRegistration(registration: OnSiteRegistrationRequest): Promise<number> {
+		return withAdminLoading(this.loadingController, 'Saving registration...', () => this.invoke('onSiteRegistration', {
+			...registration, children: registrationChildren(registration.children),
+		}));
 	}
 }

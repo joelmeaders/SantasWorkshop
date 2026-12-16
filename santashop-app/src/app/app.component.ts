@@ -1,4 +1,4 @@
-import { CustomerLanguageService } from './core/services/customer-language.service';
+import { CustomerLanguageService, initialLanguage } from './core/services/customer-language.service';
 import { firstValueFrom } from 'rxjs';
 import {
 	ChangeDetectionStrategy,
@@ -32,42 +32,29 @@ import { ApplicationService } from './core/services/application.service';
 	providers: [ModalController],
 })
 export class AppComponent implements OnInit {
-	private static readonly languageStorageKey = 'santashop-language';
-
 	private readonly language = inject(CustomerLanguageService);
 	private readonly platform = inject(Platform);
 	private readonly translateService = inject(TranslateService);
 	private readonly analyticsService = inject(AnalyticsWrapper);
 	private readonly appStateService = inject(AppStateService);
-	private readonly applicationService = inject(ApplicationService);
 	private readonly alertController = inject(AlertController);
 	private readonly destroyRef = inject(DestroyRef);
 	private activeGlobalAlert?: Awaited<ReturnType<AlertController['create']>>;
 	private alertUpdate: Promise<void> = Promise.resolve();
+
+	constructor() {
+		inject(ApplicationService); // Start the operational notice subscription with the app.
+	}
 
 	public ngOnInit(): void {
 		void this.initializeApp();
 	}
 
 	public async initializeApp(): Promise<void> {
-		await this.platform.ready().then(() => {
-			// Trigger modal management subscriptions
-			if (!this.applicationService) throw new Error('Placeholder');
-		});
-
+		await this.platform.ready();
 		this.translateService.addLangs(['en', 'es']);
 		this.translateService.setFallbackLang('en');
-
-		const browserLang = this.translateService.getBrowserLang() ?? 'en';
-		const storedLanguage = window.localStorage.getItem(
-			AppComponent.languageStorageKey,
-		);
-		const supportedLanguage: 'en' | 'es' =
-			storedLanguage === 'en' || storedLanguage === 'es'
-				? storedLanguage
-				: browserLang === 'es'
-					? 'es'
-					: 'en';
+		const supportedLanguage = initialLanguage(this.translateService.getBrowserLang());
 		await firstValueFrom(this.translateService.use(supportedLanguage));
 		this.language.initialize();
 
@@ -99,7 +86,7 @@ export class AppComponent implements OnInit {
 		const alert = await this.alertController.create({
 			header: globalAlert.title,
 			message: globalAlert.message,
-			buttons: ['Dismiss'],
+			buttons: [this.translateService.instant('LANGUAGE.DISMISS')],
 		});
 
 		this.activeGlobalAlert = alert;

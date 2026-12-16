@@ -8,10 +8,12 @@ import {
 	GOOGLE_API_IPS,
 	assertProject,
 } from './config.mjs';
-import { FIREWALL_RULES, networkUrl } from './provision-network.mjs';
+import {
+	compute, connectorUrl, FIREWALL_RULES, firewallsUrl, functionsUrl, jobsUrl, networkUrl, subnetUrl, zones,
+} from './network.mjs';
 
 const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
-const sorted = (values = []) => [...values].sort();
+const sorted = (values = []) => [...values].sort((a, b) => a < b ? -1 : Number(a > b));
 const awsKeys = (env = {}) =>
 	Object.entries(env)
 		.filter(
@@ -123,7 +125,7 @@ export function assessIsolation(snapshot, now = Date.now()) {
 				problems.push(`Private Google DNS missing: ${name}.`);
 		}
 	}
-	if (snapshot.dns?.length !== 3)
+	if (snapshot.dns?.length !== zones.length)
 		problems.push('Incomplete private DNS inventory.');
 	const functionServices = new Set();
 	for (const fn of snapshot.functions ?? []) {
@@ -270,20 +272,14 @@ export async function collectRunServices(client) {
 
 export async function collectIsolation(client) {
 	assertProject(client.project);
-	const base = `https://compute.googleapis.com/compute/v1/projects/${PROJECT}`;
-	const functions = await client.list(
-		`https://cloudfunctions.googleapis.com/v2/projects/${PROJECT}/locations/-/functions`,
-		'functions',
-	);
+	const functions = await client.list(functionsUrl, 'functions');
 	const v1 = await client.list(
 		`https://cloudfunctions.googleapis.com/v1/projects/${PROJECT}/locations/-/functions`,
 		'functions',
 	);
 	const services = await collectRunServices(client);
 	// The v1 global endpoint provides the project-wide JobList. Any job blocks.
-	const jobInventory = await client.request(
-		`https://run.googleapis.com/apis/run.googleapis.com/v1/namespaces/${PROJECT}/jobs`,
-	);
+	const jobInventory = await client.request(jobsUrl);
 	if (
 		jobInventory.kind !== 'JobList' ||
 		jobInventory.metadata?.continue ||
@@ -292,20 +288,11 @@ export async function collectIsolation(client) {
 		throw new Error('Cloud Run job inventory is incomplete.');
 	const jobs = jobInventory.items ?? [];
 	const network = await client.request(networkUrl);
-	const effective = await client.request(
-		`${networkUrl}/getEffectiveFirewalls`,
-	);
-	const subnet = await client.request(
-		`${base}/regions/${REGION}/subnetworks/${NETWORK}`,
-	);
-	const connector = await client.request(
-		`https://vpcaccess.googleapis.com/v1/${CONNECTOR}`,
-	);
-	const firewalls = await client.list(`${base}/global/firewalls`, 'items');
-	const routers = await client.list(
-		`${base}/regions/${REGION}/routers`,
-		'items',
-	);
+	const effective = await client.request(`${networkUrl}/getEffectiveFirewalls`);
+	const subnet = await client.request(subnetUrl);
+	const connector = await client.request(connectorUrl);
+	const firewalls = await client.list(firewallsUrl, 'items');
+	const routers = await client.list(`${compute}/regions/${REGION}/routers`, 'items');
 	const scheduler = [];
 	const queues = [];
 	for (const [host, version, resource, output] of [
@@ -339,13 +326,7 @@ export async function collectIsolation(client) {
 		'triggers',
 	);
 	const dns = [];
-	for (const [suffix, domain] of [
-		['googleapis', 'googleapis.com.'],
-		['run', 'run.app.'],
-		['functions', 'cloudfunctions.net.'],
-	]) {
-		const name = `${NETWORK}-${suffix}`;
-		const url = `https://dns.googleapis.com/dns/v1/projects/${PROJECT}/managedZones/${name}`;
+	for (const { name, domain, url } of zones) {
 		const zone = await client.request(url);
 		const records = await client.list(`${url}/rrsets`, 'rrsets');
 		dns.push({
@@ -436,10 +417,10 @@ export async function requireIsolation(client, probeToken) {
 			.matchAll(/^export const (\w+)\s*=/gm),
 	]
 		.map((match) => match[1])
-		.sort();
+		.sort((a, b) => a < b ? -1 : Number(a > b));
 	const actual = snapshot.functions
 		.map((fn) => fn.name.split('/').at(-1))
-		.sort();
+		.sort((a, b) => a < b ? -1 : Number(a > b));
 	if (!same(expected, actual))
 		problems.push(
 			'Deployed Function inventory does not match this checkout.',

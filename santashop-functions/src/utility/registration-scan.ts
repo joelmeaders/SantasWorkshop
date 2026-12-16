@@ -1,333 +1,163 @@
+import { storedDate } from './date-time-format';
 import { createHash } from 'node:crypto';
 import { HttpsError } from 'firebase-functions/v2/https';
-import type { DocumentData, DocumentSnapshot } from 'firebase-admin/firestore';
+import type { DocumentSnapshot } from 'firebase-admin/firestore';
 import admin from '../firebase-admin';
 import {
-	COLLECTION_SCHEMA,
-	type CheckIn,
-	type Registration,
-	type RegistrationCancellation,
-	type RegistrationScanAttempt,
-	type RegistrationScanRiskSummary,
-	type ResolveRegistrationScanResult,
-	type ScanInputMethod,
+	COLLECTION_SCHEMA, type BlockedScanDisposition, type CheckIn, type Registration,
+	type RegistrationCancellation, type RegistrationScanAttempt, type RegistrationScanRiskSummary,
+	type ResolveRegistrationScanRequest, type ResolveRegistrationScanResult, type ScanInputMethod,
 } from '../models';
 import { PROGRAM_YEAR } from './runtime-config';
 import { assertShopperCanCheckIn } from './checkin-review-status';
 
 export const ACCIDENTAL_RESCAN_THRESHOLD_MS = 5 * 60 * 1000;
 
-export const classifyDuplicateScan = (
-	priorEventOn: Date,
-	now: Date,
-): 'duplicate-accidental' | 'duplicate-risk' =>
+export const classifyDuplicateScan = (priorEventOn: Date, now: Date): 'duplicate-accidental' | 'duplicate-risk' =>
 	now.getTime() - priorEventOn.getTime() <= ACCIDENTAL_RESCAN_THRESHOLD_MS
 		? 'duplicate-accidental'
 		: 'duplicate-risk';
 
-const dateFromValue = (value: unknown): Date | undefined => {
-	if (value instanceof Date) return value;
-	if (
-		typeof value === 'object' &&
-		value !== null &&
-		'toDate' in value &&
-		typeof value.toDate === 'function'
-	) {
-		return value.toDate() as Date;
-	}
-	return undefined;
-};
-
-const snapshotData = <T>(snapshot: DocumentSnapshot<DocumentData>): T =>
-	({ id: snapshot.id, ...snapshot.data() }) as T;
-
 export const fingerprintRegistrationCode = (code: string): string =>
 	createHash('sha256').update(code).digest('hex');
 
-const createAttempt = (
-	customerId: string,
-	scannerUid: string,
-	code: string,
-	inputMethod: ScanInputMethod,
-	outcome: RegistrationScanAttempt['outcome'],
-	priorEventOn: Date,
-	now: Date,
-): RegistrationScanAttempt => ({
-	customerId,
-	scannerUid,
-	scannedOn: now,
-	programYear: PROGRAM_YEAR,
-	outcome,
-	priorEventOn,
-	elapsedSeconds: Math.max(
-		0,
-		Math.floor((now.getTime() - priorEventOn.getTime()) / 1000),
-	),
-	inputMethod,
-	codeFingerprint: fingerprintRegistrationCode(code),
-	codeSuffix: code.slice(-4),
-});
+const { registrations, cancellations, checkins, registrationScanAttempts, registrationScanRiskSummaries } =
+	COLLECTION_SCHEMA;
 
-const recordBlockedAttempt = async (
-	registration: Registration,
-	scannerUid: string,
-	code: string,
-	inputMethod: ScanInputMethod,
-	outcome: RegistrationScanAttempt['outcome'],
-	priorEventOn: Date,
-	now: Date,
-	originalCheckInOn?: Date,
-): Promise<RegistrationScanAttempt> => {
-	const customerId = registration.uid;
-	if (!customerId) {
-		throw new HttpsError(
-			'internal',
-			'Registration customer ID is unavailable.',
-		);
-	}
+const snapshotData = <T>(snapshot: DocumentSnapshot): T => ({ id: snapshot.id, ...snapshot.data() }) as T;
 
+async function read<T>(collection: string, id: string): Promise<T | undefined> {
+	const snapshot = await admin.firestore().doc(`${collection}/${id}`).get();
+	return snapshot.exists ? snapshotData<T>(snapshot) : undefined;
+}
+
+async function findCode(
+	collection: typeof registrations | typeof cancellations, code: string,
+): Promise<DocumentSnapshot | undefined> {
+	const field = collection === registrations ? 'qrcode' : 'supersededConfirmationCode';
+	const matches = await admin.firestore().collection(collection).where(field, '==', code).limit(2).get();
+	if (matches.size > 1)
+		throw new HttpsError('failed-precondition', `Multiple ${collection} use this confirmation code.`);
+	return matches.docs[0];
+}
+
+interface Scan extends ResolveRegistrationScanRequest {
+	scannerUid: string;
+	now: Date;
+}
+
+async function recordAttempt(
+	registration: Registration, attempt: RegistrationScanAttempt, originalCheckInOn?: Date,
+): Promise<string> {
 	const db = admin.firestore();
-	const attemptRef = db
-		.collection(COLLECTION_SCHEMA.registrationScanAttempts)
-		.doc();
-	const attempt = createAttempt(
-		customerId,
-		scannerUid,
-		code,
-		inputMethod,
-		outcome,
-		priorEventOn,
-		now,
-	);
-
+	const ref = db.collection(registrationScanAttempts).doc();
+	const { outcome, customerId, programYear, scannedOn } = attempt;
 	if (outcome === 'duplicate-accidental') {
-		await attemptRef.create(attempt);
-		return { id: attemptRef.id, ...attempt };
+		await ref.create(attempt);
+		return ref.id;
 	}
 
-	const summaryRef = db.doc(
-		`${COLLECTION_SCHEMA.registrationScanRiskSummaries}/${PROGRAM_YEAR}_${customerId}`,
-	);
+	const summaryRef = db.doc(`${registrationScanRiskSummaries}/${programYear}_${customerId}`);
 	await db.runTransaction(async (transaction) => {
-		const summarySnapshot = await transaction.get(summaryRef);
-		const previous = summarySnapshot.data() as
-			RegistrationScanRiskSummary | undefined;
-		const lateIncrement = outcome === 'duplicate-risk' ? 1 : 0;
-		const cancelledIncrement = outcome === 'cancelled' ? 1 : 0;
+		const previous = (await transaction.get(summaryRef)).data() as RegistrationScanRiskSummary | undefined;
 		const summary: RegistrationScanRiskSummary = {
-			customerId,
-			programYear: PROGRAM_YEAR,
+			customerId, programYear,
 			firstName: registration.firstName ?? '',
 			lastName: registration.lastName ?? '',
 			emailAddress: registration.emailAddress ?? '',
 			accidentalAttemptCount: previous?.accidentalAttemptCount ?? 0,
-			lateDuplicateAttemptCount:
-				(previous?.lateDuplicateAttemptCount ?? 0) + lateIncrement,
-			cancelledCodeAttemptCount:
-				(previous?.cancelledCodeAttemptCount ?? 0) + cancelledIncrement,
+			lateDuplicateAttemptCount: (previous?.lateDuplicateAttemptCount ?? 0) + Number(outcome === 'duplicate-risk'),
+			cancelledCodeAttemptCount: (previous?.cancelledCodeAttemptCount ?? 0) + Number(outcome === 'cancelled'),
 			totalRiskAttemptCount: (previous?.totalRiskAttemptCount ?? 0) + 1,
-			firstRiskOn: dateFromValue(previous?.firstRiskOn) ?? now,
-			latestRiskOn: now,
+			firstRiskOn: storedDate(previous?.firstRiskOn) ?? scannedOn,
+			latestRiskOn: scannedOn,
 			latestOutcome: outcome,
 			...(originalCheckInOn ? { originalCheckInOn } : {}),
 		};
-		transaction.create(attemptRef, attempt);
+		transaction.create(ref, attempt);
 		transaction.set(summaryRef, summary);
 	});
+	return ref.id;
+}
 
-	return { id: attemptRef.id, ...attempt };
-};
+async function blocked(
+	{ code, scannerUid, inputMethod, now }: Scan, registration: Registration,
+	outcome: BlockedScanDisposition, priorEventOn: Date, priorCheckIn?: CheckIn, cancellation?: RegistrationCancellation,
+): Promise<ResolveRegistrationScanResult> {
+	const customerId = registration.uid;
+	if (!customerId) throw new HttpsError('internal', 'Registration customer ID is unavailable.');
 
-const cancellationForRegistration = async (
-	registration: Registration,
-): Promise<RegistrationCancellation | undefined> => {
-	if (!registration.cancellationLogId) return undefined;
-	const snapshot = await admin
-		.firestore()
-		.doc(
-			`${COLLECTION_SCHEMA.cancellations}/${registration.cancellationLogId}`,
-		)
-		.get();
-	return snapshot.exists
-		? snapshotData<RegistrationCancellation>(snapshot)
-		: undefined;
-};
-
-export const resolveRegistrationCode = async (
-	code: string,
-	inputMethod: ScanInputMethod,
-	scannerUid: string,
-	now = new Date(),
-): Promise<ResolveRegistrationScanResult> => {
-	const db = admin.firestore();
-	const registrations = await db
-		.collection(COLLECTION_SCHEMA.registrations)
-		.where('qrcode', '==', code)
-		.limit(2)
-		.get();
-
-	if (registrations.size > 1) {
-		throw new HttpsError(
-			'failed-precondition',
-			'Multiple registrations use this confirmation code.',
-		);
-	}
-
-	if (!registrations.empty) {
-		const registration = snapshotData<Registration>(registrations.docs[0]);
-		const customerId = registration.uid ?? registrations.docs[0].id;
-		registration.uid = customerId;
-
-		if (!registration.registrationSubmittedOn) {
-			const cancelledOn = dateFromValue(registration.cancelledOn);
-			if (!cancelledOn) {
-				return { disposition: 'incomplete', customerId };
-			}
-			const cancellation =
-				await cancellationForRegistration(registration);
-			const attempt = await recordBlockedAttempt(
-				registration,
-				scannerUid,
-				code,
-				inputMethod,
-				'cancelled',
-				cancelledOn,
-				now,
-			);
-			return {
-				disposition: 'cancelled',
-				registration,
-				attempt,
-				...(cancellation ? { cancellation } : {}),
-			};
-		}
-
-		await assertShopperCanCheckIn(db, customerId);
-		const checkInSnapshot = await db
-			.doc(`${COLLECTION_SCHEMA.checkins}/${customerId}`)
-			.get();
-		if (!checkInSnapshot.exists) {
-			return { disposition: 'eligible', registration };
-		}
-
-		const priorCheckIn = snapshotData<CheckIn>(checkInSnapshot);
-		const checkInOn = dateFromValue(priorCheckIn.checkInDateTime);
-		if (!checkInOn) {
-			throw new HttpsError(
-				'internal',
-				'Prior check-in time is unavailable.',
-			);
-		}
-		const outcome = classifyDuplicateScan(checkInOn, now);
-		const attempt = await recordBlockedAttempt(
-			registration,
-			scannerUid,
-			code,
-			inputMethod,
-			outcome,
-			checkInOn,
-			now,
-			checkInOn,
-		);
-		return { disposition: outcome, registration, attempt, priorCheckIn };
-	}
-
-	const cancellations = await db
-		.collection(COLLECTION_SCHEMA.cancellations)
-		.where('supersededConfirmationCode', '==', code)
-		.limit(2)
-		.get();
-	if (cancellations.empty) return { disposition: 'not-found' };
-	if (cancellations.size > 1) {
-		throw new HttpsError(
-			'failed-precondition',
-			'Multiple cancellations use this confirmation code.',
-		);
-	}
-
-	const cancellation = snapshotData<RegistrationCancellation>(
-		cancellations.docs[0],
-	);
-	if (cancellation.programYear !== PROGRAM_YEAR) {
-		return { disposition: 'not-found' };
-	}
-	const registrationSnapshot = await db
-		.doc(`${COLLECTION_SCHEMA.registrations}/${cancellation.uid}`)
-		.get();
-	if (!registrationSnapshot.exists) {
-		throw new HttpsError(
-			'internal',
-			'Cancelled registration record is unavailable.',
-		);
-	}
-	const registration = snapshotData<Registration>(registrationSnapshot);
-	registration.uid = cancellation.uid;
-	const cancelledOn = dateFromValue(cancellation.cancelledOn);
-	if (!cancelledOn) {
-		throw new HttpsError('internal', 'Cancellation time is unavailable.');
-	}
-	const checkInSnapshot = await db
-		.doc(`${COLLECTION_SCHEMA.checkins}/${cancellation.uid}`)
-		.get();
-	const priorCheckIn = checkInSnapshot.exists
-		? snapshotData<CheckIn>(checkInSnapshot)
-		: undefined;
-	const originalCheckInOn = dateFromValue(priorCheckIn?.checkInDateTime);
-	const attempt = await recordBlockedAttempt(
-		registration,
-		scannerUid,
-		code,
-		inputMethod,
-		'cancelled',
-		cancelledOn,
-		now,
-		originalCheckInOn,
-	);
-	return {
-		disposition: 'cancelled',
-		registration,
-		attempt,
-		cancellation,
-		...(priorCheckIn ? { priorCheckIn } : {}),
+	const attempt: RegistrationScanAttempt = {
+		customerId, scannerUid, inputMethod, outcome, priorEventOn,
+		scannedOn: now,
+		programYear: PROGRAM_YEAR,
+		elapsedSeconds: Math.max(0, Math.floor((now.getTime() - priorEventOn.getTime()) / 1000)),
+		codeFingerprint: fingerprintRegistrationCode(code),
+		codeSuffix: code.slice(-4),
 	};
-};
+	const checkedInOn = outcome === 'cancelled' ? storedDate(priorCheckIn?.checkInDateTime) : priorEventOn;
+	const id = await recordAttempt(registration, attempt, checkedInOn);
+	return {
+		disposition: outcome, registration, attempt: { id, ...attempt },
+		...(priorCheckIn ? { priorCheckIn } : {}),
+		...(cancellation ? { cancellation } : {}),
+	};
+}
 
-export const recordCheckInRaceAttempt = async (
-	registration: Registration,
-	scannerUid: string,
-	inputMethod: ScanInputMethod,
-	now = new Date(),
-): Promise<ResolveRegistrationScanResult> => {
-	if (!registration.qrcode) {
-		throw new HttpsError(
-			'failed-precondition',
-			'Confirmation code is unavailable.',
-		);
+async function resolveSupersededCode(scan: Scan): Promise<ResolveRegistrationScanResult> {
+	const match = await findCode(cancellations, scan.code);
+	const cancellation = match && snapshotData<RegistrationCancellation>(match);
+	if (cancellation?.programYear !== PROGRAM_YEAR) return { disposition: 'not-found' };
+
+	const registration = await read<Registration>(registrations, cancellation.uid);
+	if (!registration) throw new HttpsError('internal', 'Cancelled registration record is unavailable.');
+	registration.uid = cancellation.uid;
+	const cancelledOn = storedDate(cancellation.cancelledOn);
+	if (!cancelledOn) throw new HttpsError('internal', 'Cancellation time is unavailable.');
+	const priorCheckIn = await read<CheckIn>(checkins, cancellation.uid);
+	return blocked(scan, registration, 'cancelled', cancelledOn, priorCheckIn, cancellation);
+}
+
+export async function resolveRegistrationCode(
+	code: string, inputMethod: ScanInputMethod, scannerUid: string, now = new Date(),
+): Promise<ResolveRegistrationScanResult> {
+	const scan = { code, inputMethod, scannerUid, now };
+	const match = await findCode(registrations, code);
+	if (!match) return resolveSupersededCode(scan);
+
+	const registration = snapshotData<Registration>(match);
+	registration.uid ??= match.id;
+	const customerId = registration.uid;
+	if (!registration.registrationSubmittedOn) {
+		const cancelledOn = storedDate(registration.cancelledOn);
+		if (!cancelledOn) return { disposition: 'incomplete', customerId };
+		const logId = registration.cancellationLogId;
+		const cancellation = logId ? await read<RegistrationCancellation>(cancellations, logId) : undefined;
+		return blocked(scan, registration, 'cancelled', cancelledOn, undefined, cancellation);
 	}
-	return resolveRegistrationCode(
-		registration.qrcode,
-		inputMethod,
-		scannerUid,
-		now,
-	);
-};
 
-export const recordCheckInCreateConflictAttempt = async (
-	customerId: string,
-	scannerUid: string,
-	inputMethod: ScanInputMethod,
-	now = new Date(),
-): Promise<ResolveRegistrationScanResult | undefined> => {
-	const db = admin.firestore();
-	const [registrationSnapshot, checkInSnapshot] = await Promise.all([
-		db.doc(`${COLLECTION_SCHEMA.registrations}/${customerId}`).get(),
-		db.doc(`${COLLECTION_SCHEMA.checkins}/${customerId}`).get(),
+	await assertShopperCanCheckIn(admin.firestore(), customerId);
+	const priorCheckIn = await read<CheckIn>(checkins, customerId);
+	if (!priorCheckIn) return { disposition: 'eligible', registration };
+	const checkInOn = storedDate(priorCheckIn.checkInDateTime);
+	if (!checkInOn) throw new HttpsError('internal', 'Prior check-in time is unavailable.');
+	return blocked(scan, registration, classifyDuplicateScan(checkInOn, now), checkInOn, priorCheckIn);
+}
+
+export async function recordCheckInRaceAttempt(
+	registration: Registration, scannerUid: string, inputMethod: ScanInputMethod, now = new Date(),
+): Promise<ResolveRegistrationScanResult> {
+	if (!registration.qrcode) throw new HttpsError('failed-precondition', 'Confirmation code is unavailable.');
+	return resolveRegistrationCode(registration.qrcode, inputMethod, scannerUid, now);
+}
+
+export async function recordCheckInCreateConflictAttempt(
+	customerId: string, scannerUid: string, inputMethod: ScanInputMethod, now = new Date(),
+): Promise<ResolveRegistrationScanResult | undefined> {
+	const [registration, checkIn] = await Promise.all([
+		read<Registration>(registrations, customerId),
+		read<CheckIn>(checkins, customerId),
 	]);
-	if (!registrationSnapshot.exists || !checkInSnapshot.exists) {
-		return undefined;
-	}
-
-	const registration = snapshotData<Registration>(registrationSnapshot);
-	registration.uid = customerId;
+	if (!registration || !checkIn) return undefined;
 	return recordCheckInRaceAttempt(registration, scannerUid, inputMethod, now);
-};
+}

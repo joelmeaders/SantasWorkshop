@@ -223,6 +223,21 @@ describe('SignUpPageService', () => {
 		);
 	});
 
+	it('navigates only once after the sign-in completes when the session observer fires first', async () => {
+		const service = createService();
+		const signedIn = deferred();
+		login.mockImplementationOnce(() => {
+			currentUser$.next({ uid: 'created' });
+			return signedIn.promise;
+		});
+		const pending = service.onboardUser();
+		await vi.waitFor(() => expect(login).toHaveBeenCalledOnce());
+		expect(navigate).not.toHaveBeenCalled();
+		signedIn.resolve();
+		await pending;
+		expect(navigate).toHaveBeenCalledOnce();
+	});
+
 	it('redirects an already authenticated user and unsubscribes on destroy', () => {
 		const service = createService();
 

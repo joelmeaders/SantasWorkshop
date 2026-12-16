@@ -76,6 +76,24 @@ describe('Remote Config release readiness', () => {
 			expect.stringContaining('cannot verify conditional access'),
 		]);
 	});
+	it('checks publisher grants separately and rejects public project invocation even with conditions', () => {
+		const { publisher, policy, bucketPolicy } = fixture();
+		const condition = { expression: 'false', title: 'conditional' };
+		const publish = policy.bindings.find((binding) => binding.role === 'roles/cloudconfig.admin');
+		if (!publish) throw new Error('Missing publisher role in fixture');
+		publish.condition = condition;
+		policy.bindings.push(
+			{ role: 'roles/run.invoker', members: ['allAuthenticatedUsers'], condition },
+			{ role: 'roles/datastore.user', members: [publisher], condition },
+		);
+		const { problems } = assessReadiness(testProject, metrics(600), policy, bucketPolicy, {});
+		expect(problems).toEqual([
+			expect.stringContaining('public Run Invoker'),
+			expect.stringContaining('Publisher account requires roles/cloudconfig.admin'),
+			expect.stringContaining('Publisher account has unexpected project roles'),
+		]);
+	});
+
 	it.each([[testProject, 'TEST'], [prodProject, 'PROD']])('checks the deployment identities configured for %s', (project, prefix) => {
 		const { reader, publisher, policy, bucketPolicy } = fixture(project, true);
 		const env = {

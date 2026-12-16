@@ -2,27 +2,8 @@
 
 <ion-content class="ion-padding-vertical"
 	><div class="report-workspace">
-		<div class="page-actions">
-			<ion-item>
-				<ion-select
-					label="{{ 'Program year' | adminText }}"
-					labelPlacement="stacked"
-					okText="{{ 'OK' | adminText }}"
-					cancelText="{{ 'Cancel' | adminText }}"
-					[(ngModel)]="year"
-					(ionChange)="refreshYear.next()"
-				>
-					@for (years of schedule; track years.year) {
-					<ion-select-option [value]="years.year">
-						{{ years.year }}
-					</ion-select-option>
-					}
-				</ion-select>
-			</ion-item>
-			<ion-button fill="outline" (click)="refresh()">
-				{{ 'Refresh report' | adminText }}
-			</ion-button>
-		</div>
+		<admin-report-actions class="page-actions" [schedule]="schedule" [year]="year"
+			(selected)="selectYear($event)" (refresh)="refresh()" />
 
 		@if (state(); as state) { @if (state.status === 'loading') {
 		<p role="status">{{ 'Loading report…' | adminText }}</p>
@@ -47,53 +28,17 @@
 		</div>
 		<ion-grid>
 			<ion-row>
-				@if (referrers(); as referrers) {
-				<ion-col sizeXs="12" sizeSm="12" sizeMd="6" sizeLg="6">
-					<ion-toolbar color="none" class="ion-padding-horizontal">
-						<h3 slot="start">
-							{{ 'How Shoppers Heard About Us' | adminText }}
-						</h3>
-					</ion-toolbar>
-					<p class="ion-padding-horizontal">
-						{{ 'The ten most common answers.' | adminText }}
-					</p>
-					<div class="referrer-container">
-						<canvas
-							baseChart
-							[options]="
-										barChartOptions | adminChartOptions
-									"
-							[data]="
-										{ datasets: referrers, labels: [''] }
-											| adminChart
-									"
-							[legend]="false"
-							type="bar"
-						></canvas>
-					</div>
-				</ion-col>
-				} @if (zipCodes(); as zipCodes) {
-				<ion-col sizeXs="12" sizeSm="12" sizeMd="6" sizeLg="6">
-					<ion-toolbar color="none" class="ion-padding-horizontal">
-						<h3 slot="start">
-							{{ 'Top 10 ZIP Codes' | adminText }}
-						</h3>
-					</ion-toolbar>
-					<div class="referrer-container">
-						<canvas
-							baseChart
-							[options]="
-										zipCodeChartOptions | adminChartOptions
-									"
-							[data]="
-										{ datasets: zipCodes, labels: [''] }
-											| adminChart
-									"
-							[legend]="false"
-							type="bar"
-						></canvas>
-					</div>
-				</ion-col>
+				@for (group of breakdowns; track group.file) {
+					<ion-col sizeXs="12" sizeSm="12" sizeMd="6" sizeLg="6">
+						<ion-toolbar color="none" class="ion-padding-horizontal">
+							<h3 slot="start">{{ group.title | adminText }}</h3>
+						</ion-toolbar>
+						@if (group.help) {
+							<p class="ion-padding-horizontal">{{ group.help | adminText }}</p>
+						}
+						<admin-report-chart class="referrer-container" [heading]="group.title"
+							[kind]="group.kind" [data]="{ datasets: group.data.chart(), labels: [''] }" />
+					</ion-col>
 				}
 			</ion-row>
 		</ion-grid>
@@ -110,22 +55,11 @@
 				as Unknown.' | adminText }}
 			</p>
 			}
-			<admin-report-table
-				caption="{{ 'Shopper referrals' | adminText }}"
-				[columns]="referralColumns"
-				[rows]="referralRows()"
-				[totals]="referralTotal()"
-				[filename]="'shopper-referrals-' + year"
-				[exportContext]="exportContext()"
-			/>
-			<admin-report-table
-				caption="{{ 'Shopper ZIP codes' | adminText }}"
-				[columns]="zipColumns"
-				[rows]="zipRows()"
-				[totals]="zipTotal()"
-				[filename]="'shopper-zip-codes-' + year"
-				[exportContext]="exportContext()"
-			/>
+			@for (group of breakdowns; track group.file) {
+				<admin-report-table [caption]="group.caption"
+					[columns]="group.columns" [rows]="group.data.rows()" [totals]="group.data.total()"
+					[filename]="group.file + year" [exportContext]="exportContext()" />
+			}
 			@if (state.data.dailySignups !== undefined) {
 			<p>
 				{{ 'Saved daily counts include shopper profiles later removed,
@@ -140,10 +74,9 @@
 				'Unavailable') | adminText} }}
 			</p>
 			<admin-report-table
-				caption="{{ 'Shopper profiles by day' | adminText }}"
+				caption="Shopper profiles by day"
 				[columns]="signupColumns"
 				[rows]="signupRows()"
-				[columnFormats]="{ '0': 'calendar-date' }"
 				[filename]="'profile-creation-days-' + year"
 				[exportContext]="signupExportContext()"
 			/>
@@ -155,12 +88,5 @@
 			}
 		</div>
 		} }
-		<ng-template #noData>
-			<div class="ion-padding">
-				<ion-title>
-					{{ 'No data yet. Please check back later.' | adminText }}
-				</ion-title>
-			</div>
-		</ng-template>
 	</div></ion-content
 >

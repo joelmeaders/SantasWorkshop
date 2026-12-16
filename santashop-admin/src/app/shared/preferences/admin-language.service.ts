@@ -1,17 +1,25 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
+import { EVENT_TIME_ZONE, parseCalendarDate } from '@santashop/models';
 import { TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
-import {
-	readAdminPreference,
-	saveAdminPreference,
-} from './admin-theme.service';
+import { readPreference, savePreference } from '@santashop/core/admin';
 
 export type AdminLanguage = 'en' | 'es';
+
+export function eventDateTime(locale: string): Intl.DateTimeFormat {
+	return new Intl.DateTimeFormat(locale, { timeZone: EVENT_TIME_ZONE, dateStyle: 'medium', timeStyle: 'short' });
+}
 
 @Injectable({ providedIn: 'root' })
 export class AdminLanguageService {
 	private readonly translate = inject(TranslateService);
 	public readonly language = signal<AdminLanguage>('en');
+	public readonly locale = computed(() => this.language() === 'es' ? 'es-US' : 'en-US');
+	public readonly numberFormat = computed(() => new Intl.NumberFormat(this.locale()));
+	public readonly eventDateTime = computed(() => eventDateTime(this.locale()));
+	private readonly calendar = computed(() => new Intl.DateTimeFormat(this.locale(), {
+		dateStyle: 'medium', timeZone: 'UTC',
+	}));
 	public readonly changing = signal(false);
 	public readonly loadFailed = signal(false);
 	private sequence = 0;
@@ -19,7 +27,7 @@ export class AdminLanguageService {
 
 	public async initialize(): Promise<void> {
 		await this.setLanguage(
-			readAdminPreference('santashop-admin-language') === 'es'
+			readPreference('santashop-admin-language') === 'es'
 				? 'es'
 				: 'en',
 		);
@@ -44,7 +52,7 @@ export class AdminLanguageService {
 			);
 			this.language.set(language);
 			document.documentElement.lang = language;
-			saveAdminPreference('santashop-admin-language', language);
+			savePreference('santashop-admin-language', language);
 		} catch {
 			if (sequence === this.sequence) this.loadFailed.set(true);
 		} finally {
@@ -73,7 +81,15 @@ export class AdminLanguageService {
 		return this.sources.get(value) ?? value;
 	}
 
-	public locale(): string {
-		return this.language() === 'es' ? 'es-US' : 'en-US';
+	public eventTime(value?: string, kind: 'timestamp' | 'appointment' = 'timestamp'): string {
+		// Older appointments contain the original display label instead of a timestamp.
+		if (kind === 'appointment' && value && !/^\d{4}-\d{2}-\d{2}T/u.test(value)) return value;
+		const time = Date.parse(value ?? '');
+		return Number.isFinite(time) ? this.eventDateTime().format(time) + ' MT' : this.text('Not available');
+	}
+
+	public calendarDate(key: string): string {
+		const date = parseCalendarDate(key);
+		return date ? this.calendar().format(date) : this.text('Unavailable');
 	}
 }

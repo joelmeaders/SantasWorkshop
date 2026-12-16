@@ -58,7 +58,7 @@ export class CheckInTimingComponent {
 		'More than 30 minutes late',
 	];
 	public readonly dayColumns = [
-		'Scheduled day',
+		{ label: 'Scheduled day', format: 'calendar-date' as const },
 		'Matched check-ins',
 		'Early',
 		'Within 5 minutes',

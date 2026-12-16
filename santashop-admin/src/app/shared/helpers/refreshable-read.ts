@@ -1,23 +1,39 @@
-import {
-	catchError,
-	map,
-	of,
-	startWith,
-	type Observable,
-	type OperatorFunction,
-} from 'rxjs';
+import type { Signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { BehaviorSubject, catchError, defer, map, of, startWith, switchMap, type Observable } from 'rxjs';
 
-export type ReadState<T> =
+type ReadState<T> =
 	| { status: 'loading'; data?: undefined }
 	| { status: 'error'; data?: undefined }
 	| { status: 'ready'; data: T };
 
-/** Apply inside switchMap so a failed request does not disable later refreshes. */
-export const readState =
-	<T>(): OperatorFunction<T, ReadState<T>> =>
-	(source: Observable<T>) =>
-		source.pipe(
+export function readOn<K, T>(changes: Observable<K>, query: (key: K) => Observable<T>): Observable<ReadState<T>> {
+	const loading: ReadState<T> = { status: 'loading' };
+	return changes.pipe(
+		switchMap((key) => defer(() => query(key)).pipe(
 			map((data): ReadState<T> => ({ status: 'ready', data })),
-			startWith<ReadState<T>>({ status: 'loading' }),
+			startWith(loading),
 			catchError(() => of<ReadState<T>>({ status: 'error' })),
-		);
+		)),
+	);
+}
+
+export abstract class RefreshableReport {
+	protected readonly refreshRequests = new BehaviorSubject<void>(undefined);
+
+	protected load<T>(query: () => Observable<T>): Signal<ReadState<T>> {
+		return this.loadOn(this.refreshRequests, query);
+	}
+
+	protected loadOn<K, T>(changes: Observable<K>, query: (key: K) => Observable<T>): Signal<ReadState<T>> {
+		return toSignal(readOn(changes, query), { initialValue: { status: 'loading' } as const });
+	}
+
+	public refresh(): void {
+		this.refreshRequests.next();
+	}
+
+	public ionViewWillEnter(): void {
+		this.refresh();
+	}
+}

@@ -11,7 +11,7 @@ import {
 } from '@santashop/core/customer';
 import * as fc from 'fast-check';
 import { BehaviorSubject } from 'rxjs';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { WaitingListComponent } from './waiting-list.component';
 
@@ -26,6 +26,7 @@ describe('Waiting-list membership', () => {
 
 	beforeEach(() => {
 		vi.resetAllMocks();
+		vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
 		user.next({ uid: 'shopper' });
 		settings.next({ joiningEnabled: true });
 		TestBed.configureTestingModule({
@@ -48,6 +49,61 @@ describe('Waiting-list membership', () => {
 		fixture = createComponentWithoutTemplate(WaitingListComponent);
 		list = fixture.instance;
 		fixture.setInput('useLoadedData', true);
+	});
+
+	afterEach(() => { vi.useRealTimers(); });
+
+	it('offers the waiting list when the last appointment starts without requiring a new snapshot', () => {
+		fixture.setInput('registration', {});
+		fixture.setInput('slots', [{ enabled: true, maxSlots: 2, dateTime: new Date(Date.now() + 1000) }]);
+		expect(list.state()?.reason).toBe('capacity-available');
+		vi.advanceTimersByTime(1000);
+		expect(list.state()).toEqual({ reason: 'eligible', active: false, canJoin: true });
+		fixture.setInput('dataError', true);
+		expect(list.state()).toBeUndefined();
+		expect(list.showDataError()).toBe(true);
+	});
+
+	it('replaces a pending remote read when the registration overview supplies its own availability', async () => {
+		const old = deferred<{ data: { active: boolean } }>();
+		read.mockReturnValueOnce(old.promise);
+		fixture.setInput('useLoadedData', false);
+		TestBed.tick();
+		expect(list.pending()).toBe(true);
+		fixture.setInput('useLoadedData', true);
+		fixture.setInput('registration', {});
+		fixture.setInput('slots', []);
+		TestBed.tick();
+		expect(list.pending()).toBe(false);
+		old.resolve({ data: { active: true } });
+		await old.promise;
+		expect(list.state()).toEqual({ reason: 'eligible', active: false, canJoin: true });
+	});
+
+	it('keeps the new shopper’s save pending when an earlier shopper’s request settles', async () => {
+		const previous = deferred<void>();
+		const current = deferred<void>();
+		set.mockReturnValueOnce(previous.promise).mockReturnValueOnce(current.promise);
+		fixture.setInput('registration', {});
+		fixture.setInput('slots', []);
+		TestBed.tick();
+		list.consent.set(true);
+		const first = list.change(true);
+		user.next({ uid: 'another' });
+		TestBed.tick();
+		expect(list.busy()).toBe(false);
+		expect(list.consent()).toBe(false);
+		list.consent.set(true);
+		const second = list.change(true);
+		previous.reject(new Error('Earlier request failed'));
+		await first;
+		expect(list.busy()).toBe(true);
+		expect(list.error()).toBe(false);
+		expect(list.saved()).toBe(false);
+		current.resolve();
+		await second;
+		expect(list.state()?.active).toBe(true);
+		expect(list.busy()).toBe(false);
 	});
 
 	it('only admits an unbooked shopper when joining is enabled and no usable slots remain', () => {

@@ -1,3 +1,4 @@
+import { deferred } from '../../../../../../test-helpers/vitest';
 import * as fc from 'fast-check';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
@@ -122,6 +123,61 @@ describe('ProfilePageService', () => {
 			}),
 			{ seed: 20261213, numRuns: 14 },
 		);
+	});
+
+	it('prevents a second submission across the three account forms while a change is pending', async () => {
+		const service = TestBed.inject(ProfilePageService);
+		currentUser$.next(profile);
+		const saved = deferred();
+		auth.changePassword.mockReturnValueOnce(saved.promise);
+		loading.create.mockResolvedValue({ present, dismiss: vi.fn().mockResolvedValue(true) });
+		service.changePasswordForm.setValue({ oldPassword: 'previous-password', newPassword: 'new-password' });
+		service.changeEmailForm.setValue({ emailAddress: 'other@example.test', password: 'previous-password' });
+		const request = service.changePassword();
+		await Promise.all([service.changePassword(), service.changeEmailAddress(), service.updatePublicProfile()]);
+		expect(auth.changePassword).toHaveBeenCalledOnce();
+		expect(auth.changeEmailAddress).not.toHaveBeenCalled();
+		expect(functions.changeAccountInformation).not.toHaveBeenCalled();
+		saved.resolve();
+		await request;
+		await service.changeEmailAddress();
+		expect(auth.changeEmailAddress).toHaveBeenCalledOnce();
+	});
+
+	it('never sends invalid contact details or saves them for a new account while the loader opens', async () => {
+		const service = TestBed.inject(ProfilePageService);
+		currentUser$.next(profile);
+		const dismiss = vi.fn().mockResolvedValue(true);
+		loading.create.mockResolvedValue({ present, dismiss });
+		service.profileForm.controls.zipCode.setValue('12');
+		await service.updatePublicProfile();
+		expect(loading.create).not.toHaveBeenCalled();
+		service.profileForm.controls.zipCode.setValue('80203');
+		const request = service.updatePublicProfile();
+		currentUser$.next({ uid: 'someone-else' });
+		await request;
+		expect(dismiss).toHaveBeenCalledOnce();
+		expect(functions.changeAccountInformation).not.toHaveBeenCalled();
+		expect(auth.refreshCurrentUser).not.toHaveBeenCalled();
+		expect(router.navigate).not.toHaveBeenCalled();
+	});
+
+	it.each(['success', 'failure'])('keeps a prior email %s out of the new account', async (result) => {
+		const service = TestBed.inject(ProfilePageService);
+		currentUser$.next(profile);
+		const saved = deferred();
+		auth.changeEmailAddress.mockReturnValueOnce(saved.promise);
+		service.changeEmailForm.setValue({ emailAddress: 'other@example.test', password: 'secret-pass' });
+		const request = service.changeEmailAddress();
+		currentUser$.next({ uid: 'someone-else' });
+		service.changeEmailForm.controls.emailAddress.setValue('next@example.test');
+		if (result === 'success') saved.resolve();
+		else saved.reject(new Error('This address belongs to another customer'));
+		await request;
+		expect(service.changeEmailForm.controls.emailAddress.value).toBe('next@example.test');
+		expect(alert.create).not.toHaveBeenCalled();
+		expect(errors.handleError).not.toHaveBeenCalled();
+		expect(router.navigate).not.toHaveBeenCalled();
 	});
 
 	it('presents the email and password completion confirmations', async (): Promise<void> => {

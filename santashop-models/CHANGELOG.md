@@ -2,6 +2,13 @@
 
 All notable changes to the shared models library will be documented in this file.
 
+## [2026.09.0-beta.18] - 2026-12-14
+
+### Changed
+
+- Share appointment identity and availability, child age groups, registration review contracts, and seasonal configuration checks across clients and Functions.
+- Distinguish rescheduled appointments from unchanged selections when a slot ID is reused.
+
 ## [2026.09.0-beta.17] - 2026-12-12
 
 ### Added

@@ -1,5 +1,6 @@
 import { lookup } from 'node:dns/promises';
 import { connect } from 'node:net';
+import settings from '../network.json';
 import { isEmailSink } from './email-isolation';
 
 const probePort = (address: string, port: number): Promise<boolean> =>
@@ -35,14 +36,7 @@ export const probeEmailIsolation = async (): Promise<
 			'The email isolation probe is disabled outside isolated test.',
 		);
 	const google = await lookup('firestore.googleapis.com', { family: 4 });
-	if (
-		![
-			'199.36.153.8',
-			'199.36.153.9',
-			'199.36.153.10',
-			'199.36.153.11',
-		].includes(google.address)
-	) {
+	if (!settings.privateGoogleAccess.addresses.includes(google.address)) {
 		throw new Error(
 			'Google API DNS does not resolve to Private Google Access.',
 		);

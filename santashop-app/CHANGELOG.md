@@ -4,6 +4,14 @@ All notable changes to the main application will be documented in this file.
 
 ## [Unreleased]
 
+## [2026.12.2] - 2026-12-14
+
+### Changed
+
+- Reuse signup and profile fields, password dialogs, appointment choices, and registration recovery.
+- Keep keyboard access to child editing and appointment selection, including translated errors and consent.
+- Close notices on account changes and stop stale actions even when the last registration view closes.
+
 ## [2026.12.1] - 2026-12-13
 
 ### Changed

@@ -1,22 +1,11 @@
 import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 
+import {
+	isOwnerToken, canManageRegistrationReviewToken,
+} from '@santashop/models';
+export { isOwnerToken, isAdminToken, canCheckInToken, canManageRegistrationReviewToken } from '@santashop/models';
+
 type AuthToken = Record<string, unknown>;
-
-const rolesFromToken = (token: AuthToken): string[] =>
-	Array.isArray(token['roles'])
-		? token['roles'].filter(
-				(role: unknown): role is string => typeof role === 'string',
-			)
-		: [];
-
-export const isOwnerToken = (token: AuthToken | undefined): boolean =>
-	token?.['owner'] === true;
-
-export const isAdminToken = (token: AuthToken | undefined): boolean =>
-	isOwnerToken(token) || rolesFromToken(token ?? {}).includes('admin');
-
-export const canCheckInToken = (token: AuthToken | undefined): boolean =>
-	isAdminToken(token) || rolesFromToken(token ?? {}).includes('checkin');
 
 export const requireOwner = (
 	request: CallableRequest<unknown>,
@@ -57,13 +46,6 @@ export const requireRecentAuthentication = (
 		);
 	}
 };
-
-export const canManageRegistrationReviewToken = (
-	token: AuthToken | undefined,
-): boolean =>
-	isOwnerToken(token) ||
-	(isAdminToken(token) &&
-		rolesFromToken(token ?? {}).includes('registration-review'));
 
 export const requireRegistrationReviewAccess = (
 	request: CallableRequest<unknown>,

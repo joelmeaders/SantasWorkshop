@@ -1,22 +1,14 @@
+import type { CollectionReference, DocumentReference } from 'firebase-admin/firestore';
 import {
-	customerLanguageOrEnglish,
-	isCustomerLanguage,
-	type CustomerLanguage,
-} from '@santashop/models';
-import type {
-	EmailTemplateDeliveryProfile,
-	EmailTemplateFieldDefinition,
-	EmailTemplateRevision,
-	EmailTemplateSummary,
-} from '@santashop/models';
-import {
-	COLLECTION_SCHEMA,
-	EMAIL_TEMPLATE_DELIVERY_PROFILES,
-	EMAIL_TEMPLATE_RUNTIME_FIELDS,
+	AWS_TEMPLATE_NAME_PATTERN, COLLECTION_SCHEMA, EMAIL_TEMPLATE_RUNTIME_FIELDS, TEMPLATE_KEY_PATTERN,
+	customerLanguageOrEnglish, getTemplateValue, interpolateTemplate, isCustomerLanguage, isEmailTemplateDeliveryProfile,
+	isSafeFieldPath, newestPublicationFirst, setTemplateValue, templateFieldNames, templateSamples,
+	type CustomerLanguage, type EmailTemplateDeliveryProfile, type EmailTemplateFieldDefinition,
+	type EmailTemplateRevision, type EmailTemplateSummary,
 } from '@santashop/models';
 import admin from '../firebase-admin';
-import { normalizeDateTime, type DateTimeValue } from './date-time-format';
-import { CallableValidationError } from './callable-validation';
+import { normalizeEmailAppLinks } from './email-links';
+import { CallableValidationError, requireArray, requireOptionalTrimmedString } from './callable-validation';
 
 export interface EmailTemplateReferenceLike {
 	templateKey?: string;
@@ -36,50 +28,24 @@ export interface EmailTemplateRuntimeData {
 export interface ResolvedPublishedEmailTemplate {
 	templateName: string;
 	templateSummary: EmailTemplateSummary;
+	htmlStoragePath: string;
 	language: CustomerLanguage;
 	fallbackReason?: string;
 }
 
-const TEMPLATE_KEY_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-const AWS_TEMPLATE_NAME_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
-const EMAIL_TEMPLATE_STORAGE_ROOT = 'emailTemplates';
-const HANDLEBARS_TOKEN_PATTERN = /{{[\s\S]*?}}/g;
-const FIELD_PATH_PATTERN = /^[a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_]+)*$/;
-const HANDLEBARS_FIELD_PATTERN = new RegExp(
-	String.raw`^{{\s*(${FIELD_PATH_PATTERN.source.slice(1, -1)})\s*}}$`,
-);
-const UNSUPPORTED_HANDLEBARS_SYNTAX_MESSAGE =
-	'Only plain Handlebars placeholders like {{field}} are supported.';
-const UNSAFE_FIELD_SEGMENTS = new Set([
-	'__proto__',
-	'constructor',
-	'prototype',
-]);
+export { isEmailTemplateDeliveryProfile };
 
-const isSafeFieldPath = (value: string): boolean =>
-	FIELD_PATH_PATTERN.test(value) &&
-	value.split('.').every((segment) => !UNSAFE_FIELD_SEGMENTS.has(segment));
+export function templateRef(key: string): DocumentReference {
+	return admin.firestore().doc(COLLECTION_SCHEMA.emailTemplates + '/' + key);
+}
 
-const DELIVERY_PROFILE_VALUES = new Set<string>(
-	Object.values(EMAIL_TEMPLATE_DELIVERY_PROFILES),
-);
+export function templateRevisions(key: string): CollectionReference {
+	return admin.firestore().collection(templateRef(key).path + '/revisions');
+}
 
-export const getEmailTemplateDocPath = (key: string): string =>
-	`${COLLECTION_SCHEMA.emailTemplates}/${key}`;
-
-export const getEmailTemplateRevisionCollectionPath = (key: string): string =>
-	`${getEmailTemplateDocPath(key)}/revisions`;
-
-export const getEmailTemplateRevisionDocPath = (
-	key: string,
-	revisionId: string,
-): string => `${getEmailTemplateRevisionCollectionPath(key)}/${revisionId}`;
-
-export const getEmailTemplateRevisionStoragePath = (
-	key: string,
-	revisionId: string,
-): string =>
-	`${EMAIL_TEMPLATE_STORAGE_ROOT}/${key}/revisions/${revisionId}.html`;
+export function templateNameRef(name: string): DocumentReference {
+	return admin.firestore().doc('emailTemplateNames/' + name);
+}
 
 export const normalizeEmailTemplateKey = (value: string): string => {
 	const normalized = value.trim().toLowerCase();
@@ -92,10 +58,6 @@ export const normalizeEmailTemplateKey = (value: string): string => {
 
 	return normalized;
 };
-
-export const isEmailTemplateDeliveryProfile = (
-	value: string,
-): value is EmailTemplateDeliveryProfile => DELIVERY_PROFILE_VALUES.has(value);
 
 export const normalizeEmailTemplateDeliveryProfile = (
 	value: unknown,
@@ -126,212 +88,47 @@ export const normalizeAwsTemplateName = (value: string): string => {
 	return normalized;
 };
 
-export const normalizeEmailTemplateFieldDefinitions = (
+export function normalizeEmailTemplateFieldDefinitions(
 	fields: EmailTemplateFieldDefinition[],
-): EmailTemplateFieldDefinition[] => {
-	if (!Array.isArray(fields)) {
-		throw new CallableValidationError('Field mappings must be an array.');
+): EmailTemplateFieldDefinition[] {
+	const unique = new Map<string, EmailTemplateFieldDefinition>();
+	const mappings = requireArray<EmailTemplateFieldDefinition>(fields, 'Field mappings');
+	for (const [index, field] of mappings.entries()) {
+		const label = `Field mapping ${index + 1}`;
+		if (!field || typeof field !== 'object' || Array.isArray(field)) {
+			throw new CallableValidationError(`${label} must be an object.`);
+		}
+		const path = (key: 'name' | 'mapping'): string => {
+			const value = requireOptionalTrimmedString(field[key], `${label} ${key}`) ?? '';
+			if (value && !isSafeFieldPath(value)) {
+				throw new CallableValidationError(
+					`${label} ${key} must use letters, numbers, underscores, and dots without empty path segments.`,
+				);
+			}
+			return value;
+		};
+
+		const name = path('name');
+		if (!name) continue;
+		const mapping = path('mapping');
+		const sampleValue = requireOptionalTrimmedString(field.sampleValue, `${label} sample value`) ?? '';
+		const description = requireOptionalTrimmedString(field.description, `${label} description`);
+		unique.set(name, { name, mapping, sampleValue, ...(description ? { description } : {}) });
 	}
+	return [...unique.values()];
+}
 
-	const deduped = new Map<string, EmailTemplateFieldDefinition>();
-	const normalizeFieldValue = (
-		value: unknown,
-		label: string,
-	): string | undefined => {
-		if (value === undefined || value === null) {
-			return undefined;
-		}
-
-		if (typeof value !== 'string') {
-			throw new CallableValidationError(`${label} must be a string.`);
-		}
-
-		return value.trim();
-	};
-
-	for (const [index, field] of fields.entries()) {
-		if (
-			typeof field !== 'object' ||
-			field === null ||
-			Array.isArray(field)
-		) {
-			throw new CallableValidationError(
-				`Field mapping ${index + 1} must be an object.`,
-			);
-		}
-
-		const fieldRecord = field as Record<string, unknown>;
-		const name =
-			normalizeFieldValue(
-				fieldRecord['name'],
-				`Field mapping ${index + 1} name`,
-			) ?? '';
-		if (!name) {
-			continue;
-		}
-		if (!isSafeFieldPath(name)) {
-			throw new CallableValidationError(
-				`Field mapping ${index + 1} name must use letters, numbers, underscores, and dots without empty path segments.`,
-			);
-		}
-
-		const mapping =
-			normalizeFieldValue(
-				fieldRecord['mapping'],
-				`Field mapping ${index + 1} mapping`,
-			) ?? '';
-		if (mapping && !isSafeFieldPath(mapping)) {
-			throw new CallableValidationError(
-				`Field mapping ${index + 1} mapping must use letters, numbers, underscores, and dots without empty path segments.`,
-			);
-		}
-
-		deduped.set(name, {
-			name,
-			mapping,
-			sampleValue:
-				normalizeFieldValue(
-					fieldRecord['sampleValue'],
-					`Field mapping ${index + 1} sample value`,
-				) ?? '',
-			...(normalizeFieldValue(
-				fieldRecord['description'],
-				`Field mapping ${index + 1} description`,
-			)
-				? {
-						description: normalizeFieldValue(
-							fieldRecord['description'],
-							`Field mapping ${index + 1} description`,
-						) as string,
-					}
-				: {}),
-		});
+export function extractHandlebarsFieldNames(...contents: string[]): string[] {
+	try {
+		return templateFieldNames(contents, 'strict');
+	} catch (error) {
+		throw new CallableValidationError(error instanceof Error ? error.message : String(error));
 	}
+}
 
-	return Array.from(deduped.values());
-};
-
-const validateHandlebarsContent = (content: string): void => {
-	if (typeof content !== 'string') {
-		throw new CallableValidationError('Template content must be a string.');
-	}
-
-	let cursor = 0;
-	while (cursor < content.length) {
-		const openIndex = content.indexOf('{{', cursor);
-		const closeBeforeOpen = content.indexOf('}}', cursor);
-		if (
-			closeBeforeOpen >= 0 &&
-			(openIndex < 0 || closeBeforeOpen < openIndex)
-		) {
-			throw new CallableValidationError(
-				UNSUPPORTED_HANDLEBARS_SYNTAX_MESSAGE,
-			);
-		}
-		if (openIndex < 0) {
-			return;
-		}
-
-		const closeIndex = content.indexOf('}}', openIndex + 2);
-		if (closeIndex < 0) {
-			throw new CallableValidationError(
-				UNSUPPORTED_HANDLEBARS_SYNTAX_MESSAGE,
-			);
-		}
-
-		const token = content.slice(openIndex, closeIndex + 2);
-		const fieldName = token.match(HANDLEBARS_FIELD_PATTERN)?.[1];
-		if (
-			!fieldName ||
-			!isSafeFieldPath(fieldName) ||
-			content[closeIndex + 2] === '}'
-		) {
-			throw new CallableValidationError(
-				UNSUPPORTED_HANDLEBARS_SYNTAX_MESSAGE,
-			);
-		}
-
-		cursor = closeIndex + 2;
-		if (content.indexOf('}}', cursor) === cursor) {
-			throw new CallableValidationError(
-				UNSUPPORTED_HANDLEBARS_SYNTAX_MESSAGE,
-			);
-		}
-	}
-};
-
-export const validateHandlebarsSyntax = (...contents: string[]): void => {
-	for (const content of contents) {
-		validateHandlebarsContent(content);
-	}
-};
-
-export const extractHandlebarsFieldNames = (
-	...contents: string[]
-): string[] => {
-	validateHandlebarsSyntax(...contents);
-	const matches = new Set<string>();
-
-	for (const content of contents) {
-		for (const token of content.matchAll(HANDLEBARS_TOKEN_PATTERN)) {
-			const fieldName = token[0].match(HANDLEBARS_FIELD_PATTERN)?.[1];
-			if (fieldName) matches.add(fieldName);
-		}
-	}
-
-	return Array.from(matches.values());
-};
-
-const getValueAtPath = (
-	target: Record<string, unknown>,
-	path: string,
-): unknown => {
-	if (!isSafeFieldPath(path)) return undefined;
-	const parts = path.split('.');
-	let current: unknown = target;
-
-	for (const part of parts) {
-		if (
-			!current ||
-			typeof current !== 'object' ||
-			Array.isArray(current) ||
-			!Object.prototype.hasOwnProperty.call(current, part)
-		) {
-			return undefined;
-		}
-
-		current = (current as Record<string, unknown>)[part];
-	}
-
-	return current;
-};
-
-const setValueAtPath = (
-	target: Record<string, unknown>,
-	path: string,
-	value: string,
-): void => {
-	if (!isSafeFieldPath(path)) return;
-	const parts = path.split('.');
-	let current: Record<string, unknown> = target;
-
-	for (let index = 0; index < parts.length; index += 1) {
-		const part = parts[index];
-		if (index === parts.length - 1) {
-			current[part] = value;
-			return;
-		}
-
-		const next = Object.prototype.hasOwnProperty.call(current, part)
-			? current[part]
-			: undefined;
-		if (!next || typeof next !== 'object' || Array.isArray(next)) {
-			current[part] = {};
-		}
-
-		current = current[part] as Record<string, unknown>;
-	}
-};
+export function validateHandlebarsSyntax(...contents: string[]): void {
+	extractHandlebarsFieldNames(...contents);
+}
 
 export const buildEmailTemplateDataFromMappings = (
 	fieldMappings: EmailTemplateFieldDefinition[],
@@ -341,94 +138,75 @@ export const buildEmailTemplateDataFromMappings = (
 
 	for (const field of fieldMappings) {
 		const mappingPath = field.mapping.trim() || field.name;
-		const resolved = getValueAtPath(runtimeData, mappingPath);
+		const resolved = getTemplateValue(runtimeData, mappingPath);
 		if (typeof resolved !== 'string') {
 			continue;
 		}
 
-		setValueAtPath(result, field.name, resolved);
+		setTemplateValue(result, field.name, resolved);
 	}
 
 	return result;
 };
 
-export const buildDirectTemplateDataFromFieldDefinitions = (
-	fieldMappings: EmailTemplateFieldDefinition[],
-): Record<string, unknown> => {
-	const result: Record<string, unknown> = {};
-
-	for (const field of fieldMappings) {
-		setValueAtPath(result, field.name, field.sampleValue);
-	}
-
-	return result;
-};
-
-export const renderTemplateWithFieldValues = (
+export function renderTemplateWithFieldValues(
 	template: string,
 	fieldMappings: EmailTemplateFieldDefinition[],
-): string => {
+): string {
 	validateHandlebarsSyntax(template);
-	const templateData =
-		buildDirectTemplateDataFromFieldDefinitions(fieldMappings);
+	return interpolateTemplate(template, templateSamples(fieldMappings),
+		(value) => typeof value === 'string' ? value : '');
+}
 
-	return template.replace(HANDLEBARS_TOKEN_PATTERN, (token) => {
-		const fieldName = token.match(HANDLEBARS_FIELD_PATTERN)?.[1];
-		if (!fieldName) return token;
-
-		const resolvedValue = getValueAtPath(templateData, fieldName);
-		return typeof resolvedValue === 'string' ? resolvedValue : '';
+/** Render the HTML and field mappings from the same published revision. */
+export async function renderPublishedEmail(
+	{ templateSummary, htmlStoragePath }: ResolvedPublishedEmailTemplate,
+	data: Partial<EmailTemplateRuntimeData>, requireFields = false,
+): Promise<{ subject: string; html: string; text: string }> {
+	const html = await readEmailTemplateHtml(htmlStoragePath);
+	const fields = templateSummary.fieldMappings.map((field) => {
+		const value = getTemplateValue(data, field.mapping.trim() || field.name);
+		if (requireFields && typeof value !== 'string') throw new Error('Waiting-list template mapping is unavailable.');
+		return { ...field, sampleValue: String(value ?? '') };
 	});
-};
+	const render = (text: string): string => renderTemplateWithFieldValues(text, fields);
+	return {
+		subject: render(templateSummary.subjectPart),
+		html: normalizeEmailAppLinks(render(html)),
+		text: normalizeEmailAppLinks(render(templateSummary.textPart ?? '')),
+	};
+}
 
-export const validateEmailTemplateFieldMappings = (
+export function validateEmailTemplateFieldMappings(
 	deliveryProfile: EmailTemplateDeliveryProfile,
 	subjectPart: string,
 	html: string,
 	fieldMappings: EmailTemplateFieldDefinition[],
-): void => {
+): EmailTemplateFieldDefinition[] {
 	if (!isEmailTemplateDeliveryProfile(deliveryProfile)) {
-		throw new CallableValidationError(
-			`Unsupported email template delivery profile: ${String(deliveryProfile)}`,
-		);
+		throw new CallableValidationError(`Unsupported email template delivery profile: ${String(deliveryProfile)}`);
 	}
 
-	validateHandlebarsSyntax(subjectPart, html);
-	const placeholders = extractHandlebarsFieldNames(subjectPart, html);
-	const allowedRuntimeFields = new Set(
-		EMAIL_TEMPLATE_RUNTIME_FIELDS[deliveryProfile],
-	);
-	const normalizedFieldMappings =
-		normalizeEmailTemplateFieldDefinitions(fieldMappings);
-	const mappingsByName = new Map(
-		normalizedFieldMappings.map((field) => [field.name, field]),
-	);
-
-	for (const placeholder of placeholders) {
-		const mapping = mappingsByName.get(placeholder);
-		if (!mapping) {
-			throw new CallableValidationError(
-				`Missing field mapping for template placeholder ${placeholder}.`,
-			);
+	const mappings = normalizeEmailTemplateFieldDefinitions(fieldMappings);
+	const remaining = new Map(mappings.map((field) => [field.name, field]));
+	const allowed = new Set(EMAIL_TEMPLATE_RUNTIME_FIELDS[deliveryProfile]);
+	const check = (field: EmailTemplateFieldDefinition): void => {
+		const runtimeField = field.mapping || field.name;
+		if (!allowed.has(runtimeField)) {
+			throw new CallableValidationError(`Mapping ${runtimeField} is not supported for ${deliveryProfile}.`);
 		}
+	};
 
-		const runtimeField = mapping.mapping.trim() || mapping.name;
-		if (!allowedRuntimeFields.has(runtimeField)) {
-			throw new CallableValidationError(
-				`Mapping ${runtimeField} is not supported for ${deliveryProfile}.`,
-			);
-		}
+	// Validate placeholders in text order before checking any unused mappings.
+	for (const name of extractHandlebarsFieldNames(subjectPart, html)) {
+		const mapping = remaining.get(name);
+		if (!mapping) throw new CallableValidationError(`Missing field mapping for template placeholder ${name}.`);
+		check(mapping);
+		remaining.delete(name);
 	}
-
-	for (const field of normalizedFieldMappings) {
-		const runtimeField = field.mapping.trim() || field.name;
-		if (!allowedRuntimeFields.has(runtimeField)) {
-			throw new CallableValidationError(
-				`Mapping ${runtimeField} is not supported for ${deliveryProfile}.`,
-			);
-		}
-	}
-};
+	for (const field of remaining.values()) check(field);
+	return mappings;
+}
 
 export const readEmailTemplateHtml = async (
 	storagePath: string,
@@ -476,20 +254,9 @@ export const listEmailTemplateSummaries = async (): Promise<
 		);
 };
 
-export const getEmailTemplateSummary = async (
-	key: string,
-): Promise<EmailTemplateSummary | undefined> => {
-	const snapshot = await admin
-		.firestore()
-		.doc(getEmailTemplateDocPath(key))
-		.get();
-
-	if (!snapshot.exists) {
-		return undefined;
-	}
-
-	return snapshot.data() as EmailTemplateSummary;
-};
+export async function getEmailTemplateSummary(key: string): Promise<EmailTemplateSummary | undefined> {
+	return (await templateRef(key).get()).data() as EmailTemplateSummary | undefined;
+}
 
 export const listEmailTemplateSummariesByDeliveryProfile = async (
 	deliveryProfile: EmailTemplateDeliveryProfile,
@@ -498,45 +265,17 @@ export const listEmailTemplateSummariesByDeliveryProfile = async (
 
 	return templates
 		.filter((template) => template.deliveryProfile === deliveryProfile)
-		.sort((left, right) => {
-			const leftTime = normalizeDateTime(
-				(left.publishedOn || left.updatedOn) as DateTimeValue,
-			).getTime();
-			const rightTime = normalizeDateTime(
-				(right.publishedOn || right.updatedOn) as DateTimeValue,
-			).getTime();
-			return rightTime - leftTime || left.key.localeCompare(right.key);
-		});
+		.sort(newestPublicationFirst);
 };
 
-export const listEmailTemplateRevisions = async (
-	key: string,
-): Promise<EmailTemplateRevision[]> => {
-	const snapshot = await admin
-		.firestore()
-		.collection(getEmailTemplateRevisionCollectionPath(key))
-		.get();
+export async function listEmailTemplateRevisions(key: string): Promise<EmailTemplateRevision[]> {
+	const { docs } = await templateRevisions(key).get();
+	return docs.map((doc) => doc.data() as EmailTemplateRevision).sort((a, b) => b.revisionNumber - a.revisionNumber);
+}
 
-	return snapshot.docs
-		.map((doc) => doc.data() as EmailTemplateRevision)
-		.sort((left, right) => right.revisionNumber - left.revisionNumber);
-};
-
-export const getEmailTemplateRevision = async (
-	key: string,
-	revisionId: string,
-): Promise<EmailTemplateRevision | undefined> => {
-	const snapshot = await admin
-		.firestore()
-		.doc(getEmailTemplateRevisionDocPath(key, revisionId))
-		.get();
-
-	if (!snapshot.exists) {
-		return undefined;
-	}
-
-	return snapshot.data() as EmailTemplateRevision;
-};
+export async function getEmailTemplateRevision(key: string, revisionId: string): Promise<EmailTemplateRevision | undefined> {
+	return (await templateRevisions(key).doc(revisionId).get()).data() as EmailTemplateRevision | undefined;
+}
 
 const ensureMetaCharset = (html: string): string => {
 	if (/<meta\s+charset\s*=\s*["']?utf-8/i.test(html)) {
@@ -605,6 +344,7 @@ export const resolvePublishedEmailTemplate = async (
 			}
 			return {
 				templateName: summary.awsTemplateName,
+				htmlStoragePath: revision.htmlStoragePath,
 				templateSummary: {
 					...summary,
 					subjectPart: revision.subjectPart,

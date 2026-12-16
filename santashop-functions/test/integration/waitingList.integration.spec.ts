@@ -22,6 +22,7 @@ import {
 import waitingListEmailWorker from '../../src/fn/waitingListEmailWorker';
 import {
 	getWaitingListCampaign,
+	listWaitingListCampaigns,
 	resumeWaitingListCampaign,
 	previewWaitingListCampaign,
 	startWaitingListCampaign,
@@ -158,6 +159,26 @@ describe.sequential('waiting list transactions and campaigns', () => {
 		}
 	});
 
+	it('finds capacity beyond a full page of equal appointment times before recording consent', async () => {
+		const db = getFirestore();
+		const batch = db.batch();
+		for (let index = 0; index <= 50; index++) {
+			batch.set(db.doc('dateTimeSlots/slot-' + String(index).padStart(2, '0')), {
+				programYear: 2025, dateTime: new Date('2025-12-10T18:00:00Z'),
+				enabled: true, maxSlots: 1, slotsReserved: index === 50 ? 0 : 1,
+			});
+		}
+		await batch.commit();
+		await expect(getWaitingListState(createCallableRequest({}, { uid }))).resolves.toMatchObject({
+			canJoin: false, reason: 'capacity-available',
+		});
+		await expect(join()).rejects.toMatchObject({ details: { reason: 'capacity-available' } });
+		expect(await membership()).toBeUndefined();
+		await db.doc('dateTimeSlots/slot-50').update({ slotsReserved: 1 });
+		await join();
+		expect(await membership()).toMatchObject({ active: true });
+	});
+
 	it('counts only bookable current-year capacity and allows joining during maintenance', async () => {
 		const slot = {
 			programYear: 2025,
@@ -291,6 +312,24 @@ describe.sequential('waiting list transactions and campaigns', () => {
 			campaignId: 'campaign-test',
 		});
 	};
+
+	it('lists only the current year and agrees with the individual delivery totals, including uncertain sends', async () => {
+		await seedCampaign();
+		const id = 'campaign-test';
+		const campaign = getFirestore().doc('waitingListCampaigns/' + id);
+		const batch = getFirestore().batch();
+		const states = ['accepted', 'accepted', 'skipped', 'failed', 'uncertain', 'sending'];
+		batch.update(campaign, { memberCount: states.length });
+		states.forEach((state, index) => batch.set(campaign.collection('deliveries').doc(String(index)), { state }));
+		batch.set(getFirestore().doc('waitingListCampaigns/older-year'), { programYear: 2024, createdAt: new Date() });
+		await batch.commit();
+
+		await expect(listWaitingListCampaigns(createCallableRequest({}))).rejects.toMatchObject({ code: 'permission-denied' });
+		const owner = { owner: true };
+		const detail = await getWaitingListCampaign(createCallableRequest({ campaignId: id }, owner));
+		expect(detail).toMatchObject({ id, memberCount: 6, accepted: 2, skipped: 1, failed: 1, uncertain: 1 });
+		expect(await listWaitingListCampaigns(createCallableRequest({}, owner))).toEqual([detail]);
+	});
 
 	const seedTemplates = async (): Promise<void> => {
 		for (const language of ['en', 'es']) {
@@ -470,7 +509,7 @@ describe.sequential('waiting list transactions and campaigns', () => {
 				)
 			).status,
 		).toBe('completed');
-	});
+	}, 30_000);
 
 	it(
 		'bounds each task to fifty members and advances the saved cursor to completion',

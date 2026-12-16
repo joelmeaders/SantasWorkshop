@@ -279,8 +279,11 @@ shop-select { padding-inline: 32px; }
 	margin: 12px auto 20px;
 	--border-radius: 10px;
 }
-.form-list .confirm-button h1 {
+.form-list .confirm-button .shop-label {
+	margin-block: 18px;
 	font-size: 1.125rem;
+	font-weight: 600;
+	line-height: 1.2;
 }
 
 .report-workspace {

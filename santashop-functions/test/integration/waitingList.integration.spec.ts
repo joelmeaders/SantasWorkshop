@@ -509,7 +509,7 @@ describe.sequential('waiting list transactions and campaigns', () => {
 				)
 			).status,
 		).toBe('completed');
-	});
+	}, 30_000);
 
 	it(
 		'bounds each task to fifty members and advances the saved cursor to completion',

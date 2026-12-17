@@ -15,11 +15,11 @@ export class ShopperReport extends AnnualReport {
 	public readonly state = this.load(this.year, (year) => this.statsForYear<UserStats>('user', year));
 	public readonly userRecord = computed(() => this.state().data);
 
-	public readonly referralColumns = [
+	private readonly referralColumns = [
 		reportLabel('How they heard about us', 'The source each shopper chose when signing up.'),
 		reportLabel('Shoppers', 'Shopper profiles with this answer.'),
 	];
-	public readonly zipColumns = [
+	private readonly zipColumns = [
 		reportLabel('ZIP code', 'Home ZIP code from the shopper profile.'),
 		reportLabel('Shoppers', 'Shopper profiles with this ZIP code.'),
 	];
@@ -37,15 +37,6 @@ export class ShopperReport extends AnnualReport {
 			chart: computed(() => ranked().slice(0, 10).map((row) => ({ label: label(row), data: [row.count] }))),
 		};
 	}
-
-	private readonly referrals = this.ranking(() => this.userRecord()?.referrerCount, (row) => row.referrer);
-	private readonly zips = this.ranking(() => this.userRecord()?.zipCodeCount, (row) => row.zip);
-	public readonly referralRows = this.referrals.rows;
-	public readonly zipRows = this.zips.rows;
-	public readonly referralTotal = this.referrals.total;
-	public readonly zipTotal = this.zips.total;
-	public readonly referrers = this.referrals.chart;
-	public readonly zipCodes = this.zips.chart;
 
 	public readonly signupRows = computed(() =>
 		[...(this.userRecord()?.dailySignups ?? [])]
@@ -85,11 +76,11 @@ export class ShopperReport extends AnnualReport {
 		{
 			title: 'How Shoppers Heard About Us', help: 'The ten most common answers.',
 			caption: 'Shopper referrals', file: 'shopper-referrals-', columns: this.referralColumns,
-			data: this.referrals, kind: 'referrals',
+			kind: 'referrals', data: this.ranking(() => this.userRecord()?.referrerCount, (row) => row.referrer),
 		},
 		{
 			title: 'Top 10 ZIP Codes', help: undefined, caption: 'Shopper ZIP codes', file: 'shopper-zip-codes-',
-			columns: this.zipColumns, data: this.zips, kind: 'top-zips',
+			columns: this.zipColumns, kind: 'top-zips', data: this.ranking(() => this.userRecord()?.zipCodeCount, (row) => row.zip),
 		},
 	] as const;
 }

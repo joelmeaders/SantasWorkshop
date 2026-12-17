@@ -6,9 +6,9 @@ import { Router } from '@angular/router';
 import { SearchResults } from './results/search-results';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
-import { of, Subject, throwError } from 'rxjs';
+import { firstValueFrom, of, Subject, throwError } from 'rxjs';
 import { limit, orderBy, where } from 'firebase/firestore/lite';
-import { COLLECTION_SCHEMA, type RegistrationSearchIndex, type User } from '@santashop/models';
+import { COLLECTION_SCHEMA, type Registration, type RegistrationSearchIndex, type User } from '@santashop/models';
 import {
 	AdminReadRepository,
 	type AdminReadCollection,
@@ -23,8 +23,8 @@ describe('Staff search', () => {
 	let userReads: ReturnType<
 		typeof vi.fn<AdminReadCollection<User>['readMany']>
 	>;
+	const registrationReads = vi.fn<AdminReadCollection<Registration>['readMany']>();
 	const navigateByUrl = vi.fn();
-
 
 	beforeEach(() => {
 		reads = vi
@@ -33,6 +33,7 @@ describe('Staff search', () => {
 		userReads = vi
 			.fn<AdminReadCollection<User>['readMany']>()
 			.mockReturnValue(of([]));
+		registrationReads.mockReset().mockReturnValue(of([]));
 		navigateByUrl.mockReset();
 		TestBed.configureTestingModule({
 			providers: [
@@ -41,9 +42,10 @@ describe('Staff search', () => {
 				{
 					provide: AdminReadRepository,
 					useValue: {
-						collection: (name: string) => ({
-							readMany: name === COLLECTION_SCHEMA.registrationSearchIndex ? reads : userReads,
-						}),
+						collection: (name: string) => {
+							if (name === COLLECTION_SCHEMA.registrations) return { readMany: registrationReads };
+							return { readMany: name === COLLECTION_SCHEMA.registrationSearchIndex ? reads : userReads };
+						},
 					},
 				},
 			],
@@ -158,23 +160,46 @@ describe('Staff search', () => {
 		);
 	});
 
+	it('reads a registration by its exact QR code, choosing the last match and returning no shopper for a miss', async () => {
+		const registration = { uid: 'customer-1', qrcode: 'QR-123' } as Registration;
+		registrationReads.mockReturnValueOnce(of([{ ...registration, uid: 'other' }, registration]));
+		expect(await firstValueFrom(service.getRegistrationByQrCode$('QR-123'))).toBe(registration);
+		expect(registrationReads).toHaveBeenCalledWith([
+			where('qrcode', '==', 'QR-123'), orderBy('lastName', 'asc'), orderBy('firstName', 'asc'),
+		]);
+		expect(await firstValueFrom(service.getRegistrationByQrCode$('missing'))).toBeUndefined();
+	});
+
 	it('keeps the active search and its refresh criteria when another page reads a single index entry', async () => {
 		const row = (customerId: string): RegistrationSearchIndex => ({
 			customerId, firstName: 'Test', lastName: 'Fixture', emailAddress: customerId + '@example.test', zip: '01234',
 		});
 		const match = row('active');
 		const other = row('other');
-		reads.mockReturnValueOnce(of([match])).mockReturnValueOnce(of([other])).mockReturnValueOnce(of([match]));
+		reads.mockReturnValueOnce(of([match])).mockReturnValueOnce(of([other, match])).mockReturnValueOnce(of([match]));
 		const results = TestBed.inject(SearchResults);
 		service.searchByCode('DEMO123');
 		await settle();
 		expect(results.results()).toEqual([match]);
 		expect(await service.getSearchIndexByEmailAddress(other.emailAddress)).toEqual(other);
+		expect(reads).toHaveBeenLastCalledWith([where('emailAddress', '==', other.emailAddress), limit(1)]);
 		expect(results.results()).toEqual([match]);
 		service.refresh();
 		await settle();
 		expect(reads.mock.calls[2][0]).toEqual([where('code', '==', 'DEMO123'), limit(50)]);
 		expect(results.results()).toEqual([match]);
+	});
+
+	it('returns matching households and clears them on the next empty name and ZIP search', async () => {
+		const match = { firstName: 'Holly', lastName: 'Jolly', emailAddress: 'holly@example.test', customerId: 'one', zip: '80202' };
+		reads.mockReturnValueOnce(of([match]));
+		const results = TestBed.inject(SearchResults);
+		service.searchByLastNameZip('Jol', '80202');
+		await settle();
+		expect(results.results()).toEqual([match]);
+		service.searchByLastNameZip('Missing', '80202');
+		await settle();
+		expect(results.results()).toEqual([]);
 	});
 
 	it('shares one read, replaces a pending query, and clears on reset', async () => {

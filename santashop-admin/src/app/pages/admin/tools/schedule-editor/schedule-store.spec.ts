@@ -241,36 +241,12 @@ describe('ScheduleStore', () => {
 		);
 	});
 
-	it('updateSlot() should reject duplicate date/time values', async () => {
-		const duplicateDate = new Date(2025, 11, 12, 10);
-		collection.readMany.mockReturnValue(
-			of([
-				{
-					id: 'first',
-					programYear: 2025,
-					dateTime: duplicateDate,
-					maxSlots: 20,
-					enabled: true,
-				},
-				{
-					id: 'second',
-					programYear: 2025,
-					dateTime: duplicateDate,
-					maxSlots: 20,
-					enabled: true,
-				},
-			]),
-		);
+	it('rejects a time already reserved for another row', async () => {
+		const dateTime = new Date(2025, 11, 12, 10);
+		const slot = { dateTime, programYear: 2025, maxSlots: 20, enabled: true };
+		collection.readMany.mockReturnValue(of([{ ...slot, id: 'first' }, { ...slot, id: 'second' }]));
 
-		const action = service.updateSlot({
-			id: 'first',
-			programYear: 2025,
-			dateTime: duplicateDate,
-			maxSlots: 20,
-			enabled: true,
-		});
-
-		await expect(action).rejects.toThrowError(
+		await expect(service.updateSlotDateTime('first', dateTime)).rejects.toThrow(
 			'A schedule already exists for that date and time.',
 		);
 		expect(collection.update).not.toHaveBeenCalled();
@@ -331,27 +307,17 @@ describe('ScheduleStore', () => {
 		vi.useRealTimers();
 	});
 
-	it('updateSlot() validates identifiers and persists a unique valid schedule', async () => {
-		const unique = {
-			id: 'slot-1',
-			programYear: 2025,
-			dateTime: new Date(2025, 11, 12, 10),
-			maxSlots: 10,
-			enabled: true,
-		} satisfies DateTimeSlot;
-		collection.readMany.mockReturnValue(of([unique]));
-		const refresh = vi.spyOn(service, 'refresh');
-
-		await expect(
-			service.updateSlot({ ...unique, id: undefined }),
-		).rejects.toThrow('Slot id is required.');
-		await service.updateSlot(unique);
-
-		expect(collection.update).toHaveBeenCalledWith(
-			'slot-1',
-			expect.objectContaining({ lastUpdated: expect.any(Date) }),
-			true,
+	it('allows the same time on its own row and rejects missing IDs and invalid dates', async () => {
+		const dateTime = new Date(2025, 11, 12, 10);
+		collection.readMany.mockReturnValue(of([
+			{ id: 'slot-1', programYear: 2025, dateTime, maxSlots: 10, enabled: true },
+		]));
+		await expect(service.updateSlotDateTime('', dateTime)).rejects.toThrow('Slot id is required.');
+		await expect(service.updateSlotDateTime('slot-1', new Date(NaN))).rejects.toThrow(TypeError);
+		expect(collection.update).not.toHaveBeenCalled();
+		await service.updateSlotDateTime('slot-1', dateTime);
+		expect(collection.update).toHaveBeenCalledExactlyOnceWith(
+			'slot-1', { dateTime, lastUpdated: expect.any(Date) }, true,
 		);
-		expect(refresh).toHaveBeenCalledOnce();
 	});
 });

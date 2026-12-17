@@ -33,23 +33,18 @@ describe('ShopperReport', () => {
 			'Updated at (UTC)',
 			undefined,
 		]);
-		expect(report.referralRows()).toEqual([['Unknown', 2]]);
-		expect(report.zipRows()).toEqual([['Unknown', 2]]);
+		for (const { data } of report.breakdowns) expect(data.rows()).toEqual([['Unknown', 2]]);
 		collection.read.mockReturnValue(of(undefined));
 		report.year.set(2025);
 		await settle();
 		expect(report.exportContext()).toContainEqual(['Year', 2025]);
-		expect(report.referralRows()).toEqual([]);
-		expect(report.zipRows()).toEqual([]);
 		expect(report.userRecord()).toBeUndefined();
-		for (const result of [
-			report.referrers,
-			report.zipCodes,
-			report.signupRows,
-		])
-			expect(result()).toEqual([]);
-		for (const total of [report.zipTotal, report.referralTotal])
-			expect(total()).toEqual(['Total', 0]);
+		expect(report.signupRows()).toEqual([]);
+		for (const { data } of report.breakdowns) {
+			expect(data.rows()).toEqual([]);
+			expect(data.chart()).toEqual([]);
+			expect(data.total()).toEqual(['Total', 0]);
+		}
 	});
 
 	it('charts the ten largest counts and retains every referral and ZIP in exports', async () => {
@@ -84,29 +79,18 @@ describe('ShopperReport', () => {
 				'All saved shopper profiles',
 			]);
 			const ranked = [...rows].sort((a, b) => b.count - a.count);
-			for (const [key, chart, table, total] of [
-				[
-					'referrer',
-					report.referrers(),
-					report.referralRows(),
-					report.referralTotal(),
-				],
-				[
-					'zip',
-					report.zipCodes(),
-					report.zipRows(),
-					report.zipTotal(),
-				],
-			] as const) {
-				expect(chart).toMatchObject(
+			expect(report.breakdowns.map(group => group.kind)).toEqual(['referrals', 'top-zips']);
+			for (const { kind, data: group } of report.breakdowns) {
+				const key = kind === 'referrals' ? 'referrer' : 'zip';
+				expect(group.chart()).toMatchObject(
 					ranked
 						.slice(0, 10)
 						.map((row) => ({ label: row[key], data: [row.count] })),
 				);
-				expect(table).toEqual(
+				expect(group.rows()).toEqual(
 					ranked.map((row) => [row[key], row.count]),
 				);
-				expect(total).toEqual(['Total', totalUsers]);
+				expect(group.total()).toEqual(['Total', totalUsers]);
 			}
 			expect(report.signupRows()).toEqual([
 				['2026-09-02', 0],
@@ -154,7 +138,6 @@ describe('ShopperReport', () => {
 		expect(collection.read).toHaveBeenCalledTimes(1);
 		expect(report.state().status).toBe('ready');
 		expect(report.userRecord()?.totalUsers).toBe(0);
-		expect(report.referrers()).toEqual([]);
-		expect(report.zipCodes()).toEqual([]);
+		for (const { data } of report.breakdowns) expect(data.chart()).toEqual([]);
 	});
 });

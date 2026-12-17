@@ -89,13 +89,6 @@ export class ScheduleStore {
 		};
 	}
 
-	public async updateSlot(slot: DateTimeSlot): Promise<void> {
-		if (!slot.id) throw new TypeError('Slot id is required.');
-		checkDate(slot.dateTime);
-		checkedCapacity(slot.maxSlots);
-		await this.updateSlotDateTime(slot.id, slot.dateTime);
-	}
-
 	public async updateSlotDateTime(slotId: string, dateTime: Date): Promise<void> {
 		if (!slotId) throw new TypeError('Slot id is required.');
 		checkDate(dateTime);

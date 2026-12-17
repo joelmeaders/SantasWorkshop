@@ -31,7 +31,6 @@ describe('ScheduleEditor', () => {
 			'previewCreateSlots',
 			'startCreateSlots',
 			'bulkUpdate',
-			'updateSlot',
 			'updateSlotDateTime',
 			'deleteSlot',
 			'setYear',
@@ -190,7 +189,7 @@ describe('ScheduleEditor', () => {
 			'slot-1',
 			new Date('2025-12-13T21:00:00Z'),
 		);
-		expect(editor.updateSlot).not.toHaveBeenCalled();
+		expect(editor.bulkUpdate).toHaveBeenCalledOnce();
 
 		capacityWrite.resolve(undefined);
 		await capacityUpdate;

@@ -17,7 +17,8 @@ describe('ReferralChoice', () => {
 	});
 
 	it('matches referrals case-insensitively and restores all choices for an empty query', () => {
-		expect(choice.allReferrals).toEqual(
+		const agencies = choice.referrals();
+		expect(agencies).toEqual(
 			expect.arrayContaining([
 				'Denver Human Services DHS',
 				'Denver Health',
@@ -26,13 +27,13 @@ describe('ReferralChoice', () => {
 		);
 		fc.assert(
 			fc.property(
-				fc.constantFrom(...choice.allReferrals, '', 'xyz123'),
+				fc.constantFrom(...agencies, '', 'xyz123'),
 				fc.boolean(),
 				(name, useLowerCase) => {
 					const query = useLowerCase ? name.toLowerCase() : name;
 					choice.filter(query);
 					expect(choice.referrals()).toEqual(
-						choice.allReferrals.filter((referral) =>
+						agencies.filter((referral) =>
 							referral
 								.toLowerCase()
 								.includes(query.toLowerCase()),

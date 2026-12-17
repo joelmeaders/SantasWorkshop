@@ -1,13 +1,12 @@
 import { ModalController } from '@santashop/core/ui';
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { matchingReferrals, referringAgencies } from '@santashop/core/admin';
+import { matchingReferrals } from '@santashop/core/admin';
 import { validOtherReferral } from '@santashop/models';
 
 @Injectable()
 export class ReferralChoice {
 	private readonly modalController = inject(ModalController);
 	private readonly searchText = signal('');
-	public readonly allReferrals = referringAgencies;
 	public readonly referrals = computed(() => matchingReferrals(this.searchText()));
 	public readonly referralChoice = signal<string | undefined>(undefined);
 	public readonly otherName = signal('');

@@ -76,25 +76,17 @@ export const JoinAndLeave: Story = {
 		controls.updateRegistration({
 			...waitingMember,
 			dateTimeSlot: storyRegistration.dateTimeSlot,
-			waitingList: { ...waitingMember.waitingList!, active: false },
+			waitingList: { ...waitingMember.waitingList, active: false },
 		});
-		await waitFor(() =>
-			expect(context.canvasElement.querySelector('#leaveWaitingListButton')).toBeNull(),
-		);
+		const leave = { name: 'Leave the waiting list' };
+		await waitFor(() => expect(canvas.queryByRole('button', leave)).not.toBeInTheDocument());
 		controls.updateRegistration({
 			...controls.registration$.value,
 			dateTimeSlot: undefined,
 		});
-		await waitFor(() =>
-			expect(context.canvasElement.querySelector('#joinWaitingListButton')).not.toBeNull(),
-		);
+		await expect(await canvas.findByRole('button', { name: 'Join the waiting list' })).toBeDisabled();
 		await join(context);
-		await waitFor(() =>
-			expect(context.canvasElement.querySelector('#leaveWaitingListButton')).not.toBeNull(),
-		);
-		await userEvent.click(
-			getAction(context.canvasElement, /Leave the waiting list/),
-		);
+		await userEvent.click(await canvas.findByRole('button', leave));
 		await expect(
 			await canvas.findByText('You left the waiting list.'),
 		).toBeVisible();

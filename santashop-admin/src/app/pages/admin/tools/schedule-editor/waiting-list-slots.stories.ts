@@ -51,7 +51,8 @@ type Story = StoryObj<ScheduleEditorPage>;
 export const OctoberNovemberDecember: Story = {};
 export const IndividualOpenAndClose: Story = {
 	play: async ({ canvasElement }): Promise<void> => {
-		const row = within(canvasElement).getByRole('checkbox', { name: 'Select schedule past-october' }).closest('article');
+		const canvas = within(canvasElement);
+		const row = canvas.getByRole('checkbox', { name: 'Select schedule past-october' }).closest('article');
 		if (!row) throw new Error('October schedule missing');
 		const edit = within(row).getByText('Edit schedule');
 		await userEvent.click(edit);
@@ -65,6 +66,9 @@ export const IndividualOpenAndClose: Story = {
 		await expect(toggle).toBeEnabled();
 		await userEvent.click(edit);
 		await expect(getComputedStyle(row).opacity).toBe('1');
+		edit.blur();
+		canvas.getByRole('main').scrollTo(0, 0);
+		await expect(canvas.getByRole('status')).toHaveTextContent('Disabled 1 schedule.');
 	},
 };
 

@@ -29,6 +29,8 @@ const meta = {
 		await waitFor(() => expect(consent).not.toBeChecked());
 		await expect(queue).toHaveValue('');
 		await expect(send).toBeDisabled();
+		await userEvent.tab({ shift: true });
+		await expect(consent).toHaveFocus();
 	},
 } satisfies Meta<ResendEmailPage>;
 

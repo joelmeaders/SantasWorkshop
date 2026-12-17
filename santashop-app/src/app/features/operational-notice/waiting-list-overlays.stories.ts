@@ -30,8 +30,10 @@ async function enterEmail(canvasElement: HTMLElement): Promise<void> {
 
 const resetPassword: Play = async ({ canvasElement }) => {
 	await enterEmail(canvasElement);
-	await userEvent.click(getAction(canvasElement, /Forgot Password/i));
+	const reset = getAction(canvasElement, /Forgot Password/i);
+	await userEvent.click(reset);
 	expect(await within(canvasElement).findByText('Password reset request received')).toBeVisible();
+	reset.blur();
 };
 
 function signIn(mode: OperationalNoticeMode, result: 'success' | 'error' | 'pending'): Story {
@@ -40,11 +42,13 @@ function signIn(mode: OperationalNoticeMode, result: 'success' | 'error' | 'pend
 		play: async ({ canvasElement }): Promise<void> => {
 			const canvas = within(canvasElement);
 			await enterEmail(canvasElement);
-			await userEvent.type(canvas.getByLabelText(/password/i), 'sample-pass-2026');
-			await userEvent.click(getAction(canvasElement, /Sign in/i));
+			await userEvent.type(canvas.getByLabelText(/password/i), crypto.randomUUID().slice(0, 13));
+			const submit = getAction(canvasElement, /Sign in/i);
+			await userEvent.click(submit);
 			if (result === 'pending') expect(await canvas.findByRole('button', { name: /Signing in/i })).toBeDisabled();
 			else if (result === 'error') expect(await canvas.findByText('The email or password is incorrect.')).toBeVisible();
 			else expect(await canvas.findByText(/Join the waiting list for an email when more spots open/)).toBeVisible();
+			submit.blur();
 		},
 	};
 }

@@ -18,7 +18,7 @@ export const waitingDraft: Registration = {
 	registrationSubmittedOn: undefined,
 	dateTimeSlot: undefined,
 };
-export const waitingMember: Registration = {
+export const waitingMember = {
 	...waitingDraft,
 	waitingList: {
 		active: true,
@@ -26,7 +26,7 @@ export const waitingMember: Registration = {
 		joinedOn: new Date('2026-09-15T18:00:00Z'),
 		membershipId: 'story-membership',
 	},
-};
+} satisfies Registration;
 export interface WaitingStoryOptions extends CustomerStoryOptions {
 	state?: WaitingListState;
 	readResult?: 'pending' | 'error';
@@ -80,7 +80,7 @@ export const waitingStoryDecorators = (
 							controls.updateRegistration({
 								...controls.registration$.value,
 								waitingList: {
-									...waitingMember.waitingList!,
+									...waitingMember.waitingList,
 									active: request.active,
 								},
 							});

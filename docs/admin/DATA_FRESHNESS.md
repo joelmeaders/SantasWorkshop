@@ -5,7 +5,7 @@ Use this table to determine when a [staff screen](ARCHITECTURE_OVERVIEW.md) shou
 | Feature | Data | Refresh behavior |
 | --- | --- | --- |
 | Operational flags | Remote Config `santashop_public_parameters` | Activated settings, real-time listener, and visible-tab fetch fallback |
-| Schedule editor and appointment controls | `dateTimeSlots` | Snapshot listeners |
+| Schedule editor and appointment controls | `dateTimeSlots` | Live snapshots for the selected year. Retry failed schedule reads with Refresh results. |
 | Reports | Aggregates and report slots | Reload together on entry, year change, or Refresh report |
 | Staff | `staff` | Reload on entry, refresh, and successful mutation |
 | Scan risk | Summaries, attempts, and check-in | Reload on entry or refresh; preserve expanded list size |
@@ -21,11 +21,15 @@ refresh control. Reports and staff views share each request among UI consumers.
 A failed owner status request resumes with the same job ID and does not start
 another operation.
 
-`FireRepoLite` is a full Firestore snapshot wrapper despite its name. Admin
-consumers use it for appointment controls. Operational flags use
-`PUBLIC_PARAMETERS_SOURCE`; see [Remote Config](../remote-config.md). Slot listeners
-release when their last consumer unsubscribes. Full Firestore loads behind the
-authenticated route; the initial bundle check also excludes Firebase Storage.
+`FireRepoLite` wraps full Firestore snapshots. `ScheduleStore` uses a single
+`rxResource` for the table and duplicate-time checks. Writes arrive through
+the same listener. Changing years drops the prior rows and stops the old
+listener. Appointment pickers share a listener until the last picker closes.
+Full Firestore loads behind the authenticated route. The initial bundle check
+also excludes Firebase Storage.
+
+Operational flags come from `PUBLIC_PARAMETERS_SOURCE` signals. See
+[Remote Config](../remote-config.md).
 
 ## Interpret report and slot counts
 
@@ -40,8 +44,8 @@ for older documents. Check-in totals retain their existing `lastUpdated` time.
 See [analytics and reporting](../analytics-and-reporting.md) for population,
 snapshot, export, and legacy-data definitions.
 
-`AppStateService.allowChangeRegistration$` exists but is not consumed by the
-admin UI. Server authorization remains the enforcement boundary.
+`AppStateService.allowChangeRegistration` controls customer appointment changes.
+Staff edit the setting in admin. Server authorization applies to each write.
 
 ## Verify refresh behavior
 

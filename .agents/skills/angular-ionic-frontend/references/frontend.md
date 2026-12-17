@@ -6,7 +6,8 @@ Follow the route to the standalone component, template, injected services, and b
 
 ## State and identity
 
-- Keep asynchronous streams observable where cancellation and ordering matter. Derive local values with computed signals. Give a stream an explicit initial state when the first value can arrive later.
+- Keep components focused on rendering and view interactions. Provide a workflow service at the page or shell that owns it. Use a plain composable for state driven by inputs or shared rules.
+- Read signals in templates. Derive values with `computed`, use `resource` or `rxResource` for reads keyed by signals, and bind a live stream once with `toSignal`. Keep RxJS for ordered transitions, cancellation and shared listeners. An identity change must invalidate pending work even if the same account signs back in before the next render.
 - Distinguish loading, empty, unavailable, and failed states. Preserve meaningful zero and false values. Bind subscription cleanup to the owning lifetime. Stop page-only work when its route is destroyed.
 - Invalidate stale reads after a query or account change. Prevent duplicate submits and preserve a draft after recoverable failures. Reuse a retry identifier only for the same logical operation when supported by the backend.
 - Keep authorization in the backend and security rules as well as guarding navigation. Trace callable writes and follow-on triggers before changing a persistence contract.

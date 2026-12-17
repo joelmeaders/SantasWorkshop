@@ -14,26 +14,37 @@ Firestore, Cloud Functions, and Firebase Storage. Shared services are in
 | `/pre-registration/confirmation` | Submitted registration, QR image, appointment changes, and cancellation |
 | `/pre-registration/profile` | Account information, email, and password controls |
 
-The route definitions are `santashop-app/src/app/app.routes.ts` and
-`features/pre-registration/pre-registration.routes.ts`. Auth guards protect the
-registration shell. Completion guards select overview or confirmation; the
-check-in guard restricts the customer workflow after check-in. Maintenance,
-weather, and registration settings control blocking overlays.
+The [registration routes](../../santashop-app/src/app/features/pre-registration/pre-registration.routes.ts)
+belong to the authenticated shell. Completion guards wait for the
+registration read before choosing overview or confirmation. The check-in guard
+restricts access after check-in. `ApplicationService` coordinates the display
+language, announcements and blocking notices.
+
+Pages read signals and forward actions. They handle focus, scrolling and other
+view interactions. Services own the forms and workflow decisions. For example,
+`AccountEntry` handles sign-in and `SignUpPageService` handles account creation.
+`ShopperSession` owns the authenticated shell. `AuthService.session` changes on
+each sign-in or sign-out so a late reply cannot update a later session.
 
 ## Data and mutations
 
 `newAccount` validates account and referral fields, creates the Auth identity,
 and writes `users/{uid}` and `registrations/{uid}`. It generates the QR image at
-`qrCodeStoragePath` and records generation success or failure. The client reads
-that stored path; a missing path produces no image.
+`qrCodeStoragePath` and records generation success or failure. The client loads
+`CustomerDatabase` on sign-in. The language preference read and live registration
+share its Firestore client.
 
-`PreRegistrationService` exposes registration, children, appointment, and QR
-state. Overview cards call `saveDraftChild`, `deleteDraftChild`, and
-`setDraftAppointment` to edit children and select a slot. `completeRegistration`
-validates submission and queues confirmation email. Profile controls use Auth
-reauthentication and the account callables. `changeRegistrationDateTime` handles
-appointment changes after submission. The confirmation page exposes cancellation
-through `undoRegistration` when its feature flag allows it.
+`PreRegistrationService` shares one live registration read. Each view's
+`RegistrationDetails` derives the children, booking and submission state from
+that read. Identity changes clear the previous record immediately. The last
+consumer releases the listener.
+
+`RegistrationWorkspace` saves draft edits, validates the selected appointment
+and submits through `completeRegistration`. The live record and callable response
+can arrive in either order. Only one opens the ticket. `RegistrationTicket`
+checks whether appointment changes or cancellation are available. The QR
+image loads only when the record has a storage path. `ProfilePageService`
+handles account edits and reauthentication.
 
 Firestore rules restrict customer writes. Server handlers enforce privileged
 mutations independently of route guards. ZIP values are strings. Customer
@@ -59,8 +70,8 @@ different aggregation purposes and remain separate.
 The root configuration generators use explicit environment prefixes. See
 [configuration](../SECRETS_AND_CONFIGURATION.md) and
 [testing](../testing/e2e.md). Build shared models and core before the app.
-Unit tests cover services, forms, guards, and pages; emulator browser tests
-cover the customer journey. Emulator evidence does not establish hosted behavior.
+Unit tests cover services, composables, forms and guards. [Storybook](../storybook.md)
+covers view interactions. Emulator browser tests cover the customer journey. Emulator evidence does not establish hosted behavior.
 
 See [workflow](diagrams/public-app-workflow.mmd) and
 [data flow](diagrams/data-and-function-flow.mmd).

@@ -1,15 +1,15 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
-import { Chart } from 'chart.js';
+import { ArcElement, BarController, BarElement, CategoryScale, DoughnutController, LinearScale, Tooltip } from 'chart.js';
 import ChartDataLabels from 'chartjs-plugin-datalabels';
-import { BaseChartDirective, provideCharts, withDefaultRegisterables } from 'ng2-charts';
+import { BaseChartDirective, provideCharts } from 'ng2-charts';
 import { ReportChart, type ChartKind, type ChartCounts } from './report-chart';
-
-Chart.register(ChartDataLabels);
 
 @Component({
 	selector: 'admin-report-chart',
 	changeDetection: ChangeDetectionStrategy.OnPush,
-	providers: [provideCharts(withDefaultRegisterables())],
+	providers: [provideCharts({
+		registerables: [ArcElement, BarController, BarElement, CategoryScale, DoughnutController, LinearScale, Tooltip, ChartDataLabels],
+	})],
 	imports: [BaseChartDirective],
 	styles: ':host { display: block; }',
 	template: `

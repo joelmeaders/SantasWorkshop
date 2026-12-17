@@ -3,7 +3,8 @@ import { toSignal, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RegistrationSession } from './registration-session';
 import { TranslateService } from '@ngx-translate/core';
 import {
-	BehaviorSubject, Observable, catchError, combineLatest, defer, exhaustMap, filter, firstValueFrom, map, of, shareReplay, startWith, switchMap, tap,
+	BehaviorSubject, Observable, catchError, combineLatest, defer, filter,
+	firstValueFrom, map, of, shareReplay, startWith, switchMap, takeWhile, tap,
 } from 'rxjs';
 import { DateTimeSlot, Registration, Child, COLLECTION_SCHEMA, reviewedAppointment } from '@santashop/models';
 import {
@@ -58,23 +59,26 @@ export class PreRegistrationService {
 	);
 
 	private readRegistration(uid: string): Observable<RegistrationState> {
+		let reason: 'missing' | 'unreadable' = 'missing';
 		const record$ = defer(() =>
 			this.fireRepo.collection<Registration>(COLLECTION_SCHEMA.registrations).read(uid, 'uid'),
-		);
-		let setupAttempted = false;
-		let reason: 'missing' | 'unreadable' = 'missing';
-		return record$.pipe(
+		).pipe(
+			map(record => record?.qrCodeGeneratedOn === false ? undefined : record),
 			catchError(() => {
 				reason = 'unreadable';
 				return of(undefined);
 			}),
-			exhaustMap((record) => {
-				if (record && record.qrCodeGeneratedOn !== false) return of(record);
-				if (setupAttempted) return of(undefined);
-				setupAttempted = true;
+		);
+
+		return record$.pipe(
+			// Release the original listener before setup starts a fresh one. Only attempt setup once.
+			takeWhile(record => !!record, true),
+			switchMap(record => {
+				if (record) return of(record);
 				return defer(() => this.afFunctions.resumeAccountSetup()).pipe(
 					switchMap(() => record$),
-					catchError(() => of(undefined)),
+					// An interrupted write can still finish even if the callable failed.
+					catchError(() => reason === 'missing' ? record$.pipe(startWith(undefined)) : of(undefined)),
 				);
 			}),
 			tap((record) => {

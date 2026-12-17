@@ -11,7 +11,6 @@ import { Timestamp } from 'firebase/firestore';
 import {
 	BehaviorSubject,
 	firstValueFrom,
-	of,
 	from,
 	type Observable,
 	Subject,
@@ -575,6 +574,10 @@ describe('PreRegistrationService', () => {
 				);
 				expect(visible.at(-1)).toBeUndefined();
 				expect(createAlert).toHaveBeenLastCalledWith(expected);
+				if (reason === 'missing') {
+					snapshot.next(registration(reason));
+					expect(visible.at(-1)?.uid).toBe(reason);
+				}
 			}
 			auth.next(identity('second'));
 			snapshot.next(registration('second'));
@@ -670,22 +673,24 @@ describe('PreRegistrationService', () => {
 			new Date('2026-11-03T12:00:00Z'),
 		);
 	});
-	it.each(['missing', 'denied'])(
-		'recovers a %s initial registration once before exposing the finished setup',
-		async (reason) => {
+	it.each(['missing', 'incomplete', 'denied'])(
+		'recovers once from the %s state and keeps only the current live feed',
+		async reason => {
 			const visible = observe(service.userRegistration$);
-			functions.resumeAccountSetup.mockResolvedValue({
-				data: 'first',
-			});
-			const initial =
-				reason === 'missing'
-					? of(undefined)
-					: throwError(() => new Error('permission-denied'));
-			read.mockReturnValueOnce(initial).mockReturnValueOnce(
-				of({ ...registration(), qrCodeGeneratedOn: new Date() }),
-			);
+			const original = new Subject<Registration | undefined>();
+			read.mockReturnValueOnce(original);
+			functions.resumeAccountSetup.mockResolvedValue({ data: 'first' });
 			auth.next(identity('first'));
-			await vi.waitFor(() => expect(visible.at(-1)?.uid).toBe('first'));
+			if (reason === 'denied') original.error(new Error('permission-denied'));
+			else original.next(reason === 'missing' ? undefined : { ...registration(), qrCodeGeneratedOn: false });
+
+			await vi.waitFor(() => expect(snapshot.observed).toBe(true));
+			expect(original.observed).toBe(false);
+			expect(visible.at(-1)).toBeUndefined();
+			snapshot.next({ ...registration(), qrCodeGeneratedOn: new Date() });
+			expect(visible.at(-1)?.uid).toBe('first');
+			snapshot.next({ ...registration(), hasCheckedIn: true });
+			expect(visible.at(-1)?.hasCheckedIn).toBe(true);
 			expect(functions.resumeAccountSetup).toHaveBeenCalledOnce();
 			expect(createAlert).not.toHaveBeenCalled();
 		},

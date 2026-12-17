@@ -5,13 +5,12 @@ import { deferred } from '../../../../../../../test-helpers/vitest';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router } from '@angular/router';
 import { firstValueFrom, of, Subject, throwError } from 'rxjs';
-import { AppStateService, AuthService, StaffAccess } from '@santashop/core/admin/firestore';
+import { AppointmentSlots, AppStateService, AuthService, StaffAccess } from '@santashop/core/admin/firestore';
 import type { Registration } from '@santashop/models';
 import { provideCallables } from '../../../../../test-helpers';
 import { CheckInContextService } from '../../../../shared/services/check-in-context.service';
 import { CheckInService } from '../../../../shared/services/check-in.service';
 import { LookupService } from '../../../../shared/services/lookup.service';
-import { DateTimeModalService } from '../../../../shared/components/date-time-modal/date-time-modal.service';
 import { ReviewPage } from './review.page';
 
 describe('ReviewPage', () => {
@@ -89,7 +88,7 @@ describe('ReviewPage', () => {
 				},
 				{ provide: CheckInService, useValue: { checkIn } },
 				{
-					provide: DateTimeModalService,
+					provide: AppointmentSlots,
 					useValue: { availableSlots$: of([]) },
 				},
 				{ provide: AlertController, useValue: { create: alert } },

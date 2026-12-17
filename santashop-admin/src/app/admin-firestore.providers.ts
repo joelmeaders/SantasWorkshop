@@ -1,6 +1,6 @@
 import { inject, Provider } from '@angular/core';
 import {
-	AppStateService,
+	AppointmentSlots, AppStateService,
 	FIREBASE_APP,
 	FIREBASE_FIRESTORE,
 	FireRepoLite,
@@ -14,7 +14,6 @@ import {
 } from 'firebase/firestore';
 import { config } from '../config';
 import { StaffService } from './pages/admin/users/staff.service';
-import { DateTimeModalService } from './shared/components/date-time-modal/date-time-modal.service';
 import { LookupService } from './shared/services/lookup.service';
 import { ScanRiskService } from './shared/services/scan-risk.service';
 import {
@@ -58,7 +57,7 @@ export const ADMIN_FIRESTORE_ROUTE_PROVIDERS: Provider[] = [
 	FirestoreWrapper,
 	FireRepoLite,
 	AppStateService,
-	DateTimeModalService,
+	AppointmentSlots,
 	StaffService,
 	LookupService,
 	ScanRiskService,

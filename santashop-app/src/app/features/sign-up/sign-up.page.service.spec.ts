@@ -1,11 +1,12 @@
-import { AlertController, LoadingController } from '@santashop/core/ui';
+import { signal } from '@angular/core';
+import { ModalController, AlertController, LoadingController } from '@santashop/core/ui';
 import { deferred } from '../../../../../test-helpers/vitest';
 import * as fc from 'fast-check';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { TranslateService, provideTranslateService } from '@ngx-translate/core';
 import {
-	AuthService,
+	AppStateService, AuthService,
 	AnalyticsWrapper,
 	ErrorHandlerService,
 	FunctionsWrapper,
@@ -21,6 +22,8 @@ describe('SignUpPageService', () => {
 	const accountCallable = vi.fn();
 	const callableWrapper = vi.fn().mockReturnValue(accountCallable);
 	const login = vi.fn();
+	const modalCreate = vi.fn();
+	const enabled = signal(true);
 	const analytics = { logEvent: vi.fn(), logEventWithParams: vi.fn() };
 	const navigate = vi.fn().mockResolvedValue(true);
 	const handleError = vi.fn();
@@ -38,6 +41,8 @@ describe('SignUpPageService', () => {
 
 	beforeEach(() => {
 		vi.clearAllMocks();
+		enabled.set(true);
+		alertCreate.mockReset().mockResolvedValue(alert);
 		accountCallable.mockReset().mockResolvedValue({ data: undefined });
 		login.mockReset().mockResolvedValue(undefined);
 		navigate.mockReset().mockResolvedValue(true);
@@ -46,6 +51,8 @@ describe('SignUpPageService', () => {
 
 		TestBed.configureTestingModule({
 			providers: [
+				{ provide: ModalController, useValue: { create: modalCreate } },
+				{ provide: AppStateService, useValue: { createAccountEnabled: enabled } },
 				SignUpPageService,
 				{ provide: AnalyticsWrapper, useValue: analytics },
 				{
@@ -352,5 +359,157 @@ describe('SignUpPageService', () => {
 		expect(accountCallable.mock.calls[2][0].mutationId).not.toBe(
 			original.mutationId,
 		);
+	});
+
+	it('logs one signup start and honors a closure during confirmation', async () => {
+		const service = createService();
+		expect(analytics.logEvent).toHaveBeenCalledExactlyOnceWith('sign_up_started');
+		alert.onDidDismiss.mockImplementationOnce(async () => {
+			enabled.set(false);
+			return { role: 'confirm' };
+		});
+		await service.onCreateAccount();
+		await service.onCreateAccount();
+		expect(alertCreate).toHaveBeenCalledOnce();
+		expect(accountCallable).not.toHaveBeenCalled();
+		expect(service.submitting()).toBe(false);
+	});
+
+	it('changes the prior referral only when a non-empty choice is confirmed', async () => {
+		const service = createService();
+		const answer = service.form.controls.referredBy;
+		await fc.assert(
+			fc.asyncProperty(
+				fc.boolean(),
+				fc.string(),
+				async (confirm, data) => {
+					answer.reset('Friend');
+					const result = {
+						role: confirm ? 'confirm' : 'cancel',
+						data,
+					};
+					modalCreate.mockResolvedValue({
+						present: vi.fn(),
+						onDidDismiss: vi.fn().mockResolvedValue(result),
+					});
+					await service.showReferralModal();
+					const changed = confirm && data.length > 0;
+					expect(answer.value).toBe(changed ? data : 'Friend');
+					expect(answer.touched).toBe(changed);
+				},
+			),
+			{
+				seed: 20261213,
+				numRuns: 15,
+				examples: [
+					[false, ''],
+					[true, ''],
+					[true, 'School'],
+				],
+			},
+		);
+	});
+
+	it('requires confirmation of the address that will be submitted, even during rapid retries', async () => {
+		const service = createService();
+		const email = service.form.controls.emailAddress;
+		email.setValue('first@example.test');
+		alertCreate.mockResolvedValue({
+			present: vi.fn(),
+			onDidDismiss: async () => {
+				email.setValue('corrected@example.test');
+				return { role: 'confirm' };
+			},
+		});
+		await Promise.all([service.onCreateAccount(), service.onCreateAccount()]);
+		expect(accountCallable).not.toHaveBeenCalled();
+		expect(alertCreate).toHaveBeenCalledOnce();
+		await service.onCreateAccount();
+		expect(alertCreate).toHaveBeenLastCalledWith(expect.objectContaining({ subHeader: email.value }));
+		expect(accountCallable).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ emailAddress: 'corrected@example.test' }));
+	});
+
+	it('only onboards and records confirmation for a supplied email and explicit confirmation', async () => {
+		const service = createService();
+		const { logEvent: event, logEventWithParams: params } = analytics;
+		const role = fc.oneof(
+			fc.constant('confirm'),
+			fc.option(fc.string(), { nil: undefined }),
+		);
+		await fc.assert(
+			fc.asyncProperty(
+				fc.oneof(fc.nat().map(n => 'shopper' + n + '@example.test'), fc.constant('')),
+				role,
+				async (email, action) => {
+					vi.clearAllMocks();
+					const present = vi.fn();
+					alertCreate.mockResolvedValue({
+						present,
+						onDidDismiss: vi
+							.fn()
+							.mockResolvedValue({ role: action }),
+					});
+					service.form.controls.emailAddress.setValue(email);
+					await service.onCreateAccount();
+					const confirmed = !!email && action === 'confirm';
+					expect(accountCallable).toHaveBeenCalledTimes(confirmed ? 1 : 0);
+					expect(present).toHaveBeenCalledTimes(email ? 1 : 0);
+					if (!email) expect(alertCreate).not.toHaveBeenCalled();
+					else
+						expect(alertCreate).toHaveBeenCalledWith(
+							expect.objectContaining({ subHeader: email }),
+						);
+					if (confirmed)
+						expect(event).toHaveBeenCalledWith('confirmed_email');
+					else {
+						expect(event).not.toHaveBeenCalledWith(
+							'confirmed_email',
+						);
+						if (email)
+							expect(params).toHaveBeenCalledWith(
+								'email_confirmation_dialog',
+								{ outcome: 'dismissed' },
+							);
+					}
+				},
+			),
+			{
+				seed: 20261213,
+				numRuns: 25,
+				examples: [
+					['', 'confirm'],
+					['parent@example.com', 'confirm'],
+					['private@example.com', 'cancel'],
+					['private@example.com', 'backdrop'],
+					['private@example.com', undefined],
+				],
+			},
+		);
+	});
+
+	it.each([
+		['en', 'Other'],
+		['es', 'Otro'],
+	])('localizes Other without changing the answer in %s', (lang, label) => {
+		const service = createService();
+		TestBed.inject(TranslateService).use(lang);
+		expect(service.displayReferral('Other: Neighbor')).toBe(
+			label + ':  Neighbor',
+		);
+		expect(service.displayReferral(undefined)).toBe('');
+		expect(service.displayReferral('Friend')).toBe('Friend');
+	});
+
+	it('records the legal document requested and opens it once', async () => {
+		const service = createService();
+		const log = analytics.logEvent;
+		const present = vi.fn();
+		modalCreate.mockResolvedValue({ present });
+		await service.showLegalDocument('privacy');
+		expect(present).toHaveBeenCalledOnce();
+		await service.showLegalDocument('terms');
+		expect(present).toHaveBeenCalledTimes(2);
+		expect(log).toHaveBeenCalledWith('viewed_privacypolicy');
+		expect(log).toHaveBeenCalledWith('viewed_termsofservice');
 	});
 });

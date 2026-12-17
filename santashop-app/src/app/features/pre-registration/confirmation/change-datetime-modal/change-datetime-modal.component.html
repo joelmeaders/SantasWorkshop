@@ -2,7 +2,7 @@
 	<div class="shop-toolbar">
 		<span class="shop-title">{{ 'CONFIRMATION.CHANGE_REGISTRATION_DATETIME' | translate }}</span>
 		<div class="shop-buttons" data-slot="end">
-			<button class="shop-button" type="button" (click)="cancel()">
+			<button class="shop-button" type="button" (click)="change.cancel()">
 				{{ 'COMMON.CANCEL' | translate }}
 			</button>
 		</div>
@@ -17,7 +17,7 @@
 			</span>
 		</div>
 		<div class="shop-card-content">
-			@if (currentSlotValue(); as slot) {
+			@if (change.currentSlotValue(); as slot) {
 				<div class="shop-text">
 					<h2>
 						{{ slot.dateTime | localizedDate: 'EEEE, MMMM d,' : 'America/Denver' }}
@@ -28,15 +28,15 @@
 		</div>
 	</div>
 
-	@if (loading()) {
+	@if (change.loading()) {
 		<p class="appointment-message" role="status">
 			{{ 'CONFIRMATION.LOADING_APPOINTMENTS' | translate }}
 		</p>
-	} @else if (loadFailed()) {
+	} @else if (change.loadFailed()) {
 		<p class="appointment-message" role="alert">
 			{{ 'CONFIRMATION.APPOINTMENTS_LOAD_ERROR' | translate }}
 		</p>
-	} @else if (!hasAlternatives()) {
+	} @else if (!change.hasAlternatives()) {
 		<section class="appointment-message" aria-labelledby="appointments-full-title">
 			<div role="status">
 				<h2 id="appointments-full-title">
@@ -70,10 +70,10 @@
 			</div>
 
 			<app-appointment-options
-				[days]="availableDays()"
-				[current]="currentSlotValue()"
+				[days]="change.availableDays()"
+				[current]="change.currentSlotValue()"
 				[changing]="true"
-				(chosen)="selectSlot($event)" />
+				(chosen)="change.selectSlot($event)" />
 		</section>
 	}
 </div>

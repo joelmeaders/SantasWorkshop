@@ -46,8 +46,8 @@
 			</div>
 		</div>
 
-		@let accountEnabled = createAccountEnabled();
-		@let currentMode = mode();
+		@let accountEnabled = entry.createAccountEnabled();
+		@let currentMode = entry.mode();
 		<div class="shop-row shop-justify-content-center">
 			<div class="shop-col" data-xs="12" data-md="8" data-lg="6">
 				@if (currentMode === 'choose') {
@@ -95,7 +95,7 @@
 							<h2 class="shop-card-title">{{ 'COMMON.SIGN_IN' | translate }}</h2>
 						</div>
 						<div class="shop-card-content">
-							<form coreSubmitOnEnter [formGroup]="signInForm" (ngSubmit)="onSignIn()" novalidate>
+							<form coreSubmitOnEnter [formGroup]="entry.signInForm" (ngSubmit)="entry.onSignIn()" novalidate>
 								<div class="entry-fields">
 									<shop-field [coreLabel]="'COMMON.EMAIL_ADDRESS' | translate" layout="floating">
 										<input
@@ -132,7 +132,7 @@
 									data-expand="block"
 									data-size="large"
 									data-color="xmasred"
-									[disabled]="signInForm.invalid || signingIn()">
+									[disabled]="entry.signInForm.invalid || entry.signingIn()">
 									{{ 'COMMON.SIGN_IN' | translate }}
 								</button>
 							</form>
@@ -162,32 +162,32 @@
 						</div>
 						<div class="shop-card-content">
 							<div role="status" aria-atomic="true">
-								@if (reset.accepted()) {
+								@if (entry.reset.accepted()) {
 									<div class="reset-confirmation">
 										<h2>{{ 'FORGOTPASS.EMAIL_SENT' | translate }}</h2>
 										<p>{{ 'FORGOTPASS.EMAIL_SENT_2' | translate }}</p>
 										<p>{{ 'FORGOTPASS.CHECK_SPAM' | translate }}</p>
 									</div>
-								} @else if (reset.pending()) {
+								} @else if (entry.reset.pending()) {
 									<span class="reset-status-announcement">
 										{{ 'FORGOTPASS.SENDING' | translate }}
 									</span>
 								}
 							</div>
-							@if (!reset.accepted()) {
+							@if (!entry.reset.accepted()) {
 								<p>{{ 'FORGOTPASS.INSTRUCTIONS' | translate }}</p>
 								<form
 									coreSubmitOnEnter
 									novalidate
-									(submit)="$event.preventDefault(); reset.submit()"
-									[attr.aria-busy]="reset.pending()">
+									(submit)="$event.preventDefault(); entry.reset.submit()"
+									[attr.aria-busy]="entry.reset.pending()">
 									<div class="entry-fields">
 										<shop-field [coreLabel]="'COMMON.EMAIL_ADDRESS' | translate" layout="floating">
 											<input
 												id="resetPasswordEmail"
 												type="email"
 												autocomplete="email"
-												[formControl]="reset.email"
+												[formControl]="entry.reset.email"
 												placeholder=" " />
 										</shop-field>
 									</div>
@@ -196,9 +196,9 @@
 										id="resetPasswordButton"
 										data-expand="block"
 										data-color="xmasred"
-										[disabled]="reset.email.invalid || reset.pending()"
+										[disabled]="entry.reset.email.invalid || entry.reset.pending()"
 										type="submit">
-										@if (reset.pending()) {
+										@if (entry.reset.pending()) {
 											<span class="shop-spinner" data-slot="start" aria-hidden="true"></span>
 											{{ 'FORGOTPASS.SENDING' | translate }}
 										} @else {
@@ -212,7 +212,7 @@
 									type="button"
 									data-expand="block"
 									data-fill="clear"
-									(click)="reset.clear()">
+									(click)="entry.reset.clear()">
 									{{ 'FORGOTPASS.RESET_PASSWORD_AGAIN' | translate }}
 								</button>
 							}

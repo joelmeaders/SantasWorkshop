@@ -15,12 +15,12 @@
 				<h1>{{ 'COMMON.MY_ACCOUNT' | translate }}</h1>
 				<p>{{ 'PROFILE.SETTINGS_INTRO' | translate }}</p>
 
-				@if (userProfile(); as user) {
-					@for (panel of panels; track panel.key) {
+				@if (account.userProfile(); as user) {
+					@for (panel of account.panels; track panel.key) {
 						@let title = panel.title | translate;
 						<details
 							class="settings-panel"
-							[open]="panel.key === 'info' || (panel.key === 'email' && recoveringEmail())">
+							[open]="panel.key === 'info' || (panel.key === 'email' && account.recoveringEmail())">
 							<summary>
 								<span>{{ title }}</span>
 								@if (panel.key === 'info') {
@@ -36,7 +36,7 @@
 								novalidate
 								[attr.autocomplete]="panel.key === 'email' ? 'off' : null"
 								[attr.aria-label]="title"
-								[attr.aria-busy]="saving()">
+								[attr.aria-busy]="account.saving()">
 								<div class="shop-list" data-lines="none">
 									@switch (panel.key) {
 										@case ('info') {
@@ -84,7 +84,7 @@
 									class="shop-button"
 									type="submit"
 									data-color="xmasred"
-									[disabled]="saving() || panel.form.invalid">
+									[disabled]="account.saving() || panel.form.invalid">
 									{{ 'PROFILE.SAVE_CHANGES' | translate }}
 								</button>
 							</form>

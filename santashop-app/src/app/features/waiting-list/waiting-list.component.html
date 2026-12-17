@@ -1,23 +1,23 @@
-@let active = state()?.active;
-@let canJoin = state()?.canJoin;
-@if (user() && (active || canJoin || pending() || error() || showDataError() || saved())) {
+@let active = list.state()?.active;
+@let canJoin = list.state()?.canJoin;
+@if (list.user() && (active || canJoin || list.pending() || list.error() || list.showDataError() || list.saved())) {
 	<section class="waiting-list" aria-labelledby="waiting-list-heading">
 		<h2 id="waiting-list-heading">{{ 'WAITING_LIST.TITLE' | translate }}</h2>
-		@if (pending()) {
+		@if (list.pending()) {
 			<p role="status">
 				<span class="shop-spinner" aria-hidden="true"></span>
 				{{ 'WAITING_LIST.LOADING' | translate }}
 			</p>
 		}
-		@if (error() || showDataError()) {
+		@if (list.error() || list.showDataError()) {
 			<p role="alert">{{ 'WAITING_LIST.ERROR' | translate }}</p>
-			@if (!state()) {
-				<button class="shop-button" type="button" data-fill="outline" (click)="reload()">
+			@if (!list.state()) {
+				<button class="shop-button" type="button" data-fill="outline" (click)="list.reload()">
 					{{ 'WAITING_LIST.RETRY' | translate }}
 				</button>
 			}
 		}
-		@if (saved()) {
+		@if (list.saved()) {
 			<p role="status">{{ (active ? 'WAITING_LIST.JOINED' : 'WAITING_LIST.LEFT') | translate }}</p>
 		}
 		@if (active || canJoin) {
@@ -28,9 +28,9 @@
 					<input
 						#accept
 						type="checkbox"
-						[checked]="consent()"
-						[disabled]="busy()"
-						(change)="consent.set(accept.checked)" />
+						[checked]="list.consent()"
+						[disabled]="list.busy()"
+						(change)="list.consent.set(accept.checked)" />
 					<span>{{ 'WAITING_LIST.CONSENT' | translate }}</span>
 				</label>
 			}
@@ -41,9 +41,9 @@
 				[id]="active ? 'leaveWaitingListButton' : 'joinWaitingListButton'"
 				[attr.data-fill]="active ? 'outline' : 'solid'"
 				[attr.data-color]="active ? undefined : 'xmasred'"
-				[disabled]="busy() || (!active && !consent())"
-				(click)="change(!active)">
-				{{ (busy() ? 'WAITING_LIST.SAVING' : action) | translate }}
+				[disabled]="list.busy() || (!active && !list.consent())"
+				(click)="list.change(!active)">
+				{{ (list.busy() ? 'WAITING_LIST.SAVING' : action) | translate }}
 			</button>
 		}
 	</section>

@@ -1,5 +1,6 @@
+import { ApplicationService } from './app/core/services/application.service';
 import { provideCustomerUI } from '@santashop/core/ui';
-import { type ApplicationConfig, type ApplicationRef, enableProdMode, type Type } from '@angular/core';
+import { provideAppInitializer, inject, type ApplicationConfig, type ApplicationRef, enableProdMode, type Type } from '@angular/core';
 import { provideHttpClient, withInterceptorsFromDi, withXhr } from '@angular/common/http';
 import { provideRouter, type Routes } from '@angular/router';
 import { provideTranslateService } from '@ngx-translate/core';
@@ -66,6 +67,7 @@ export function bootstrapCustomerApplication(
 			provideRouter(application.routes),
 			provideHttpClient(withXhr(), withInterceptorsFromDi()),
 			provideCustomerUI(),
+			provideAppInitializer(() => { void inject(ApplicationService).initialize(); }),
 			provideTranslateService({
 				fallbackLang: 'en',
 				loader: provideTranslateHttpLoader({ prefix: './assets/i18n/', suffix: '.json' }),

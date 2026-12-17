@@ -1,9 +1,6 @@
+import { type DateTimeSlot, type Registration, type WaitingListSource } from '@santashop/models';
 import { signal } from '@angular/core';
-import {
-	createComponentWithoutTemplate,
-	type ComponentInputs,
-	deferred,
-} from '../../../../../test-helpers/vitest';
+import { deferred } from '../../../../../test-helpers/vitest';
 import { TestBed } from '@angular/core/testing';
 import {
 	AppStateService,
@@ -13,7 +10,7 @@ import {
 import * as fc from 'fast-check';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { WaitingListComponent } from './waiting-list.component';
+import { WaitingList } from './waiting-list';
 
 describe('Waiting-list membership', () => {
 	const user = signal({ uid: 'shopper' });
@@ -21,8 +18,13 @@ describe('Waiting-list membership', () => {
 	const read = vi.fn();
 	const set = vi.fn();
 	const calls = { getWaitingListState: read, setWaitingListMembership: set };
-	let fixture: ComponentInputs<WaitingListComponent>;
-	let list: WaitingListComponent;
+	const registration = signal<Registration | undefined>(undefined);
+	const slots = signal<DateTimeSlot[] | undefined>(undefined);
+	const dataError = signal(false);
+	const source = signal<WaitingListSource>('overview');
+	const retry = vi.fn();
+	const draft = { qrCodeStoragePath: '' };
+	let list: WaitingList;
 
 	beforeEach(() => {
 		vi.resetAllMocks();
@@ -46,20 +48,22 @@ describe('Waiting-list membership', () => {
 				},
 			],
 		});
-		fixture = createComponentWithoutTemplate(WaitingListComponent);
-		list = fixture.instance;
-		fixture.setInput('useLoadedData', true);
+		registration.set(undefined);
+		slots.set(undefined);
+		dataError.set(false);
+		source.set('overview');
+		list = TestBed.runInInjectionContext(() => new WaitingList({ registration, slots, dataError, source }, retry));
 	});
 
 	afterEach(() => { vi.useRealTimers(); });
 
 	it('offers the waiting list when the last appointment starts without requiring a new snapshot', () => {
-		fixture.setInput('registration', {});
-		fixture.setInput('slots', [{ enabled: true, maxSlots: 2, dateTime: new Date(Date.now() + 1000) }]);
+		registration.set(draft);
+		slots.set([{ programYear: 2026, enabled: true, maxSlots: 2, dateTime: new Date(Date.now() + 1000) }]);
 		expect(list.state()?.reason).toBe('capacity-available');
 		vi.advanceTimersByTime(1000);
 		expect(list.state()).toEqual({ reason: 'eligible', active: false, canJoin: true });
-		fixture.setInput('dataError', true);
+		dataError.set(true);
 		expect(list.state()).toBeUndefined();
 		expect(list.showDataError()).toBe(true);
 	});
@@ -67,12 +71,12 @@ describe('Waiting-list membership', () => {
 	it('replaces a pending remote read when the registration overview supplies its own availability', async () => {
 		const old = deferred<{ data: { active: boolean } }>();
 		read.mockReturnValueOnce(old.promise);
-		fixture.setInput('useLoadedData', false);
+		source.set('weather');
 		TestBed.tick();
 		expect(list.pending()).toBe(true);
-		fixture.setInput('useLoadedData', true);
-		fixture.setInput('registration', {});
-		fixture.setInput('slots', []);
+		source.set('overview');
+		registration.set(draft);
+		slots.set([]);
 		TestBed.tick();
 		expect(list.pending()).toBe(false);
 		old.resolve({ data: { active: true } });
@@ -84,8 +88,8 @@ describe('Waiting-list membership', () => {
 		const previous = deferred<void>();
 		const current = deferred<void>();
 		set.mockReturnValueOnce(previous.promise).mockReturnValueOnce(current.promise);
-		fixture.setInput('registration', {});
-		fixture.setInput('slots', []);
+		registration.set(draft);
+		slots.set([]);
 		TestBed.tick();
 		list.consent.set(true);
 		const first = list.change(true);
@@ -122,17 +126,18 @@ describe('Waiting-list membership', () => {
 				slot,
 				(state, joiningEnabled, availability) => {
 					settings.set({ joiningEnabled });
-					fixture.setInput('registration', {
+					registration.set({
+						...draft,
 						hasCheckedIn: state === 'checked-in',
 						registrationSubmittedOn:
-							state === 'submitted' ? new Date() : null,
+							state === 'submitted' ? new Date() : undefined,
 						dateTimeSlot:
-							state === 'booked' ? { id: 'booked' } : null,
-						waitingList: { active: state === 'joined' },
+							state === 'booked' ? { id: 'booked' } : undefined,
+						waitingList: { joinedOn: new Date(), membershipId: 'member', source: 'overview', active: state === 'joined' },
 					});
-					fixture.setInput('slots', [
+					slots.set([
 						{
-							enabled: availability !== 'disabled',
+							programYear: 2026, enabled: availability !== 'disabled',
 							dateTime: new Date(
 								Date.now() +
 									(availability === 'expired' ? -1 : 1) *
@@ -166,21 +171,19 @@ describe('Waiting-list membership', () => {
 	});
 
 	it('keeps failed availability distinct from no openings and retries through the draft', async () => {
-		const retry = vi.fn();
-		list.retry.subscribe(retry);
 		expect(list.pending()).toBe(true);
-		fixture.setInput('registration', {});
-		fixture.setInput('dataError', true);
+		registration.set(draft);
+		dataError.set(true);
 		expect(list.pending()).toBe(false);
 		expect(list.showDataError()).toBe(true);
-		await list.reload();
+		list.reload();
 		expect(retry).toHaveBeenCalledOnce();
 		expect(read).not.toHaveBeenCalled();
 	});
 
 	it('requires consent, deduplicates retries and forgets a prior opt-in after booking', async () => {
-		fixture.setInput('registration', {});
-		fixture.setInput('slots', []);
+		registration.set(draft);
+		slots.set([]);
 		TestBed.tick();
 		await list.change(true);
 		expect(set).not.toHaveBeenCalled();
@@ -199,9 +202,9 @@ describe('Waiting-list membership', () => {
 		expect(set).toHaveBeenNthCalledWith(2, request);
 		expect(list.state()?.active).toBe(true);
 		expect(list.consent()).toBe(false);
-		fixture.setInput('registration', { dateTimeSlot: { id: 'new' } });
+		registration.set({ ...draft, dateTimeSlot: { id: 'new' } });
 		TestBed.tick();
-		fixture.setInput('registration', {});
+		registration.set(draft);
 		expect(list.state()?.active).toBe(false);
 	});
 
@@ -214,7 +217,7 @@ describe('Waiting-list membership', () => {
 			.mockResolvedValueOnce({
 				data: { active: false, canJoin: true, reason: 'eligible' },
 			});
-		fixture.setInput('useLoadedData', false);
+		source.set('weather');
 		TestBed.tick();
 		expect(list.pending()).toBe(true);
 		user.set({ uid: 'another' });

@@ -24,13 +24,7 @@ import {
 	type TranslationObject,
 } from '@ngx-translate/core';
 import {
-	AnalyticsWrapper,
-	AppStateService,
-	AuthService,
-	ErrorHandlerService,
-	FunctionsWrapper,
-	PROGRAM_YEAR,
-	newAuthForm,
+	AnalyticsWrapper, AppStateService, AuthService, ErrorHandlerService, FunctionsWrapper, PROGRAM_YEAR,
 } from '@santashop/core/customer';
 import { FireRepoLite } from '@santashop/core';
 import type {
@@ -42,20 +36,14 @@ import type {
 } from '@santashop/models';
 import { applicationConfig } from '@storybook/angular-vite';
 import { fn } from 'storybook/test';
-import { BehaviorSubject, firstValueFrom, map, Observable, of,
-	NEVER,
+import {
+	BehaviorSubject, firstValueFrom, map, Observable, of, NEVER,
 	throwError,
 } from 'rxjs';
 import enTranslations from '../../santashop-app/src/assets/i18n/en.json';
 import esTranslations from '../../santashop-app/src/assets/i18n/es.json';
-import { ApplicationService } from '../../santashop-app/src/app/core/services/application.service';
 import { CustomerLanguageService } from '../../santashop-app/src/app/core/services/customer-language.service';
 import { PreRegistrationService } from '../../santashop-app/src/app/core/services/pre-registration.service';
-import { ProfilePageService } from '../../santashop-app/src/app/features/pre-registration/profile/profile.page.service';
-import {
-	changePasswordForm,
-} from '../../santashop-app/src/app/features/pre-registration/profile/profile.form';
-import { newChangeInfoForm } from '../../santashop-app/src/app/features/pre-registration/profile/change-info/change-info.form';
 
 export interface CustomerStoryOptions {
 	language?: 'en' | 'es';
@@ -87,12 +75,6 @@ export interface CustomerStoryControls {
 	readonly currentUser$: BehaviorSubject<StoryUser | null>;
 	readonly registration$: BehaviorSubject<Registration>;
 	readonly registrationComplete$: BehaviorSubject<boolean>;
-	readonly registrationSubmitted$: BehaviorSubject<boolean>;
-	readonly hasCheckedIn$: BehaviorSubject<boolean>;
-	readonly children$: BehaviorSubject<Child[]>;
-	readonly childCount$: BehaviorSubject<number>;
-	readonly noErrorsInChildren$: BehaviorSubject<boolean>;
-	readonly dateTimeSlot$: BehaviorSubject<DateTimeSlot | undefined>;
 	readonly qrCode$: BehaviorSubject<string>;
 	readonly slots$: BehaviorSubject<DateTimeSlot[]>;
 	readonly userProfile$: BehaviorSubject<User>;
@@ -225,14 +207,6 @@ export function createCustomerStoryControls(
 		),
 		registration$: new BehaviorSubject(registration),
 		registrationComplete$: new BehaviorSubject(registrationComplete),
-		registrationSubmitted$: new BehaviorSubject(registrationSubmitted),
-		hasCheckedIn$: new BehaviorSubject(!!registration.hasCheckedIn),
-		children$: new BehaviorSubject(children),
-		childCount$: new BehaviorSubject(children.length),
-		noErrorsInChildren$: new BehaviorSubject(
-			children.every((child) => !child.error),
-		),
-		dateTimeSlot$: new BehaviorSubject(dateTimeSlot),
 		qrCode$: new BehaviorSubject(storyQrCodeDataUrl),
 		slots$: new BehaviorSubject(
 			structuredClone(options.slots ?? storySlots),
@@ -256,27 +230,9 @@ export function createCustomerStoryControls(
 			messageEn: options.messageEn ?? '',
 			messageEs: options.messageEs ?? '',
 		}),
-		updateRegistration: (nextRegistration): void => {
-			const registration = structuredClone(nextRegistration);
-			const nextChildren = registration.children ?? [];
-			const nextDateTimeSlot = registration.dateTimeSlot as
-				DateTimeSlot | undefined;
-			controls.registration$.next(registration);
-			controls.children$.next(nextChildren);
-			controls.childCount$.next(nextChildren.length);
-			controls.noErrorsInChildren$.next(
-				nextChildren.every((child) => !child.error),
-			);
-			controls.dateTimeSlot$.next(nextDateTimeSlot);
-			controls.registrationSubmitted$.next(
-				!!registration.registrationSubmittedOn,
-			);
-			controls.registrationComplete$.next(
-				nextChildren.length > 0 &&
-					!!nextDateTimeSlot?.dateTime &&
-					!!registration.registrationSubmittedOn,
-			);
-			controls.hasCheckedIn$.next(!!registration.hasCheckedIn);
+		updateRegistration: (value): void => {
+			controls.registration$.next(structuredClone(value));
+			controls.registrationComplete$.next(!!(value.children?.length && value.dateTimeSlot?.dateTime && value.registrationSubmittedOn));
 		},
 	};
 	return controls;
@@ -464,12 +420,6 @@ function createCustomerStoryProviders(
 			deps: [CUSTOMER_STORY_CONTROLS],
 		},
 		{
-			provide: ProfilePageService,
-			useFactory: (controls: CustomerStoryControls): object =>
-				createProfilePageService(controls),
-			deps: [CUSTOMER_STORY_CONTROLS],
-		},
-		{
 			provide: FireRepoLite,
 			useFactory: (controls: CustomerStoryControls): object => ({
 				collection: (name: string): object => ({
@@ -534,7 +484,6 @@ function createCustomerStoryProviders(
 			}),
 		},
 
-		{ provide: ApplicationService, useFactory: (): object => ({}) },
 	];
 }
 
@@ -544,12 +493,6 @@ function createPreRegistrationService(
 	PreRegistrationService,
 	| 'userRegistration$'
 	| 'registrationComplete$'
-	| 'registrationSubmitted$'
-	| 'hasCheckedIn$'
-	| 'children$'
-	| 'childCount$'
-	| 'noErrorsInChildren$'
-	| 'dateTimeSlot$'
 	| 'qrCode$'
 	| 'saveDraftChild'
 	| 'deleteDraftChild'
@@ -561,12 +504,6 @@ function createPreRegistrationService(
 	return {
 		userRegistration$: controls.registration$.asObservable(),
 		registrationComplete$: controls.registrationComplete$.asObservable(),
-		registrationSubmitted$: controls.registrationSubmitted$.asObservable(),
-		hasCheckedIn$: controls.hasCheckedIn$.asObservable(),
-		children$: controls.children$.asObservable(),
-		childCount$: controls.childCount$.asObservable(),
-		noErrorsInChildren$: controls.noErrorsInChildren$.asObservable(),
-		dateTimeSlot$: controls.dateTimeSlot$.asObservable(),
 		qrCode$: controls.qrCode$.asObservable(),
 		saveDraftChild: fn(async () => ({ data: true as const })),
 		deleteDraftChild: fn(async () => ({ data: true as const })),
@@ -574,35 +511,6 @@ function createPreRegistrationService(
 		completeRegistration: fn(async () => ({ data: true as const })),
 		undoRegistration: fn(async () => ({ data: true as const })),
 		changeRegistrationDateTime: fn(async () => ({ data: true as const })),
-	};
-}
-
-function createProfilePageService(
-	controls: CustomerStoryControls,
-): Pick<
-	ProfilePageService,
-	| 'saving'
-	| 'profileForm'
-	| 'changeEmailForm'
-	| 'recoveringEmail'
-	| 'changePasswordForm'
-	| 'userProfile$'
-	| 'updatePublicProfile'
-	| 'changeEmailAddress'
-	| 'changePassword'
-> {
-	const profileForm = newChangeInfoForm();
-	profileForm.patchValue(controls.userProfile$.value);
-	return {
-		saving: signal(false),
-		profileForm,
-		changeEmailForm: newAuthForm(),
-		recoveringEmail: signal(false),
-		changePasswordForm: changePasswordForm(),
-		userProfile$: controls.userProfile$.asObservable(),
-		updatePublicProfile: fn(async () => undefined),
-		changeEmailAddress: fn(async () => undefined),
-		changePassword: fn(async () => undefined),
 	};
 }
 

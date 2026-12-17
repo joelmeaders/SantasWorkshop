@@ -1,12 +1,13 @@
 import { TestBed } from '@angular/core/testing';
-import { FireRepoLite, PROGRAM_YEAR } from '@santashop/core';
+import { PROGRAM_YEAR } from '../tokens';
+import { FireRepoLite } from './fire-repo-lite.service';
 import type { DateTimeSlot } from '@santashop/models';
 import { where } from 'firebase/firestore';
-import { firstValueFrom, of } from 'rxjs';
+import { Subject, firstValueFrom, of, Observable } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { DateTimeSlotsService } from './date-time-slots.service';
+import { AppointmentSlots } from './appointment-slots';
 
-describe('DateTimeSlotsService', () => {
+describe('AppointmentSlots', () => {
 	const readMany = vi.fn();
 	const collection = vi.fn().mockReturnValue({ readMany });
 	const yearFilter = { fixture: 'program-year' } as unknown as ReturnType<
@@ -25,11 +26,45 @@ describe('DateTimeSlotsService', () => {
 			.mockReturnValueOnce(enabledFilter);
 		TestBed.configureTestingModule({
 			providers: [
-				DateTimeSlotsService,
+				AppointmentSlots,
 				{ provide: PROGRAM_YEAR, useValue: 2026 },
 				{ provide: FireRepoLite, useValue: { collection } },
 			],
 		});
+	});
+
+	it.each(['last close', 'session end'])('shares the latest offers and releases the listener on %s', reason => {
+		const attach = vi.fn();
+		const detach = vi.fn();
+		const slots = new Subject<DateTimeSlot[]>();
+		readMany.mockReturnValue(new Observable(subscriber => {
+			attach();
+			slots.subscribe(subscriber);
+			return detach;
+		}));
+		const { availableSlots$ } = TestBed.inject(AppointmentSlots);
+		const first = vi.fn();
+		const second = vi.fn();
+		const completed = vi.fn();
+		const one = availableSlots$.subscribe({ next: first, complete: completed });
+		slots.next([]);
+		const two = availableSlots$.subscribe({ next: second, complete: completed });
+		expect(second).toHaveBeenCalledWith([]);
+		const updated = [{ id: 'sat', programYear: 2026, dateTime: new Date(), maxSlots: 10, enabled: true }];
+		slots.next(updated);
+		expect(first).toHaveBeenLastCalledWith(updated);
+		expect(second).toHaveBeenLastCalledWith(updated);
+		expect(attach).toHaveBeenCalledOnce();
+		if (reason === 'last close') {
+			one.unsubscribe();
+			expect(detach).not.toHaveBeenCalled();
+			two.unsubscribe();
+		} else {
+			TestBed.resetTestingModule();
+			expect(completed).toHaveBeenCalledTimes(2);
+		}
+		expect(detach).toHaveBeenCalledOnce();
+		expect(slots.observed).toBe(false);
 	});
 
 	it('converts Firestore timestamps and orders enabled current-season slots', async () => {
@@ -54,7 +89,7 @@ describe('DateTimeSlotsService', () => {
 			] as unknown as DateTimeSlot[]),
 		);
 
-		const service = TestBed.inject(DateTimeSlotsService);
+		const service = TestBed.inject(AppointmentSlots);
 		const slots = await firstValueFrom(service.availableSlots$);
 
 		expect(collection).toHaveBeenCalledWith('dateTimeSlots');

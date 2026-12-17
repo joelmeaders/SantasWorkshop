@@ -157,7 +157,7 @@ export const PermissionUpdates: Story = {
 			canvasElement.querySelector('#cancelRegistrationButton'),
 		).toBeInTheDocument();
 
-		renderedPermissionControls.hasCheckedIn$.next(true);
+		renderedPermissionControls.updateRegistration({ ...renderedPermissionControls.registration$.value, hasCheckedIn: true });
 		await waitFor(() => {
 			expect(
 				canvasElement.querySelector('#changeRegistrationButton'),
@@ -167,7 +167,7 @@ export const PermissionUpdates: Story = {
 			).toBeNull();
 		});
 
-		renderedPermissionControls.hasCheckedIn$.next(false);
+		renderedPermissionControls.updateRegistration({ ...renderedPermissionControls.registration$.value, hasCheckedIn: false });
 		await waitFor(() =>
 			expect(
 				canvasElement.querySelector('#changeRegistrationButton'),

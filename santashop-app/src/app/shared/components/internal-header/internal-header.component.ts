@@ -12,10 +12,8 @@ import { TranslateModule } from '@ngx-translate/core';
 	imports: [TranslateModule],
 })
 export class InternalHeaderComponent {
-	private readonly authService = inject(AuthService);
 	private readonly popoverController = inject(PopoverController);
-
-	public readonly user = this.authService.currentUser;
+	public readonly user = inject(AuthService).currentUser;
 
 	public async menu($event: Event): Promise<void> {
 		const popover = await this.popoverController.create({

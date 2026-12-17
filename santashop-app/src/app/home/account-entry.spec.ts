@@ -1,23 +1,18 @@
+import { signal } from '@angular/core';
+import { TranslateService } from '@ngx-translate/core';
 import { LoadingController } from '@santashop/core/ui';
 import * as fc from 'fast-check';
 
 import { beforeEach, describe, expect, it, type Mocked, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
-import {
-	provideTranslateServiceMock,
-	createAppStateServiceMock,
-	provideCustomerAnalyticsMock,
-	provideCustomerAuthMock,
-	provideCustomerFunctionsMock,
-} from '../../test-helpers';
 
-import { HomePage } from './home.page';
+import { AccountEntry } from './account-entry';
 import { AnalyticsWrapper, AppStateService, AuthService, ErrorHandlerService } from '@santashop/core/customer';
 import { BehaviorSubject } from 'rxjs';
 
-describe('HomePage', () => {
-	let component: HomePage;
+describe('AccountEntry', () => {
+	let entry: AccountEntry;
 
 	const queryParamMap$ = new BehaviorSubject(convertToParamMap({}));
 	const routeStub = {
@@ -28,15 +23,9 @@ describe('HomePage', () => {
 	beforeEach(() => {
 		TestBed.configureTestingModule({
 			providers: [
-				HomePage,
-				{
-					provide: AppStateService,
-					useFactory: createAppStateServiceMock,
-				},
-
-				provideCustomerAnalyticsMock(),
-				provideCustomerAuthMock(),
-				provideCustomerFunctionsMock(),
+				AccountEntry,
+				{ provide: AppStateService, useValue: { createAccountEnabled: signal(true) } },
+				{ provide: AuthService, useValue: { login: vi.fn(), resetPassword: vi.fn() } },
 				{
 					provide: ErrorHandlerService,
 					useValue: {
@@ -51,14 +40,14 @@ describe('HomePage', () => {
 						create: vi.fn().mockName('LoadingController.create'),
 					},
 				},
-				provideTranslateServiceMock(),
+				{ provide: TranslateService, useValue: { instant: vi.fn().mockReturnValue('translated') } },
 				{
 					provide: ActivatedRoute,
 					useValue: routeStub,
 				},
 			],
 		});
-		component = TestBed.inject(HomePage);
+		entry = TestBed.inject(AccountEntry);
 		routeStub.snapshot.queryParamMap = convertToParamMap({});
 		queryParamMap$.next(convertToParamMap({}));
 	});
@@ -69,7 +58,7 @@ describe('HomePage', () => {
 				fc.oneof(fc.constantFrom('sign-in', 'reset'), fc.string()),
 				(mode) => {
 					queryParamMap$.next(convertToParamMap({ mode }));
-					expect(component.mode()).toBe(
+					expect(entry.mode()).toBe(
 						['sign-in', 'reset'].includes(mode) ? mode : 'choose',
 					);
 				},
@@ -87,7 +76,7 @@ describe('HomePage', () => {
 			LoadingController,
 		) as unknown as Mocked<LoadingController>;
 
-		await component.onSignIn();
+		await entry.onSignIn();
 
 		expect(loadingController.create).not.toHaveBeenCalled();
 	});
@@ -98,20 +87,20 @@ describe('HomePage', () => {
 		vi.mocked(TestBed.inject(LoadingController).create, { partial: true }).mockResolvedValue({
 			present: vi.fn().mockResolvedValue(undefined), dismiss: vi.fn().mockResolvedValue(true),
 		});
-		component.signInForm.setValue({ emailAddress: 'parent@example.com', password: crypto.randomUUID().slice(0, 12) });
-		await Promise.all([component.onSignIn(), component.onSignIn()]);
+		entry.signInForm.setValue({ emailAddress: 'parent@example.com', password: crypto.randomUUID().slice(0, 12) });
+		await Promise.all([entry.onSignIn(), entry.onSignIn()]);
 		expect(login).toHaveBeenCalledOnce();
 		expect(navigate).toHaveBeenCalledOnce();
 	});
 
 	it('does not confirm a password reset for a different address typed while the request was pending', async () => {
 		const reset = vi.spyOn(TestBed.inject(AuthService), 'resetPassword').mockResolvedValue(undefined);
-		component.reset.email.setValue('first@example.com');
-		const request = component.reset.submit();
-		component.reset.email.setValue('second@example.com');
+		entry.reset.email.setValue('first@example.com');
+		const request = entry.reset.submit();
+		entry.reset.email.setValue('second@example.com');
 		await request;
 		expect(reset).toHaveBeenCalledExactlyOnceWith('first@example.com');
-		expect(component.reset.accepted()).toBe(false);
+		expect(entry.reset.accepted()).toBe(false);
 	});
 
 	it('signs in and returns to a permitted requested URL', async (): Promise<void> => {
@@ -132,12 +121,12 @@ describe('HomePage', () => {
 		routeStub.snapshot.queryParamMap = convertToParamMap({
 			returnUrl: '/pre-registration/profile',
 		});
-		component.signInForm.setValue({
+		entry.signInForm.setValue({
 			emailAddress: 'parent@example.com',
 			password: 'secret123',
 		});
 
-		await component.onSignIn();
+		await entry.onSignIn();
 
 		expect(authService.login).toHaveBeenCalledWith({
 			emailAddress: 'parent@example.com',
@@ -166,18 +155,18 @@ describe('HomePage', () => {
 		vi.spyOn(authService, 'resetPassword').mockRejectedValue(
 			new Error('reset failed'),
 		);
-		component.signInForm.setValue({
+		entry.signInForm.setValue({
 			emailAddress: 'parent@example.com',
 			password: 'secret123',
 		});
-		component.reset.email.setValue('parent@example.com');
+		entry.reset.email.setValue('parent@example.com');
 
 		const outcomes = vi.spyOn(
 			TestBed.inject(AnalyticsWrapper),
 			'logEventWithParams',
 		);
-		await component.onSignIn();
-		await component.reset.submit();
+		await entry.onSignIn();
+		await entry.reset.submit();
 		expect(outcomes).toHaveBeenCalledWith('workflow_action', {
 			operation: 'sign_in',
 			outcome: 'failed',
@@ -189,8 +178,8 @@ describe('HomePage', () => {
 			error_code: 'unknown',
 		});
 
-		expect(component.reset.pending()).toBe(false);
-		expect(component.reset.accepted()).toBe(false);
+		expect(entry.reset.pending()).toBe(false);
+		expect(entry.reset.accepted()).toBe(false);
 		expect(errorHandler.handleError).toHaveBeenCalledTimes(2);
 		expect(errorHandler.handleError).toHaveBeenNthCalledWith(
 			1,
@@ -221,31 +210,31 @@ describe('HomePage', () => {
 			.spyOn(authService, 'resetPassword')
 			.mockReturnValue(request);
 		queryParamMap$.next(convertToParamMap({ mode: 'reset' }));
-		component.reset.email.setValue('parent@example.com');
+		entry.reset.email.setValue('parent@example.com');
 		const outcomes = vi.spyOn(
 			TestBed.inject(AnalyticsWrapper),
 			'logEventWithParams',
 		);
 
-		const firstRequest = component.reset.submit();
-		await component.reset.submit();
-		expect(component.reset.pending()).toBe(true);
+		const firstRequest = entry.reset.submit();
+		await entry.reset.submit();
+		expect(entry.reset.pending()).toBe(true);
 		expect(reset).toHaveBeenCalledOnce();
-		expect(component.reset.accepted()).toBe(false);
+		expect(entry.reset.accepted()).toBe(false);
 
 		resolveRequest();
 		await firstRequest;
-		expect(component.reset.pending()).toBe(false);
+		expect(entry.reset.pending()).toBe(false);
 		expect(outcomes).toHaveBeenCalledWith('workflow_action', {
 			operation: 'password_reset_request',
 			outcome: 'succeeded',
 		});
 
-		expect(component.reset.accepted()).toBe(true);
-		await component.reset.submit();
+		expect(entry.reset.accepted()).toBe(true);
+		await entry.reset.submit();
 		expect(reset).toHaveBeenCalledOnce();
-		component.reset.clear();
-		expect(component.reset.email.value).toBe('');
-		expect(component.reset.accepted()).toBe(false);
+		entry.reset.clear();
+		expect(entry.reset.email.value).toBe('');
+		expect(entry.reset.accepted()).toBe(false);
 	});
 });

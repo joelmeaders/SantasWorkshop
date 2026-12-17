@@ -1,3 +1,4 @@
+import { type Registration } from '@santashop/models';
 import { signal } from '@angular/core';
 import { AlertController, LoadingController, ModalController } from '@santashop/core/ui';
 import * as fc from 'fast-check';
@@ -7,22 +8,19 @@ import { Router } from '@angular/router';
 import { provideTranslateService, TranslateService } from '@ngx-translate/core';
 import en from '../../../../assets/i18n/en.json';
 import es from '../../../../assets/i18n/es.json';
-import { provideAnalyticsMock } from '../../../../test-helpers';
 import {
-	AnalyticsWrapper,
+	AppointmentSlots, AnalyticsWrapper,
 	AppStateService,
 	ErrorHandlerService,
 } from '@santashop/core';
 import { BehaviorSubject, of } from 'rxjs';
-import { DateTimeSlotsService } from './date-time-slots.service';
 import { PreRegistrationService } from '../../../core/services/pre-registration.service';
 
-import { ConfirmationPage } from './confirmation.page';
+import { RegistrationTicket } from './registration-ticket';
 
-describe('ConfirmationPage', () => {
-	let component: ConfirmationPage;
+describe('RegistrationTicket', () => {
+	let ticket: RegistrationTicket;
 
-	const checkedIn$ = new BehaviorSubject<boolean | undefined>(false);
 	const allowChange = signal(true);
 	const allowCancel = signal(true);
 	const change = vi.fn();
@@ -37,11 +35,16 @@ describe('ConfirmationPage', () => {
 		dateTime: new Date('2026-12-12T18:00:00Z'),
 	};
 	let identity: string;
-	const slot$ = new BehaviorSubject({
+	const original = {
 		id: 'slot-1',
 		dateTime: new Date('2026-12-20T10:00:00'),
 		enabled: true,
-	});
+	};
+	const registration = new BehaviorSubject<Registration | undefined>(undefined);
+	const showTicket = (hasCheckedIn: boolean | undefined, dateTimeSlot = original): void =>
+		registration.next(hasCheckedIn === undefined ? undefined : {
+			uid: identity, qrCodeStoragePath: 'ticket', hasCheckedIn, dateTimeSlot,
+		});
 	beforeEach(() => {
 		vi.resetAllMocks();
 		identity = 'account-A';
@@ -54,17 +57,14 @@ describe('ConfirmationPage', () => {
 		});
 		alerts.create.mockResolvedValue(dialog);
 		modals.create.mockResolvedValue(dialog);
-		checkedIn$.next(false);
+		showTicket(false);
 		TestBed.configureTestingModule({
 			providers: [
-				ConfirmationPage,
-				provideAnalyticsMock(),
+				RegistrationTicket,
 				{
 					provide: PreRegistrationService,
 					useValue: {
-						hasCheckedIn$: checkedIn$,
-						dateTimeSlot$: slot$,
-						children$: of([]),
+						userRegistration$: registration,
 						get currentIdentityKey(): string {
 							return identity;
 						},
@@ -74,7 +74,7 @@ describe('ConfirmationPage', () => {
 					},
 				},
 				{
-					provide: DateTimeSlotsService,
+					provide: AppointmentSlots,
 					useValue: { availableSlots$: of([]) },
 				},
 				{
@@ -103,7 +103,7 @@ describe('ConfirmationPage', () => {
 		translate.setTranslation('en', en);
 		translate.setTranslation('es', es);
 		translate.use('en');
-		component = TestBed.inject(ConfirmationPage);
+		ticket = TestBed.inject(RegistrationTicket);
 		const analytics = TestBed.inject(AnalyticsWrapper);
 		vi.spyOn(analytics, 'logEvent');
 		vi.spyOn(analytics, 'logEventWithParams');
@@ -116,7 +116,7 @@ describe('ConfirmationPage', () => {
 		'encodes both address lines as a single map destination in %s',
 		(lang, catalog) => {
 			TestBed.inject(TranslateService).use(lang);
-			expect(decodeURIComponent(component.encodedEventAddress)).toBe(
+			expect(decodeURIComponent(ticket.encodedEventAddress)).toBe(
 				[
 					catalog.EVENT_INFO.EVENT_ADDRESS1,
 					catalog.EVENT_INFO.EVENT_ADDRESS2,
@@ -131,11 +131,11 @@ describe('ConfirmationPage', () => {
 				allowChange.set(reschedule);
 				allowCancel.set(undo);
 				for (const checkedIn of [undefined, true, false]) {
-					checkedIn$.next(checkedIn);
-					expect(component.allowChangeRegistration()).toBe(
+					showTicket(checkedIn);
+					expect(ticket.allowChangeRegistration()).toBe(
 						reschedule && checkedIn === false,
 					);
-					expect(component.allowCancelRegistration()).toBe(
+					expect(ticket.allowCancelRegistration()).toBe(
 						undo && checkedIn === false,
 					);
 				}
@@ -168,8 +168,8 @@ describe('ConfirmationPage', () => {
 					for (let i = 0; i < failures; i++) {
 						cancel.mockRejectedValueOnce(failure);
 						await Promise.all([
-							component.undoRegistration(),
-							component.undoRegistration(),
+							ticket.undoRegistration(),
+							ticket.undoRegistration(),
 						]);
 						expect(cancel).toHaveBeenCalledTimes(i + 1);
 						expect(errors).toHaveBeenCalledWith(failure);
@@ -186,7 +186,7 @@ describe('ConfirmationPage', () => {
 						);
 						expect(navigate).not.toHaveBeenCalled();
 					}
-					await component.undoRegistration();
+					await ticket.undoRegistration();
 					expect(errors).toHaveBeenCalledTimes(failures);
 					expect(navigate).toHaveBeenCalledExactlyOnceWith([
 						'/pre-registration/overview',
@@ -210,8 +210,8 @@ describe('ConfirmationPage', () => {
 	});
 	it('leaves the original ticket intact when either dialog is dismissed without confirming', async () => {
 		dialog.onDidDismiss.mockResolvedValue({ role: 'cancel' });
-		await component.undoRegistration();
-		await component.changeRegistration();
+		await ticket.undoRegistration();
+		await ticket.changeRegistration();
 		expect(alerts.create).toHaveBeenCalledOnce();
 		expect(modals.create).toHaveBeenCalledOnce();
 		expect(cancel).not.toHaveBeenCalled();
@@ -220,8 +220,8 @@ describe('ConfirmationPage', () => {
 	});
 
 	it('explains a late check-in instead of reopening the appointment picker', async () => {
-		checkedIn$.next(true);
-		await component.changeRegistration();
+		showTicket(true);
+		await ticket.changeRegistration();
 		expect(alerts.create).toHaveBeenCalledWith(expect.objectContaining({
 			message: en.CONFIRMATION.CANNOT_CHANGE_AFTER_CHECKIN,
 		}));
@@ -232,12 +232,12 @@ describe('ConfirmationPage', () => {
 	it('changes the appointment only after confirmation and reports success', async () => {
 		const analytics = TestBed.inject(AnalyticsWrapper);
 		dialog.onDidDismiss.mockResolvedValueOnce({ role: 'cancel' });
-		await component.changeRegistration();
+		await ticket.changeRegistration();
 		expect(modals.create).toHaveBeenCalledOnce();
 		expect(alerts.create).not.toHaveBeenCalled();
 		expect(change).not.toHaveBeenCalled();
 		expect(cancel).not.toHaveBeenCalled();
-		await component.changeRegistration();
+		await ticket.changeRegistration();
 		expect(change).toHaveBeenCalledExactlyOnceWith(
 			nextSlot,
 			expect.any(String),
@@ -265,10 +265,10 @@ describe('ConfirmationPage', () => {
 					switchAccount();
 					return { role: 'confirm', data: nextSlot };
 				});
-			await component.undoRegistration();
+			await ticket.undoRegistration();
 			expect(cancel).not.toHaveBeenCalled();
 			identity = 'account-A';
-			await component.changeRegistration();
+			await ticket.changeRegistration();
 			expect(change).not.toHaveBeenCalled();
 		},
 	);
@@ -276,38 +276,38 @@ describe('ConfirmationPage', () => {
 	it.each(['permission', 'check-in', 'appointment'] as const)(
 		'discards a stale ticket confirmation after the %s changes',
 		async (reason) => {
-			const initial = slot$.value;
+			const initial = original;
 			const invalidate = (): void => {
-				if (reason === 'check-in') checkedIn$.next(true);
+				if (reason === 'check-in') showTicket(true);
 				if (reason === 'permission') {
 					allowChange.set(false);
 					allowCancel.set(false);
 				}
-				if (reason === 'appointment') slot$.next({ ...initial, id: 'another-booking' });
+				if (reason === 'appointment') showTicket(false, { ...initial, id: 'another-booking' });
 			};
 			dialog.onDidDismiss.mockImplementation(() => {
 				invalidate();
 				return { role: 'confirm', data: nextSlot };
 			});
-			await component.undoRegistration();
+			await ticket.undoRegistration();
 			expect(cancel).not.toHaveBeenCalled();
 
-			checkedIn$.next(false);
+			showTicket(false);
 			allowChange.set(true);
-			slot$.next(initial);
-			await component.changeRegistration();
+			showTicket(false, initial);
+			await ticket.changeRegistration();
 			expect(modals.create).toHaveBeenCalledOnce();
 			expect(change).not.toHaveBeenCalled();
-			slot$.next(initial);
+			showTicket(false, initial);
 		},
 	);
 
 	it('checks the current ticket again when a loading overlay opens', async () => {
-		loader.present.mockImplementation(() => checkedIn$.next(true));
-		await component.undoRegistration();
+		loader.present.mockImplementation(() => showTicket(true));
+		await ticket.undoRegistration();
 		expect(cancel).not.toHaveBeenCalled();
-		checkedIn$.next(false);
-		await component.changeRegistration();
+		showTicket(false);
+		await ticket.changeRegistration();
 		expect(change).not.toHaveBeenCalled();
 	});
 
@@ -316,7 +316,7 @@ describe('ConfirmationPage', () => {
 			identity = 'account-B';
 			throw new Error('Request failed');
 		});
-		await component.changeRegistration();
+		await ticket.changeRegistration();
 		expect(change).toHaveBeenCalledOnce();
 		expect(errors).not.toHaveBeenCalled();
 	});
@@ -329,7 +329,7 @@ describe('ConfirmationPage', () => {
 				role: 'confirm',
 				data,
 			});
-			await component.changeRegistration();
+			await ticket.changeRegistration();
 			expect(change).toHaveBeenCalledExactlyOnceWith(
 				data,
 				expect.any(String),
@@ -342,7 +342,7 @@ describe('ConfirmationPage', () => {
 				fc.uuid(),
 				async (hours, id) => {
 					const first = await request(nextSlot);
-					slot$.next({
+					showTicket(false, {
 						enabled: true,
 						id: 'slot-C',
 						dateTime: new Date('2026-12-13T18:00:00Z'),

@@ -15,22 +15,14 @@ import {
 } from '@santashop/core';
 import { DateTimeSlot, Registration, ToyType } from '@santashop/models';
 import { BehaviorSubject, Observable, of, throwError } from 'rxjs';
-import {
-	provideTranslateServiceMock,
-	provideAuthMock,
-	provideFirestoreMock,
-	provideFunctionsMock,
-	provideStorageMock,
-	provideActivatedRouteMock,
-} from '../../../../test-helpers';
-import { OverviewPage } from './overview.page';
+import { RegistrationWorkspace } from './registration-workspace';
 
 import { PreRegistrationService } from '../../../core';
 import en from '../../../../assets/i18n/en.json';
 import es from '../../../../assets/i18n/es.json';
 
-describe('OverviewPage', () => {
-	let component: OverviewPage;
+describe('RegistrationWorkspace', () => {
+	let workspace: RegistrationWorkspace;
 
 	const alert = { present: vi.fn(), onDidDismiss: vi.fn() };
 	const alerts = { create: vi.fn() };
@@ -48,24 +40,20 @@ describe('OverviewPage', () => {
 	const save = vi.fn();
 	const remove = vi.fn();
 
-	const childCount = new BehaviorSubject(0);
-	const dateTimeSlot = new BehaviorSubject<DateTimeSlot | undefined>(
-		undefined,
-	);
 	const registrationComplete = new BehaviorSubject(false);
-	const registrationSubmitted = new BehaviorSubject(false);
 	const userRegistration = new BehaviorSubject<Registration | undefined>(
 		undefined,
 	);
+	function updateDraft(change: Partial<Registration>): void {
+		userRegistration.next({ uid: 'parent', qrCodeStoragePath: '', ...userRegistration.value, ...change });
+	}
+	const family = (count: number): Registration['children'] => Array.from({ length: count }, (_, id) => ({
+		id, firstName: 'Taylor', lastName: 'Snow', dateOfBirth: new Date(2020, 0, 1), enabled: true,
+	}));
 	const draft = {
 		get currentIdentityKey(): string | undefined { return userRegistration.value?.uid; },
 		userRegistration$: userRegistration,
-		children$: of([]),
-		childCount$: childCount,
-		dateTimeSlot$: dateTimeSlot,
 		registrationComplete$: registrationComplete,
-		registrationSubmitted$: registrationSubmitted,
-		noErrorsInChildren$: of(true),
 		saveDraftChild: save,
 		deleteDraftChild: remove,
 		setDraftAppointment: choose,
@@ -76,10 +64,7 @@ describe('OverviewPage', () => {
 		vi.resetAllMocks();
 		slots.readMany.mockReturnValue(of([]));
 		userRegistration.next(undefined);
-		childCount.next(0);
-		dateTimeSlot.next(undefined);
 		registrationComplete.next(false);
-		registrationSubmitted.next(false);
 		choose.mockResolvedValue({ data: true });
 		save.mockResolvedValue({ data: true });
 		alert.onDidDismiss.mockResolvedValue({ role: 'cancel' });
@@ -89,15 +74,11 @@ describe('OverviewPage', () => {
 		toasts.dismiss.mockResolvedValue(false);
 		TestBed.configureTestingModule({
 			providers: [
-				OverviewPage,
-				provideAuthMock(),
-				provideFirestoreMock(),
-				provideFunctionsMock(),
-				provideStorageMock(),
-				provideActivatedRouteMock(),
-				provideTranslateServiceMock(),
+				RegistrationWorkspace,
+				{ provide: TranslateService, useValue: { instant: vi.fn().mockReturnValue('translated') } },
 
 				provideRouter([]),
+				{ provide: AuthService, useValue: { changeEmailAddress: vi.fn(), get emailChangeRecovery(): undefined { return undefined; } } },
 				{ provide: AlertController, useValue: alerts },
 				{ provide: ToastController, useValue: toasts },
 				{ provide: AnalyticsWrapper, useValue: analytics },
@@ -109,7 +90,7 @@ describe('OverviewPage', () => {
 				{ provide: PROGRAM_YEAR, useValue: 2025 },
 			],
 		});
-		component = TestBed.inject(OverviewPage);
+		workspace = TestBed.inject(RegistrationWorkspace);
 		TestBed.tick();
 	});
 
@@ -117,9 +98,10 @@ describe('OverviewPage', () => {
 		slots.readMany.mockReturnValueOnce(
 			throwError(() => new Error('offline')),
 		);
-		component.retrySchedule();
-		expect(component.scheduleError()).toBe(true);
-		expect(component.availableSlots()).toBeUndefined();
+		workspace.retrySchedule();
+		TestBed.tick();
+		expect(workspace.scheduleError()).toBe(true);
+		expect(workspace.availableSlots()).toBeUndefined();
 		const times = fc.uniqueArray(fc.nat(86_400_000), { maxLength: 10 });
 		fc.assert(
 			fc.property(times, (offsets) => {
@@ -129,9 +111,10 @@ describe('OverviewPage', () => {
 					dateTime: new Date(slot.dateTime.valueOf() + ms),
 				}));
 				slots.readMany.mockReturnValueOnce(of(appointments));
-				component.retrySchedule();
-				expect(component.scheduleError()).toBe(false);
-				expect(component.availableSlots()?.map((s) => s.id)).toEqual(
+				workspace.retrySchedule();
+				TestBed.tick();
+				expect(workspace.scheduleError()).toBe(false);
+				expect(workspace.availableSlots()?.map((s) => s.id)).toEqual(
 					[...offsets].sort((a, b) => a - b).map(String),
 				);
 			}),
@@ -144,8 +127,7 @@ describe('OverviewPage', () => {
 	] as const)(
 		'preserves the draft after an appointment conflict and reports the %s recovery message',
 		async (_language, catalog) => {
-			childCount.next(1);
-			dateTimeSlot.next(slot);
+			updateDraft({ children: family(1), dateTimeSlot: slot });
 			TestBed.tick();
 			const translate = TestBed.inject(TranslateService);
 			vi.mocked(translate.instant).mockImplementation((key) =>
@@ -156,17 +138,17 @@ describe('OverviewPage', () => {
 			complete.mockRejectedValue({
 				details: { reason: 'appointment-review-required' },
 			});
-			await component.submitRegistration();
+			await workspace.submitRegistration();
 			expect(toasts.create).toHaveBeenLastCalledWith(
 				expect.objectContaining({
 					message: catalog.OVERVIEW.APPOINTMENT_REVIEW_REQUIRED,
 					color: 'danger',
 				}),
 			);
-			expect(childCount.value).toBe(1);
-			expect(dateTimeSlot.value?.id).toBe('slot-1');
-			expect(component.reviewing()).toBe(false);
-			expect(component.isSaving()).toBe(false);
+			expect(workspace.details.children().length).toBe(1);
+			expect(workspace.details.slot()?.id).toBe('slot-1');
+			expect(workspace.reviewing()).toBe(false);
+			expect(workspace.isSaving()).toBe(false);
 		},
 	);
 
@@ -174,26 +156,27 @@ describe('OverviewPage', () => {
 		const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
 		const response = deferred<{ data: true }>();
 		complete.mockReturnValue(response.promise);
-		const first = component.submitRegistration();
-		const duplicate = component.submitRegistration();
-
-		registrationSubmitted.next(true);
+		updateDraft({ children: family(1), dateTimeSlot: slot });
+		const first = workspace.submitRegistration();
+		const duplicate = workspace.submitRegistration();
+		updateDraft({ registrationSubmittedOn: new Date() });
 		registrationComplete.next(true);
 		TestBed.tick();
+		expect(navigate).toHaveBeenCalledOnce();
 		response.resolve({ data: true });
 		await Promise.all([first, duplicate]);
 		expect(complete).toHaveBeenCalledOnce();
 		expect(navigate).toHaveBeenCalledExactlyOnceWith(['/pre-registration/confirmation']);
-		expect(component.isSaving()).toBe(false);
+		expect(workspace.isSaving()).toBe(false);
 	});
 
 	it('ignores a late registration response after an account change', async () => {
 		const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
-		userRegistration.next({ uid: 'first' } as Registration);
+		updateDraft({ uid: 'first', children: family(1), dateTimeSlot: slot });
 		TestBed.tick();
 		const response = deferred<{ data: true }>();
 		complete.mockReturnValueOnce(response.promise);
-		const submit = component.submitRegistration();
+		const submit = workspace.submitRegistration();
 		userRegistration.next({ uid: 'second' } as Registration);
 		registrationComplete.next(true);
 		TestBed.tick();
@@ -201,19 +184,19 @@ describe('OverviewPage', () => {
 		await submit;
 		expect(navigate).not.toHaveBeenCalled();
 		expect(toasts.create).not.toHaveBeenCalled();
-		expect(component.isSaving()).toBe(false);
+		expect(workspace.isSaving()).toBe(false);
 	});
 
 	it('keeps a late review from opening the next shopper’s workspace', async () => {
 		userRegistration.next({ uid: 'first' } as Registration);
-		dateTimeSlot.next(slot);
+		updateDraft({ children: family(1), dateTimeSlot: slot });
 		const response = deferred<{ data: true }>();
 		choose.mockReturnValueOnce(response.promise);
-		const review = component.startReview();
+		const review = workspace.startReview();
 		userRegistration.next({ uid: 'next' } as Registration);
 		response.resolve({ data: true });
 		await review;
-		expect(component.reviewing()).toBe(false);
+		expect(workspace.reviewing()).toBe(false);
 		expect(analytics.logEvent).not.toHaveBeenCalledWith('workspace_review_started');
 	});
 
@@ -224,7 +207,7 @@ describe('OverviewPage', () => {
 		complete.mockRejectedValue(new Error('Response lost'));
 		const submit = async (): Promise<string> => {
 			complete.mockClear();
-			await component.submitRegistration();
+			await workspace.submitRegistration();
 			expect(complete).toHaveBeenCalledOnce();
 			return complete.mock.calls[0][0].mutationId;
 		};
@@ -237,11 +220,11 @@ describe('OverviewPage', () => {
 					navigate.mockClear();
 					const emailAddress = uid + '@example.com';
 					userRegistration.next({
-						uid,
+						uid, children: family(1), dateTimeSlot: slot,
 						emailAddress,
 						qrCodeStoragePath: '',
 					});
-					expect(component.emailAddress()).toBe(emailAddress);
+					expect(workspace.emailAddress()).toBe(emailAddress);
 					TestBed.tick();
 					const id = await submit();
 					expect(id).toEqual(expect.any(String));
@@ -249,19 +232,17 @@ describe('OverviewPage', () => {
 						expect(await submit()).toBe(id);
 					expect(navigate).not.toHaveBeenCalled();
 					if (committed) {
-						registrationSubmitted.next(true);
+						updateDraft({ registrationSubmittedOn: new Date() });
 						TestBed.tick();
 						expect(navigate).toHaveBeenCalledWith([
 							'/pre-registration/confirmation',
 						]);
-						registrationSubmitted.next(false);
+						updateDraft({ registrationSubmittedOn: undefined });
 					} else {
 						userRegistration.next(undefined);
-						expect(component.emailAddress()).toBe('');
+						expect(workspace.emailAddress()).toBe('');
 						TestBed.tick();
-						userRegistration.next({
-							uid: 'next-' + uid,
-						} as Registration);
+						updateDraft({ uid: 'next-' + uid, children: family(1), dateTimeSlot: slot });
 					}
 					TestBed.tick();
 					expect(await submit()).not.toBe(id);
@@ -279,30 +260,31 @@ describe('OverviewPage', () => {
 	});
 
 	it('requires new validation if the shopper returns before the review request finishes', async () => {
-		dateTimeSlot.next(slot);
+		updateDraft({ children: family(1), dateTimeSlot: slot });
 		const pending = deferred();
 		choose.mockReturnValueOnce(pending.promise);
-		const review = component.startReview();
-		component.resumeReview();
+		const review = workspace.startReview();
+		workspace.resumeReview();
 		pending.resolve();
 		await review;
-		expect(component.reviewing()).toBe(false);
-		await component.startReview();
-		expect(component.reviewing()).toBe(true);
+		expect(workspace.reviewing()).toBe(false);
+		await workspace.startReview();
+		expect(workspace.reviewing()).toBe(true);
 		expect(choose).toHaveBeenCalledTimes(2);
 	});
 
 	it('requires fresh server validation after returning to the registration', async () => {
-		childCount.next(1);
-		dateTimeSlot.next(slot);
-		await component.startReview();
-		expect(component.reviewing()).toBe(true);
+		updateDraft({ children: family(1), dateTimeSlot: slot });
+		await workspace.startReview();
+		expect(workspace.reviewing()).toBe(true);
 		expect(analytics.logEvent).toHaveBeenCalledWith(
 			'workspace_review_started',
 		);
-		component.resumeReview();
-		expect(component.reviewing()).toBe(false);
-		await component.startReview();
+		workspace.resumeReview();
+		expect(workspace.reviewExpanded()).toBe(false);
+		expect(analytics.logEvent).not.toHaveBeenCalledWith('workspace_review_changes');
+		expect(workspace.reviewing()).toBe(false);
+		await workspace.startReview();
 		expect(choose).toHaveBeenCalledTimes(2);
 		expect(choose).toHaveBeenLastCalledWith(
 			expect.objectContaining({
@@ -342,7 +324,8 @@ describe('OverviewPage', () => {
 							save.mockRejectedValueOnce(
 								new Error('Unable to save child.'),
 							);
-						await component.saveChild({ isNew, child });
+						const next = await workspace.saveChild({ isNew, child });
+						expect(next).toBe(failed ? undefined : isNew && another ? 'another' : 'close');
 						expect(save).toHaveBeenCalledOnce();
 						expect(
 							TestBed.inject(TranslateService).instant,
@@ -401,12 +384,12 @@ describe('OverviewPage', () => {
 			dateOfBirth: new Date(2020, 0, 1),
 			enabled: true,
 		};
-		await component.deleteChild(child);
+		await workspace.deleteChild(child);
 		expect(remove).not.toHaveBeenCalled();
 		expect(toasts.create).toHaveBeenCalledWith(
 			expect.objectContaining({ color: 'danger' }),
 		);
-		await component.deleteChild({ ...child, id: 7 });
+		await workspace.deleteChild({ ...child, id: 7 });
 		expect(remove).toHaveBeenCalledWith({
 			childId: 7,
 			mutationId: expect.any(String),
@@ -422,11 +405,10 @@ describe('OverviewPage', () => {
 				fc.boolean(),
 				fc.boolean(),
 				(count, scheduled, submitted) => {
-					childCount.next(count);
-					dateTimeSlot.next(scheduled ? slot : undefined);
-					registrationSubmitted.next(submitted);
-					expect(component.canChooseDateTime()).toBe(count > 0);
-					expect(component.canSubmit()).toBe(
+					updateDraft({ children: family(count), dateTimeSlot: scheduled ? slot : undefined });
+					updateDraft({ registrationSubmittedOn: submitted ? new Date() : undefined });
+					expect(workspace.details.canSchedule()).toBe(count > 0);
+					expect(workspace.details.canSubmit()).toBe(
 						count > 0 && scheduled && !submitted,
 					);
 				},
@@ -444,17 +426,35 @@ describe('OverviewPage', () => {
 		);
 	});
 
+	it('does not submit an incomplete or already committed registration', async () => {
+		for (const draft of [
+			{ dateTimeSlot: slot, children: [] },
+			{ dateTimeSlot: undefined, children: family(1) },
+			{ dateTimeSlot: slot, children: family(1), registrationSubmittedOn: new Date() },
+		]) {
+			updateDraft(draft);
+			await workspace.startReview();
+			await workspace.submitRegistration();
+			expect(workspace.reviewExpanded()).toBe(false);
+		}
+		expect(choose).not.toHaveBeenCalled();
+		expect(complete).not.toHaveBeenCalled();
+	});
+
 	it('keeps review closed after failed validation and supports editing again after success', async () => {
-		childCount.next(1);
-		dateTimeSlot.next(slot);
+		updateDraft({ children: family(1), dateTimeSlot: slot });
 		choose.mockRejectedValueOnce(new Error('Unavailable'));
-		await component.startReview();
-		expect(component.reviewing()).toBe(false);
-		expect(component.isSaving()).toBe(false);
-		await component.startReview();
-		expect(component.reviewing()).toBe(true);
-		component.makeChanges();
-		expect(component.reviewing()).toBe(false);
+		workspace.reviewAndSubmit();
+		await vi.waitFor(() => expect(workspace.isSaving()).toBe(false));
+		expect(choose).toHaveBeenCalledOnce();
+		expect(workspace.reviewExpanded()).toBe(false);
+		expect(workspace.reviewing()).toBe(false);
+		await workspace.startReview();
+		expect(workspace.reviewing()).toBe(true);
+		workspace.makeChanges();
+		expect(workspace.reviewExpanded()).toBe(false);
+		expect(analytics.logEvent).toHaveBeenCalledWith('workspace_review_changes');
+		expect(workspace.reviewing()).toBe(false);
 	});
 
 	it('keeps the remediation for a partially changed email after reauthentication', async () => {
@@ -467,7 +467,7 @@ describe('OverviewPage', () => {
 			userRegistration.next({ uid: recovered.uid } as Registration);
 			throw Object.assign(new Error(message), { emailChangeRecovery: recovered });
 		});
-		await component.updateEmailAddress({ emailAddress: recovered.emailAddress, password: 'current-secret' });
+		await workspace.updateEmailAddress({ emailAddress: recovered.emailAddress, password: 'current-secret' });
 		expect(router).toHaveBeenCalledWith('/pre-registration/profile', expect.objectContaining({ replaceUrl: true }));
 		expect(toasts.create).toHaveBeenCalledWith(expect.objectContaining({ color: 'danger', message }));
 	});
@@ -487,7 +487,7 @@ describe('OverviewPage', () => {
 			emailAddress: 'next@example.com',
 			password: 'current-secret',
 		};
-		await component.updateEmailAddress(request);
+		await workspace.updateEmailAddress(request);
 		expect(change).toHaveBeenCalledWith(
 			request.password,
 			request.emailAddress,
@@ -498,7 +498,7 @@ describe('OverviewPage', () => {
 				message: expect.stringContaining('Save the same email again'),
 			}),
 		);
-		await component.updateEmailAddress(request);
+		await workspace.updateEmailAddress(request);
 		expect(change).toHaveBeenCalledTimes(2);
 		expect(change).toHaveBeenLastCalledWith(
 			request.password,
@@ -510,7 +510,7 @@ describe('OverviewPage', () => {
 	});
 
 	it('writes only an enabled appointment with an ID and the reviewed instant', async () => {
-		await component.chooseDateTime();
+		await workspace.chooseDateTime();
 		expect(choose).not.toHaveBeenCalled();
 		await fc.assert(
 			fc.asyncProperty(
@@ -518,7 +518,7 @@ describe('OverviewPage', () => {
 				fc.boolean(),
 				async (id, enabled) => {
 					vi.clearAllMocks();
-					await component.chooseDateTime({ ...slot, id, enabled });
+					await workspace.chooseDateTime({ ...slot, id, enabled });
 					if (id && enabled) {
 						expect(choose).toHaveBeenCalledExactlyOnceWith({
 							slotId: id,
@@ -566,7 +566,8 @@ describe('OverviewPage', () => {
 			data: true,
 		});
 
-		const submission = component.submitRegistration();
+		updateDraft({ children: family(1), dateTimeSlot: slot });
+		const submission = workspace.submitRegistration();
 		await Promise.resolve();
 		expect(navigate).not.toHaveBeenCalled();
 		registrationComplete.next(true);
@@ -579,7 +580,7 @@ describe('OverviewPage', () => {
 		complete.mockResolvedValue({
 			data: false,
 		});
-		await component.submitRegistration();
+		await workspace.submitRegistration();
 		expect(toasts.create).toHaveBeenLastCalledWith(
 			expect.objectContaining({ color: 'danger' }),
 		);

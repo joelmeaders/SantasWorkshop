@@ -1,13 +1,8 @@
-import {
-	ChangeDetectorRef,
-	DestroyRef,
-	Pipe,
-	PipeTransform,
-	inject,
-} from '@angular/core';
+import { map } from 'rxjs';
+import { Pipe, PipeTransform, inject } from '@angular/core';
 import { DatePipe, registerLocaleData } from '@angular/common';
 import localeEsUs from '@angular/common/locales/es-US';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { TranslateService } from '@ngx-translate/core';
 import { getDateTimezoneOffset } from '@santashop/models';
 
@@ -20,16 +15,11 @@ registerLocaleData(localeEsUs);
 })
 export class LocalizedDatePipe implements PipeTransform {
 	private readonly translate = inject(TranslateService);
-	private readonly changeDetector = inject(ChangeDetectorRef);
-	private readonly destroyRef = inject(DestroyRef);
+	private readonly language = toSignal(this.translate.onLangChange.pipe(map(event => event.lang)), {
+		initialValue: this.translate.getCurrentLang(),
+	});
 	private readonly englishDatePipe = new DatePipe('en-US');
 	private readonly spanishDatePipe = new DatePipe('es-US');
-
-	constructor() {
-		this.translate.onLangChange
-			.pipe(takeUntilDestroyed(this.destroyRef))
-			.subscribe(() => this.changeDetector.markForCheck());
-	}
 
 	public transform(
 		value: Date | string | number | null | undefined,
@@ -37,7 +27,7 @@ export class LocalizedDatePipe implements PipeTransform {
 		timezone?: string,
 	): string | null {
 		const datePipe =
-			this.translate.getCurrentLang() === 'es'
+			this.language() === 'es'
 				? this.spanishDatePipe
 				: this.englishDatePipe;
 

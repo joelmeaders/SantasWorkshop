@@ -1,5 +1,5 @@
 import { ModalController } from '@santashop/core/ui';
-import { ChangeDetectionStrategy, Component, inject, Input, signal } from '@angular/core';
+import { input, ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { TranslateModule } from '@ngx-translate/core';
 
 export const SHOPPER_ACCESS_MODAL_ID = 'shopper-access-disabled';
@@ -17,7 +17,7 @@ export const SHOPPER_ACCESS_MODAL_ID = 'shopper-access-disabled';
 		<div class="shop-content shop-padding">
 			<p>{{ 'SHOPPER_ACCESS.HELP' | translate }}</p>
 			<p class="support-email">{{ supportEmail }}</p>
-			@if (hasActiveRegistration) {
+			@if (hasActiveRegistration()) {
 				<p>{{ 'SHOPPER_ACCESS.CANCELLATION' | translate }}</p>
 			}
 			<button class="shop-button" type="button" data-fill="outline" (click)="copyEmail()">{{ 'SHOPPER_ACCESS.COPY_EMAIL' | translate }}</button>
@@ -32,7 +32,7 @@ export const SHOPPER_ACCESS_MODAL_ID = 'shopper-access-disabled';
 })
 export class ShopperAccessDisabledComponent {
 	private readonly modal = inject(ModalController);
-	@Input() public hasActiveRegistration = false;
+	public readonly hasActiveRegistration = input(false);
 	public readonly supportEmail = 'president@denversantaclausshop.org';
 	public readonly copyStatus = signal('');
 

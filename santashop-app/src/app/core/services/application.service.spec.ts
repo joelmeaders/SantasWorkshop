@@ -1,3 +1,4 @@
+import { of } from 'rxjs';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { TranslateService } from '@ngx-translate/core';
@@ -6,7 +7,6 @@ import { AnalyticsWrapper, AppStateService } from '@santashop/core/customer';
 import { createDefaultPublicParameters } from '@santashop/models';
 import * as fc from 'fast-check';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createTranslateServiceMock } from '../../../test-helpers';
 import { OperationalNoticeComponent, type OperationalNoticeMode } from '../../features/operational-notice/operational-notice.component';
 import { CustomerLanguageService } from './customer-language.service';
 import { ApplicationService } from './application.service';
@@ -25,7 +25,13 @@ describe('Customer application startup and notices', () => {
 		modals.create.mockResolvedValue(notice);
 		TestBed.configureTestingModule({ providers: [
 			{ provide: CustomerLanguageService, useValue: { initialize: vi.fn() } },
-			{ provide: TranslateService, useFactory: createTranslateServiceMock },
+			{
+				provide: TranslateService,
+				useValue: {
+					getBrowserLang: vi.fn(), getCurrentLang: (): string => 'en', addLangs: vi.fn(), setFallbackLang: vi.fn(),
+					use: vi.fn().mockReturnValue(of({})), instant: (): string => 'translated',
+				},
+			},
 			{ provide: AppStateService, useValue: { globalAlert, operationalNotice } },
 			{ provide: AnalyticsWrapper, useValue: { logEventWithParams: vi.fn() } },
 			{ provide: ModalController, useValue: modals },

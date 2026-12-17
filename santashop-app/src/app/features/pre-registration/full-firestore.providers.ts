@@ -12,7 +12,6 @@ import { PreRegistrationService } from '../../core/services/pre-registration.ser
 import { RegistrationSession } from '../../core/services/registration-session';
 import { QrCodeService } from '../../core/services/qrcode.service';
 import { CUSTOMER_APP_CONFIG } from '../../core/tokens/customer-runtime.token';
-import { ProfilePageService } from './profile/profile.page.service';
 import { provideShopperAccessWatch } from './shopper-access-watch';
 
 export const FULL_FIRESTORE_ROUTE_PROVIDERS: Provider[] = [
@@ -32,7 +31,6 @@ export const FULL_FIRESTORE_ROUTE_PROVIDERS: Provider[] = [
 	PreRegistrationService,
 	QrCodeService,
 	CheckinService,
-	ProfilePageService,
 	EmailChangeRecoveryService,
 	CheckedInGuard,
 	RegistrationCompleteGuard,

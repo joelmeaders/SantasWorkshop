@@ -1,13 +1,17 @@
-import { AlertController, type ShopLoading } from '@santashop/core/ui';
-import { Injectable, OnDestroy, inject } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ModalController, AlertController, type ShopLoading } from '@santashop/core/ui';
+import { signal, Injectable, OnDestroy, inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
 import {
-	AnalyticsWrapper, AuthService, ErrorHandlerService, FunctionsWrapper, trackAnalyticsOperation,
+	AppStateService, AnalyticsWrapper, AuthService, ErrorHandlerService, FunctionsWrapper, trackAnalyticsOperation,
 } from '@santashop/core/customer';
 import type { IError, OnboardUser } from '@santashop/models';
 import { firstValueFrom } from 'rxjs';
 import { CustomerDialogs } from '../../shared/customer-dialogs';
+import { PrivacyPolicyModalComponent } from '../../shared/components/privacy-policy-modal/privacy-policy-modal.component';
+import { TermsOfServiceModalComponent } from '../../shared/components/terms-of-service-modal/terms-of-service-modal.component';
+import { ReferralSelectionModalComponent } from './referral-selection-modal/referral-selection-modal.component';
 import { newOnboardUserForm } from './sign-up.form';
 
 type Recovery = 'account_exists' | 'sign_in_failed';
@@ -25,13 +29,76 @@ export class SignUpPageService implements OnDestroy {
 
 	private signupIntent?: { profile: string; mutationId: string };
 	private signupInFlight = false;
+	private readonly modalController = inject(ModalController);
+	public readonly createAccountEnabled = inject(AppStateService).createAccountEnabled;
+	public readonly submitting = signal(false);
 	public readonly form = newOnboardUserForm();
+	public readonly referral = toSignal(this.form.controls.referredBy.valueChanges);
 	private readonly redirect = this.auth.currentUser$.subscribe((user) => {
 		if (user && !this.signupInFlight) void this.router.navigate(['/pre-registration/overview']);
 	});
 
+	constructor() {
+		this.analytics.logEvent('sign_up_started');
+	}
+
 	public ngOnDestroy(): void {
 		this.redirect.unsubscribe();
+	}
+
+	public async onCreateAccount(): Promise<void> {
+		const email = this.form.controls.emailAddress.value;
+		if (!email || this.submitting() || !this.createAccountEnabled()) return;
+		this.submitting.set(true);
+		try {
+			const confirmed = await this.dialogs.confirm({
+				header: 'SIGNUP.CONFIRM_EMAIL', message: 'SIGNUP.CONFIRM_EMAIL_MSG', subHeader: email,
+				cancel: 'COMMON.GO_BACK', confirm: 'COMMON.YES', emphasize: 'confirm',
+			});
+			this.analytics.logEventWithParams('email_confirmation_dialog', {
+				outcome: confirmed ? 'confirmed' : 'dismissed',
+			});
+			if (!confirmed || !this.createAccountEnabled() || email !== this.form.controls.emailAddress.value) return;
+			this.analytics.logEvent('confirmed_email');
+			await this.onboardUser();
+		} finally {
+			this.submitting.set(false);
+		}
+	}
+
+	public async showReferralModal(): Promise<void> {
+		const modal = await this.modalController.create({
+			component: ReferralSelectionModalComponent,
+			componentProps: {
+				currentValue: this.form.controls.referredBy.value,
+			},
+		});
+
+		await modal.present();
+		const result = await modal.onDidDismiss<string>();
+
+		if (result.role === 'confirm' && result.data) {
+			this.form.controls.referredBy.setValue(result.data);
+			this.form.controls.referredBy.markAsTouched();
+		}
+	}
+
+	public displayReferral(value: string | undefined): string {
+		if (!value) return '';
+		if (value.startsWith('Other:')) {
+			return `${this.translate.instant('REFERRAL.OTHER')}: ${value.slice('Other:'.length)}`;
+		}
+
+		return value;
+	}
+
+	public async showLegalDocument(document: 'privacy' | 'terms'): Promise<void> {
+		const privacy = document === 'privacy';
+		this.analytics.logEvent(privacy ? 'viewed_privacypolicy' : 'viewed_termsofservice');
+		const modal = await this.modalController.create({
+			component: privacy ? PrivacyPolicyModalComponent : TermsOfServiceModalComponent,
+		});
+		await modal.present();
 	}
 
 	public async onboardUser(): Promise<void> {

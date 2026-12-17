@@ -27,7 +27,7 @@ import {
 	type IFireRepoCollection,
 } from '@santashop/core';
 import { ToyType, type Child, type Registration } from '@santashop/models';
-import { PreRegistrationService } from './pre-registration.service';
+import { PreRegistrationService, RegistrationDetails } from './pre-registration.service';
 import { TranslateService, provideTranslateService } from '@ngx-translate/core';
 import en from '../../../assets/i18n/en.json';
 import es from '../../../assets/i18n/es.json';
@@ -190,11 +190,11 @@ describe('PreRegistrationService', () => {
 			dateTime: timestamp as unknown as Date,
 		};
 		const visible = observe(service.userRegistration$);
-		const children = observe(service.children$);
+		const details = TestBed.runInInjectionContext(() => new RegistrationDetails());
 		auth.next(identity('first'));
 		snapshot.next(stored);
 		expect(visible.at(-1)).not.toBe(stored);
-		expect(children.at(-1)?.[0].dateOfBirth).toEqual(timestamp.toDate());
+		expect(details.children()[0].dateOfBirth).toEqual(timestamp.toDate());
 		expect(visible.at(-1)?.dateTimeSlot?.dateTime).toEqual(
 			timestamp.toDate(),
 		);
@@ -205,11 +205,7 @@ describe('PreRegistrationService', () => {
 
 	it('distinguishes draft, submitted and checked-in states independently of child errors', () => {
 		const complete = observe(service.registrationComplete$);
-		const submitted = observe(service.registrationSubmitted$);
-		const checked = observe(service.hasCheckedIn$);
-		const counts = observe(service.childCount$);
-		const valid = observe(service.noErrorsInChildren$);
-		const slots = observe(service.dateTimeSlot$);
+		const details = TestBed.runInInjectionContext(() => new RegistrationDetails());
 		auth.next(identity('first'));
 		const family = fc.option(fc.array(fc.boolean(), { maxLength: 6 }), {
 			nil: undefined,
@@ -233,14 +229,12 @@ describe('PreRegistrationService', () => {
 					snapshot.next(record);
 					const eligible = !!errors?.length && booked;
 					expect(complete.at(-1)).toBe(eligible && sent);
-					expect(service.isRegistrationReadyToSubmit(record)).toBe(
-						eligible && !sent,
-					);
-					expect(submitted.at(-1)).toBe(sent);
-					expect(checked.at(-1)).toBe(hasCheckedIn);
-					expect(counts.at(-1)).toBe(errors?.length ?? 0);
-					expect(valid.at(-1)).toBe(!errors?.includes(true));
-					expect(slots.at(-1)?.id).toBe(
+					expect(details.canSubmit()).toBe(eligible && !sent && !errors?.includes(true));
+					expect(details.submitted()).toBe(sent);
+					expect(details.checkedIn()).toBe(hasCheckedIn);
+					expect(details.children()).toHaveLength(errors?.length ?? 0);
+					expect(details.canSchedule()).toBe(!!errors?.length && !errors.includes(true));
+					expect(details.slot()?.id).toBe(
 						booked ? 'slot-1' : undefined,
 					);
 				},
@@ -258,13 +252,13 @@ describe('PreRegistrationService', () => {
 	});
 
 	it('releases listeners on last unsubscribe and on service destruction', () => {
-		observe(service.children$);
+		observe(service.userRegistration$);
 		observe(service.registrationComplete$);
 		auth.next(identity('first'));
 		subscriptions.unsubscribe();
 		expect(snapshot.observed).toBe(false);
 		subscriptions = new Subscription();
-		observe(service.children$);
+		observe(service.userRegistration$);
 		expect(read).toHaveBeenCalledTimes(2);
 		expect(snapshot.observed).toBe(true);
 		TestBed.resetTestingModule();
@@ -576,21 +570,15 @@ describe('PreRegistrationService', () => {
 	it('resets cooperating auth and registration services on logout(false), external sign-out, and direct switches', async () => {
 		const realAuth = TestBed.inject(AuthService);
 		const access = TestBed.inject(StaffAccess);
-		const streams: Observable<unknown>[] = [
-			service.userRegistration$,
-			service.children$,
-			service.dateTimeSlot$,
-			service.qrCode$,
-			service.registrationComplete$,
-			service.registrationSubmitted$,
-			service.hasCheckedIn$,
-		];
-		const values = streams.map((stream) => observe(stream));
+		const details = TestBed.runInInjectionContext(() => new RegistrationDetails());
+		const qrCode = observe(service.qrCode$);
+		const complete = observe(service.registrationComplete$);
 		const latest = (): unknown[] => [
 			realAuth.currentUser()?.uid ?? null, access.roles(), access.isAdmin(), access.isOwner(), access.isCheckin(),
-			...values.map(items => items.at(-1)),
+			details.record(), details.children(), details.slot(), qrCode.at(-1), complete.at(-1),
+			details.submitted(), details.checkedIn(),
 		];
-		const neutral = [null, [], false, false, false, undefined, [], undefined, undefined, false, false, false];
+		const neutral = [null, [], false, false, false, undefined, [], undefined, undefined, false, false, undefined];
 		const admin = {
 			...identity('first'),
 			getIdTokenResult: async () => ({
@@ -603,7 +591,11 @@ describe('PreRegistrationService', () => {
 		expect(latest()[2]).toBe(true);
 		await realAuth.logout(false);
 		expect(latest()).toEqual(neutral);
-		expect(streams.map(stream => observe(stream).at(-1))).toEqual(neutral.slice(5));
+		const reopened = TestBed.runInInjectionContext(() => new RegistrationDetails());
+		expect(reopened.record()).toBeUndefined();
+		expect(reopened.children()).toEqual([]);
+		expect(observe(service.qrCode$).at(-1)).toBeUndefined();
+		expect(observe(service.registrationComplete$).at(-1)).toBe(false);
 		auth.next(admin);
 		snapshot.next(registration());
 		await vi.waitFor(() => expect(latest()[2]).toBe(true));

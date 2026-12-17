@@ -4,7 +4,7 @@
 			<h2 class="shop-card-title" id="children-heading">
 				{{ 'MENU.CHILDREN' | translate }}
 			</h2>
-			@if (childCount()) {
+			@if (children().length) {
 				<span class="shop-badge" data-color="success" data-slot="end">
 					{{ 'OVERVIEW.COMPLETE' | translate }}
 				</span>
@@ -16,7 +16,7 @@
 			<p class="card-guidance">
 				{{ 'OVERVIEW.CHILD_GUIDANCE' | translate }}
 			</p>
-			@if (childCount()) {
+			@if (children().length) {
 				<app-registration-children
 					mode="edit"
 					[children]="children()"
@@ -57,7 +57,7 @@
 			<header class="shop-header">
 				<div class="shop-toolbar">
 					<span class="shop-title">
-						{{ editingChild() ? ('ADDCHILD.EDIT_TITLE' | translate) : ('ADDCHILD.ADD_TITLE' | translate) }}
+						{{ editor.original() ? ('ADDCHILD.EDIT_TITLE' | translate) : ('ADDCHILD.ADD_TITLE' | translate) }}
 					</span>
 					<div class="shop-buttons" data-slot="end">
 						<button class="shop-button" type="button" (click)="collapseEditor()" [disabled]="busy()">
@@ -68,13 +68,13 @@
 			</header>
 			<div class="shop-content">
 				<form
-					[formGroup]="form"
+					[formGroup]="editor.form"
 					(ngSubmit)="saveChild()"
 					novalidate
 					[attr.aria-label]="'OVERVIEW.CHILD_DETAILS' | translate">
 					<div class="child-form-fields">
 						@for (field of nameFields; track field.key) {
-							@let control = form.controls[field.key];
+							@let control = editor.form.controls[field.key];
 							<div class="shop-item" data-lines="none">
 								<shop-field
 									layout="floating"
@@ -105,15 +105,15 @@
 								<input
 									#birthDate
 									type="date"
-									[attr.min]="minBirthDate"
-									[attr.max]="maxBirthDate"
+									[attr.min]="editor.minBirthDate()"
+									[attr.max]="editor.maxBirthDate()"
 									formControlName="dateOfBirth"
 									aria-describedby="childAgeRequirement"
-									(change)="birthdaySelected(birthDate.value)"
+									(change)="editor.birthdaySelected(birthDate.value)"
 									placeholder=" " />
 							</shop-field>
 						</div>
-						@if (showToyTypeControls()) {
+						@if (editor.showToyTypeControls()) {
 							<div class="shop-list-header toy-type-heading">
 								{{ 'ADDCHILD.TOY_TYPE' | translate }}
 							</div>
@@ -145,14 +145,14 @@
 									</label>
 								</div>
 							</div>
-						} @else if (isInfant()) {
+						} @else if (editor.isInfant()) {
 							<span class="shop-note shop-padding-horizontal">
 								{{ 'ADDCHILD.INFANT_MSG' | translate }}
 							</span>
 						}
 					</div>
 					<div class="card-actions">
-						@if (editingChild()) {
+						@if (editor.original()) {
 							<button
 								class="shop-button"
 								data-delete-child
@@ -171,9 +171,9 @@
 							class="shop-button"
 							data-color="xmasred"
 							type="submit"
-							[disabled]="form.invalid || busy()">
+							[disabled]="editor.form.invalid || busy()">
 							{{
-								editingChild()
+								editor.original()
 									? ('OVERVIEW.EDIT_CHILD' | translate)
 									: ('OVERVIEW.ADD_CHILD' | translate)
 							}}

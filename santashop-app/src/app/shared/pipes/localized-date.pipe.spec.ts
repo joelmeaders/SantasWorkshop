@@ -1,30 +1,23 @@
-import { ChangeDetectorRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { TranslateService } from '@ngx-translate/core';
 import { Subject } from 'rxjs';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { LocalizedDatePipe } from './localized-date.pipe';
 
 describe('LocalizedDatePipe', () => {
-	const onLangChange = new Subject<void>();
-	let language: 'en' | 'es';
+	const onLangChange = new Subject<{ lang: string }>();
 	let pipe: LocalizedDatePipe;
 
 	beforeEach(() => {
-		language = 'en';
 		TestBed.configureTestingModule({
 			providers: [
 				LocalizedDatePipe,
 				{
 					provide: TranslateService,
 					useValue: {
-						getCurrentLang: (): string => language,
+						getCurrentLang: (): string => 'en',
 						onLangChange,
 					},
-				},
-				{
-					provide: ChangeDetectorRef,
-					useValue: { markForCheck: vi.fn() },
 				},
 			],
 		});
@@ -49,8 +42,7 @@ describe('LocalizedDatePipe', () => {
 		(instant, zone, english, spanish) => {
 			const date = new Date(instant);
 			expect(pipe.transform(date, 'fullDate', zone)).toBe(english);
-			language = 'es';
-			onLangChange.next();
+			onLangChange.next({ lang: 'es' });
 			expect(pipe.transform(date, 'fullDate', zone)).toBe(spanish);
 		},
 	);

@@ -16,7 +16,7 @@ const meta = {
 		docs: {
 			description: {
 				component:
-					'The production application shell initializes language, analytics, global alerts, and routed customer content.',
+					'The production application shell presents the update prompt and routed registration content.',
 			},
 		},
 	},

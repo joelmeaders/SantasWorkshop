@@ -7,7 +7,7 @@
 			data-slot="end"
 			data-fill="outline"
 			data-color="danger"
-			(click)="dismiss()">
+			(click)="change.dismiss()">
 			{{ 'Cancel' | adminText }}
 		</button>
 	</div>
@@ -15,12 +15,12 @@
 
 <div class="shop-content">
 	<div class="shop-padding">
-		@if (currentSlot) {
+		@if (currentSlot(); as booked) {
 			<section class="current-appointment">
 				<h2>{{ 'Current Date/Time' | adminText }}</h2>
 				<p>
-					{{ currentSlot.dateTime | adminDate: 'MMMM d' }},
-					{{ currentSlot.dateTime | adminTimeSlot }}
+					{{ booked.dateTime | adminDate: 'MMMM d' }},
+					{{ booked.dateTime | adminTimeSlot }}
 				</p>
 			</section>
 		}
@@ -29,10 +29,10 @@
 			{{ 'Available Dates/Times' | adminText }}
 		</div>
 
-		@if (choiceExpired()) {
+		@if (change.choiceExpired()) {
 			<p role="alert">{{ 'That appointment is no longer available. Please choose another time.' | adminText }}</p>
 		}
-		@let days = availableDays();
+		@let days = change.availableDays();
 		@if (days.length) {
 			<div class="shop-accordion-group" role="group" data-color="light">
 				@for (day of days; track day.dateKey) {
@@ -48,14 +48,14 @@
 									class="shop-item"
 									type="button"
 									data-color="light"
-									(click)="selectDateTime(slot)"
+									(click)="change.selectDateTime(slot)"
 									[disabled]="!slot.enabled"
 									[attr.data-detail]="true">
 									<span class="shop-label">
 										{{ slot.dateTime | adminTimeSlot }}
 
 										<span class="shop-text" data-color="primary">
-											{{ spotsRemaining(slot) }}
+											{{ change.spotsRemaining(slot) }}
 										</span>
 									</span>
 								</button>

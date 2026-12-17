@@ -5,9 +5,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { deferred } from '../../../../../test-helpers/vitest';
 import { ShopperAccessService } from '../../core/services/shopper-access.service';
 import { CustomerLanguageService } from '../../core/services/customer-language.service';
-import { OperationalNoticeComponent } from './operational-notice.component';
+import { NoticeAccount } from './notice-account';
 
-describe('OperationalNoticeComponent', () => {
+describe('NoticeAccount', () => {
 	const messageDoc = signal({
 		messageEn: 'Registration is paused.',
 		messageEs: 'El registro está en pausa.',
@@ -29,7 +29,7 @@ describe('OperationalNoticeComponent', () => {
 		});
 		TestBed.configureTestingModule({
 			providers: [
-				OperationalNoticeComponent,
+				NoticeAccount,
 				{
 					provide: AuthService,
 					useValue: { currentUser, login, logout, resetPassword },
@@ -42,13 +42,13 @@ describe('OperationalNoticeComponent', () => {
 	});
 
 	it.each(['first', 'replacement'])('limits a failed access check to the initiating account when %s is active', async (uid) => {
-		const component = TestBed.inject(OperationalNoticeComponent);
+		const account = TestBed.inject(NoticeAccount);
 		const access = deferred<boolean>();
 		verify.mockReturnValueOnce(access.promise);
 		login.mockResolvedValueOnce({ user: { uid: 'first' } });
-		component.signInForm.setValue({ emailAddress: 'parent@example.com', password: crypto.randomUUID().slice(0, 12) });
+		account.signInForm.setValue({ emailAddress: 'parent@example.com', password: crypto.randomUUID().slice(0, 12) });
 		currentUser.set({ uid: 'first' });
-		const pending = component.signIn();
+		const pending = account.signIn();
 		await vi.waitFor(() => expect(verify).toHaveBeenCalledWith('first'));
 		currentUser.set({ uid });
 		access.reject(new Error('Verification unavailable'));
@@ -58,67 +58,56 @@ describe('OperationalNoticeComponent', () => {
 	});
 
 	it('sends one reset for a valid address and blocks overlapping sign-ins until it finishes', async () => {
-		const component = TestBed.inject(OperationalNoticeComponent);
+		const account = TestBed.inject(NoticeAccount);
 		const request = deferred<void>();
 		resetPassword.mockReturnValueOnce(request.promise);
-		await component.resetPassword();
-		await component.signIn();
+		await account.resetPassword();
+		await account.signIn();
 		expect(resetPassword).not.toHaveBeenCalled();
 		expect(login).not.toHaveBeenCalled();
 
 		const emailAddress = 'parent@example.com';
-		component.signInForm.setValue({ emailAddress, password: crypto.randomUUID().slice(0, 12) });
-		const pending = component.resetPassword();
-		await component.signIn();
-		await component.resetPassword();
+		account.signInForm.setValue({ emailAddress, password: crypto.randomUUID().slice(0, 12) });
+		const pending = account.resetPassword();
+		await account.signIn();
+		await account.resetPassword();
 		expect(resetPassword).toHaveBeenCalledExactlyOnceWith(emailAddress);
 		expect(login).not.toHaveBeenCalled();
 
-		component.signInForm.controls.emailAddress.setValue('other@example.com');
+		account.signInForm.controls.emailAddress.setValue('other@example.com');
 		request.resolve();
 		await pending;
-		await component.resetPassword();
+		await account.resetPassword();
 		expect(resetPassword).toHaveBeenLastCalledWith('other@example.com');
 	});
 
 	it('does not verify or sign out another account if sign-in returns no user', async () => {
-		const component = TestBed.inject(OperationalNoticeComponent);
-		component.signInForm.setValue({ emailAddress: 'parent@example.com', password: crypto.randomUUID().slice(0, 12) });
+		const account = TestBed.inject(NoticeAccount);
+		account.signInForm.setValue({ emailAddress: 'parent@example.com', password: crypto.randomUUID().slice(0, 12) });
 		login.mockResolvedValueOnce(null);
-		await component.signIn();
+		await account.signIn();
 		expect(login).toHaveBeenCalledOnce();
 		expect(verify).not.toHaveBeenCalled();
 		expect(logout).not.toHaveBeenCalled();
 	});
 
-	it('selects the image for each operating mode', () => {
-		const component = TestBed.inject(OperationalNoticeComponent);
-
-		component.mode = 'maintenance';
-		expect(component.image).toBe('assets/images/maintenance.png');
-		component.mode = 'weather';
-		expect(component.image).toBe('assets/images/bad-weather.png');
-		component.mode = 'registration-closed';
-		expect(component.image).toBe('assets/images/registration-closed.png');
-	});
-
 	it('uses the active language for the live operational message', async () => {
-		const component = TestBed.inject(OperationalNoticeComponent);
+		const account = TestBed.inject(NoticeAccount);
 
-		expect(component.message()).toBe('Registration is paused.');
+		expect(account.message()).toBe('Registration is paused.');
 		language.set('es');
-		expect(component.message()).toBe('El registro está en pausa.');
+		expect(account.message()).toBe('El registro está en pausa.');
 		messageDoc.set({
 			messageEn: 'Registration is paused.',
 			messageEs: 'El registro está en pausa.',
 		});
-		expect(component.message()).toBe('El registro está en pausa.');
+		expect(account.message()).toBe('El registro está en pausa.');
 	});
 
 	it('suppresses an empty message', async () => {
 		messageDoc.set({ messageEn: '', messageEs: '' });
-		const component = TestBed.inject(OperationalNoticeComponent);
+		const account = TestBed.inject(NoticeAccount);
 
-		expect(component.message()).toBeNull();
+		expect(account.message()).toBeNull();
 	});
 });

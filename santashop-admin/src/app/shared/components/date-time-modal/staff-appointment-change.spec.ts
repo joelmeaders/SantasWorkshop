@@ -1,16 +1,18 @@
+import { signal } from '@angular/core';
 import { AlertController, ModalController } from '@santashop/core/ui';
 import { beforeEach, describe, expect, it, type Mocked, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { BehaviorSubject } from 'rxjs';
 
-import { DateTimeModalComponent } from './date-time-modal.component';
+import { StaffAppointmentChange } from './staff-appointment-change';
 import {
 	provideModalControllerMock,
 } from '../../../../test-helpers';
 import type { DateTimeSlot } from '@santashop/models';
 
-describe('DateTimeModalComponent', () => {
-	let component: DateTimeModalComponent;
+describe('StaffAppointmentChange', () => {
+	let change: StaffAppointmentChange;
+	const booked = signal<DateTimeSlot | undefined>(undefined);
 	const create = vi.fn();
 	const slots$ = new BehaviorSubject<DateTimeSlot[]>([]);
 
@@ -19,13 +21,12 @@ describe('DateTimeModalComponent', () => {
 		slots$.next([]);
 		TestBed.configureTestingModule({
 			providers: [
-				DateTimeModalComponent,
 				provideModalControllerMock(),
 				{ provide: AlertController, useValue: { create } },
 			],
 		});
-		component = TestBed.inject(DateTimeModalComponent);
-		component.slots$ = slots$;
+		booked.set(undefined);
+		change = TestBed.runInInjectionContext(() => new StaffAppointmentChange(booked, signal(slots$)));
 		TestBed.tick();
 	});
 
@@ -34,7 +35,7 @@ describe('DateTimeModalComponent', () => {
 		const late = createSlot('late', '2026-12-21T00:00:00Z', 3, 0);
 		slots$.next([early, late]);
 
-		const days = component.availableDays();
+		const days = change.availableDays();
 		expect(days).toMatchObject([{ dateKey: '2026-12-20', slots: [early, late] }]);
 		const denver = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Denver' });
 		expect(denver.format(days[0].dateTime)).toBe('2026-12-20');
@@ -55,12 +56,12 @@ describe('DateTimeModalComponent', () => {
 		};
 		slots$.next([open, { ...open, id: 'closed', enabled: false }]);
 
-		expect(component.availableSlots()).toEqual([open]);
-		expect(component.spotsRemaining(open)).toBe('1 spot');
-		expect(component.spotsRemaining({ ...open, enabled: false })).toBe(
+		expect(change.availableSlots()).toEqual([open]);
+		expect(change.spotsRemaining(open)).toBe('1 spot');
+		expect(change.spotsRemaining({ ...open, enabled: false })).toBe(
 			'Unavailable',
 		);
-		await component.selectDateTime(open);
+		await change.selectDateTime(open);
 		expect(modal.dismiss).toHaveBeenCalledWith(open);
 	});
 
@@ -75,14 +76,14 @@ describe('DateTimeModalComponent', () => {
 			{ ...nextDay, id: 'disabled', enabled: false },
 		]);
 
-		const days = component.availableDays();
+		const days = change.availableDays();
 		expect(days).toHaveLength(2);
 		expect(days[0].slots).toEqual([first, second]);
 		expect(days[1].slots).toEqual([nextDay]);
-		expect(component.spotsRemaining({ ...second, slotsReserved: 3 })).toBe(
+		expect(change.spotsRemaining({ ...second, slotsReserved: 3 })).toBe(
 			'Unavailable',
 		);
-		expect(component.spotsRemaining({ ...first, slotsReserved: 1 })).toBe(
+		expect(change.spotsRemaining({ ...first, slotsReserved: 1 })).toBe(
 			'2 spots',
 		);
 	});
@@ -95,7 +96,7 @@ describe('DateTimeModalComponent', () => {
 			3,
 			0,
 		);
-		component.currentSlot = current;
+		booked.set(current);
 		slots$.next([current, replacement]);
 		const modal = TestBed.inject(
 			ModalController,
@@ -104,21 +105,21 @@ describe('DateTimeModalComponent', () => {
 			present: vi.fn(),
 			onDidDismiss: vi.fn().mockResolvedValue({ role: 'cancel' }),
 		}));
-		await component.selectDateTime(replacement);
+		await change.selectDateTime(replacement);
 		expect(modal.dismiss).not.toHaveBeenCalled();
 
 		create.mockResolvedValueOnce({
 			present: vi.fn(),
 			onDidDismiss: vi.fn().mockResolvedValue({ role: 'confirm' }),
 		});
-		await component.selectDateTime(replacement);
+		await change.selectDateTime(replacement);
 		expect(modal.dismiss).toHaveBeenCalledWith(replacement);
 	});
 
 	it('only changes a booking after an explicit confirmation of a still available time', async () => {
 		const modal = TestBed.inject(ModalController);
 		const replacement = createSlot('next', '2020-12-21T10:00:00', 3, 0);
-		component.currentSlot = createSlot('current', '2020-12-20T10:00:00', 3, 0);
+		booked.set(createSlot('current', '2020-12-20T10:00:00', 3, 0));
 		slots$.next([replacement]);
 		for (const role of ['backdrop', undefined, 'confirm']) {
 			create.mockResolvedValueOnce({
@@ -128,8 +129,8 @@ describe('DateTimeModalComponent', () => {
 					return { role };
 				},
 			});
-			await component.selectDateTime(replacement);
-			expect(component.choiceExpired()).toBe(role === 'confirm');
+			await change.selectDateTime(replacement);
+			expect(change.choiceExpired()).toBe(role === 'confirm');
 			expect(modal.dismiss).not.toHaveBeenCalled();
 		}
 		slots$.next([replacement]);
@@ -137,8 +138,8 @@ describe('DateTimeModalComponent', () => {
 			present: vi.fn(),
 			onDidDismiss: async () => ({ role: 'confirm' }),
 		});
-		await component.selectDateTime(replacement);
-		expect(component.choiceExpired()).toBe(false);
+		await change.selectDateTime(replacement);
+		expect(change.choiceExpired()).toBe(false);
 		expect(modal.dismiss).toHaveBeenCalledExactlyOnceWith(replacement);
 	});
 
@@ -146,7 +147,7 @@ describe('DateTimeModalComponent', () => {
 		const modal = TestBed.inject(
 			ModalController,
 		) as Mocked<ModalController>;
-		await component.selectDateTime();
+		await change.selectDateTime();
 		expect(modal.dismiss).toHaveBeenCalledWith(undefined);
 	});
 });

@@ -18,7 +18,7 @@
 				{{ 'OVERVIEW.REVIEW_READY' | translate }}
 			</p>
 			<div class="card-actions">
-				<button #reviewButton class="shop-button" type="button" data-color="xmasred" (click)="open()" [disabled]="busy()">
+				<button #reviewButton class="shop-button" type="button" data-color="xmasred" (click)="expanded.set(true); reviewRequested.emit()" [disabled]="busy()">
 					{{ 'OVERVIEW.REVIEW_REGISTRATION' | translate }}
 				</button>
 			</div>
@@ -48,19 +48,19 @@
 						<strong>{{ emailAddress() }}</strong>
 					</div>
 				</div>
-				@if (!emailUpdateOpen()) {
+				@if (!email.editing()) {
 					<button
 						class="shop-button"
 						type="button"
 						data-fill="outline"
-						(click)="openEmailUpdate()"
+						(click)="email.open()"
 						[disabled]="busy()">
 						{{ 'SUBMIT.UPDATE_EMAIL' | translate }}
 					</button>
 				} @else {
-					<form [formGroup]="changeEmailForm" (ngSubmit)="updateEmail()" novalidate>
+					<form [formGroup]="email.form" (ngSubmit)="updateEmail()" novalidate>
 						<div class="shop-list" data-lines="none">
-							<app-credential-fields context="ticket" [controls]="changeEmailForm.controls" />
+							<app-credential-fields context="ticket" [controls]="email.form.controls" />
 						</div>
 						<p class="email-update-help">
 							{{ 'SUBMIT.UPDATE_EMAIL_HELP' | translate }}
@@ -70,7 +70,7 @@
 								class="shop-button"
 								data-fill="clear"
 								type="button"
-								(click)="cancelEmailUpdate()"
+								(click)="email.close()"
 								[disabled]="busy()">
 								{{ 'COMMON.CANCEL' | translate }}
 							</button>
@@ -78,7 +78,7 @@
 								class="shop-button"
 								data-color="xmasred"
 								type="submit"
-								[disabled]="changeEmailForm.invalid || busy()">
+								[disabled]="email.form.invalid || busy()">
 								{{ 'SUBMIT.SAVE_EMAIL' | translate }}
 							</button>
 						</div>
@@ -94,7 +94,7 @@
 					type="button"
 					id="completeRegistrationButton"
 					data-color="xmasred"
-					(click)="submit()"
+					(click)="submitRequested.emit()"
 					[disabled]="busy()">
 					<svg class="shop-icon" data-slot="start" aria-hidden="true" focusable="false">
 						<use href="assets/icons.svg#checkmark-circle-outline" />

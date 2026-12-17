@@ -3,9 +3,9 @@ import { deferred } from '../../../../../test-helpers/vitest';
 import { TestBed } from '@angular/core/testing';
 import { AuthService, FireRepoLite } from '@santashop/core';
 import type { CheckIn } from '@santashop/models';
-import { BehaviorSubject, finalize, firstValueFrom, map } from 'rxjs';
+import { BehaviorSubject, finalize, map } from 'rxjs';
 import { TranslateService } from '@ngx-translate/core';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CheckinService } from './checkin.service';
 
 describe('CheckinService', () => {
@@ -47,17 +47,13 @@ describe('CheckinService', () => {
 		});
 	});
 
-	afterEach(() => {
-		TestBed.inject(CheckinService).checkinAlertSubscription.unsubscribe();
-	});
-
-	it('reports whether the authenticated customer has a check-in record', async () => {
+	it('reports whether the authenticated customer has a check-in record', () => {
 		const service = TestBed.inject(CheckinService);
 		currentUser$.next({ uid: 'customer-1' });
 
-		await expect(firstValueFrom(service.hasCheckIn$)).resolves.toBe(false);
+		expect(service.hasCheckIn()).toBe(false);
 		checkin$.next({ inStats: false });
-		await expect(firstValueFrom(service.hasCheckIn$)).resolves.toBe(true);
+		expect(service.hasCheckIn()).toBe(true);
 		expect(collection).toHaveBeenCalledWith('checkins');
 		expect(read).toHaveBeenCalledWith('customer-1');
 	});
@@ -140,6 +136,6 @@ describe('CheckinService', () => {
 		await Promise.resolve();
 		await Promise.resolve();
 		expect(logout).not.toHaveBeenCalled();
-		expect(await firstValueFrom(service.hasCheckIn$)).toBe(false);
+		expect(service.hasCheckIn()).toBe(false);
 	});
 });

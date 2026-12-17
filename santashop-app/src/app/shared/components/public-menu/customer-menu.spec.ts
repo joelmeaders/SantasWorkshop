@@ -5,7 +5,7 @@ import { Router } from '@angular/router';
 import { AuthService } from '@santashop/core/customer';
 import { expect, it, vi } from 'vitest';
 import { CustomerLanguageService } from '../../../core/services/customer-language.service';
-import { PublicMenuComponent } from './public-menu.component';
+import { CustomerMenu } from './customer-menu';
 
 it('routes account actions, opens help, and delegates language changes before closing the menu', async () => {
 	const navigate = vi.fn();
@@ -15,7 +15,7 @@ it('routes account actions, opens help, and delegates language changes before cl
 	const present = vi.fn();
 	TestBed.configureTestingModule({
 		providers: [
-			PublicMenuComponent,
+			CustomerMenu,
 			{ provide: AuthService, useValue: { currentUser: signal(null), logout } },
 			{ provide: CustomerLanguageService, useValue: { setLanguage } },
 			{ provide: PopoverController, useValue: { dismiss } },
@@ -26,7 +26,7 @@ it('routes account actions, opens help, and delegates language changes before cl
 			{ provide: Router, useValue: { navigate } },
 		],
 	});
-	const menu = TestBed.inject(PublicMenuComponent);
+	const menu = TestBed.inject(CustomerMenu);
 	await menu.home();
 	await menu.profile();
 	await menu.signIn();

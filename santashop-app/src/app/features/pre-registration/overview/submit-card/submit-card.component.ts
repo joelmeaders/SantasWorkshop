@@ -1,15 +1,14 @@
+import { ReviewEmail } from './review-email';
 import {
-	afterNextRender, ChangeDetectionStrategy, Component, effect, ElementRef, inject, Injector, input, output, signal, viewChild,
+	model, afterNextRender, ChangeDetectionStrategy, Component, effect, ElementRef, inject, Injector, input, output, viewChild,
 } from '@angular/core';
 import { ReactiveFormsModule } from '@angular/forms';
 import type { Auth, Child, DateTimeSlot } from '@santashop/models';
-import { newAuthForm, TimeSlotPipe } from '@santashop/core/customer';
+import { TimeSlotPipe } from '@santashop/core/customer';
 import { TranslateModule } from '@ngx-translate/core';
 import { CredentialFieldsComponent } from '../../../../shared/credential-fields.component';
 import { LocalizedDatePipe } from '../../../../shared/pipes/localized-date.pipe';
 import { RegistrationChildrenComponent } from '../../registration-children.component';
-
-export type EmailUpdateRequest = Auth;
 
 @Component({
 	selector: 'app-submit-card',
@@ -30,67 +29,26 @@ export class SubmitCardComponent {
 	public readonly canSubmit = input(false);
 	public readonly busy = input(false);
 	public readonly submitRequested = output<void>();
-	public readonly emailUpdateRequested = output<EmailUpdateRequest>();
+	public readonly emailUpdateRequested = output<Auth>();
 	public readonly reviewRequested = output<void>();
 	public readonly changesRequested = output<void>();
-	public readonly expanded = signal(false);
-	public readonly emailUpdateOpen = signal(false);
-	public readonly changeEmailForm = newAuthForm();
+	public readonly expanded = model(false);
+	public readonly email = new ReviewEmail(this.busy);
 
 	constructor() {
 		effect(() => {
-			if (
-				typeof window !== 'undefined' &&
-				window.location.hash === '#review' &&
-				this.canSubmit()
-			) {
-				this.expanded.set(true);
-			}
+			if (this.canSubmit() && globalThis.location?.hash === '#review') this.expanded.set(true);
 		});
 	}
 
-	public open(): void {
-		if (!this.canSubmit()) return;
-		this.expanded.set(true);
-		this.reviewRequested.emit();
-	}
-
-	public collapse(): void {
-		this.expanded.set(false);
-	}
-
 	public makeChanges(): void {
-		this.collapse();
+		this.expanded.set(false);
 		this.changesRequested.emit();
 		afterNextRender(() => this.reviewButton()?.nativeElement.focus(), { injector: this.injector });
 	}
 
-	public submit(): void {
-		if (this.canSubmit() && !this.busy()) this.submitRequested.emit();
-	}
-
-	public openEmailUpdate(): void {
-		if (!this.busy()) this.emailUpdateOpen.set(true);
-	}
-
-	public cancelEmailUpdate(): void {
-		this.changeEmailForm.reset();
-		this.emailUpdateOpen.set(false);
-	}
-
-	public updateEmail(): void {
-		if (this.changeEmailForm.invalid || this.busy()) {
-			this.changeEmailForm.markAllAsTouched();
-			return;
-		}
-		const value = this.changeEmailForm.getRawValue();
-		this.emailUpdateRequested.emit({
-			emailAddress: value.emailAddress!,
-			password: value.password!,
-		});
-	}
-
-	public completeEmailUpdate(): void {
-		this.cancelEmailUpdate();
+	protected updateEmail(): void {
+		const request = this.email.request();
+		if (request) this.emailUpdateRequested.emit(request);
 	}
 }

@@ -25,7 +25,7 @@ export default meta;
 type Story = StoryObj<ChildrenCardComponent>;
 
 export const EmptyRoster: Story = {
-	args: { children: [], childCount: 0 },
+	args: { children: [] },
 	play: async ({ canvasElement }) => {
 		const canvas = within(canvasElement);
 		expect(canvas.getByText(/add every child/i)).toBeVisible();
@@ -53,7 +53,7 @@ export const EmptyRoster: Story = {
 };
 
 export const ExistingChildren: Story = {
-	args: { children: storyChildren, childCount: storyChildren.length },
+	args: { children: storyChildren },
 	play: async ({ canvasElement }) => {
 		const canvas = within(canvasElement);
 		expect(canvas.getByText('Maya Garcia')).toBeVisible();

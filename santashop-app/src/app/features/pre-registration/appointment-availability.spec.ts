@@ -1,20 +1,15 @@
+import { signal } from '@angular/core';
+import { type AppointmentFeed } from '@santashop/core';
 import { ModalController } from '@santashop/core/ui';
-import {
-	createComponentWithoutTemplate,
-	type ComponentInputs,
-} from '../../../../../test-helpers/vitest';
 import * as fc from 'fast-check';
 import { TestBed } from '@angular/core/testing';
 
 import type { DateTimeSlot } from '@santashop/models';
 import { BehaviorSubject, Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-	createModalControllerMock,
-	provideTranslateServiceMock,
-} from '../../../test-helpers';
-import { ChangeDatetimeModalComponent } from './confirmation/change-datetime-modal/change-datetime-modal.component';
-import { ScheduleCardComponent } from './overview/schedule-card/schedule-card.component';
+import { createModalControllerMock } from '../../../test-helpers';
+import { AppointmentChange } from './confirmation/change-datetime-modal/appointment-change';
+import { DraftSchedule } from './appointment-availability';
 
 const now = Date.parse('2026-11-01T00:00:00Z');
 const slot = (
@@ -35,16 +30,18 @@ const current = slot('current', Date.UTC(2026, 11, 20, 17));
 const available = slot('available', Date.UTC(2026, 11, 20, 18));
 
 describe('appointment availability before and after booking', () => {
-	let card: ComponentInputs<ScheduleCardComponent>;
-
-	let schedule: ScheduleCardComponent;
-	let change: ChangeDatetimeModalComponent;
-
+	let schedule: DraftSchedule;
+	let change: AppointmentChange;
+	const feed = signal<AppointmentFeed | undefined>(undefined);
+	const draft = {
+		slots: signal<DateTimeSlot[] | undefined>(undefined),
+		busy: signal(false), canChooseDateTime: signal(true), expanded: signal(false),
+	};
 	let slots: BehaviorSubject<DateTimeSlot[]>;
 	const modalController = createModalControllerMock();
 	const selected = vi.fn();
 	function setSlots(values: DateTimeSlot[]): void {
-		card.setInput('slots', values);
+		draft.slots.set(values);
 		slots.next(values);
 	}
 	beforeEach(() => {
@@ -53,21 +50,16 @@ describe('appointment availability before and after booking', () => {
 		selected.mockClear();
 		modalController.dismiss.mockClear();
 		TestBed.configureTestingModule({
-			providers: [
-				ChangeDatetimeModalComponent,
-				provideTranslateServiceMock(),
-				{ provide: ModalController, useValue: modalController },
-			],
+			providers: [{ provide: ModalController, useValue: modalController }],
 		});
-		card = createComponentWithoutTemplate(ScheduleCardComponent);
-
-		schedule = card.instance;
-		change = TestBed.inject(ChangeDatetimeModalComponent);
+		draft.slots.set(undefined);
+		draft.expanded.set(false);
+		draft.busy.set(false);
+		draft.canChooseDateTime.set(true);
 		slots = new BehaviorSubject<DateTimeSlot[]>([]);
-		card.setInput('canChooseDateTime', true);
-		schedule.selectRequested.subscribe(selected);
-		change.currentSlot = current;
-		change.availableSlots = slots;
+		feed.set(slots);
+		schedule = TestBed.runInInjectionContext(() => new DraftSchedule(draft, selected));
+		change = TestBed.runInInjectionContext(() => new AppointmentChange(signal(current), feed));
 		TestBed.tick();
 	});
 	afterEach(() => {
@@ -188,7 +180,7 @@ describe('appointment availability before and after booking', () => {
 	});
 	it('distinguishes loading and failure from no availability', () => {
 		const pending = new Subject<DateTimeSlot[]>();
-		change.availableSlots = pending;
+		feed.set(pending);
 		TestBed.tick();
 		expect(change.loading()).toBe(true);
 		expect(change.loadFailed()).toBe(false);
@@ -201,7 +193,7 @@ describe('appointment availability before and after booking', () => {
 		expect(schedule.availableSlots()).toEqual([]);
 	});
 	it('ignores the old availability stream after replacement', () => {
-		change.availableSlots = new BehaviorSubject([available]);
+		feed.set(new BehaviorSubject([available]));
 		TestBed.tick();
 		expect(change.filteredSlots()).toEqual([available]);
 		slots.next([current]);
@@ -224,25 +216,23 @@ describe('appointment availability before and after booking', () => {
 		expect(selected).not.toHaveBeenCalled();
 		expect(modalController.dismiss).not.toHaveBeenCalled();
 		setSlots([available]);
-		card.setInput('busy', true);
+		draft.busy.set(true);
 		schedule.select(available);
-		card.setInput('busy', false);
-		card.setInput('canChooseDateTime', false);
+		draft.busy.set(false);
+		draft.canChooseDateTime.set(false);
 		schedule.select(available);
 		expect(selected).not.toHaveBeenCalled();
 	});
 	it('distinguishes cancellation from an explicit change', async () => {
-		card.setInput('dateTimeSlot', current);
 		schedule.open();
 		setSlots([available]);
-		expect(schedule.expanded()).toBe(true);
-		schedule.collapse();
-		expect(schedule.expanded()).toBe(false);
+		expect(draft.expanded()).toBe(true);
+		draft.expanded.set(false);
 		expect(selected).not.toHaveBeenCalled();
 		schedule.open();
 		schedule.select(available);
 		expect(selected).toHaveBeenCalledExactlyOnceWith(available);
-		expect(schedule.expanded()).toBe(false);
+		expect(draft.expanded()).toBe(false);
 		await change.selectSlot({ ...available, enabled: false });
 		expect(modalController.dismiss).not.toHaveBeenCalled();
 		expect(change.isCurrentSlot(current)).toBe(true);

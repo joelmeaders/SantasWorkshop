@@ -1,4 +1,4 @@
-@let canSubmitValue = canSubmit();
+@let canSubmitValue = workspace.details.canSubmit();
 <main data-color="light" class="shop-content workspace-page">
 	<div class="shop-grid workspace-shell height-max es-mg-bottom-xxl">
 		<div class="shop-row height-max">
@@ -15,22 +15,20 @@
 
 						<app-waiting-list
 							source="overview"
-							[useLoadedData]="true"
-							[registration]="userRegistration()"
-							[slots]="availableSlots()"
-							[dataError]="scheduleError()"
-							(retry)="retrySchedule()" />
+							[registration]="workspace.details.record()"
+							[slots]="workspace.availableSlots()"
+							[dataError]="workspace.scheduleError()"
+							(retry)="workspace.retrySchedule()" />
 						<section
 							class="workflow-section children-step"
 							id="children"
 							tabindex="-1"
 							aria-labelledby="children-heading">
 							<app-children-card
-								[children]="children()"
-								[childCount]="childCount()"
-								[programYear]="programYear"
-								[busy]="isSaving()"
-								[collapsed]="reviewing()"
+								[children]="workspace.details.children()"
+								[programYear]="workspace.programYear"
+								[busy]="workspace.isSaving()"
+								[collapsed]="workspace.reviewing()"
 								(saveRequested)="saveChild($event)"
 								(deleteRequested)="deleteChild($event)" />
 						</section>
@@ -41,12 +39,13 @@
 							tabindex="-1"
 							aria-labelledby="appointment-heading">
 							<app-schedule-card
-								[dateTimeSlot]="dateTimeSlot()"
-								[slots]="availableSlots()"
-								[canChooseDateTime]="canChooseDateTime()"
-								[busy]="isSaving()"
-								[collapsed]="reviewing()"
-								(selectRequested)="chooseDateTime($event)" />
+								[(expanded)]="workspace.scheduleExpanded"
+								[dateTimeSlot]="workspace.details.slot()"
+								[slots]="workspace.availableSlots()"
+								[canChooseDateTime]="workspace.details.canSchedule()"
+								[busy]="workspace.isSaving()"
+								[collapsed]="workspace.reviewing()"
+								(selectRequested)="workspace.chooseDateTime($event)" />
 						</section>
 
 						<section
@@ -56,15 +55,16 @@
 							aria-labelledby="review-heading"
 							class="workflow-section review-step es-mg-bottom-xxl">
 							<app-submit-card
-								[children]="children()"
-								[dateTimeSlot]="dateTimeSlot()"
-								[emailAddress]="emailAddress()"
+								[(expanded)]="workspace.reviewExpanded"
+								[children]="workspace.details.children()"
+								[dateTimeSlot]="workspace.details.slot()"
+								[emailAddress]="workspace.emailAddress()"
 								[canSubmit]="canSubmitValue"
-								[busy]="isSaving()"
-								(submitRequested)="submitRegistration()"
+								[busy]="workspace.isSaving()"
+								(submitRequested)="workspace.submitRegistration()"
 								(emailUpdateRequested)="updateEmailAddress($event)"
-								(reviewRequested)="startReview()"
-								(changesRequested)="makeChanges()" />
+								(reviewRequested)="workspace.startReview()"
+								(changesRequested)="workspace.makeChanges()" />
 						</section>
 					</div>
 				</div>
@@ -73,7 +73,7 @@
 	</div>
 </main>
 
-@if (canSubmitValue && !reviewing()) {
+@if (canSubmitValue && !workspace.reviewing()) {
 	<section
 		class="completion-nudge"
 		animate.enter="completion-nudge-enter"
@@ -94,8 +94,8 @@
 			type="button"
 			id="reviewAndSubmitButton"
 			data-color="xmasred"
-			[disabled]="isSaving()"
-			(click)="reviewAndSubmit()">
+			[disabled]="workspace.isSaving()"
+			(click)="workspace.reviewAndSubmit()">
 			{{ 'OVERVIEW.FINAL_STEP_ACTION' | translate }}
 		</button>
 	</section>

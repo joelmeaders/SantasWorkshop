@@ -1,3 +1,4 @@
+import { ApplicationService } from './app/core/services/application.service';
 import { describe, expect, it, vi } from 'vitest';
 import type { ApplicationConfig, ApplicationRef, Type } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
@@ -88,8 +89,10 @@ describe('bootstrapCustomerApplication', () => {
 			8080,
 		);
 		const initialize = vi.fn().mockResolvedValue(undefined);
+		const startApplication = vi.fn();
 		TestBed.configureTestingModule({ providers: [
 			...providers,
+			{ provide: ApplicationService, useValue: { initialize: startApplication } },
 			{ provide: PUBLIC_PARAMETERS_RUNTIME, useValue: { local: true, initialize, listen: vi.fn() } },
 		] });
 		expect(TestBed.inject(FIREBASE_FIRESTORE_LITE)).toBe('firestore');
@@ -98,6 +101,7 @@ describe('bootstrapCustomerApplication', () => {
 		expect(source).toBeInstanceOf(RemoteConfigPublicParametersSource);
 		expect(source).toBe(TestBed.inject(RemoteConfigPublicParametersSource));
 		expect(initialize).toHaveBeenCalledOnce();
+		expect(startApplication).toHaveBeenCalledOnce();
 	});
 	it('reports bootstrap rejection without leaving an unhandled promise', async (): Promise<void> => {
 		const error = new Error('bootstrap failed');

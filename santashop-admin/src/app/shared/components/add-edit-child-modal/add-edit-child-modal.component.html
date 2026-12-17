@@ -7,7 +7,7 @@
 			data-slot="end"
 			data-fill="outline"
 			data-color="danger"
-			(click)="dismiss()">
+			(click)="dialog.cancel()">
 			{{ 'Cancel' | adminText }}
 		</button>
 	</div>
@@ -26,16 +26,16 @@
 				</span>
 			</div>
 		</div>
-		@if (markRequiredFields) {
+		@if (markRequiredFields()) {
 			<p>{{ 'Fields marked * are required.' | adminText }}</p>
 		}
 		<div class="shop-item-divider">
 			<span class="shop-label">{{ 'Child Information' | adminText }}</span>
 		</div>
-		<form [formGroup]="form">
+		<form [formGroup]="dialog.editor.form">
 			@for (field of childFields; track field.key) {
 				@let date = field.key === 'dateOfBirth';
-				@let control = form.controls[field.key];
+				@let control = dialog.editor.form.controls[field.key];
 				@let invalid = control.dirty && control.invalid;
 				@let errorId = 'child-' + field.key + '-error';
 				<div class="shop-item">
@@ -46,14 +46,14 @@
 							autocomplete="off"
 							[formControlName]="field.key"
 							[attr.formControlName]="field.key"
-							[required]="markRequiredFields"
-							[attr.placeholder]="markRequiredFields || date ? undefined : ('required' | adminText)"
+							[required]="markRequiredFields()"
+							[attr.placeholder]="markRequiredFields() || date ? undefined : ('required' | adminText)"
 							[attr.minlength]="field.min"
 							[attr.maxlength]="field.max"
-							[attr.min]="date ? minBirthDate : undefined"
-							[attr.max]="date ? maxBirthDate : undefined"
+							[attr.min]="date ? dialog.editor.minBirthDate() : undefined"
+							[attr.max]="date ? dialog.editor.maxBirthDate() : undefined"
 							[attr.aria-describedby]="invalid ? errorId : null"
-							(change)="date && birthdaySelected(birthDate.value)" />
+							(change)="date && dialog.birthdaySelected(birthDate.value)" />
 					</shop-field>
 					@if (invalid) {
 						<span class="shop-note" data-slot="error" data-color="danger" [id]="errorId">
@@ -65,7 +65,7 @@
 					}
 				</div>
 			}
-			@if (!isInfant()) {
+			@if (!dialog.editor.isInfant()) {
 				<div
 					class="shop-radio-group"
 					role="radiogroup"
@@ -74,7 +74,7 @@
 					<div class="shop-item-divider">
 						<span class="shop-label">
 							{{ 'Choose Toy Type' | adminText }}
-							@if (markRequiredFields) {
+							@if (markRequiredFields()) {
 								<strong class="required-mark" aria-hidden="true"></strong>
 							}
 						</span>
@@ -112,8 +112,8 @@
 			data-shape="round"
 			data-expand="block"
 			class="shop-button confirm-button"
-			[disabled]="!form.valid"
-			(click)="saveChild()">
+			[disabled]="!dialog.editor.form.valid"
+			(click)="dialog.save(siblings())">
 			{{ 'Save Child' | adminText }}
 		</button>
 	</div>

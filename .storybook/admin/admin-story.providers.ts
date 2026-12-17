@@ -1,7 +1,7 @@
 import { AlertController, LoadingController, ModalController, provideAdminUI } from '@santashop/core/ui';
 import { provideAdminLanguage } from '../../santashop-admin/src/app/shared/preferences/admin-language.providers';
-import { signal, type WritableSignal,
-	type DebugElement,
+import {
+	signal, type WritableSignal, type DebugElement,
 	type EnvironmentProviders,
 	getDebugNode,
 	InjectionToken,
@@ -14,8 +14,8 @@ import {
 	provideRouter,
 	withHashLocation,
 } from '@angular/router';
-import { StaffAccess,
-	AnalyticsWrapper,
+import {
+	AppointmentSlots, StaffAccess, AnalyticsWrapper,
 	AppStateService,
 	AuthService,
 	FireRepoLite,
@@ -56,7 +56,6 @@ import { EmailTemplateService } from '../../santashop-admin/src/app/pages/admin/
 import { LandingPage } from '../../santashop-admin/src/app/pages/admin/landing/landing.page';
 import { OwnerOperationsService } from '../../santashop-admin/src/app/pages/admin/tools/owner-operations/owner-operations.service';
 import { StaffService } from '../../santashop-admin/src/app/pages/admin/users/staff.service';
-import { DateTimeModalService } from '../../santashop-admin/src/app/shared/components/date-time-modal/date-time-modal.service';
 import { AdminReadRepository } from '../../santashop-admin/src/app/shared/services/admin-read-repository.service';
 import { CheckInContextService } from '../../santashop-admin/src/app/shared/services/check-in-context.service';
 import { CheckInService } from '../../santashop-admin/src/app/shared/services/check-in.service';
@@ -787,8 +786,8 @@ const createProviders = (
 			}),
 		},
 		{
-			provide: DateTimeModalService,
-			useFactory: (): Pick<DateTimeModalService, 'availableSlots$'> => {
+			provide: AppointmentSlots,
+			useFactory: (): Pick<AppointmentSlots, 'availableSlots$'> => {
 				const fixtures = inject(ADMIN_STORY_FIXTURES);
 				return {
 					availableSlots$: fixtures.slots$.asObservable(),

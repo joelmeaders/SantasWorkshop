@@ -1,11 +1,10 @@
-import { AsyncPipe } from '@angular/common';
-import { Component, Input } from '@angular/core';
+import { signal, input, Component } from '@angular/core';
 import {
 	moduleMetadata,
 	type Meta,
 	type StoryObj,
 } from '@storybook/angular-vite';
-import { BehaviorSubject, Observable, of } from 'rxjs';
+import { of } from 'rxjs';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import {
 	adminStoryDecorators,
@@ -27,30 +26,20 @@ const replacementSlot: DateTimeSlot = {
 @Component({
 	selector: 'admin-storybook-date-time-modal-host',
 	standalone: true,
-	imports: [AsyncPipe, DateTimeModalComponent],
+	imports: [DateTimeModalComponent],
 	template: `
 		<admin-date-time-modal
-			[slots$]="(slotStream$ | async) ?? emptySlots$"
-			[currentSlot]="currentSlot"
+			[availableSlots]="availability()"
+			[currentSlot]="currentSlot()"
 		/>
 	`,
 })
 class DateTimeModalStoryComponent {
-	@Input() public currentSlot?: DateTimeSlot;
-
-	public readonly initialSlots$ = new BehaviorSubject<DateTimeSlot[]>([
-		...demoSlots,
-	]);
-	public readonly replacementSlots$ = new BehaviorSubject<DateTimeSlot[]>([
-		replacementSlot,
-	]);
-	public readonly slotStream$ = new BehaviorSubject<
-		Observable<DateTimeSlot[]>
-	>(this.initialSlots$.asObservable());
-	public readonly emptySlots$: Observable<DateTimeSlot[]> = of([]);
+	public readonly currentSlot = input<DateTimeSlot>();
+	public readonly availability = signal(of(demoSlots));
 
 	public showReplacementSlots(): void {
-		this.slotStream$.next(this.replacementSlots$.asObservable());
+		this.availability.set(of([replacementSlot]));
 	}
 }
 
@@ -61,7 +50,7 @@ const meta = {
 		...adminStoryDecorators(),
 		moduleMetadata({ imports: [DateTimeModalStoryComponent] }),
 	],
-	args: { slots$: of(demoSlots), currentSlot: demoSlots[0] },
+	args: { availableSlots: of(demoSlots), currentSlot: demoSlots[0] },
 	parameters: {
 		docs: {
 			description: {

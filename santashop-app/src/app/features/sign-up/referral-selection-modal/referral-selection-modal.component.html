@@ -2,7 +2,7 @@
 	<div class="shop-toolbar">
 		<span class="shop-title">{{ 'REFERRAL.MODAL_TITLE' | translate }}</span>
 		<div class="shop-buttons" data-slot="end">
-			<button class="shop-button" type="button" id="cancelReferralButton" (click)="cancel()">
+			<button class="shop-button" type="button" id="cancelReferralButton" (click)="selection.cancel()">
 				{{ 'COMMON.CANCEL' | translate }}
 			</button>
 		</div>
@@ -10,7 +10,7 @@
 </header>
 
 <div class="shop-content" data-color="light">
-	@if (selectedReferral() === undefined) {
+	@if (selection.selectedReferral() === undefined) {
 		<div class="referral-search">
 			<div class="shop-searchbar">
 				<svg class="shop-icon" aria-hidden="true"><use href="assets/icons.svg#search-outline" /></svg>
@@ -18,14 +18,14 @@
 					#search
 					type="search"
 					id="referralSearchbar"
-					(input)="filter(search.value)"
+					(input)="selection.filter(search.value)"
 					[placeholder]="'REFERRAL.SEARCH_PLACEHOLDER' | translate"
 					[attr.aria-label]="'REFERRAL.SEARCH_PLACEHOLDER' | translate" />
 			</div>
 		</div>
 
 		@for (section of sections; track section.key) {
-			@let options = referralGroups()[section.key];
+			@let options = selection.referralGroups()[section.key];
 			@if (options.length) {
 				@let heading = section.key + '-referrals-heading';
 				<section class="referral-group" [attr.aria-labelledby]="heading">
@@ -37,7 +37,7 @@
 									[attr.id]="'referral-' + referral"
 									type="button"
 									class="referral-option"
-									(click)="setChoice(referral)">
+									(click)="selection.setChoice(referral)">
 									<span>{{ referral === 'Other' ? ('REFERRAL.OTHER' | translate) : referral }}</span>
 									<span class="referral-option-chevron" aria-hidden="true">›</span>
 								</button>
@@ -54,13 +54,13 @@
 					{{ 'REFERRAL.YOU_SELECTED' | translate }}
 				</span>
 				<span class="shop-text ref-choice">
-					{{ selectedReferral() === 'Other' ? ('REFERRAL.OTHER' | translate) : selectedReferral() }}
+					{{ selection.selectedReferral() === 'Other' ? ('REFERRAL.OTHER' | translate) : selection.selectedReferral() }}
 				</span>
 			</div>
 		</div>
 
-		@if (selectedReferral() === 'Other') {
-			<form [formGroup]="otherForm">
+		@if (selection.selectedReferral() === 'Other') {
+			<form [formGroup]="selection.otherForm">
 				<div class="shop-item">
 					<shop-field [coreLabel]="'REFERRAL.OTHER_ANSWER' | translate" layout="floating">
 						<input
@@ -72,7 +72,7 @@
 							formControlName="other" />
 					</shop-field>
 				</div>
-				@if (otherForm.controls.other.invalid && otherForm.controls.other.touched) {
+				@if (selection.otherForm.controls.other.invalid && selection.otherForm.controls.other.touched) {
 					<span data-color="danger" class="shop-note shop-padding-horizontal">
 						{{ 'REFERRAL.OTHER_ERROR' | translate }}
 					</span>
@@ -86,15 +86,15 @@
 				type="button"
 				id="resetReferralButton"
 				data-color="danger"
-				(click)="setChoice()">
+				(click)="selection.setChoice()">
 				{{ 'COMMON.RESET' | translate }}
 			</button>
 			<button
 				class="shop-button"
 				type="button"
 				id="saveReferralButton"
-				(click)="save()"
-				[disabled]="selectedReferral() === 'Other' && otherForm.invalid">
+				(click)="selection.save()"
+				[disabled]="selection.selectedReferral() === 'Other' && selection.otherForm.invalid">
 				{{ 'COMMON.SAVE_CHOICE' | translate }}
 			</button>
 		</div>

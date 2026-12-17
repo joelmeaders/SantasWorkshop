@@ -11,14 +11,13 @@ import {
 	type Child, type DateTimeSlot, type Registration, type ResolveRegistrationScanResult,
 } from '@santashop/models';
 import { catchError, EMPTY, from, Subject, switchMap } from 'rxjs';
-import { StaffAccess, AppStateService, createMutationId, FunctionsWrapper } from '@santashop/core/admin/firestore';
+import { AppointmentSlots, StaffAccess, AppStateService, createMutationId, FunctionsWrapper } from '@santashop/core/admin/firestore';
 import { CheckInContextService, isBlockedScan } from '../../../../shared/services/check-in-context.service';
 import { CheckInService } from '../../../../shared/services/check-in.service';
 import { LookupService } from '../../../../shared/services/lookup.service';
 import { HeaderComponent } from '../../../../shared/components/header/header.component';
 import { ManageChildrenComponent } from '../../../../shared/components/manage-children/manage-children.component';
 import { DateTimeModalComponent } from '../../../../shared/components/date-time-modal/date-time-modal.component';
-import { DateTimeModalService } from '../../../../shared/components/date-time-modal/date-time-modal.service';
 import { FamilyEditor } from '../../family-editor';
 
 @Component({
@@ -37,7 +36,7 @@ export class ReviewPage extends FamilyEditor implements OnInit, OnDestroy {
 	private readonly lookupService = inject(LookupService);
 	private readonly checkinService = inject(CheckInService);
 	private readonly appStateService = inject(AppStateService);
-	private readonly dateTimeModalService = inject(DateTimeModalService);
+	private readonly dateTimeModalService = inject(AppointmentSlots);
 	private readonly functions = inject(FunctionsWrapper);
 
 	private readonly router = inject(Router);
@@ -108,7 +107,7 @@ export class ReviewPage extends FamilyEditor implements OnInit, OnDestroy {
 		const { id, dateTime } = registration.dateTimeSlot;
 		const modal = await this.modalController.create({
 			component: DateTimeModalComponent,
-			componentProps: { currentSlot: { id, dateTime }, slots$: this.dateTimeModalService.availableSlots$ },
+			componentProps: { currentSlot: { id, dateTime }, availableSlots: this.dateTimeModalService.availableSlots$ },
 		});
 		await modal.present();
 		const { data: slot } = await modal.onDidDismiss<DateTimeSlot | null>();

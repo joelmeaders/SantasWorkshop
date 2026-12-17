@@ -3,10 +3,10 @@ import * as fc from 'fast-check';
 import { beforeEach, describe, expect, it, type Mocked } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { createModalControllerMock } from '../../../../test-helpers';
-import { ReferralSelectionModalComponent } from './referral-selection-modal.component';
+import { ReferralSelection } from './referral-selection';
 
-describe('ReferralSelectionModalComponent', () => {
-	let component: ReferralSelectionModalComponent;
+describe('ReferralSelection', () => {
+	let selection: ReferralSelection;
 
 	let modalController: Mocked<ModalController>;
 
@@ -14,11 +14,11 @@ describe('ReferralSelectionModalComponent', () => {
 		modalController = createModalControllerMock();
 		TestBed.configureTestingModule({
 			providers: [
-				ReferralSelectionModalComponent,
+				ReferralSelection,
 				{ provide: ModalController, useValue: modalController },
 			],
 		});
-		component = TestBed.inject(ReferralSelectionModalComponent);
+		selection = TestBed.inject(ReferralSelection);
 	});
 
 	it('trims Other referrals and accepts only lengths 3 through 20', async () => {
@@ -29,11 +29,11 @@ describe('ReferralSelectionModalComponent', () => {
 				async (length, padding) => {
 					modalController.dismiss.mockClear();
 					const answer = 'a'.repeat(length);
-					component.setChoice('Other');
-					component.otherForm.controls.other.setValue(
+					selection.setChoice('Other');
+					selection.otherForm.controls.other.setValue(
 						' '.repeat(padding) + answer + ' '.repeat(padding),
 					);
-					await component.save();
+					await selection.save();
 					if (length >= 3 && length <= 20)
 						expect(
 							modalController.dismiss,
@@ -58,23 +58,26 @@ describe('ReferralSelectionModalComponent', () => {
 	});
 
 	it('returns to the list when reset is selected', () => {
-		component.setChoice('Other');
-		component.otherForm.controls.other.setValue('Neighbor');
+		selection.setChoice('Other');
+		selection.otherForm.controls.other.setValue('Neighbor');
 
-		component.setChoice();
+		selection.setChoice();
 
-		expect(component.selectedReferral()).toBeUndefined();
-		expect(component.otherForm.controls.other.value).toBe('');
+		expect(selection.selectedReferral()).toBeUndefined();
+		expect(selection.otherForm.controls.other.value).toBe('');
 	});
 
 	it('treats an empty current value as no selection', () => {
-		component.currentValue = '';
+		selection.load('Other:Library');
+		expect(selection.selectedReferral()).toBe('Other');
+		expect(selection.otherForm.controls.other.value).toBe('Library');
+		selection.load('');
 
-		expect(component.selectedReferral()).toBeUndefined();
+		expect(selection.selectedReferral()).toBeUndefined();
 	});
 
 	it('filters both referral groups by a trimmed case-insensitive search and resets on selection', async () => {
-		const { common, alphabetical } = component.referralGroups();
+		const { common, alphabetical } = selection.referralGroups();
 		const choices = [...common, ...alphabetical];
 		expect(choices).not.toContain('----------');
 		fc.assert(
@@ -83,15 +86,15 @@ describe('ReferralSelectionModalComponent', () => {
 				fc.integer({ min: 1, max: 6 }),
 				(choice, length) => {
 					const term = choice.slice(0, length).toLowerCase().trim();
-					component.filter(' ' + term + ' ');
+					selection.filter(' ' + term + ' ');
 					const matches = (name: string): boolean =>
 						name.toLowerCase().includes(term);
-					expect(component.referralGroups()).toEqual({
+					expect(selection.referralGroups()).toEqual({
 						common: common.filter(matches),
 						alphabetical: alphabetical.filter(matches),
 					});
-					component.setChoice(choice);
-					expect(component.referralGroups()).toEqual({
+					selection.setChoice(choice);
+					expect(selection.referralGroups()).toEqual({
 						common,
 						alphabetical,
 					});
@@ -99,8 +102,8 @@ describe('ReferralSelectionModalComponent', () => {
 			),
 			{ seed: 20261213, numRuns: 20 },
 		);
-		component.setChoice('Whiz Kids');
-		await component.save();
+		selection.setChoice('Whiz Kids');
+		await selection.save();
 		expect(modalController.dismiss).toHaveBeenCalledWith(
 			'Whiz Kids',
 			'confirm',

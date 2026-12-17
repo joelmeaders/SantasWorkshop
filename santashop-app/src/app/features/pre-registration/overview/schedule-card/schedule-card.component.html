@@ -33,7 +33,7 @@
 							type="button"
 							data-color="xmasred"
 							data-fill="outline"
-							(click)="open()"
+							(click)="schedule.open()"
 							[disabled]="busy()">
 							<svg class="shop-icon" data-slot="start" aria-hidden="true" focusable="false">
 								<use href="assets/icons.svg#create-outline" />
@@ -45,16 +45,16 @@
 					<p class="card-guidance">
 						{{ 'SCHEDULE.CHOOSE_DATE_TIME' | translate }}
 					</p>
-					@if (slotsLoading()) {
+					@if (schedule.slotsLoading()) {
 						<div class="schedule-loading" data-schedule-loading role="status" aria-live="polite">
 							<span class="shop-spinner" aria-hidden="true"></span>
 							<span>{{ 'SCHEDULE.LOADING' | translate }}</span>
 						</div>
-					} @else if (availableSlotDays().length) {
+					} @else if (schedule.availableSlotDays().length) {
 						<app-appointment-options
-							[days]="availableSlotDays()"
+							[days]="schedule.availableSlotDays()"
 							[busy]="busy()"
-							(chosen)="select($event)" />
+							(chosen)="schedule.select($event)" />
 					} @else {
 						<span class="shop-note" data-color="danger">{{ 'SCHEDULE.FULL' | translate }}</span>
 					}
@@ -65,7 +65,7 @@
 								data-cancel-schedule-change
 								data-fill="clear"
 								type="button"
-								(click)="collapse()"
+								(click)="expanded.set(false)"
 								[disabled]="busy()">
 								{{ 'COMMON.CANCEL' | translate }}
 							</button>

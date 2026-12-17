@@ -1,5 +1,5 @@
-import { DestroyRef, Injectable, inject } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { computed, DestroyRef, Injectable, inject } from '@angular/core';
+import { toSignal, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RegistrationSession } from './registration-session';
 import { TranslateService } from '@ngx-translate/core';
 import {
@@ -116,14 +116,6 @@ export class PreRegistrationService {
 	public readonly registrationComplete$ = this.userRegistration$.pipe(
 		map((record) => !!record && this.isRegistrationComplete(record)),
 	);
-	public readonly registrationSubmitted$ = this.userRegistration$.pipe(map((record) => !!record?.registrationSubmittedOn));
-	public readonly hasCheckedIn$ = this.userRegistration$.pipe(map((record) => !!record?.hasCheckedIn));
-	public readonly children$ = this.userRegistration$.pipe(map((record) => record?.children ?? []));
-	public readonly childCount$ = this.children$.pipe(map((children) => children.length));
-	public readonly noErrorsInChildren$ = this.children$.pipe(map((children) => children.every((child) => !child.error)));
-	public readonly dateTimeSlot$ = this.userRegistration$.pipe(
-		map((record) => record?.dateTimeSlot as DateTimeSlot | undefined),
-	);
 	public readonly qrCode$ = this.userRegistration$.pipe(
 		map((record) => record?.qrCodeStoragePath),
 		distinctUntilChanged(),
@@ -178,10 +170,6 @@ export class PreRegistrationService {
 		return hasBooking(registration) && !!registration.registrationSubmittedOn;
 	}
 
-	public isRegistrationReadyToSubmit(registration: Registration): boolean {
-		return hasBooking(registration) && !registration.registrationSubmittedOn;
-	}
-
 	public get currentIdentityKey(): string {
 		return this.session.key;
 	}
@@ -200,4 +188,18 @@ export class PreRegistrationService {
 			buttons: [text['COMMON.OK']],
 		});
 	}
+}
+
+/** A view owns its subscription. A cached route service must not keep Firestore listening after exit. */
+export class RegistrationDetails {
+	public readonly record = toSignal(inject(PreRegistrationService).userRegistration$);
+	public readonly children = computed(() => this.record()?.children ?? []);
+	public readonly slot = computed(() => this.record()?.dateTimeSlot as DateTimeSlot | undefined);
+	public readonly submitted = computed(() => !!this.record()?.registrationSubmittedOn);
+	public readonly checkedIn = computed(() => {
+		const record = this.record();
+		return record && !!record.hasCheckedIn;
+	});
+	public readonly canSchedule = computed(() => this.children().length > 0 && this.children().every(child => !child.error));
+	public readonly canSubmit = computed(() => this.canSchedule() && !!this.slot()?.dateTime && !this.submitted());
 }

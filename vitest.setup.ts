@@ -62,6 +62,8 @@ class Timestamp {
 }
 
 vi.mock('firebase/firestore', () => ({
+	connectFirestoreEmulator: vi.fn(),
+	getFirestore: vi.fn(),
 	addDoc: vi.fn(),
 	collection: vi.fn(),
 	deleteDoc: vi.fn(),

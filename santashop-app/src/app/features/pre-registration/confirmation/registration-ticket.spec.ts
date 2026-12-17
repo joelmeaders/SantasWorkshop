@@ -8,12 +8,8 @@ import { Router } from '@angular/router';
 import { provideTranslateService, TranslateService } from '@ngx-translate/core';
 import en from '../../../../assets/i18n/en.json';
 import es from '../../../../assets/i18n/es.json';
-import {
-	AppointmentSlots, AnalyticsWrapper, StorageWrapper,
-	AppStateService,
-	ErrorHandlerService,
-} from '@santashop/core';
-import { BehaviorSubject, of } from 'rxjs';
+import { AnalyticsWrapper, StorageWrapper, AppStateService, ErrorHandlerService } from '@santashop/core';
+import { BehaviorSubject } from 'rxjs';
 import { PreRegistrationService } from '../../../core/services/pre-registration.service';
 
 import { RegistrationTicket } from './registration-ticket';
@@ -72,10 +68,6 @@ describe('RegistrationTicket', () => {
 						undoRegistration: cancel,
 						changeRegistrationDateTime: change,
 					},
-				},
-				{
-					provide: AppointmentSlots,
-					useValue: { availableSlots$: of([]) },
 				},
 				{
 					provide: AppStateService,

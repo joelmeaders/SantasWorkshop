@@ -1,6 +1,7 @@
+import { ModalController } from '@santashop/core/ui';
 import { inject, Provider } from '@angular/core';
 import {
-	FIREBASE_APP, FIREBASE_FIRESTORE, FIREBASE_STORAGE, StorageWrapper, FireRepoLite, FirestoreWrapper,
+	AppointmentSlots, FIREBASE_APP, FIREBASE_FIRESTORE, FIREBASE_STORAGE, StorageWrapper, FireRepoLite, FirestoreWrapper,
 } from '@santashop/core';
 import { CustomerDatabase } from '../../core/services/customer-database';
 import { CheckedInGuard } from '../../core/guards/checked-in.guard';
@@ -23,6 +24,9 @@ export const FULL_FIRESTORE_ROUTE_PROVIDERS: Provider[] = [
 	FirestoreWrapper,
 	FireRepoLite,
 	RegistrationSession,
+	// Open dialogs in the authenticated route's injector, where the appointment feed lives.
+	ModalController,
+	AppointmentSlots,
 	PreRegistrationService,
 	StorageWrapper,
 	{

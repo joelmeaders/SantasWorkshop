@@ -1,6 +1,6 @@
 import { RegistrationTicket } from './registration-ticket';
 import { ChangeDetectionStrategy, Component, ElementRef, inject, viewChild } from '@angular/core';
-import { AppointmentSlots, TimeSlotPipe } from '@santashop/core';
+import { TimeSlotPipe } from '@santashop/core';
 import { TranslateModule } from '@ngx-translate/core';
 import { LocalizedDatePipe } from '../../../shared/pipes/localized-date.pipe';
 import { RegistrationChildrenComponent } from '../registration-children.component';
@@ -10,7 +10,7 @@ import { RegistrationChildrenComponent } from '../registration-children.componen
 	templateUrl: './confirmation.page.html',
 	styleUrls: ['./confirmation.page.scss'],
 	changeDetection: ChangeDetectionStrategy.OnPush,
-	providers: [RegistrationTicket, AppointmentSlots],
+	providers: [RegistrationTicket],
 	imports: [
 		RegistrationChildrenComponent, LocalizedDatePipe, TimeSlotPipe, TranslateModule,
 	],

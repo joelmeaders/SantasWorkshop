@@ -26,7 +26,7 @@ import {
 import {
 	AnalyticsWrapper, AppStateService, AuthService, ErrorHandlerService, FunctionsWrapper, PROGRAM_YEAR,
 } from '@santashop/core/customer';
-import { FireRepoLite, StorageWrapper } from '@santashop/core';
+import { AppointmentSlots, FireRepoLite, StorageWrapper } from '@santashop/core';
 import type {
 	Child,
 	DateTimeSlot,
@@ -318,6 +318,7 @@ function createCustomerStoryProviders(
 			withEnabledBlockingInitialNavigation(),
 		),
 		provideCustomerUI(),
+		AppointmentSlots,
 		importProvidersFrom(
 			TranslateModule.forRoot({
 				fallbackLang: 'en',

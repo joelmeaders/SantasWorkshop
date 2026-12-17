@@ -1,4 +1,3 @@
-import { type AppointmentFeed } from '@santashop/core/admin/firestore';
 import { StaffAppointmentChange } from './staff-appointment-change';
 import { AdminTimeSlotPipe } from '../../preferences/admin-time-slot.pipe';
 import { AdminDatePipe } from '../../preferences/admin-date.pipe';
@@ -17,6 +16,5 @@ import { type DateTimeSlot } from '@santashop/models';
 })
 export class DateTimeModalComponent {
 	public readonly currentSlot = input<DateTimeSlot>();
-	public readonly availableSlots = input<AppointmentFeed>();
-	protected readonly change = new StaffAppointmentChange(this.currentSlot, this.availableSlots);
+	protected readonly change = new StaffAppointmentChange(this.currentSlot);
 }

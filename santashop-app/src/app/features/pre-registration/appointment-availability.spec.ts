@@ -1,11 +1,10 @@
 import { signal } from '@angular/core';
-import { type AppointmentFeed } from '@santashop/core';
+import { AppointmentSlots } from '@santashop/core';
 import { ModalController } from '@santashop/core/ui';
 import * as fc from 'fast-check';
 import { TestBed } from '@angular/core/testing';
 
 import type { DateTimeSlot } from '@santashop/models';
-import { BehaviorSubject, Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createModalControllerMock } from '../../../test-helpers';
 import { AppointmentChange } from './confirmation/change-datetime-modal/appointment-change';
@@ -32,34 +31,29 @@ const available = slot('available', Date.UTC(2026, 11, 20, 18));
 describe('appointment availability before and after booking', () => {
 	let schedule: DraftSchedule;
 	let change: AppointmentChange;
-	const feed = signal<AppointmentFeed | undefined>(undefined);
 	const draft = {
-		slots: signal<DateTimeSlot[] | undefined>(undefined),
+		slots: signal<DateTimeSlot[] | null | undefined>(undefined),
 		busy: signal(false), canChooseDateTime: signal(true), expanded: signal(false),
 	};
-	let slots: BehaviorSubject<DateTimeSlot[]>;
 	const modalController = createModalControllerMock();
 	const selected = vi.fn();
-	function setSlots(values: DateTimeSlot[]): void {
-		draft.slots.set(values);
-		slots.next(values);
-	}
 	beforeEach(() => {
 		vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
 		vi.setSystemTime(now);
 		selected.mockClear();
 		modalController.dismiss.mockClear();
 		TestBed.configureTestingModule({
-			providers: [{ provide: ModalController, useValue: modalController }],
+			providers: [
+				{ provide: ModalController, useValue: modalController },
+				{ provide: AppointmentSlots, useValue: { watch: (): typeof draft.slots => draft.slots } },
+			],
 		});
 		draft.slots.set(undefined);
 		draft.expanded.set(false);
 		draft.busy.set(false);
 		draft.canChooseDateTime.set(true);
-		slots = new BehaviorSubject<DateTimeSlot[]>([]);
-		feed.set(slots);
 		schedule = TestBed.runInInjectionContext(() => new DraftSchedule(draft, selected));
-		change = TestBed.runInInjectionContext(() => new AppointmentChange(signal(current), feed));
+		change = TestBed.runInInjectionContext(() => new AppointmentChange(signal(current)));
 		TestBed.tick();
 	});
 	afterEach(() => {
@@ -90,7 +84,7 @@ describe('appointment availability before and after booking', () => {
 							? [String(i)]
 							: [],
 				);
-				setSlots(values);
+				draft.slots.set(values);
 				for (const list of [
 					schedule.availableSlots(),
 					change.filteredSlots(),
@@ -136,7 +130,7 @@ describe('appointment availability before and after booking', () => {
 					slot(day + '-' + h, Date.UTC(2026, 11, 12 + day, h + 7)),
 				),
 			);
-			setSlots(values);
+			draft.slots.set(values);
 			const dates = groups.map((_, i) => '2026-12-' + (12 + i));
 			const denver = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Denver' });
 			const expected = groups.map((list, i) => list.map((h) => i + '-' + h));
@@ -159,63 +153,51 @@ describe('appointment availability before and after booking', () => {
 	it('removes a slot when its start time arrives while the picker is open', () => {
 		const start = now + 1000;
 		schedule.open();
-		setSlots([slot('expiring', start)]);
+		draft.slots.set([slot('expiring', start)]);
 		expect(schedule.availableSlots()).toHaveLength(1);
 		vi.advanceTimersByTime(1000);
 		expect(schedule.availableSlots()).toEqual([]);
 		expect(change.filteredSlots()).toEqual([]);
 	});
 	it('excludes the current appointment when deciding whether an alternative exists', () => {
-		setSlots([
+		draft.slots.set([
 			current,
 			{ ...available, slotsReserved: 3 },
 			slot('disabled', now + 1000, false),
 		]);
 		expect(change.hasAlternatives()).toBe(false);
-		setSlots([current, available]);
+		draft.slots.set([current, available]);
 		expect(change.hasAlternatives()).toBe(true);
-		setSlots([]);
+		draft.slots.set([]);
 		expect(change.hasAlternatives()).toBe(false);
 		expect(modalController.dismiss).not.toHaveBeenCalled();
 	});
 	it('distinguishes loading and failure from no availability', () => {
-		const pending = new Subject<DateTimeSlot[]>();
-		feed.set(pending);
-		TestBed.tick();
 		expect(change.loading()).toBe(true);
 		expect(change.loadFailed()).toBe(false);
 		expect(schedule.slotsLoading()).toBe(true);
-		pending.error(new Error('Unavailable'));
+		draft.slots.set(null);
 		expect(change.loading()).toBe(false);
 		expect(change.loadFailed()).toBe(true);
-		setSlots([]);
+		draft.slots.set([]);
 		expect(schedule.slotsLoading()).toBe(false);
 		expect(schedule.availableSlots()).toEqual([]);
 	});
-	it('ignores the old availability stream after replacement', () => {
-		feed.set(new BehaviorSubject([available]));
-		TestBed.tick();
-		expect(change.filteredSlots()).toEqual([available]);
-		slots.next([current]);
-
-		expect(change.availableDays()).toHaveLength(1);
-		expect(change.availableDays()[0].slots).toEqual([available]);
-	});
 	it('rechecks a stale click against the latest offers and the booked appointment', async () => {
-		setSlots([current, available]);
+		draft.slots.set([current, available]);
 		await change.selectSlot(current);
 		for (const latest of [
 			[],
 			[{ ...available, slotsReserved: available.maxSlots }],
 			[{ ...available, dateTime: new Date(available.dateTime.valueOf() + 60_000) }],
 		]) {
-			setSlots(latest);
+			draft.slots.set(latest);
 			schedule.select(available);
 			await change.selectSlot(available);
 		}
 		expect(selected).not.toHaveBeenCalled();
 		expect(modalController.dismiss).not.toHaveBeenCalled();
-		setSlots([available]);
+		draft.slots.set([available]);
 		draft.busy.set(true);
 		schedule.select(available);
 		draft.busy.set(false);
@@ -225,7 +207,7 @@ describe('appointment availability before and after booking', () => {
 	});
 	it('distinguishes cancellation from an explicit change', async () => {
 		schedule.open();
-		setSlots([available]);
+		draft.slots.set([available]);
 		expect(draft.expanded()).toBe(true);
 		draft.expanded.set(false);
 		expect(selected).not.toHaveBeenCalled();

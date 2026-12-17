@@ -5,7 +5,7 @@ import { deferred } from '../../../../../../../test-helpers/vitest';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router } from '@angular/router';
 import { of, Subject, throwError } from 'rxjs';
-import { AppointmentSlots, AppStateService, AuthService, StaffAccess } from '@santashop/core/admin/firestore';
+import { AppStateService, AuthService, StaffAccess } from '@santashop/core/admin/firestore';
 import type { Registration } from '@santashop/models';
 import { provideCallables } from '../../../../../test-helpers';
 import { StaffSession } from '../../../../shared/services/staff-session';
@@ -87,10 +87,6 @@ describe('CheckInReview', () => {
 					useValue: { getRegistrationByQrCode$: lookup },
 				},
 				{ provide: CheckInService, useValue: { checkIn } },
-				{
-					provide: AppointmentSlots,
-					useValue: { availableSlots$: of([]) },
-				},
 				{ provide: AlertController, useValue: { create: alert } },
 				{ provide: ModalController, useValue: { create: modal } },
 			],

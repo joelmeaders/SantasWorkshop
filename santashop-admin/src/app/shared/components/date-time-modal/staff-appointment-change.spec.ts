@@ -1,8 +1,8 @@
+import { AppointmentSlots } from '@santashop/core/admin/firestore';
 import { signal } from '@angular/core';
 import { AlertController, ModalController } from '@santashop/core/ui';
 import { beforeEach, describe, expect, it, type Mocked, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
-import { BehaviorSubject } from 'rxjs';
 
 import { StaffAppointmentChange } from './staff-appointment-change';
 import {
@@ -14,26 +14,27 @@ describe('StaffAppointmentChange', () => {
 	let change: StaffAppointmentChange;
 	const booked = signal<DateTimeSlot | undefined>(undefined);
 	const create = vi.fn();
-	const slots$ = new BehaviorSubject<DateTimeSlot[]>([]);
+	const slots = signal<DateTimeSlot[]>([]);
 
 	beforeEach(() => {
 		create.mockReset();
-		slots$.next([]);
+		slots.set([]);
 		TestBed.configureTestingModule({
 			providers: [
 				provideModalControllerMock(),
+				{ provide: AppointmentSlots, useValue: { watch: (): typeof slots => slots } },
 				{ provide: AlertController, useValue: { create } },
 			],
 		});
 		booked.set(undefined);
-		change = TestBed.runInInjectionContext(() => new StaffAppointmentChange(booked, signal(slots$)));
+		change = TestBed.runInInjectionContext(() => new StaffAppointmentChange(booked));
 		TestBed.tick();
 	});
 
 	it('groups appointments by Denver date across UTC midnight', () => {
 		const early = createSlot('early', '2026-12-20T23:00:00Z', 3, 0);
 		const late = createSlot('late', '2026-12-21T00:00:00Z', 3, 0);
-		slots$.next([early, late]);
+		slots.set([early, late]);
 
 		const days = change.availableDays();
 		expect(days).toMatchObject([{ dateKey: '2026-12-20', slots: [early, late] }]);
@@ -54,7 +55,7 @@ describe('StaffAppointmentChange', () => {
 			maxSlots: 2,
 			slotsReserved: 1,
 		};
-		slots$.next([open, { ...open, id: 'closed', enabled: false }]);
+		slots.set([open, { ...open, id: 'closed', enabled: false }]);
 
 		expect(change.availableSlots()).toEqual([open]);
 		expect(change.spotsRemaining(open)).toBe('1 spot');
@@ -69,7 +70,7 @@ describe('StaffAppointmentChange', () => {
 		const first = createSlot('first', '2026-12-20T10:00:00', 3, 0);
 		const second = createSlot('second', '2026-12-20T11:00:00', 3, 2);
 		const nextDay = createSlot('next-day', '2026-12-21T10:00:00', 3, 0);
-		slots$.next([
+		slots.set([
 			first,
 			second,
 			nextDay,
@@ -97,7 +98,7 @@ describe('StaffAppointmentChange', () => {
 			0,
 		);
 		booked.set(current);
-		slots$.next([current, replacement]);
+		slots.set([current, replacement]);
 		const modal = TestBed.inject(
 			ModalController,
 		) as Mocked<ModalController>;
@@ -120,12 +121,12 @@ describe('StaffAppointmentChange', () => {
 		const modal = TestBed.inject(ModalController);
 		const replacement = createSlot('next', '2020-12-21T10:00:00', 3, 0);
 		booked.set(createSlot('current', '2020-12-20T10:00:00', 3, 0));
-		slots$.next([replacement]);
+		slots.set([replacement]);
 		for (const role of ['backdrop', undefined, 'confirm']) {
 			create.mockResolvedValueOnce({
 				present: vi.fn(),
 				onDidDismiss: async () => {
-					if (role === 'confirm') slots$.next([{ ...replacement, slotsReserved: 3 }]);
+					if (role === 'confirm') slots.set([{ ...replacement, slotsReserved: 3 }]);
 					return { role };
 				},
 			});
@@ -133,7 +134,7 @@ describe('StaffAppointmentChange', () => {
 			expect(change.choiceExpired()).toBe(role === 'confirm');
 			expect(modal.dismiss).not.toHaveBeenCalled();
 		}
-		slots$.next([replacement]);
+		slots.set([replacement]);
 		create.mockResolvedValueOnce({
 			present: vi.fn(),
 			onDidDismiss: async () => ({ role: 'confirm' }),

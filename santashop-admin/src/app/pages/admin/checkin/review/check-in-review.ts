@@ -8,7 +8,7 @@ import {
 	type Child, type DateTimeSlot, type Registration, type ResolveRegistrationScanResult,
 } from '@santashop/models';
 import { distinctUntilChanged, map, catchError, EMPTY, from, switchMap } from 'rxjs';
-import { AppointmentSlots, StaffAccess, AppStateService, createMutationId, FunctionsWrapper } from '@santashop/core/admin/firestore';
+import { StaffAccess, AppStateService, createMutationId, FunctionsWrapper } from '@santashop/core/admin/firestore';
 import { StaffSession, isBlockedScan } from '../../../../shared/services/staff-session';
 import { CheckInService } from '../../../../shared/services/check-in.service';
 import { LookupService } from '../../../../shared/services/lookup.service';
@@ -23,7 +23,6 @@ export class CheckInReview extends FamilyEditor implements OnDestroy {
 	private readonly lookupService = inject(LookupService);
 	private readonly checkinService = inject(CheckInService);
 	private readonly appStateService = inject(AppStateService);
-	private readonly dateTimeModalService = inject(AppointmentSlots);
 	private readonly functions = inject(FunctionsWrapper);
 
 	private readonly router = inject(Router);
@@ -91,7 +90,7 @@ export class CheckInReview extends FamilyEditor implements OnDestroy {
 		const { id, dateTime } = registration.dateTimeSlot;
 		const modal = await this.modalController.create({
 			component: DateTimeModalComponent,
-			componentProps: { currentSlot: { id, dateTime }, availableSlots: this.dateTimeModalService.availableSlots$ },
+			componentProps: { currentSlot: { id, dateTime } },
 		});
 		await modal.present();
 		const { data: slot } = await modal.onDidDismiss<DateTimeSlot | null>();

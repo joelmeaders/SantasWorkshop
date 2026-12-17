@@ -1,9 +1,10 @@
+import { runInInjectionContext, createEnvironmentInjector, EnvironmentInjector } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { PROGRAM_YEAR } from '../tokens';
 import { FireRepoLite } from './fire-repo-lite.service';
 import type { DateTimeSlot } from '@santashop/models';
 import { where } from 'firebase/firestore';
-import { Subject, firstValueFrom, of, Observable } from 'rxjs';
+import { defer, Subject, of, Observable } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppointmentSlots } from './appointment-slots';
 
@@ -33,6 +34,12 @@ describe('AppointmentSlots', () => {
 		});
 	});
 
+	function openPicker(): { close(): void; slots: ReturnType<AppointmentSlots['watch']> } {
+		const scope = createEnvironmentInjector([], TestBed.inject(EnvironmentInjector));
+		const service = TestBed.inject(AppointmentSlots);
+		return { close: (): void => scope.destroy(), slots: runInInjectionContext(scope, () => service.watch()) };
+	}
+
 	it.each(['last close', 'session end'])('shares the latest offers and releases the listener on %s', reason => {
 		const attach = vi.fn();
 		const detach = vi.fn();
@@ -42,32 +49,50 @@ describe('AppointmentSlots', () => {
 			slots.subscribe(subscriber);
 			return detach;
 		}));
-		const { availableSlots$ } = TestBed.inject(AppointmentSlots);
-		const first = vi.fn();
-		const second = vi.fn();
-		const completed = vi.fn();
-		const one = availableSlots$.subscribe({ next: first, complete: completed });
+		const one = openPicker();
+		expect(one.slots()).toBeUndefined();
 		slots.next([]);
-		const two = availableSlots$.subscribe({ next: second, complete: completed });
-		expect(second).toHaveBeenCalledWith([]);
+		const two = openPicker();
+		expect(two.slots()).toEqual([]);
 		const updated = [{ id: 'sat', programYear: 2026, dateTime: new Date(), maxSlots: 10, enabled: true }];
 		slots.next(updated);
-		expect(first).toHaveBeenLastCalledWith(updated);
-		expect(second).toHaveBeenLastCalledWith(updated);
+		expect(one.slots()).toEqual(updated);
+		expect(two.slots()).toEqual(updated);
 		expect(attach).toHaveBeenCalledOnce();
 		if (reason === 'last close') {
-			one.unsubscribe();
+			one.close();
 			expect(detach).not.toHaveBeenCalled();
-			two.unsubscribe();
+			two.close();
 		} else {
 			TestBed.resetTestingModule();
-			expect(completed).toHaveBeenCalledTimes(2);
+			expect(detach).toHaveBeenCalledOnce();
+			one.close();
+			two.close();
 		}
 		expect(detach).toHaveBeenCalledOnce();
-		expect(slots.observed).toBe(false);
 	});
 
-	it('converts Firestore timestamps and orders enabled current-season slots', async () => {
+	it('drops stale offers on reopen and recovers from a failed watch', () => {
+		const previous = new Subject<DateTimeSlot[]>();
+		const current = new Subject<DateTimeSlot[]>();
+		// Firestore attaches a fresh listener on each subscription to the same query.
+		let source = previous;
+		readMany.mockReturnValue(defer(() => source));
+		const first = openPicker();
+		previous.next([]);
+		expect(first.slots()).toEqual([]);
+		previous.error(new Error('Unavailable'));
+		expect(first.slots()).toBeNull();
+		first.close();
+		source = current;
+		const second = openPicker();
+		expect(second.slots()).toBeUndefined();
+		current.next([]);
+		expect(second.slots()).toEqual([]);
+		second.close();
+	});
+
+	it('converts Firestore timestamps and orders enabled current-season slots', () => {
 		const later = new Date('2026-12-16T18:00:00.000Z');
 		const earlier = new Date('2026-12-16T16:00:00.000Z');
 		readMany.mockReturnValue(
@@ -89,8 +114,9 @@ describe('AppointmentSlots', () => {
 			] as unknown as DateTimeSlot[]),
 		);
 
-		const service = TestBed.inject(AppointmentSlots);
-		const slots = await firstValueFrom(service.availableSlots$);
+		const picker = openPicker();
+		const slots = picker.slots();
+		picker.close();
 
 		expect(collection).toHaveBeenCalledWith('dateTimeSlots');
 		expect(vi.mocked(where).mock.calls).toEqual([
@@ -101,7 +127,7 @@ describe('AppointmentSlots', () => {
 			[yearFilter, enabledFilter],
 			'id',
 		);
-		expect(slots.map((slot) => slot.id)).toEqual(['earlier', 'later']);
-		expect(slots[0]?.dateTime).toEqual(earlier);
+		expect(slots?.map((slot) => slot.id)).toEqual(['earlier', 'later']);
+		expect(slots?.[0]?.dateTime).toEqual(earlier);
 	});
 });

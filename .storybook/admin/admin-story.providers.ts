@@ -698,7 +698,7 @@ const createProviders = (
 						read: fn(() => of(undefined)),
 						readMany: fn(() =>
 							path === COLLECTION_SCHEMA.dateTimeSlots
-								? of(cloneStoryData(fixtures.slots$.value))
+								? fixtures.slots$.asObservable()
 								: of([]),
 						),
 						add: fn(() => of({})),
@@ -785,15 +785,7 @@ const createProviders = (
 				})),
 			}),
 		},
-		{
-			provide: AppointmentSlots,
-			useFactory: (): Pick<AppointmentSlots, 'availableSlots$'> => {
-				const fixtures = inject(ADMIN_STORY_FIXTURES);
-				return {
-					availableSlots$: fixtures.slots$.asObservable(),
-				};
-			},
-		},
+		AppointmentSlots,
 		{
 			provide: ScanRiskService,
 			useFactory: (): Pick<

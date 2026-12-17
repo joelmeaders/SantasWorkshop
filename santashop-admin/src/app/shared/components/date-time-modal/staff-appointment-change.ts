@@ -1,4 +1,4 @@
-import { liveAppointments, type AppointmentFeed } from '@santashop/core/admin/firestore';
+import { AppointmentSlots } from '@santashop/core/admin/firestore';
 import { AlertController, ModalController } from '@santashop/core/ui';
 import { AdminLanguageService } from '../../preferences/admin-language.service';
 import { presentAdminAlert } from '../../preferences/admin-overlays';
@@ -6,13 +6,13 @@ import { type Signal, computed, inject, signal } from '@angular/core';
 import { type DateTimeSlot, appointmentDays, sameAppointment, hasSlotCapacity } from '@santashop/models';
 
 export class StaffAppointmentChange {
-	constructor(private readonly current: Signal<DateTimeSlot | undefined>, private readonly feed: Signal<AppointmentFeed | undefined>) {}
+	constructor(private readonly current: Signal<DateTimeSlot | undefined>) {}
 
 	private readonly language = inject(AdminLanguageService);
 	private readonly modalController = inject(ModalController);
 	private readonly alertController = inject(AlertController);
 
-	private readonly slots = liveAppointments(this.feed);
+	private readonly slots = inject(AppointmentSlots).watch();
 	public readonly availableSlots = computed(() => this.slots()?.filter(slot => slot.enabled && hasSlotCapacity(slot)) ?? []);
 	public readonly choiceExpired = signal(false);
 	public readonly availableDays = computed(() => appointmentDays(this.availableSlots()));

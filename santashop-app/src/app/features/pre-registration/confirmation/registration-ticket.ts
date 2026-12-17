@@ -4,7 +4,7 @@ import { ticketImage } from '../../../core/services/ticket-image';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
 import { Router } from '@angular/router';
-import { AppointmentSlots, AnalyticsWrapper, trackAnalyticsOperation, ErrorHandlerService, AppStateService } from '@santashop/core';
+import { AnalyticsWrapper, trackAnalyticsOperation, ErrorHandlerService, AppStateService } from '@santashop/core';
 import { CustomerDialogs } from '../../../shared/customer-dialogs';
 import { IError, DateTimeSlot, sameAppointment, requiresAppointmentReview } from '@santashop/models';
 import { TranslateService } from '@ngx-translate/core';
@@ -31,7 +31,6 @@ export class RegistrationTicket {
 	private readonly translateService = inject(TranslateService);
 	private readonly analytics = inject(AnalyticsWrapper);
 	private readonly appStateService = inject(AppStateService);
-	private readonly dateTimeService = inject(AppointmentSlots);
 
 	public readonly details = new RegistrationDetails();
 	public readonly qrCode = ticketImage(this.details.record);
@@ -61,7 +60,7 @@ export class RegistrationTicket {
 		await this.updateTicket(this.allowChangeRegistration, async (currentSlot) => {
 			const modal = await this.modalController.create({
 				component: ChangeDatetimeModalComponent,
-				componentProps: { currentSlot, availableSlots: this.dateTimeService.availableSlots$ },
+				componentProps: { currentSlot },
 			});
 			await modal.present();
 			const { data, role } = await modal.onDidDismiss<DateTimeSlot>();

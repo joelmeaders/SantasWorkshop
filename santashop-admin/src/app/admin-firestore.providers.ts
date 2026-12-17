@@ -1,3 +1,4 @@
+import { ModalController } from '@santashop/core/ui';
 import { inject, Provider } from '@angular/core';
 import {
 	AppointmentSlots, AppStateService,
@@ -56,6 +57,8 @@ export const ADMIN_FIRESTORE_ROUTE_PROVIDERS: Provider[] = [
 	FirestoreWrapper,
 	FireRepoLite,
 	AppStateService,
+	// Open dialogs in the authenticated route's injector, where the appointment feed lives.
+	ModalController,
 	AppointmentSlots,
 	LookupService,
 	ScanRiskService,

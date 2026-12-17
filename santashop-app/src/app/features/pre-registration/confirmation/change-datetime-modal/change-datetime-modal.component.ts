@@ -2,7 +2,7 @@ import { AppointmentChange } from './appointment-change';
 import { input, ChangeDetectionStrategy, Component } from '@angular/core';
 import { TranslateModule } from '@ngx-translate/core';
 import { type DateTimeSlot } from '@santashop/models';
-import { type AppointmentFeed, TimeSlotPipe } from '@santashop/core';
+import { TimeSlotPipe } from '@santashop/core';
 import { LocalizedDatePipe } from '../../../../shared/pipes/localized-date.pipe';
 import { AppointmentOptionsComponent } from '../../appointment-options.component';
 
@@ -18,6 +18,5 @@ import { AppointmentOptionsComponent } from '../../appointment-options.component
 })
 export class ChangeDatetimeModalComponent {
 	public readonly currentSlot = input<DateTimeSlot>();
-	public readonly availableSlots = input<AppointmentFeed>();
-	protected readonly change = new AppointmentChange(this.currentSlot, this.availableSlots);
+	protected readonly change = new AppointmentChange(this.currentSlot);
 }

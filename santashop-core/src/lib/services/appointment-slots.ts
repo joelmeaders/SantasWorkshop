@@ -1,8 +1,8 @@
 import { Injectable, inject, type Signal } from '@angular/core';
-import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { COLLECTION_SCHEMA, hasSlotCapacity, type DateTimeSlot } from '@santashop/models';
 import { where } from 'firebase/firestore';
-import { catchError, map, of, shareReplay, startWith, switchMap, type Observable } from 'rxjs';
+import { catchError, map, of, shareReplay, type Observable } from 'rxjs';
 import { timestampToDate } from '../helpers/date-time';
 import { PROGRAM_YEAR } from '../tokens';
 import { FireRepoLite } from './fire-repo-lite.service';
@@ -23,19 +23,15 @@ export function watchAppointmentSlots(
 		));
 }
 
-export type AppointmentFeed = Observable<DateTimeSlot[]>;
-
 @Injectable()
 export class AppointmentSlots {
-	public readonly availableSlots$ = watchAppointmentSlots(inject(FireRepoLite), inject(PROGRAM_YEAR), 'enabled').pipe(
+	private readonly enabled = watchAppointmentSlots(inject(FireRepoLite), inject(PROGRAM_YEAR), 'enabled').pipe(
 		takeUntilDestroyed(),
 		shareReplay({ bufferSize: 1, refCount: true }),
 	);
-}
 
-/** Only an open picker needs a listener. Undefined means pending, null means the read failed. */
-export function liveAppointments(feed: Signal<AppointmentFeed | undefined>): Signal<DateTimeSlot[] | null | undefined> {
-	return toSignal(toObservable(feed).pipe(
-		switchMap(source => source ? source.pipe(startWith(undefined), catchError(() => of(null))) : of(undefined)),
-	));
+	/** Each picker releases its share on close. Undefined is pending, null means the read failed. */
+	public watch(): Signal<DateTimeSlot[] | null | undefined> {
+		return toSignal(this.enabled.pipe(catchError(() => of(null))));
+	}
 }

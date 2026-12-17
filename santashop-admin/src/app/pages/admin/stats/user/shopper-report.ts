@@ -1,0 +1,95 @@
+import { Injectable, computed, type Signal } from '@angular/core';
+import { reportLabel, type ReportCell } from '../../../../shared/helpers/report-export';
+import { AnnualReport } from '../annual-report';
+import { sortByCount, totalCount } from '../report-chart';
+import { UserStats } from '@santashop/models';
+
+interface Ranking {
+	rows: Signal<(string | number)[][]>;
+	total: Signal<(string | number)[]>;
+	chart: Signal<{ label: string; data: number[] }[]>;
+}
+
+@Injectable()
+export class ShopperReport extends AnnualReport {
+	public readonly state = this.load(this.year, (year) => this.statsForYear<UserStats>('user', year));
+	public readonly userRecord = computed(() => this.state().data);
+
+	public readonly referralColumns = [
+		reportLabel('How they heard about us', 'The source each shopper chose when signing up.'),
+		reportLabel('Shoppers', 'Shopper profiles with this answer.'),
+	];
+	public readonly zipColumns = [
+		reportLabel('ZIP code', 'Home ZIP code from the shopper profile.'),
+		reportLabel('Shoppers', 'Shopper profiles with this ZIP code.'),
+	];
+	public readonly signupColumns = [
+		reportLabel('Profile created', 'Day the shopper profile was created, in Denver time.', 'calendar-date'),
+		reportLabel('Shoppers', 'Highest saved count for this profile creation day.'),
+	];
+	private ranking<T extends { count: number }>(
+		source: () => T[] | undefined, label: (row: T) => string,
+	): Ranking {
+		const ranked = computed(() => sortByCount(source()));
+		return {
+			rows: computed(() => ranked().map((row) => [label(row) || 'Unknown', row.count])),
+			total: computed(() => ['Total', totalCount(ranked())]),
+			chart: computed(() => ranked().slice(0, 10).map((row) => ({ label: label(row), data: [row.count] }))),
+		};
+	}
+
+	private readonly referrals = this.ranking(() => this.userRecord()?.referrerCount, (row) => row.referrer);
+	private readonly zips = this.ranking(() => this.userRecord()?.zipCodeCount, (row) => row.zip);
+	public readonly referralRows = this.referrals.rows;
+	public readonly zipRows = this.zips.rows;
+	public readonly referralTotal = this.referrals.total;
+	public readonly zipTotal = this.zips.total;
+	public readonly referrers = this.referrals.chart;
+	public readonly zipCodes = this.zips.chart;
+
+	public readonly signupRows = computed(() =>
+		[...(this.userRecord()?.dailySignups ?? [])]
+			.sort((a, b) => a.dateKey.localeCompare(b.dateKey))
+			.map((entry) => [entry.dateKey, entry.count]),
+	);
+	public readonly exportContext = computed<ReportCell[][]>(() => [
+		...this.reportContext(this.userRecord()?.calculatedAt),
+		[
+			'Includes',
+			this.userRecord()?.population === 'all-users'
+				? 'All saved shopper profiles'
+				: 'Older totals may leave out shoppers without a ZIP code or referral',
+		],
+	]);
+	public readonly signupExportContext = computed<ReportCell[][]>(() => [
+		...this.reportContext(this.userRecord()?.calculatedAt),
+		[
+			'Includes',
+			'Highest saved shopper count for each profile creation day, including profiles later removed',
+		],
+		[
+			'Counting notes',
+			'Profiles removed before a report ran are not counted. Saved daily counts may exceed the current shopper total.',
+		],
+		[
+			'Shopper profiles with missing creation dates',
+			this.userRecord()?.signupDatesUnavailable,
+		],
+		[
+			'Shopper profiles created in other years',
+			this.userRecord()?.signupDatesOutsideProgramYear,
+		],
+	]);
+
+	public readonly breakdowns = [
+		{
+			title: 'How Shoppers Heard About Us', help: 'The ten most common answers.',
+			caption: 'Shopper referrals', file: 'shopper-referrals-', columns: this.referralColumns,
+			data: this.referrals, kind: 'referrals',
+		},
+		{
+			title: 'Top 10 ZIP Codes', help: undefined, caption: 'Shopper ZIP codes', file: 'shopper-zip-codes-',
+			columns: this.zipColumns, data: this.zips, kind: 'top-zips',
+		},
+	] as const;
+}

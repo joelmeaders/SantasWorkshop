@@ -1,5 +1,5 @@
 import { AlertController, LoadingController, ModalController } from '@santashop/core/ui';
-import { Provider, type Type } from '@angular/core';
+import { ApplicationRef, Provider, type Type } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute } from '@angular/router';
 import { AdminReadRepository, type AdminReadCollection } from './app/shared/services/admin-read-repository.service';
@@ -63,23 +63,26 @@ export function createActivatedRouteMock(): Partial<ActivatedRoute> {
 }
 
 export function provideProgramYearMock(programYear = 2025): Provider { return { provide: PROGRAM_YEAR, useValue: programYear }; }
-export interface StatsPageFixture<Page, Stats> {
-	component: Page;
-	collection: Mocked<AdminReadCollection<Stats>>;
-}
 
-export function createStatsPage<Page, Stats>(
-	page: Type<Page>,
+export type ReportCollection<T> = Mocked<AdminReadCollection<T>>;
+
+export function createReport<Report, Stats>(
+	model: Type<Report>,
 	...providers: Provider[]
-): StatsPageFixture<Page, Stats> {
+): { report: Report; collection: ReportCollection<Stats> } {
 	TestBed.configureTestingModule({
 		providers: [
-			page,
+			model,
 			provideProgramYearMock(2026),
 			{ provide: AdminReadRepository, useFactory: createFireRepoLiteMock },
 			...providers,
 		],
 	});
 	const collection = vi.mocked(TestBed.inject(AdminReadRepository).collection<Stats>('stats'), true);
-	return { component: TestBed.inject(page), collection };
+	return { report: TestBed.inject(model), collection };
+}
+
+export async function settle(): Promise<void> {
+	TestBed.tick();
+	await TestBed.inject(ApplicationRef).whenStable();
 }

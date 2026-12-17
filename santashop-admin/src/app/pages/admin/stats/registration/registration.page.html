@@ -1,10 +1,10 @@
 <admin-header title="{{ 'Registration Stats' | adminText }}" />
 
 <main class="shop-content shop-padding"><div class="report-workspace">
-		<admin-report-actions class="page-actions" [schedule]="schedule" [year]="year"
-			(selected)="selectYear($event)" (refresh)="refresh()" />
+		<admin-report-actions class="page-actions" [schedule]="report.schedule" [year]="report.year()"
+			(selected)="report.year.set($event)" (refresh)="report.refresh()" />
 
-		@if (state(); as state) { @if (state.status === 'loading') {
+		@if (report.state(); as state) { @if (state.status === 'loading') {
 		<p role="status">{{ 'Loading report…' | adminText }}</p>
 		} @else if (state.status === 'error') {
 		<p role="alert">
@@ -15,13 +15,13 @@
 		<admin-report-freshness
 			label="{{ 'Registration details' | adminText }}"
 			[calculatedAt]="state.data?.registration?.calculatedAt"
-			[currentSeason]="year === programYear"
+			[currentSeason]="report.year() === report.programYear"
 		/>
 		@if (state.data?.schedule) {
 		<admin-report-freshness
 			label="{{ 'Appointment totals' | adminText }}"
 			[calculatedAt]="state.data?.schedule?.calculatedAt"
-			[currentSeason]="year === programYear"
+			[currentSeason]="report.year() === report.programYear"
 			[maxAgeHours]="24"
 		/>
 		} @else {
@@ -38,7 +38,7 @@
 				</div>
 			</div>
 			<div class="shop-row shop-justify-content-center">
-				@for (count of counts; track count.label) {
+				@for (count of report.counts; track count.label) {
 					<div data-xs="12" data-sm="6" data-md="4" data-lg="3" class="shop-col shop-margin-horizontal">
 						@let value = count.value();
 						@if (value || count.showZero) {
@@ -51,7 +51,7 @@
 				}
 			</div>
 
-			@if (capacityByDay().length) { @let capacities = capacityByDay();
+			@if (report.capacityByDay().length) { @let capacities = report.capacityByDay();
 			<div class="shop-row">
 				<div class="shop-col" data-xs="12">
 					<h2>{{ 'Capacity by Day' | adminText }}</h2>
@@ -98,7 +98,7 @@
 				</div>
 				}
 			</div>
-			} @if (hasScheduleData()) { @let slots = familiesBySlotsChartData();
+			} @if (report.hasScheduleData()) { @let slots = report.familiesBySlotsChartData();
 			<div class="shop-row">
 				<div class="shop-col" data-xs="12">
 					<h2>{{ 'Appointments by Day' | adminText }}</h2>
@@ -108,7 +108,7 @@
 					<h3>
 						{{ '{{v0}} - Total: {{ v1 }}' | adminText: {v0:
 						(slot.datasets[0].label), v1:
-						(getTotalCount(slot.datasets[0].data))} }}
+						(report.getTotalCount(slot.datasets[0].data))} }}
 					</h3>
 					<admin-report-chart heading="Appointments by Day" kind="appointments" [data]="slot" />
 				</div>
@@ -131,15 +131,15 @@
 					sizeLg="6"
 				 class="shop-col shop-text-center">
 					<h2>{{ 'Children by Group' | adminText }}</h2>
-					@if (!statsNull()) {
-					<admin-report-chart kind="totals" heading="Children by Group" [data]="groupChart()" />
+					@if (!report.statsNull()) {
+					<admin-report-chart kind="totals" heading="Children by Group" [data]="report.groupChart()" />
 					} @else {
 					<span class="shop-title">
 						{{ 'No child group data for this year' | adminText }}
 					</span>
 					}
 				</div>
-				@if (topTenZipCodesCountData(); as pieData) {
+				@if (report.topTenZipCodesCountData(); as pieData) {
 				<div class="shop-col" data-xs="12" data-sm="6" data-md="6" data-lg="6">
 					<h2>{{ 'Shoppers by ZIP Code' | adminText }}</h2>
 					<p>
@@ -155,26 +155,26 @@
 					<h2>{{ 'Report details' | adminText }}</h2>
 					<admin-report-table
 						caption="Appointments"
-						[columns]="appointmentColumns"
-						[rows]="appointmentRows()"
-						[displayRows]="appointmentDisplayRows()"
-						[totals]="appointmentTotals()"
-						[filename]="'appointments-' + year"
-						[exportContext]="appointmentExportContext()"
+						[columns]="report.appointmentColumns"
+						[rows]="report.appointmentRows()"
+						[displayRows]="report.appointmentDisplayRows()"
+						[totals]="report.appointmentTotals()"
+						[filename]="'appointments-' + report.year()"
+						[exportContext]="report.appointmentExportContext()"
 					/>
 				</div>
 			</div>
 			<div class="shop-row"><div class="shop-col" data-xs="12">
 					<admin-report-table
 						caption="Registration ZIP codes"
-						[columns]="zipColumns"
-						[rows]="zipRows()"
-						[totals]="zipTotals()"
-						[filename]="'registration-zip-codes-' + year"
-						[exportContext]="registrationExportContext()"
+						[columns]="report.zipColumns"
+						[rows]="report.zipRows()"
+						[totals]="report.zipTotals()"
+						[filename]="'registration-zip-codes-' + report.year()"
+						[exportContext]="report.registrationExportContext()"
 					/> </div></div>
 			<div class="shop-row"><div class="shop-col" data-xs="12">
-					@if (operational()) {
+					@if (report.operational()) {
 					<p>
 						{{ "Progress for this year's saved registrations.
 						Unavailable means the report does not have enough
@@ -182,10 +182,10 @@
 					</p>
 					<admin-report-table
 						caption="Registration progress"
-						[columns]="outcomeColumns"
-						[rows]="outcomeRows()"
-						[filename]="'registration-outcomes-' + year"
-						[exportContext]="registrationExportContext()"
+						[columns]="report.outcomeColumns"
+						[rows]="report.outcomeRows()"
+						[filename]="'registration-outcomes-' + report.year()"
+						[exportContext]="report.registrationExportContext()"
 					/>
 					} @else {
 					<p>
@@ -201,10 +201,10 @@
 					</p>
 					<admin-report-table
 						caption="Daily registration totals"
-						[columns]="snapshotColumns"
-						[rows]="snapshotRows()"
-						[filename]="'registration-snapshots-' + year"
-						[exportContext]="registrationExportContext()"
+						[columns]="report.snapshotColumns"
+						[rows]="report.snapshotRows()"
+						[filename]="'registration-snapshots-' + report.year()"
+						[exportContext]="report.registrationExportContext()"
 					/>
 					} @else {
 					<p>

@@ -31,6 +31,7 @@ import { type ScanInputMethod,
 	type BlockedScanDisposition,
 	type CheckIn,
 	type CheckInAggregatedStats,
+	type CheckInTimingSnapshot,
 	type DateTimeSlot,
 	type EmailTemplateDetail,
 	type EmailTemplateRevision,
@@ -401,6 +402,7 @@ export interface AdminStoryOptions {
 	readonly routeParams?: Readonly<Record<string, string>>;
 	readonly emailTemplates?: readonly EmailTemplateSummary[];
 	readonly emptyStats?: boolean;
+	readonly checkInTiming?: CheckInTimingSnapshot;
 	readonly blockedScanDisposition?: BlockedScanDisposition;
 }
 
@@ -680,7 +682,9 @@ const createProviders = (
 		{
 			provide: FunctionsWrapper,
 			useFactory: () => ({
-				callableWrapper: fn(() => fn(async () => ({ data: 2 }))),
+				callableWrapper: fn((name: string) => fn(async () => ({
+					data: name === 'checkInTiming' ? options.checkInTiming ?? null : 2,
+				}))),
 				undoRegistration: fn(async () => ({ data: true })),
 				changeRegistrationDateTime: fn(async () => ({ data: true })),
 			}),

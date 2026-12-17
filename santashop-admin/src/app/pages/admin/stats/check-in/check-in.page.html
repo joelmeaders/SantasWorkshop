@@ -4,15 +4,15 @@
 	<div class="report-workspace">
 		<admin-report-actions
 			class="page-actions"
-			[schedule]="schedule"
-			[year]="year"
+			[schedule]="report.schedule"
+			[year]="report.year()"
 			[margin]="true"
-			(selected)="selectYear($event)"
-			(refresh)="refresh()" />
+			(selected)="report.year.set($event)"
+			(refresh)="report.refresh()" />
 
 		<div class="shop-grid">
-			@let currentState = checkInState();
-			@if (!currentState || currentState.status === 'loading') {
+			@let currentState = report.checkInState();
+			@if (currentState.status === 'loading') {
 				<div class="shop-row" data-checkin-stats-loading role="status" aria-live="polite">
 					<div class="shop-col shop-text-center shop-padding">
 						<span class="shop-spinner" aria-hidden="true"></span>
@@ -36,7 +36,7 @@
 						<span class="shop-title">
 							{{ 'Check-in statistics could not be loaded.' | adminText }}
 						</span>
-						<button class="shop-button" type="button" data-fill="outline" (click)="refresh()">
+						<button class="shop-button" type="button" data-fill="outline" (click)="report.refresh()">
 							<svg class="shop-icon" data-slot="start" aria-hidden="true" focusable="false">
 								<use href="assets/icons.svg#refresh-sharp" />
 							</svg>
@@ -49,13 +49,13 @@
 					<div data-xs="12" class="shop-col shop-text-center">
 						<admin-report-freshness
 							label="{{ 'Check-in counts' | adminText }}"
-							[calculatedAt]="checkinLastUpdated()"
-							[currentSeason]="year === programYear"
+							[calculatedAt]="report.checkinLastUpdated()"
+							[currentSeason]="report.year() === report.programYear"
 							[maxAgeHours]="24" />
 					</div>
 				</div>
 				<div class="shop-row shop-justify-content-center">
-					@for (count of counts; track count.label) {
+					@for (count of report.counts; track count.label) {
 						<div
 							class="shop-col"
 							data-xs="6"
@@ -74,13 +74,13 @@
 					}
 				</div>
 
-				@let slots = checkInsByDayHour();
+				@let slots = report.checkInsByDayHour();
 				<div class="shop-row">
 					<div class="shop-col" data-xs="12">
 						<div class="shop-toolbar">
 							<h2 slot="start" class="shop-text-left">
 								{{
-									(graphView() === 'customerCount'
+									(report.graphView() === 'customerCount'
 										? 'Shopper
 							Check-Ins'
 										: 'Children'
@@ -88,11 +88,11 @@
 								}}
 							</h2>
 							<div slot="end">
-								<button class="shop-button" type="button" (click)="switchView()">
+								<button class="shop-button" type="button" (click)="report.switchView()">
 									<svg class="shop-icon" data-slot="start" aria-hidden="true" focusable="false">
 										<use href="assets/icons.svg#refresh-sharp" />
 									</svg>
-									{{ viewButtonText() | adminText }}
+									{{ report.viewButtonText() | adminText }}
 								</button>
 							</div>
 						</div>
@@ -103,11 +103,11 @@
 								<div class="shop-toolbar shop-padding-horizontal">
 									<h3 slot="start">{{ slot.datasets[0].label }}</h3>
 									<span class="shop-text" data-slot="end">
-										{{ 'Total: {{v0}}' | adminText: { v0: addValues(slot.datasets[0].data) } }}
+										{{ 'Total: {{v0}}' | adminText: { v0: report.addValues(slot.datasets[0].data) } }}
 									</span>
 								</div>
 								<admin-report-chart
-									[heading]="graphView() === 'customerCount' ? 'Shopper Check-Ins' : 'Children'"
+									[heading]="report.graphView() === 'customerCount' ? 'Shopper Check-Ins' : 'Children'"
 									kind="check-ins"
 									[data]="slot" />
 							</div>
@@ -117,25 +117,25 @@
 			}
 			<div class="shop-row">
 				<div class="shop-col" data-xs="12">
-					<admin-check-in-timing [year]="year === programYear ? programYear : null" />
+					<admin-check-in-timing />
 				</div>
 			</div>
 			@if (currentState.status === 'ready') {
 				<div class="shop-row">
 					<div class="shop-col" data-xs="12">
 						<h2>{{ 'Report details' | adminText }}</h2>
-						@if (hasLegacyDateBuckets()) {
+						@if (report.hasLegacyDateBuckets()) {
 							<p>
 								{{ 'Older reports use December when no month was saved.' | adminText }}
 							</p>
 						}
 						<admin-report-table
 							caption="Attendance by hour"
-							[columns]="attendanceColumns"
-							[rows]="attendanceRows()"
-							[totals]="attendanceTotals()"
-							[filename]="'attendance-by-hour-' + year"
-							[exportContext]="exportContext()" />
+							[columns]="report.attendanceColumns"
+							[rows]="report.attendanceRows()"
+							[totals]="report.attendanceTotals()"
+							[filename]="'attendance-by-hour-' + report.year()"
+							[exportContext]="report.exportContext()" />
 						<p>
 							{{
 								'The adjusted changes summary shows the positive

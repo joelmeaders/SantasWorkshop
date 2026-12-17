@@ -1,4 +1,5 @@
-import { createEnvironmentInjector, EnvironmentInjector, ApplicationRef, signal } from '@angular/core';
+import { settle } from '../../../../test-helpers';
+import { createEnvironmentInjector, EnvironmentInjector, signal } from '@angular/core';
 import * as fc from 'fast-check';
 import { RegistrationSearch } from './registration-search';
 import { Router } from '@angular/router';
@@ -24,10 +25,6 @@ describe('Staff search', () => {
 	>;
 	const navigateByUrl = vi.fn();
 
-	async function settle(): Promise<void> {
-		TestBed.tick();
-		await TestBed.inject(ApplicationRef).whenStable();
-	}
 
 	beforeEach(() => {
 		reads = vi

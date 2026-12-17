@@ -1,10 +1,10 @@
 <admin-header title="{{ 'Customer Scan Timeline' | adminText }}" backRoute="/admin/stats/scan-risk" />
 
 <main class="shop-content shop-padding">
-	<button class="shop-button" type="button" data-fill="outline" (click)="refresh()">
+	<button class="shop-button" type="button" data-fill="outline" (click)="report.refresh()">
 		{{ 'Refresh timeline' | adminText }}
 	</button>
-	@if (state(); as state) {
+	@if (report.state(); as state) {
 		@if (state.status === 'loading') {
 			<div class="state">
 				<span class="shop-spinner" role="status"></span>

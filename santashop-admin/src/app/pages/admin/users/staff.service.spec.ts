@@ -1,4 +1,4 @@
-import { ApplicationRef, signal } from '@angular/core';
+import { signal } from '@angular/core';
 import { AlertController, ModalController } from '@santashop/core/ui';
 import { TestBed } from '@angular/core/testing';
 import { StaffAccess } from '@santashop/core/admin/firestore';
@@ -11,7 +11,7 @@ import * as fc from 'fast-check';
 import { of, throwError } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-	provideCallables,
+	settle, provideCallables,
 	provideLoadingControllerMock,
 } from '../../../../test-helpers';
 import { AdminReadRepository } from '../../../shared/services/admin-read-repository.service';
@@ -36,10 +36,6 @@ describe('Staff accounts', () => {
 	const editor = vi.fn(),
 		alert = vi.fn();
 	let service: StaffService;
-	async function settle(): Promise<void> {
-		TestBed.tick();
-		await TestBed.inject(ApplicationRef).whenStable();
-	}
 
 	beforeEach(async () => {
 		vi.clearAllMocks();

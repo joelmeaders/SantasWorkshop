@@ -1,7 +1,4 @@
-import type { CheckInTimingSnapshot } from '@santashop/models';
-import { LOAD_CHECK_IN_TIMING } from './check-in-timing.component';
 import {
-	applicationConfig,
 	type Meta,
 	type StoryObj,
 } from '@storybook/angular-vite';
@@ -75,19 +72,10 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-const emptyTiming = applicationConfig({
-	providers: [
-		{
-			provide: LOAD_CHECK_IN_TIMING,
-			useValue: async (): Promise<null> => null,
-		},
-	],
-});
-
-export const CurrentSeason: Story = { decorators: [emptyTiming] };
+export const CurrentSeason: Story = {};
 
 export const NoCheckInsYet: Story = {
-	decorators: [...adminStoryDecorators({ emptyStats: true }), emptyTiming],
+	decorators: adminStoryDecorators({ emptyStats: true }),
 	play: async ({ canvasElement }): Promise<void> => {
 		const canvas = within(canvasElement);
 		await expect(
@@ -103,40 +91,31 @@ export const NoCheckInsYet: Story = {
 };
 
 export const ScheduledVsActual: Story = {
-	decorators: [
-		applicationConfig({
-			providers: [
-				{
-					provide: LOAD_CHECK_IN_TIMING,
-					useValue: async (): Promise<CheckInTimingSnapshot> => ({
-						calculatedAt: '2026-12-13T06:59:00.000Z',
-						paired: 96,
-						walkIns: 12,
-						unpaired: 4,
-						buckets: [10, 20, 40, 16, 10],
-						days: [
-							{
-								date: '2026-12-11',
-								paired: 50,
-								early: 15,
-								onTime: 20,
-								late: 15,
-								meanMinutes: -2.5,
-							},
-							{
-								date: '2026-12-12',
-								paired: 46,
-								early: 15,
-								onTime: 20,
-								late: 11,
-								meanMinutes: 4.3,
-							},
-						],
-					}),
-				},
-			],
-		}),
-	],
+	decorators: adminStoryDecorators({ checkInTiming: {
+		calculatedAt: '2026-12-13T06:59:00.000Z',
+		paired: 96,
+		walkIns: 12,
+		unpaired: 4,
+		buckets: [10, 20, 40, 16, 10],
+		days: [
+			{
+				date: '2026-12-11',
+				paired: 50,
+				early: 15,
+				onTime: 20,
+				late: 15,
+				meanMinutes: -2.5,
+			},
+			{
+				date: '2026-12-12',
+				paired: 46,
+				early: 15,
+				onTime: 20,
+				late: 11,
+				meanMinutes: 4.3,
+			},
+		],
+	} }),
 	play: async ({ canvasElement }): Promise<void> => {
 		const canvas = within(canvasElement);
 		await expect(

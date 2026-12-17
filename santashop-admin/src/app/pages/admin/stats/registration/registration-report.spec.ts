@@ -1,12 +1,9 @@
 import * as fc from 'fast-check';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { TestBed } from '@angular/core/testing';
-import {
-	createStatsPage,
-	type StatsPageFixture,
-} from '../../../../../test-helpers';
+import { createReport, settle, type ReportCollection } from '../../../../../test-helpers';
 import { AdminLanguageService } from '../../../../shared/preferences/admin-language.service';
-import { RegistrationPage } from './registration.page';
+import { RegistrationReport } from './registration-report';
 import { SHOP_DAYS } from '@santashop/core/admin/firestore';
 import {
 	DateTimeSlot,
@@ -15,18 +12,12 @@ import {
 	ScheduleStats,
 } from '@santashop/models';
 import { of, Subject, throwError } from 'rxjs';
-describe('RegistrationPage', () => {
-	let component: RegistrationPage;
+describe('RegistrationReport', () => {
+	let report: RegistrationReport;
 
-	let collection: StatsPageFixture<
-		RegistrationPage,
-		RegistrationStats
-	>['collection'];
+	let collection: ReportCollection<RegistrationStats>;
 	beforeEach(() => {
-		({ component, collection } = createStatsPage<
-			RegistrationPage,
-			RegistrationStats
-		>(RegistrationPage, {
+		({ report, collection } = createReport<RegistrationReport, RegistrationStats>(RegistrationReport, {
 			provide: SHOP_DAYS,
 			useValue: [10, 11, 12, 13],
 		}));
@@ -62,35 +53,36 @@ describe('RegistrationPage', () => {
 		collection.readMany.mockReturnValue(of(slots) as never);
 	};
 
-	it('labels each appointment count with its Denver time even outside the usual window', () => {
+	it('labels each appointment count with its Denver time even outside the usual window', async () => {
 		reports({}, { dateTimeCounts: [
 			{ dateTime: new Date('2026-12-11T06:00:00Z'), count: 4 },
 			{ dateTime: new Date('2026-12-10T07:00:00Z'), count: 2 },
 			{ dateTime: new Date('2026-12-10T19:30:00Z'), count: 7 },
 		] });
-		component.refresh();
-		expect(component.familiesBySlotsChartData()[0]).toMatchObject({
+		report.refresh();
+		await settle();
+		expect(report.familiesBySlotsChartData()[0]).toMatchObject({
 			labels: ['12am', '12:30pm', '11pm'],
 			datasets: [{ data: [2, 7, 4] }],
 		});
 	});
 
-	it('keeps legacy totals while marking new calculations and timestamps unavailable', () => {
+	it('keeps legacy totals while marking new calculations and timestamps unavailable', async () => {
 		reports({ completedRegistrations: 7 });
 		collection.readMany.mockReturnValue(of([]) as never);
-		component.year = 2024;
-		component.refresh();
-		expect(component.registrationCount()).toBe(7);
-		expect(component.outcomeRows()).toEqual([]);
-		expect(component.snapshotRows()).toEqual([]);
-		expect(component.registrationExportContext()).toContainEqual([
+		report.year.set(2024);
+		await settle();
+		expect(report.registrationCount()).toBe(7);
+		expect(report.outcomeRows()).toEqual([]);
+		expect(report.snapshotRows()).toEqual([]);
+		expect(report.registrationExportContext()).toContainEqual([
 			'Updated at (UTC)',
 			undefined,
 		]);
-		expect(component.childrenPerCustomer()).toBe(0);
+		expect(report.childrenPerCustomer()).toBe(0);
 	});
 
-	it('reads archived outcomes and daily totals from saved stats without customer or appointment-slot records', () => {
+	it('reads archived outcomes and daily totals from saved stats without customer or appointment-slot records', async () => {
 		const operational: RegistrationOperationalStats = {
 			coverage: 'current-records',
 			registrationRecords: 5,
@@ -125,22 +117,22 @@ describe('RegistrationPage', () => {
 				'Historical customer and slot records have been deleted',
 			);
 		});
-		component.year = 2025;
-		component.refresh();
-		expect(component.registrationCount()).toBe(3);
-		expect(component.outcomeRows()).toContainEqual([
+		report.year.set(2025);
+		await settle();
+		expect(report.registrationCount()).toBe(3);
+		expect(report.outcomeRows()).toContainEqual([
 			{ label: 'Canceled', description: expect.any(String) },
 			0,
 		]);
-		expect(component.outcomeRows()).toContainEqual([
+		expect(report.outcomeRows()).toContainEqual([
 			{ label: 'Completion rate', description: expect.any(String) },
 			'0.0%',
 		]);
-		expect(component.outcomeRows()).toContainEqual([
+		expect(report.outcomeRows()).toContainEqual([
 			{ label: 'Attendance rate', description: expect.any(String) },
 			undefined,
 		]);
-		expect(component.snapshotRows()[0]).toEqual([
+		expect(report.snapshotRows()[0]).toEqual([
 			'2025-09-10',
 			'2025-09-10T06:00:00.000Z',
 			5,
@@ -150,22 +142,22 @@ describe('RegistrationPage', () => {
 			0,
 			'0.0%',
 		]);
-		expect(component.appointmentExportContext()).toContainEqual([
+		expect(report.appointmentExportContext()).toContainEqual([
 			'Updated at (UTC)',
 			undefined,
 		]);
 
 		expect(collection.readMany).not.toHaveBeenCalled();
-		expect(component.capacityByDay()).toEqual([]);
+		expect(report.capacityByDay()).toEqual([]);
 	});
 
-	it('conserves every ZIP total across chart groups, rows and exports', () => {
+	it('conserves every ZIP total across chart groups, rows and exports', async () => {
 		const counts = fc.array(fc.integer({ min: 1, max: 100 }), {
 			minLength: 5,
 			maxLength: 12,
 		});
-		fc.assert(
-			fc.property(counts, (values) => {
+		await fc.assert(
+			fc.asyncProperty(counts, async (values) => {
 				const total = values.reduce((a, b) => a + b, 0);
 				const zipCodeCount = values.map((count, i) => ({
 					zip: 80200 + i,
@@ -173,8 +165,9 @@ describe('RegistrationPage', () => {
 					childCount: 2 * count,
 				}));
 				reports({ completedRegistrations: total, zipCodeCount });
-				component.refresh();
-				const chart = component.topTenZipCodesCountData();
+				report.refresh();
+				await settle();
+				const chart = report.topTenZipCodesCountData();
 				const top = [...values].sort((a, b) => b - a).slice(0, 4);
 				const other = total - top.reduce((a, b) => a + b, 0);
 				expect(chart.labels).toContainEqual([
@@ -182,13 +175,13 @@ describe('RegistrationPage', () => {
 					other + ' Shoppers',
 				]);
 				expect(chart.datasets[0].data).toEqual([...top, other]);
-				expect(component.zipRows()).toHaveLength(values.length);
-				expect(component.zipTotals()).toEqual([
+				expect(report.zipRows()).toHaveLength(values.length);
+				expect(report.zipTotals()).toEqual([
 					'Total',
 					total,
 					2 * total,
 				]);
-				expect(component.zipRows()).toEqual(
+				expect(report.zipRows()).toEqual(
 					expect.arrayContaining(
 						zipCodeCount.map(({ zip, count, childCount }) => [
 							String(zip),
@@ -202,7 +195,7 @@ describe('RegistrationPage', () => {
 		);
 	});
 
-	it('aggregates demographics across days and sorts appointments and ZIP codes', () => {
+	it('aggregates demographics across days and sorts appointments and ZIP codes', async () => {
 		const ages = (
 			age02 = 0,
 			age35 = 0,
@@ -251,20 +244,21 @@ describe('RegistrationPage', () => {
 			{ dateTimeCounts },
 			[slot(first, 10, 12), slot(second, 20, 5)],
 		);
-		component.refresh();
-		expect(component.registrationCount()).toBe(3);
-		expect(component.registrationCountBySchedule()).toBe(3);
-		expect(component.childCount()).toBe(6);
-		expect(component.childrenPerCustomer()).toBe(2);
-		expect(component.girlBoyInfantCounts()).toEqual([3, 2, 1]);
-		expect(component.statsNull()).toBe(false);
-		const families = component.familiesBySlotsChartData();
+		report.refresh();
+		await settle();
+		expect(report.registrationCount()).toBe(3);
+		expect(report.registrationCountBySchedule()).toBe(3);
+		expect(report.childCount()).toBe(6);
+		expect(report.childrenPerCustomer()).toBe(2);
+		expect(report.girlBoyInfantCounts()).toEqual([3, 2, 1]);
+		expect(report.statsNull()).toBe(false);
+		const families = report.familiesBySlotsChartData();
 		expect(families).toHaveLength(4);
 		expect(families.slice(0, 2)).toMatchObject([
 			{ datasets: [{ label: '10th', data: [1] }] },
 			{ datasets: [{ label: '11th', data: [2] }] },
 		]);
-		expect(component.topTenZipCodesCountData()).toMatchObject({
+		expect(report.topTenZipCodesCountData()).toMatchObject({
 			labels: [
 				['80219', '8 Shoppers'],
 				['80204', '5 Shoppers'],
@@ -274,23 +268,24 @@ describe('RegistrationPage', () => {
 		});
 	});
 
-	it('separates overbooking from remaining capacity without losing reservations', () => {
+	it('separates overbooking from remaining capacity without losing reservations', async () => {
 		const count = fc.integer({ min: 1, max: 100 });
-		fc.assert(
-			fc.property(
+		await fc.assert(
+			fc.asyncProperty(
 				count,
 				count,
 				count,
 				count,
-				(total, extra, used, free) => {
+				async (total, extra, used, free) => {
 					reports(undefined, undefined, [
 						slot(first, total, total + extra),
 						slot(second, used + free, used),
 					]);
-					component.refresh();
-					expect(component.hasScheduleData()).toBe(true);
+					report.refresh();
+					await settle();
+					expect(report.hasScheduleData()).toBe(true);
 
-					const days = component.capacityByDay();
+					const days = report.capacityByDay();
 					expect(days).toHaveLength(4);
 					expect(days[0]).toMatchObject({
 						label: '10th',
@@ -318,36 +313,37 @@ describe('RegistrationPage', () => {
 			),
 			{ seed: 20261213, numRuns: 8, examples: [[10, 2, 5, 15]] },
 		);
-		expect(component.getTotalCount([2, [3, 7], null, 4])).toBe(9);
+		expect(report.getTotalCount([2, [3, 7], null, 4])).toBe(9);
 	});
-	it('refreshes saved report inputs, retries errors, and skips live records for past years', () => {
+	it('refreshes saved report inputs, retries errors, and skips live records for past years', async () => {
 		collection.read.mockReturnValue(throwError(() => new Error('offline')));
-		component.refresh();
-		expect(component.state().status).toBe('error');
+		report.refresh();
+		await settle();
+		expect(report.state().status).toBe('error');
 		collection.read.mockClear().mockReturnValue(of(undefined));
 		collection.readMany.mockClear().mockReturnValue(of([]) as never);
-		component.year = 2025;
-		component.refresh();
+		report.year.set(2025);
+		await settle();
 		expect(collection.read).toHaveBeenCalledTimes(2);
 		expect(collection.read).toHaveBeenCalledWith('registration-2025');
 		expect(collection.read).toHaveBeenCalledWith('schedule-2025');
 		expect(collection.readMany).not.toHaveBeenCalled();
-		expect(component.state().status).toBe('ready');
-		expect(component.hasScheduleData()).toBe(false);
-		expect(component.statsNull()).toBe(true);
-		expect(component.registrationCountBySchedule()).toBe(0);
-		expect(component.appointmentRows()).toEqual([]);
-		expect(component.childrenPerCustomer()).toBe(0);
-		expect(component.capacityByDay()).toEqual([]);
+		expect(report.state().status).toBe('ready');
+		expect(report.hasScheduleData()).toBe(false);
+		expect(report.statsNull()).toBe(true);
+		expect(report.registrationCountBySchedule()).toBe(0);
+		expect(report.appointmentRows()).toEqual([]);
+		expect(report.childrenPerCustomer()).toBe(0);
+		expect(report.capacityByDay()).toEqual([]);
 	});
-	it('reports saved appointments with or without live capacity and falls back to nightly totals', () => {
+	it('reports saved appointments with or without live capacity and falls back to nightly totals', async () => {
 		const dateTime = first;
-		fc.assert(
-			fc.property(
+		await fc.assert(
+			fc.asyncProperty(
 				fc.integer({ min: 1, max: 100 }),
 				fc.boolean(),
 				fc.boolean(),
-				(count, schedule, live) => {
+				async (count, schedule, live) => {
 					const row = { dateTime, count };
 					const stats = {
 						completedRegistrations: count,
@@ -363,13 +359,14 @@ describe('RegistrationPage', () => {
 						schedule ? { dateTimeCounts: [row] } : undefined,
 						live ? [slot(first, 20, 0)] : [],
 					);
-					component.refresh();
-					expect(component.registrationCountBySchedule()).toBe(count);
-					expect(component.familiesBySlots()).toEqual([
+					report.refresh();
+					await settle();
+					expect(report.registrationCountBySchedule()).toBe(count);
+					expect(report.familiesBySlots()).toEqual([
 						{ date: dateTime, count },
 					]);
-					expect(component.hasScheduleData()).toBe(schedule || live);
-					expect(component.appointmentExportContext()).toContainEqual(
+					expect(report.hasScheduleData()).toBe(schedule || live);
+					expect(report.appointmentExportContext()).toContainEqual(
 						[
 							'Source',
 							schedule
@@ -377,14 +374,14 @@ describe('RegistrationPage', () => {
 								: 'Nightly registration report',
 						],
 					);
-					expect(component.capacityByDay().length > 0).toBe(live);
-					expect(component.appointmentRows()).toEqual([
+					expect(report.capacityByDay().length > 0).toBe(live);
+					expect(report.appointmentRows()).toEqual([
 						['Dec 10, 2026, 11:00 AM', count],
 					]);
-					expect(component.appointmentDisplayRows()).toEqual(
-						component.appointmentRows(),
+					expect(report.appointmentDisplayRows()).toEqual(
+						report.appointmentRows(),
 					);
-					expect(component.appointmentTotals()).toEqual([
+					expect(report.appointmentTotals()).toEqual([
 						'Total',
 						count,
 					]);
@@ -402,14 +399,15 @@ describe('RegistrationPage', () => {
 			},
 		);
 	});
-	it('retains large appointment counts in both chart and totals', () => {
+	it('retains large appointment counts in both chart and totals', async () => {
 		reports(undefined, { dateTimeCounts: [{ dateTime: first, count: 601 }] }, []);
-		component.refresh();
-		expect(component.appointmentTotals()).toEqual(['Total', 601]);
-		expect(component.familiesBySlotsChartData()[0].datasets[0].data).toEqual([601]);
+		report.refresh();
+		await settle();
+		expect(report.appointmentTotals()).toEqual(['Total', 601]);
+		expect(report.familiesBySlotsChartData()[0].datasets[0].data).toEqual([601]);
 	});
 
-	it('supplies ZIP and capacity data when the first report arrives synchronously', () => {
+	it('supplies ZIP and capacity data when the first report arrives synchronously', async () => {
 		reports(
 			{
 				completedRegistrations: 1,
@@ -418,9 +416,9 @@ describe('RegistrationPage', () => {
 			undefined,
 			[slot(first, 20, 5)],
 		);
-		component = TestBed.runInInjectionContext(() => new RegistrationPage());
-		expect(component.topTenZipCodesCountData().datasets[0].data).toEqual([1]);
-		expect(component.capacityByDay()[0].chartData.datasets[0].data).toEqual([5, 15]);
+		await settle();
+		expect(report.topTenZipCodesCountData().datasets[0].data).toEqual([1]);
+		expect(report.capacityByDay()[0].chartData.datasets[0].data).toEqual([5, 15]);
 	});
 
 	it('cancels an old report on refresh and releases pending reads on destruction', () => {
@@ -429,10 +427,12 @@ describe('RegistrationPage', () => {
 			.mockReturnValue(of(undefined))
 			.mockReturnValueOnce(oldReport.asObservable());
 		collection.readMany.mockReturnValue(of([]) as never);
-		component.refresh();
-		expect(component.state().status).toBe('loading');
+		report.refresh();
+		TestBed.tick();
+		expect(report.state().status).toBe('loading');
 		expect(oldReport.observed).toBe(true);
-		component.refresh();
+		report.refresh();
+		TestBed.tick();
 		expect(oldReport.observed).toBe(false);
 		oldReport.next({
 			completedRegistrations: 99,
@@ -440,10 +440,11 @@ describe('RegistrationPage', () => {
 			zipCodeCount: [],
 		});
 		oldReport.complete();
-		expect(component.registrationCount()).toBe(0);
+		expect(report.registrationCount()).toBe(0);
 		const pendingReport = new Subject<RegistrationStats | undefined>();
 		collection.read.mockReturnValueOnce(pendingReport.asObservable());
-		component.refresh();
+		report.refresh();
+		TestBed.tick();
 		expect(pendingReport.observed).toBe(true);
 		TestBed.resetTestingModule();
 		expect(pendingReport.observed).toBe(false);
@@ -452,19 +453,20 @@ describe('RegistrationPage', () => {
 
 it('localizes program days without changing booking totals or downloaded times', async () => {
 	const days = [1, 2, 3, 11, 12, 13, 21, 22, 23];
-	const { component, collection } = createStatsPage<RegistrationPage, RegistrationStats>(
-		RegistrationPage, { provide: SHOP_DAYS, useValue: days },
+	const { report, collection } = createReport<RegistrationReport, RegistrationStats>(
+		RegistrationReport, { provide: SHOP_DAYS, useValue: days },
 	);
 	const slots = days.map((day) => ({ dateTime: new Date(Date.UTC(2026, 11, day, 18)), count: day }));
 	collection.read.mockImplementation((id) => of(id.startsWith('schedule-') ? { dateTimeCounts: slots } : undefined) as never);
 	collection.readMany.mockReturnValue(of([]) as never);
-	component.refresh();
-	const labels = (): string[] => component.familiesBySlotsChartData().map((chart) => chart.datasets[0].label);
+	report.refresh();
+	await settle();
+	const labels = (): string[] => report.familiesBySlotsChartData().map((chart) => chart.datasets[0].label);
 	expect(labels()).toEqual(['1st', '2nd', '3rd', '11th', '12th', '13th', '21st', '22nd', '23rd']);
-	const rows = structuredClone(component.appointmentRows());
-	const totals = component.appointmentTotals();
+	const rows = structuredClone(report.appointmentRows());
+	const totals = report.appointmentTotals();
 	await TestBed.inject(AdminLanguageService).setLanguage('es');
 	expect(labels()).toEqual(days.map((day) => 'Día ' + day));
-	expect(component.appointmentRows()).toEqual(rows);
-	expect(component.appointmentTotals()).toEqual(totals);
+	expect(report.appointmentRows()).toEqual(rows);
+	expect(report.appointmentTotals()).toEqual(totals);
 });

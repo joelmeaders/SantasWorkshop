@@ -2,7 +2,7 @@
 	<h2 id="check-in-timing-title">
 		{{ 'Scheduled vs. actual check-in' | adminText }}
 	</h2>
-	@if (year() === null) {
+	@if (report.timing.status() === 'idle') {
 		<p>
 			{{ 'Arrival timing is only available for the current season.' | adminText }}
 		</p>
@@ -14,45 +14,45 @@
 			}}
 		</p>
 
-		@if (state() === 'loading') {
+		@if (report.timing.isLoading()) {
 			<p role="status">
 				{{ 'Loading the overnight report.' | adminText }}
 			</p>
-		} @else if (state() === 'empty') {
+		} @else if (report.arrivalTimes() === null) {
 			<p role="status">
 				{{ 'No overnight report is available yet.' | adminText }}
 			</p>
-		} @else if (state() === 'error') {
+		} @else if (report.timing.error()) {
 			<p role="alert">
 				{{ 'Check-in timing could not be loaded. Try again.' | adminText }}
 			</p>
-			<button class="shop-button" type="button" data-fill="outline" (click)="load()">
+			<button class="shop-button" type="button" data-fill="outline" (click)="report.timing.reload()">
 				{{ 'Try Again' | adminText }}
 			</button>
 		}
 
-		@if (result(); as report) {
+		@if (report.arrivalTimes(); as timing) {
 			<p>
 				{{ 'Last calculated' | adminText }}:
-				{{ report.calculatedAt | adminDate: 'medium' }}
+				{{ timing.calculatedAt | adminDate: 'medium' }}
 			</p>
 			<dl class="timing-grid">
 				<div>
 					<dt>{{ 'Matched check-ins' | adminText }}</dt>
-					<dd>{{ report.paired | adminText }}</dd>
+					<dd>{{ timing.paired | adminText }}</dd>
 				</div>
 				<div>
 					<dt>{{ 'Walk-ins' | adminText }}</dt>
-					<dd>{{ report.walkIns | adminText }}</dd>
+					<dd>{{ timing.walkIns | adminText }}</dd>
 				</div>
 				<div>
 					<dt>
 						{{ 'Missing or unmatched appointment data' | adminText }}
 					</dt>
-					<dd>{{ report.unpaired | adminText }}</dd>
+					<dd>{{ timing.unpaired | adminText }}</dd>
 				</div>
 			</dl>
-			@if (report.paired > 0) {
+			@if (timing.paired > 0) {
 				<h3>
 					{{ 'Arrival timing for matched check-ins' | adminText }}
 				</h3>
@@ -60,7 +60,7 @@
 					@for (range of ranges; track range; let index = $index) {
 						<div>
 							<dt>{{ range | adminText }}</dt>
-							<dd>{{ report.buckets[index] | adminText }}</dd>
+							<dd>{{ timing.buckets[index] | adminText }}</dd>
 						</div>
 					}
 				</dl>
@@ -70,7 +70,7 @@
 				<admin-report-table
 					caption="Arrival timing by scheduled day"
 					[columns]="dayColumns"
-					[rows]="dayRows()"
+					[rows]="report.dayRows()"
 					filename="scheduled-vs-actual-check-in" />
 			} @else {
 				<p>

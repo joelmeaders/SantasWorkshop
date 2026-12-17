@@ -53,9 +53,7 @@
 														class="referral-selector-value"
 														[class.referral-selector-placeholder]="!signup.referral()">
 														{{
-															signup.referral()
-																? signup.displayReferral(signup.referral())
-																: ('REFERRAL.SELECT' | translate)
+															signup.referral() || ('REFERRAL.SELECT' | translate)
 														}}
 													</span>
 												</span>

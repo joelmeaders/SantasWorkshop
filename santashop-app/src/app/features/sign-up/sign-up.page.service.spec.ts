@@ -11,16 +11,16 @@ import {
 	ErrorHandlerService,
 	FunctionsWrapper,
 } from '@santashop/core/customer';
-import { Subject } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import en from '../../../assets/i18n/en.json';
 import es from '../../../assets/i18n/es.json';
 import { SignUpPageService } from './sign-up.page.service';
 
 describe('SignUpPageService', () => {
-	const currentUser$ = new Subject<unknown>();
+	const session = signal<{ uid: string } | null>(null);
 	const accountCallable = vi.fn();
 	const callableWrapper = vi.fn().mockReturnValue(accountCallable);
+	const credential = { user: { uid: 'created' } };
 	const login = vi.fn();
 	const modalCreate = vi.fn();
 	const enabled = signal(true);
@@ -42,9 +42,10 @@ describe('SignUpPageService', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
 		enabled.set(true);
+		session.set(null);
 		alertCreate.mockReset().mockResolvedValue(alert);
 		accountCallable.mockReset().mockResolvedValue({ data: undefined });
-		login.mockReset().mockResolvedValue(undefined);
+		login.mockReset().mockResolvedValue(credential);
 		navigate.mockReset().mockResolvedValue(true);
 		loader.message = '';
 		alert.onDidDismiss.mockReset().mockResolvedValue({ role: 'sign-in' });
@@ -57,7 +58,7 @@ describe('SignUpPageService', () => {
 				{ provide: AnalyticsWrapper, useValue: analytics },
 				{
 					provide: AuthService,
-					useValue: { currentUser$, login },
+					useValue: { session, login },
 				},
 				{
 					provide: FunctionsWrapper,
@@ -234,27 +235,46 @@ describe('SignUpPageService', () => {
 		const service = createService();
 		const signedIn = deferred();
 		login.mockImplementationOnce(() => {
-			currentUser$.next({ uid: 'created' });
-			return signedIn.promise;
+			session.set({ uid: 'created' });
+			return signedIn.promise.then(() => credential);
 		});
 		const pending = service.onboardUser();
 		await vi.waitFor(() => expect(login).toHaveBeenCalledOnce());
+		TestBed.tick();
 		expect(navigate).not.toHaveBeenCalled();
 		signedIn.resolve();
 		await pending;
 		expect(navigate).toHaveBeenCalledOnce();
 	});
 
-	it('redirects an already authenticated user and unsubscribes on destroy', () => {
+	it('navigates once when the sign-in result arrives before the session', async () => {
 		const service = createService();
+		await service.onboardUser();
+		session.set(credential.user);
+		TestBed.tick();
+		expect(navigate).toHaveBeenCalledExactlyOnceWith(['pre-registration/overview']);
+	});
 
-		currentUser$.next({ uid: 'existing-user' });
-		expect(navigate).toHaveBeenCalledWith(['/pre-registration/overview']);
+	it('stops a pending sign-up confirmation when a different account signs in', async () => {
+		const service = createService();
+		alert.onDidDismiss.mockResolvedValueOnce({ role: 'confirm' });
+		const pending = service.onCreateAccount();
+		session.set({ uid: 'existing-user' });
+		await pending;
+		TestBed.tick();
+		expect(accountCallable).not.toHaveBeenCalled();
+		expect(navigate).toHaveBeenCalledExactlyOnceWith(['/pre-registration/overview']);
+	});
 
-		navigate.mockClear();
-		service.ngOnDestroy();
-		currentUser$.next({ uid: 'another-user' });
-		expect(navigate).not.toHaveBeenCalled();
+	it('redirects an existing session and ignores another sign-in after leaving the page', () => {
+		session.set({ uid: 'existing-user' });
+		createService();
+		TestBed.tick();
+		expect(navigate).toHaveBeenCalledExactlyOnceWith(['/pre-registration/overview']);
+		TestBed.resetTestingModule();
+		session.set({ uid: 'another-user' });
+		TestBed.tick();
+		expect(navigate).toHaveBeenCalledOnce();
 	});
 
 	it.each([
@@ -268,7 +288,7 @@ describe('SignUpPageService', () => {
 			const create = deferred();
 			const signIn = deferred();
 			accountCallable.mockReturnValue(create.promise);
-			login.mockReturnValue(signIn.promise);
+			login.mockReturnValue(signIn.promise.then(() => credential));
 			const pending = service.onboardUser();
 			await vi.waitFor(() => expect(accountCallable).toHaveBeenCalled());
 			expect(loadingCreate).toHaveBeenCalledWith({
@@ -487,17 +507,17 @@ describe('SignUpPageService', () => {
 		);
 	});
 
-	it.each([
-		['en', 'Other'],
-		['es', 'Otro'],
-	])('localizes Other without changing the answer in %s', (lang, label) => {
+	it('updates a custom referral label in place without changing the signup answer', () => {
 		const service = createService();
-		TestBed.inject(TranslateService).use(lang);
-		expect(service.displayReferral('Other: Neighbor')).toBe(
-			label + ':  Neighbor',
-		);
-		expect(service.displayReferral(undefined)).toBe('');
-		expect(service.displayReferral('Friend')).toBe('Friend');
+		const answer = service.form.controls.referredBy;
+		expect(service.referral()).toBe('Friend');
+		answer.setValue('Other:Neighbor');
+		expect(service.referral()).toBe('Otro: Neighbor');
+		TestBed.inject(TranslateService).use('en');
+		expect(service.referral()).toBe('Other: Neighbor');
+		expect(answer.value).toBe('Other:Neighbor');
+		answer.reset();
+		expect(service.referral()).toBe('');
 	});
 
 	it('records the legal document requested and opens it once', async () => {

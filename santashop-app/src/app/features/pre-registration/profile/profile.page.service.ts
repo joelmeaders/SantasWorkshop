@@ -1,6 +1,5 @@
 import { toSignal } from '@angular/core/rxjs-interop';
-import { type ShopAlert } from '@santashop/core/ui';
-import { computed, untracked, Injectable, OnDestroy, inject, signal } from '@angular/core';
+import { computed, DestroyRef, inject, Injectable, signal, untracked } from '@angular/core';
 import type { AbstractControl } from '@angular/forms';
 import { TranslateService } from '@ngx-translate/core';
 import { EmailChangeRecoveryService } from '../../../core/services/email-change-recovery.service';
@@ -15,7 +14,7 @@ import { newChangeInfoForm } from './change-info/change-info.form';
 import { changePasswordForm } from './profile.form';
 
 @Injectable()
-export class ProfilePageService implements OnDestroy {
+export class ProfilePageService {
 	private readonly httpService = inject(FireRepoLite);
 	private readonly authService = inject(AuthService);
 	private readonly emailRecovery = inject(EmailChangeRecoveryService);
@@ -26,7 +25,7 @@ export class ProfilePageService implements OnDestroy {
 	private readonly analytics = inject(AnalyticsWrapper);
 	private readonly translate = inject(TranslateService);
 	private profileUid: string | undefined;
-	private profileVersion = 0;
+	private readonly lifecycle = inject(DestroyRef);
 	private readonly updates = signal<ChangeUserInfo | undefined>(undefined);
 
 	public readonly saving = signal(false);
@@ -45,7 +44,6 @@ export class ProfilePageService implements OnDestroy {
 		switchMap((user) => {
 			if (this.profileUid !== user?.uid) {
 				this.profileUid = user?.uid;
-				this.profileVersion++;
 				this.updates.set(undefined);
 				this.saving.set(false);
 				this.changeEmailForm.reset();
@@ -75,10 +73,6 @@ export class ProfilePageService implements OnDestroy {
 		return record && { ...record, ...this.updates() };
 	});
 
-	public ngOnDestroy(): void {
-		this.profileVersion++;
-	}
-
 	public updatePublicProfile(): Promise<void> {
 		const info = this.profileForm.getRawValue() as ChangeUserInfo;
 		return this.save('profile', this.profileForm, () => this.functions.changeAccountInformation(info), async (current) => {
@@ -94,7 +88,8 @@ export class ProfilePageService implements OnDestroy {
 		const { password, emailAddress } = this.changeEmailForm.getRawValue();
 		return this.save('email', this.changeEmailForm, () => this.authService.changeEmailAddress(password!, emailAddress!), async (current) => {
 			this.recoveringEmail.set(false);
-			await this.emailChangedAlert();
+			const alert = await this.dialogs.notify('PROFILE.DONE', 'PROFILE.EMAIL_UPDATED', 'Ok');
+			await alert.onDidDismiss();
 			if (current()) this.changeEmailForm.reset();
 		});
 	}
@@ -103,7 +98,8 @@ export class ProfilePageService implements OnDestroy {
 		const { oldPassword, newPassword } = this.changePasswordForm.getRawValue();
 		return this.save('password', this.changePasswordForm, () => this.authService.changePassword(oldPassword!, newPassword!), async () => {
 			this.changePasswordForm.reset();
-			await this.passwordChangedAlert();
+			const alert = await this.dialogs.notify('PROFILE.PASSWORD_CHANGED', 'PROFILE.PASSWORD_CHANGED_TEXT', 'Ok');
+			await alert.onDidDismiss();
 		});
 	}
 
@@ -113,8 +109,9 @@ export class ProfilePageService implements OnDestroy {
 	): Promise<void> {
 		if (this.saving()) return;
 		if (!form.valid) return form.markAllAsTouched();
-		const version = this.profileVersion;
-		const current = (): boolean => this.profileVersion === version;
+		const session = this.authService.session();
+		if (!session?.uid) return;
+		const current = (): boolean => !this.lifecycle.destroyed && this.authService.session() === session;
 		const write = async (): Promise<void> => {
 			if (!current()) return;
 			await trackAnalyticsOperation(this.analytics, `${section}_update`, request);
@@ -136,15 +133,5 @@ export class ProfilePageService implements OnDestroy {
 			if (current()) this.saving.set(false);
 		}
 		if (current()) await this.router.navigate(['/pre-registration/profile']);
-	}
-
-	public async emailChangedAlert(): ReturnType<ShopAlert['onDidDismiss']> {
-		const alert = await this.dialogs.notify('PROFILE.DONE', 'PROFILE.EMAIL_UPDATED', 'Ok');
-		return alert.onDidDismiss();
-	}
-
-	public async passwordChangedAlert(): ReturnType<ShopAlert['onDidDismiss']> {
-		const alert = await this.dialogs.notify('PROFILE.PASSWORD_CHANGED', 'PROFILE.PASSWORD_CHANGED_TEXT', 'Ok');
-		return alert.onDidDismiss();
 	}
 }

@@ -306,7 +306,7 @@ function createCustomerStoryProviders(
 				currentUser: toSignal(controls.currentUser$, { requireSync: true }),
 				session: toSignal(controls.currentUser$.pipe(map(user => ({ uid: user?.uid ?? null })))),
 				uid$: controls.currentUser$.pipe(map((user) => user?.uid)),
-				login: fn(async (): Promise<void> => {
+				login: fn(async (): Promise<{ user: { uid: string } }> => {
 					if (options.signInResult === 'pending')
 						return new Promise(() => undefined);
 					if (options.signInResult === 'error')
@@ -317,6 +317,7 @@ function createCustomerStoryProviders(
 							email: 'jordan@example.com',
 							displayName: 'Jordan Garcia',
 						});
+					return { user: { uid: 'storybook-parent' } };
 				}),
 				logout: fn(async (): Promise<void> => undefined),
 				resetPassword: fn(async (): Promise<void> => undefined),

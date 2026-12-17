@@ -20,9 +20,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProfilePageService } from './profile.page.service';
 
 describe('ProfilePageService', () => {
-	const currentUser$ = new Subject<{ uid: string } | null>();
+	const currentUser$ = new BehaviorSubject<{ uid: string } | null>(null);
 	const auth = {
 		currentUser$,
+		session: (): { uid: string } | null => currentUser$.value,
 		refreshCurrentUser: vi.fn(),
 		changeEmailAddress: vi.fn(),
 		changePassword: vi.fn(),
@@ -45,6 +46,7 @@ describe('ProfilePageService', () => {
 	const present = vi.fn();
 	beforeEach(() => {
 		vi.resetAllMocks();
+		currentUser$.next(null);
 		collection.mockReturnValue({ read });
 		read.mockReturnValue(of(profile));
 		alert.create.mockResolvedValue({
@@ -182,22 +184,9 @@ describe('ProfilePageService', () => {
 		expect(router.navigate).not.toHaveBeenCalled();
 	});
 
-	it('presents the email and password completion confirmations', async (): Promise<void> => {
-		const service = TestBed.inject(ProfilePageService);
-
-		await expect(service.emailChangedAlert()).resolves.toEqual({
-			role: 'ok',
-		});
-		await expect(service.passwordChangedAlert()).resolves.toEqual({
-			role: 'ok',
-		});
-
-		expect(alert.create).toHaveBeenCalledTimes(2);
-		expect(present).toHaveBeenCalledTimes(2);
-	});
-
 	it('accepts 8–40 characters for new and reauthentication passwords and sends them unchanged', async () => {
 		const service = TestBed.inject(ProfilePageService);
+		currentUser$.next(profile);
 		const emailAddress = 'new@example.com';
 		const oldPassword = 'previous-secret';
 		const email = service.changeEmailForm;
@@ -231,6 +220,7 @@ describe('ProfilePageService', () => {
 				expect(router.navigate.mock.calls).toEqual(
 					Array(2).fill([['/pre-registration/profile']]),
 				);
+				expect(alert.create).toHaveBeenCalledTimes(2);
 				expect(present).toHaveBeenCalledTimes(2);
 				expect(passwordForm.controls.newPassword.value).toBeFalsy();
 			}),
@@ -246,6 +236,7 @@ describe('ProfilePageService', () => {
 
 	it('keeps the email editor available when an incomplete change needs a retry', async () => {
 		const service = TestBed.inject(ProfilePageService);
+		currentUser$.next(profile);
 		service.changeEmailForm.setValue({
 			emailAddress: 'next@example.com',
 			password: 'current-secret',

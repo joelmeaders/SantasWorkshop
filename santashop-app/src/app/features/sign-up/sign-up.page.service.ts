@@ -1,6 +1,6 @@
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ModalController, AlertController, type ShopLoading } from '@santashop/core/ui';
-import { signal, Injectable, OnDestroy, inject } from '@angular/core';
+import { computed, DestroyRef, effect, inject, Injectable, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
 import {
@@ -17,7 +17,7 @@ import { newOnboardUserForm } from './sign-up.form';
 type Recovery = 'account_exists' | 'sign_in_failed';
 
 @Injectable()
-export class SignUpPageService implements OnDestroy {
+export class SignUpPageService {
 	private readonly auth = inject(AuthService);
 	private readonly analytics = inject(AnalyticsWrapper);
 	private readonly functions = inject(FunctionsWrapper);
@@ -29,26 +29,33 @@ export class SignUpPageService implements OnDestroy {
 
 	private signupIntent?: { profile: string; mutationId: string };
 	private signupInFlight = false;
+	private signedInUid?: string;
+	private readonly lifecycle = inject(DestroyRef);
 	private readonly modalController = inject(ModalController);
 	public readonly createAccountEnabled = inject(AppStateService).createAccountEnabled;
 	public readonly submitting = signal(false);
 	public readonly form = newOnboardUserForm();
-	public readonly referral = toSignal(this.form.controls.referredBy.valueChanges);
-	private readonly redirect = this.auth.currentUser$.subscribe((user) => {
-		if (user && !this.signupInFlight) void this.router.navigate(['/pre-registration/overview']);
+	private readonly answer = toSignal(this.form.controls.referredBy.valueChanges);
+	private readonly other = toSignal(this.translate.stream('REFERRAL.OTHER'));
+	public readonly referral = computed(() => {
+		const value = this.answer() ?? '';
+		return value.startsWith('Other:') ? `${this.other()}: ${value.slice('Other:'.length)}` : value;
 	});
 
 	constructor() {
 		this.analytics.logEvent('sign_up_started');
-	}
-
-	public ngOnDestroy(): void {
-		this.redirect.unsubscribe();
+		effect(() => {
+			const session = this.auth.session();
+			// Signup owns navigation until its login and progress dialog have both finished.
+			if (session?.uid && session.uid !== this.signedInUid && !this.signupInFlight) {
+				void this.router.navigate(['/pre-registration/overview']);
+			}
+		});
 	}
 
 	public async onCreateAccount(): Promise<void> {
 		const email = this.form.controls.emailAddress.value;
-		if (!email || this.submitting() || !this.createAccountEnabled()) return;
+		if (!email || this.auth.session()?.uid || this.submitting() || !this.createAccountEnabled()) return;
 		this.submitting.set(true);
 		try {
 			const confirmed = await this.dialogs.confirm({
@@ -58,7 +65,8 @@ export class SignUpPageService implements OnDestroy {
 			this.analytics.logEventWithParams('email_confirmation_dialog', {
 				outcome: confirmed ? 'confirmed' : 'dismissed',
 			});
-			if (!confirmed || !this.createAccountEnabled() || email !== this.form.controls.emailAddress.value) return;
+			if (!confirmed || this.lifecycle.destroyed || this.auth.session()?.uid) return;
+			if (!this.createAccountEnabled() || email !== this.form.controls.emailAddress.value) return;
 			this.analytics.logEvent('confirmed_email');
 			await this.onboardUser();
 		} finally {
@@ -83,15 +91,6 @@ export class SignUpPageService implements OnDestroy {
 		}
 	}
 
-	public displayReferral(value: string | undefined): string {
-		if (!value) return '';
-		if (value.startsWith('Other:')) {
-			return `${this.translate.instant('REFERRAL.OTHER')}: ${value.slice('Other:'.length)}`;
-		}
-
-		return value;
-	}
-
 	public async showLegalDocument(document: 'privacy' | 'terms'): Promise<void> {
 		const privacy = document === 'privacy';
 		this.analytics.logEvent(privacy ? 'viewed_privacypolicy' : 'viewed_termsofservice');
@@ -110,6 +109,7 @@ export class SignUpPageService implements OnDestroy {
 			const info = { ...this.form.value, password2: this.form.controls.password.value } as OnboardUser;
 			const message = await firstValueFrom(this.translate.get('SIGNUP.CREATING_ACCOUNT'));
 			const recovery = await this.dialogs.whileLoading(message, (loader) => this.register(info, loader));
+			if (this.lifecycle.destroyed) return;
 			if (recovery) await this.offerRecovery(info.emailAddress, recovery);
 			else await this.router.navigate(['pre-registration/overview']);
 		} catch (cause) {
@@ -136,7 +136,8 @@ export class SignUpPageService implements OnDestroy {
 		loader.message = await firstValueFrom(this.translate.get('SIGNUP.SIGNING_IN'));
 		const { emailAddress, password } = info;
 		try {
-			await trackAnalyticsOperation(this.analytics, 'signup_sign_in', () => this.auth.login({ emailAddress, password }));
+			const { user } = await trackAnalyticsOperation(this.analytics, 'signup_sign_in', () => this.auth.login({ emailAddress, password }));
+			this.signedInUid = user.uid;
 		} catch {
 			return 'sign_in_failed';
 		}

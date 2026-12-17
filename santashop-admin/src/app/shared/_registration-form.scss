@@ -15,8 +15,8 @@
 		padding-block: 8px;
 	}
 
-	ion-item-divider {
-		color: var(--ion-color-dark);
+	.shop-item-divider {
+		color: var(--shop-color-dark);
 	}
 }
 
@@ -58,8 +58,8 @@
 			gap: 0 12px;
 		}
 
-		.registration-fields > :not(ion-item),
-		.registration-fields > ion-item:not(:has(> ion-input)) {
+		.registration-fields > :not(.shop-item),
+		.registration-fields > .shop-item:not(:has(> shop-field)) {
 			grid-column: 1 / -1;
 		}
 	}

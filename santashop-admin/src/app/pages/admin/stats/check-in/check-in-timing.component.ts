@@ -12,7 +12,6 @@ import {
 } from '@angular/core';
 import { FunctionsWrapper } from '@santashop/core/admin';
 import type { CheckInTimingSnapshot } from '@santashop/models';
-import { IonButton } from '@ionic/angular/standalone';
 import { AdminDatePipe } from '../../../../shared/preferences/admin-date.pipe';
 import { AdminTextPipe } from '../../../../shared/preferences/admin-text.pipe';
 import { ReportTableComponent } from '../../../../shared/components/report-table/report-table.component';
@@ -39,7 +38,7 @@ export const LOAD_CHECK_IN_TIMING = new InjectionToken<
 	templateUrl: './check-in-timing.component.html',
 	styleUrl: './check-in-timing.component.scss',
 	changeDetection: ChangeDetectionStrategy.OnPush,
-	imports: [AdminDatePipe, AdminTextPipe, IonButton, ReportTableComponent],
+	imports: [AdminDatePipe, AdminTextPipe, ReportTableComponent],
 })
 export class CheckInTimingComponent {
 	private readonly loadTiming = inject(LOAD_CHECK_IN_TIMING);

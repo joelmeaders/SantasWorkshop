@@ -1,6 +1,6 @@
+import { AlertController } from '@santashop/core/ui';
 import { ZXingScannerComponent } from '@zxing/ngx-scanner';
 import { getDebugNode } from '@angular/core';
-import { AlertController } from '@ionic/angular/standalone';
 import { AdminLanguageService } from '../../../../shared/preferences/admin-language.service';
 import { AdminAlertController } from '../../../../shared/preferences/admin-overlays';
 import {
@@ -12,7 +12,6 @@ import { expect, spyOn, userEvent, waitFor, within } from 'storybook/test';
 import {
 	adminAppearance,
 	adminStoryDecorators,
-	enterIonicStoryPage,
 } from '../../../../../../../.storybook/admin/admin-story.providers';
 import { ScanPage } from './scan.page';
 
@@ -36,10 +35,6 @@ const meta = {
 		const language =
 			getDebugNode(manualEntry)?.injector.get(AdminLanguageService);
 		if (!language) throw new Error('Missing staff language provider');
-		const page = await enterIonicStoryPage<ScanPage>(
-			canvasElement,
-			'admin-scan',
-		);
 		const camera = spyOn(
 			ZXingScannerComponent.prototype,
 			'askForPermission',
@@ -52,7 +47,7 @@ const meta = {
 			).findByRole('alertdialog', { name: 'Enter registration code' });
 			const entry = within(dialog);
 			const input = await entry.findByRole('textbox');
-			await waitFor(() => expect(dialog).toHaveFocus());
+			await waitFor(() => expect(input).toHaveFocus());
 			await userEvent.type(input, 'ABC12345');
 			expect(input).toHaveValue('ABC12345');
 			await language.setLanguage('es');
@@ -80,10 +75,7 @@ const meta = {
 			expect(canvas.getByText('Use camera scanner')).toBeVisible();
 		} finally {
 			camera.mockRestore();
-			page.ionViewWillLeave();
-			await canvasElement.ownerDocument
-				.querySelector('ion-alert')
-				?.dismiss();
+			if (document.querySelector('shop-alert')) await userEvent.keyboard('{Escape}');
 			if (language.language() !== 'en') await language.setLanguage('en');
 		}
 	},

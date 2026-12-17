@@ -1,6 +1,6 @@
+import { ModalController } from '@santashop/core/ui';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
-import { ModalController } from '@ionic/angular/standalone';
 import { of } from 'rxjs';
 import { AppStateService } from '@santashop/core/customer';
 import {
@@ -158,7 +158,6 @@ describe('ApplicationService', () => {
 			expect.objectContaining({
 				componentProps: { mode: 'weather' },
 				backdropDismiss: false,
-				keyboardClose: false,
 			}),
 		);
 		expect(present).toHaveBeenCalledOnce();

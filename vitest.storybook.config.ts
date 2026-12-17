@@ -14,6 +14,12 @@ const targets = storybookTargets();
 
 export default defineConfig({
 	test: {
+		coverage: {
+			include: ['santashop-core/ui/**/*.ts'],
+			reportsDirectory: 'coverage/shop-ui',
+			reporter: ['text', 'text-summary', 'html'],
+			thresholds: targets.length === 2 ? { lines: 80, statements: 80, branches: 65, functions: 80 } : undefined,
+		},
 		projects: [
 			{
 				extends: true,

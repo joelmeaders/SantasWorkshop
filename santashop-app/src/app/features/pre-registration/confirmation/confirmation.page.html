@@ -1,95 +1,134 @@
-<ion-content color="light" class="confirmation-page">
-	<ion-grid class="confirmation-shell height-max es-mg-bottom-xxl">
-		<ion-row class="height-max ion-justify-content-center">
-			<ion-col class="ticket-column" size="12" sizeMd="10" sizeLg="8" sizeXl="7">
-				<ion-row class="ion-justify-content-center">
-					<ion-col>
-						<ion-card class="ticket-card ion-text-center es-mg-bottom-xxl">
-							<div class="confirmation-lead ion-padding-horizontal">
-								<img src="assets/images/gifts-stacked.svg" class="confirmation-gifts" alt="" aria-hidden="true" />
-								<ion-text color="xmasred" class="ion-text-center">
+<main data-color="light" class="shop-content confirmation-page">
+	<div class="shop-grid confirmation-shell height-max es-mg-bottom-xxl">
+		<div class="shop-row height-max shop-justify-content-center">
+			<div class="shop-col ticket-column" data-xs="12" data-md="10" data-lg="8" data-xl="7">
+				<div class="shop-row shop-justify-content-center">
+					<div class="shop-col">
+						<div class="shop-card ticket-card shop-text-center es-mg-bottom-xxl">
+							<div class="confirmation-lead shop-padding-horizontal">
+								<img
+									src="assets/images/gifts-stacked.svg"
+									class="confirmation-gifts"
+									alt=""
+									aria-hidden="true" />
+								<div data-color="xmasred" class="shop-text shop-text-center">
 									<h1>{{ 'CONFIRMATION.THIS_IS_YOUR_TICKET' | translate }}</h1>
-								</ion-text>
+								</div>
 								<p>{{ 'CONFIRMATION.EMAIL_REMEMBER_TICKET' | translate }}</p>
 							</div>
 
 							<div class="qr-frame">
-								<img id="registrationQrCode" class="qr-code" [src]="qrCode()" [alt]="'CONFIRMATION.QR_ALT' | translate" />
+								<img
+									id="registrationQrCode"
+									class="qr-code"
+									[src]="qrCode()"
+									[alt]="'CONFIRMATION.QR_ALT' | translate" />
 							</div>
 
 							@let faq = 'EVENT_INFO.FAQ_LINK' | translate;
-							<div class="ticket-actions ion-text-center width-max">
-								<ion-button id="eventInformationButton" color="xmasred" (click)="showEventInformation()">
+							<div class="ticket-actions shop-text-center width-max">
+								<button
+									class="shop-button"
+									type="button"
+									id="eventInformationButton"
+									data-color="xmasred"
+									(click)="showEventInformation()">
 									{{ 'CONFIRMATION.EVENT_INFORMATION' | translate }}
-								</ion-button>
-								<ion-button [href]="faq" target="_new">
+								</button>
+								<a class="shop-button" [href]="faq" target="_new" rel="noopener noreferrer">
 									{{ 'EVENT_INFO.FAQ_TITLE' | translate }}
-								</ion-button>
+								</a>
 							</div>
 
-							<ion-item class="ticket-detail" lines="none">
+							<div class="shop-item ticket-detail" data-lines="none">
 								<div>
 									<p>
-										<ion-text color="xmasred">
+										<span class="shop-text" data-color="xmasred">
 											<strong>{{ 'EVENT_INFO.WHAT_TO_BRING' | translate }}</strong>
-										</ion-text>
+										</span>
 									</p>
 									<p>{{ 'EVENT_INFO.WHAT_TO_BRING_TEXT' | translate }}</p>
 									<ul>
-										@for (item of ['EVENT_INFO.ID', 'EVENT_INFO.QR_CODE', 'EVENT_INFO.AGES']; track item) {
+										@for (
+											item of ['EVENT_INFO.ID', 'EVENT_INFO.QR_CODE', 'EVENT_INFO.AGES'];
+											track item
+										) {
 											<li>{{ item | translate }}</li>
 										}
 									</ul>
 								</div>
-							</ion-item>
+							</div>
 
-							<ion-item class="ticket-detail" lines="none">
+							<div class="shop-item ticket-detail" data-lines="none">
 								<div>
 									<p>
-										<ion-text color="xmasred">
+										<span class="shop-text" data-color="xmasred">
 											<strong>{{ 'SCHEDULE.YOUR_DATE/TIME' | translate }}</strong>
-										</ion-text>
+										</span>
 									</p>
 									@if (dateTimeSlot(); as slot) {
-										<ion-text class="es-pd-bottom-md">
+										<span class="shop-text es-pd-bottom-md">
 											{{ slot.dateTime | localizedDate: 'EEEE, MMMM d,' : 'America/Denver' }}
 											{{ slot.dateTime | timeSlot }}
-										</ion-text>
+										</span>
 										<div class="es-mg-bottom-md">
 											@if (allowChangeRegistration()) {
-												<ion-button id="changeRegistrationButton" fill="outline" (click)="changeRegistration()">
+												<button
+													class="shop-button"
+													type="button"
+													id="changeRegistrationButton"
+													data-fill="outline"
+													(click)="changeRegistration()">
 													{{ 'CONFIRMATION.CHANGE_REGISTRATION_DATETIME' | translate }}
-												</ion-button>
+												</button>
 											}
 											@if (allowCancelRegistration()) {
-												<ion-button id="cancelRegistrationButton" color="danger" fill="outline" (click)="undoRegistration()">
+												<button
+													class="shop-button"
+													type="button"
+													id="cancelRegistrationButton"
+													data-color="danger"
+													data-fill="outline"
+													(click)="undoRegistration()">
 													{{ 'CONFIRMATION.CANCEL_REGISTRATION' | translate }}
-												</ion-button>
+												</button>
 											}
 										</div>
 									}
 								</div>
-							</ion-item>
+							</div>
 
 							<app-registration-children mode="ticket" [children]="children()" />
 
-							<section #eventInformation id="event-information" aria-labelledby="event-title"
-								class="event-information ion-text-start ion-padding" tabindex="-1">
+							<section
+								#eventInformation
+								id="event-information"
+								aria-labelledby="event-title"
+								class="event-information shop-text-start shop-padding"
+								tabindex="-1">
 								<h2 id="event-title">{{ 'EVENT_INFO.EVENT_INFO_TITLE' | translate }}</h2>
 								<p>{{ 'EVENT_INFO.DATETIME' | translate }}</p>
 								<h3>{{ 'EVENT_INFO.LOCATION' | translate }}</h3>
 								<p>
-									{{ 'EVENT_INFO.EVENT_ADDRESS1' | translate }}<br />
-									{{ 'EVENT_INFO.EVENT_ADDRESS2' | translate }}<br />
-									{{ 'EVENT_INFO.EVENT_CORNER' | translate }}<br />
+									{{ 'EVENT_INFO.EVENT_ADDRESS1' | translate }}
+									<br />
+									{{ 'EVENT_INFO.EVENT_ADDRESS2' | translate }}
+									<br />
+									{{ 'EVENT_INFO.EVENT_CORNER' | translate }}
+									<br />
 									<em>{{ 'CONFIRMATION.PARKING_DIRECTIONS' | translate }}</em>
 								</p>
 								<div class="map-actions">
 									@let address = encodedEventAddress;
 									@for (map of maps; track map.name) {
-										<ion-button fill="outline" [href]="map.directions + address" target="_blank" rel="noopener noreferrer">
+										<a
+											class="shop-button"
+											data-fill="outline"
+											[href]="map.directions + address"
+											target="_blank"
+											rel="noopener noreferrer">
 											{{ map.name | translate }}
-										</ion-button>
+										</a>
 									}
 								</div>
 								<h3>{{ 'EVENT_INFO.WHAT_TO_EXPECT' | translate }}</h3>
@@ -97,14 +136,14 @@
 								<p>{{ 'EVENT_INFO.CHECK_WEBSITE' | translate }}</p>
 								<h3>{{ 'EVENT_INFO.ENTRY_INSTRUCTIONS' | translate }}</h3>
 								<p>{{ 'EVENT_INFO.DIRECTIONS' | translate }}</p>
-								<ion-button [href]="faq" target="_blank" rel="noopener">
+								<a class="shop-button" [href]="faq" target="_blank" rel="noopener">
 									{{ 'EVENT_INFO.FAQ_BUTTON' | translate }} (FAQ)
-								</ion-button>
+								</a>
 							</section>
-						</ion-card>
-					</ion-col>
-				</ion-row>
-			</ion-col>
-		</ion-row>
-	</ion-grid>
-</ion-content>
+						</div>
+					</div>
+				</div>
+			</div>
+		</div>
+	</div>
+</main>

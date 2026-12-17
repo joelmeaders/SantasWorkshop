@@ -43,7 +43,7 @@ export const ReadyForWorkspace: Story = {
 		);
 		const menu = canvasElement.querySelector(
 			'#menuButton',
-		) as HTMLIonButtonElement;
+		) as HTMLButtonElement;
 		await userEvent.click(menu);
 		expect(menu).toBeEnabled();
 	},

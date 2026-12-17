@@ -1,0 +1,17 @@
+@mixin palette($colors) {
+	@each $name, $base, $contrast, $shade in $colors {
+		--shop-color-#{$name}: #{$base};
+		--shop-color-#{$name}-contrast: #{$contrast};
+		@if $shade {
+			--shop-color-#{$name}-shade: #{$shade};
+		}
+	}
+}
+
+.visually-hidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+}

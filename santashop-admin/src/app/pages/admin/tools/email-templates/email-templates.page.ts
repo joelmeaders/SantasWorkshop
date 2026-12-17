@@ -1,21 +1,7 @@
 import { currentDeliveryTemplateKeys, deliveryProfileLabels } from './email-template-status';
 import { AdminTextPipe } from '../../../../shared/preferences/admin-text.pipe';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal, OnInit } from '@angular/core';
 import { Router } from '@angular/router';
-import {
-	IonBadge,
-	IonCardHeader,
-	IonContent,
-	IonFab,
-	IonFabButton,
-	IonIcon,
-	IonItem,
-	IonLabel,
-	IonList,
-	IonNote,
-} from '@ionic/angular/standalone';
-import { addIcons } from 'ionicons';
-import { add } from 'ionicons/icons';
 import type { EmailTemplateSummary } from '@santashop/models';
 import { HeaderComponent } from '../../../../shared/components/header/header.component';
 import { EmailTemplateService } from './email-template.service';
@@ -28,19 +14,9 @@ import { EmailTemplateService } from './email-template.service';
 	imports: [
 		AdminTextPipe,
 		HeaderComponent,
-		IonBadge,
-		IonCardHeader,
-		IonContent,
-		IonFab,
-		IonFabButton,
-		IonIcon,
-		IonItem,
-		IonLabel,
-		IonList,
-		IonNote,
 	],
 })
-export class EmailTemplatesPage {
+export class EmailTemplatesPage implements OnInit {
 	private readonly emailTemplateService = inject(EmailTemplateService);
 	private readonly router = inject(Router);
 
@@ -57,11 +33,7 @@ export class EmailTemplatesPage {
 			: 'Older published';
 	}
 
-	constructor() {
-		addIcons({ add });
-	}
-
-	public async ionViewWillEnter(): Promise<void> {
+	public async ngOnInit(): Promise<void> {
 		this.isLoading.set(true);
 		try {
 			this.templates.set(await this.emailTemplateService.listEmailTemplates());

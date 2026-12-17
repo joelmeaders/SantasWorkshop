@@ -1,3 +1,5 @@
+import { AlertController, ModalController } from '@santashop/core/ui';
+import { RouterOutlet } from '@angular/router';
 import { CustomerLanguageService, initialLanguage } from './core/services/customer-language.service';
 import { firstValueFrom } from 'rxjs';
 import {
@@ -8,13 +10,6 @@ import {
 	inject,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import {
-	AlertController,
-	IonApp,
-	IonRouterOutlet,
-	ModalController,
-	Platform,
-} from '@ionic/angular/standalone';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import {
 	AnalyticsWrapper,
@@ -28,12 +23,11 @@ import { ApplicationService } from './core/services/application.service';
 	templateUrl: 'app.component.html',
 	styleUrls: ['app.component.scss'],
 	changeDetection: ChangeDetectionStrategy.OnPush,
-	imports: [IonApp, IonRouterOutlet, TranslateModule, AppUpdatePromptComponent],
+	imports: [RouterOutlet, TranslateModule, AppUpdatePromptComponent],
 	providers: [ModalController],
 })
 export class AppComponent implements OnInit {
 	private readonly language = inject(CustomerLanguageService);
-	private readonly platform = inject(Platform);
 	private readonly translateService = inject(TranslateService);
 	private readonly analyticsService = inject(AnalyticsWrapper);
 	private readonly appStateService = inject(AppStateService);
@@ -51,7 +45,6 @@ export class AppComponent implements OnInit {
 	}
 
 	public async initializeApp(): Promise<void> {
-		await this.platform.ready();
 		this.translateService.addLangs(['en', 'es']);
 		this.translateService.setFallbackLang('en');
 		const supportedLanguage = initialLanguage(this.translateService.getBrowserLang());
@@ -85,6 +78,7 @@ export class AppComponent implements OnInit {
 		if (!globalAlert || this.destroyRef.destroyed) return;
 		const alert = await this.alertController.create({
 			header: globalAlert.title,
+			keepOnSignOut: true,
 			message: globalAlert.message,
 			buttons: [this.translateService.instant('LANGUAGE.DISMISS')],
 		});

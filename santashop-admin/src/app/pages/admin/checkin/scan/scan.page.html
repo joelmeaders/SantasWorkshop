@@ -1,10 +1,12 @@
 <admin-header title="{{ 'Check In' | adminText }}" />
-<ion-content>
+<main class="shop-content">
 	<div class="scan-workspace">
 		@if (!cameraEnabled()) {
 			<div class="scan-intro">
 				<div class="scan-symbol" aria-hidden="true">
-					<ion-icon name="camera" />
+					<svg class="shop-icon" aria-hidden="true" focusable="false">
+						<use href="assets/icons.svg#camera" />
+					</svg>
 				</div>
 				<h1>{{ 'Welcome the next family' | adminText }}</h1>
 				<p>
@@ -17,29 +19,33 @@
 		}
 		<div class="scan-actions">
 			@if (!cameraEnabled()) {
-				<ion-button
+				<button
+					class="shop-button"
+					type="button"
 					id="startCameraButton"
-					expand="block"
-					(click)="enableCamera()"
-					>{{ 'Use camera scanner' | adminText }}</ion-button
-				>
+					data-expand="block"
+					(click)="enableCamera()">
+					{{ 'Use camera scanner' | adminText }}
+				</button>
 			} @else {
-				<ion-button
-					fill="outline"
-					expand="block"
-					(click)="disableScanner()"
-					>{{ 'Stop camera' | adminText }}</ion-button
-				>
+				<button
+					class="shop-button"
+					type="button"
+					data-fill="outline"
+					data-expand="block"
+					(click)="disableScanner()">
+					{{ 'Stop camera' | adminText }}
+				</button>
 			}
-			<ion-button
+			<button
+				class="shop-button"
+				type="button"
 				id="manualCheckInCodeButton"
-				expand="block"
-				fill="outline"
-				(click)="enterCodeManually()"
-				>{{
-					'Enter registration code manually' | adminText
-				}}</ion-button
-			>
+				data-expand="block"
+				data-fill="outline"
+				(click)="enterCodeManually()">
+				{{ 'Enter registration code manually' | adminText }}
+			</button>
 		</div>
 		@if (cameraEnabled()) {
 			<div class="camera-view">
@@ -54,47 +60,33 @@
 					(permissionResponse)="onHasPermission($event)"
 					(scanSuccess)="submitCameraScan($event)"
 					(scanError)="scanError.next($event)"
-					[delayBetweenScanSuccess]="5000"
-				/>
+					[delayBetweenScanSuccess]="5000" />
 			</div>
 			@if (availableDevices()?.length) {
-				<ion-item lines="none">
-					<ion-select labelPlacement="stacked"
-						label="{{ 'Camera' | adminText }}"
+				<div class="shop-item" data-lines="none">
+					<shop-select
+						coreLabel="{{ 'Camera' | adminText }}"
 						okText="{{ 'OK' | adminText }}"
 						cancelText="{{ 'Cancel' | adminText }}"
 						#deviceSelection
 						[value]="deviceId()"
-						(ionChange)="onDeviceSelectChange($event)"
-						interface="popover"
-					>
-						@for (
-							device of availableDevices() ?? [];
-							track device.deviceId
-						) {
-							<ion-select-option [value]="device.deviceId">{{
-								device.label.split(' (')[0]
-							}}</ion-select-option>
+						(choice)="onDeviceSelectChange($event)">
+						@for (device of availableDevices() ?? []; track device.deviceId) {
+							<shop-option [coreValue]="device.deviceId">{{ device.label.split(' (')[0] }}</shop-option>
 						}
-					</ion-select>
-				</ion-item>
+					</shop-select>
+				</div>
 			}
 			@if (hasPermissions() === false) {
 				<p role="status">
-					{{
-						'Allow camera access to scan, or enter the code manually.'
-							| adminText
-					}}
+					{{ 'Allow camera access to scan, or enter the code manually.' | adminText }}
 				</p>
 			}
 			@if (availableDevices()?.length === 0) {
 				<p role="status">
-					{{
-						'No camera found. You can enter the registration code manually.'
-							| adminText
-					}}
+					{{ 'No camera found. You can enter the registration code manually.' | adminText }}
 				</p>
 			}
 		}
 	</div>
-</ion-content>
+</main>

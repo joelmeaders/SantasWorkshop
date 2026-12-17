@@ -1,6 +1,6 @@
+import { AlertController } from '@santashop/core/ui';
 import { deferred } from '../../../../../test-helpers/vitest';
 import { TestBed } from '@angular/core/testing';
-import { AlertController } from '@ionic/angular/standalone';
 import { AuthService, FireRepoLite } from '@santashop/core';
 import type { CheckIn } from '@santashop/models';
 import { BehaviorSubject, finalize, firstValueFrom, map } from 'rxjs';

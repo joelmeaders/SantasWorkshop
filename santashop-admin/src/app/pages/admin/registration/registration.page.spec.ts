@@ -1,9 +1,9 @@
+import { AlertController, ModalController } from '@santashop/core/ui';
 import { deferred } from '../../../../../../test-helpers/vitest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { RegistrationPage } from './registration.page';
 import { Router } from '@angular/router';
-import { AlertController, ModalController } from '@ionic/angular/standalone';
 import { CheckInContextService } from '../../../shared/services/check-in-context.service';
 import { CheckInService } from '../../../shared/services/check-in.service';
 
@@ -48,7 +48,7 @@ describe('RegistrationPage', () => {
 		const selection = deferred<{ data: string }>();
 		modal.onDidDismiss.mockReturnValueOnce(selection.promise);
 		const choice = component.chooseReferral();
-		component.ionViewWillLeave();
+		component.ngOnDestroy();
 		selection.resolve({ data: 'First school' });
 		await choice;
 		expect(component.form.value.referral).toBeFalsy();
@@ -56,7 +56,7 @@ describe('RegistrationPage', () => {
 		const result = deferred<number>();
 		onSiteRegistration.mockReturnValueOnce(result.promise);
 		const saving = component.checkIn();
-		component.ionViewWillLeave();
+		component.ngOnDestroy();
 		component.form.patchValue({ firstName: 'Next' });
 		result.resolve(4);
 		await saving;
@@ -100,7 +100,7 @@ describe('RegistrationPage', () => {
 	it('clears its form and local state when leaving the page', async () => {
 		component.form.controls['firstName'].setValue('Ada');
 		await component.addChild({ id: 1 } as never);
-		component.ionViewWillLeave();
+		component.ngOnDestroy();
 
 		expect(component.form.controls['firstName'].value).toBeNull();
 		expect(component.children()).toEqual([]);

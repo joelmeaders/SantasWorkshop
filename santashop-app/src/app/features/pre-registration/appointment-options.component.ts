@@ -1,7 +1,4 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
-import {
-	IonAccordion, IonAccordionGroup, IonItem, IonLabel, IonList, IonNote, IonText,
-} from '@ionic/angular/standalone';
 import { TranslateModule } from '@ngx-translate/core';
 import { TimeSlotPipe } from '@santashop/core';
 import { type DateTimeSlot, type AppointmentDay, sameAppointment } from '@santashop/models';
@@ -13,7 +10,6 @@ import { LocalizedDatePipe } from '../../shared/pipes/localized-date.pipe';
 	templateUrl: './appointment-options.component.html',
 	styleUrl: './appointment-options.component.scss',
 	imports: [
-		IonAccordion, IonAccordionGroup, IonItem, IonLabel, IonList, IonNote, IonText,
 		LocalizedDatePipe, TimeSlotPipe, TranslateModule,
 	],
 })

@@ -37,17 +37,17 @@ Use TypeScript/JavaScript, Node.js and pnpm for code, scripts and configuration.
 - Keep validation scoped to the package you changed. Prefer targeted lint/test/build runs over full-workspace or e2e runs unless the task truly crosses package boundaries.
 - Root ESLint is strict: explicit return types and member accessibility are expected, unused vars are errors, and Angular component classes must end in `Page` or `Component`. See [`eslint.config.js`](eslint.config.js).
 
-## Angular and Ionic conventions
+## Angular and Lit conventions
 
 - This repo uses standalone Angular bootstrap and routing, not `NgModule`-based app setup. Follow the patterns in [`santashop-app/src/main.ts`](santashop-app/src/main.ts) and [`santashop-app/src/app/app.routes.ts`](santashop-app/src/app/app.routes.ts).
 - Prefer consistency with nearby code over introducing a new architecture. The apps are heavily RxJS/observable-first even on modern Angular versions.
 - Use lazy `loadComponent()` routes and existing guard patterns where applicable.
-- Import standalone Ionic UI APIs from `@ionic/angular/standalone`; reserve `@ionic/angular` for non-standalone APIs that are not exported from the standalone entry point.
+- Prefer native HTML controls. Import the shared Lit controls and Angular directives from `@santashop/core/ui`. Register them through `provideCustomerUI()` or `provideAdminUI()` at bootstrap.
 - Shared Angular exports live in [`santashop-core/src/index.ts`](santashop-core/src/index.ts) and shared models in [`santashop-models/src/index.ts`](santashop-models/src/index.ts). Check those public APIs before adding new cross-project utilities.
 
 ## Testing and validation
 
-- Use the [Angular/Ionic frontend skill](.agents/skills/angular-ionic-frontend/SKILL.md) and [testing guide](docs/test-coverage.md) to choose coverage. Prefer fast-check properties for TypeScript contracts. Unit tests must never access UI elements. Put isolated rendering, focus, keyboard, and interaction checks in Storybook play functions.
+- Use the [Angular/Lit frontend skill](.agents/skills/angular-ionic-frontend/SKILL.md) and [testing guide](docs/test-coverage.md) to choose coverage. Prefer fast-check properties for TypeScript contracts. Unit tests must never access UI elements. Put isolated rendering, focus, keyboard, and interaction checks in Storybook play functions.
 - Preserve Playwright E2E journeys across routing, identity, permissions, and persistence. When consolidating tests, retain each distinct regression and compare all four coverage metrics for each affected package.
 
 - Read [`docs/browser-flow-testing.md`](docs/browser-flow-testing.md) before browser testing against emulators, deployed test, or production. It defines account setup, role checks, journey coverage, and evidence requirements.

@@ -1,94 +1,71 @@
 <admin-header title="{{ 'Email Templates' | adminText }}" />
 
-<ion-content class="ion-padding-horizontal">
+<main class="shop-content shop-padding-horizontal">
 	<div class="limited-container">
-		<ion-card-header class="ion-padding-vertical">
+		<div class="shop-card-header shop-padding-vertical">
 			<p>
 				{{
 					'Manage SES email templates, revisions, field mappings, and publish
         state.' | adminText
 				}}
 			</p>
-		</ion-card-header>
+		</div>
 
 		@if (isLoading()) {
-			<ion-note color="medium">
+			<span class="shop-note" data-color="medium">
 				{{ 'Loading templates…' | adminText }}
-			</ion-note>
+			</span>
 		} @else if (templates(); as templates) {
 			@if (templates.length === 0) {
-				<ion-note color="medium">
+				<span class="shop-note" data-color="medium">
 					{{
 						'No email templates yet. Create one to start managing SES-ready
       drafts.' | adminText
 					}}
-				</ion-note>
+				</span>
 			}
 
-			<ion-list>
+			<div class="shop-list">
 				@for (template of templates; track template.key) {
-					<ion-item
-						[class.older-template]="
-							!currentKeys().has(template.key)
-						"
-						detail
-						button
-						(click)="openTemplate(template.key)"
-					>
-						<ion-label>
-							<h2>
+					<button
+						class="shop-item"
+						type="button"
+						[class.older-template]="!currentKeys().has(template.key)"
+						data-detail="true"
+						(click)="openTemplate(template.key)">
+						<span class="shop-label">
+							<span class="shop-name">
 								{{ template.displayName }} ·
-								{{
-									template.language === 'es'
-										? 'Español'
-										: 'English'
-								}}
-							</h2>
-							<p>{{ template.key }}</p>
-							<p>{{ template.awsTemplateName }}</p>
-							<p class="metadata-line">
-								<ion-badge color="secondary">
-									{{
-										deliveryProfileLabel(template)
-											| adminText
-									}}
-								</ion-badge>
-								<ion-badge
-									[color]="
-										currentKeys().has(template.key)
-											? 'success'
-											: 'medium'
-									"
-								>
-									{{
-										deliveryStateLabel(template) | adminText
-									}}
-								</ion-badge>
-								<ion-badge color="secondary">
-									{{ 'Saved r{{v0}}' | adminText: {v0:
-									(template.currentRevisionNumber ?? 0)} }}
-								</ion-badge>
+								{{ template.language === 'es' ? 'Español' : 'English' }}
+							</span>
+							<span class="shop-description">{{ template.key }}</span>
+							<span class="shop-description">{{ template.awsTemplateName }}</span>
+							<span class="metadata-line">
+								<span class="shop-badge" data-color="secondary">
+									{{ deliveryProfileLabel(template) | adminText }}
+								</span>
+								<span
+									class="shop-badge"
+									[attr.data-color]="currentKeys().has(template.key) ? 'success' : 'medium'">
+									{{ deliveryStateLabel(template) | adminText }}
+								</span>
+								<span class="shop-badge" data-color="secondary">
+									{{ 'Saved r{{v0}}' | adminText: { v0: template.currentRevisionNumber ?? 0 } }}
+								</span>
 								@if (template.publishedRevisionNumber) {
-									<ion-badge color="success">
-										{{ 'Published r{{v0}}' | adminText: {v0:
-										(template.publishedRevisionNumber)} }}
-									</ion-badge>
+									<span class="shop-badge" data-color="success">
+										{{ 'Published r{{v0}}' | adminText: { v0: template.publishedRevisionNumber } }}
+									</span>
 								}
-							</p>
-						</ion-label>
-					</ion-item>
+							</span>
+						</span>
+					</button>
 				}
-			</ion-list>
+			</div>
 		}
 	</div>
-
-	<ion-fab slot="fixed" vertical="bottom" horizontal="end">
-		<ion-fab-button
-			title="{{ 'Create template' | adminText }}"
-			(click)="createTemplate()"
-		>
-			<span class="visually-hidden">{{ 'Create template' | adminText }}</span>
-			<ion-icon name="add" aria-hidden="true"></ion-icon>
-		</ion-fab-button>
-	</ion-fab>
-</ion-content>
+</main>
+<button class="shop-fab-button" type="button" title="{{ 'Create template' | adminText }}" (click)="createTemplate()">
+	<span class="visually-hidden">{{ 'Create template' | adminText }}</span>
+	<svg class="shop-icon" aria-hidden="true" focusable="false"><use href="assets/icons.svg#add" /></svg>
+</button>

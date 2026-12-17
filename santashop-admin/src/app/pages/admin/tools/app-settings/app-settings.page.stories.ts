@@ -1,3 +1,4 @@
+import { provideAdminUI } from '@santashop/core/ui';
 import { provideAdminLanguage } from '../../../../shared/preferences/admin-language.providers';
 import {
 	applicationConfig,
@@ -5,7 +6,6 @@ import {
 	type StoryObj,
 } from '@storybook/angular-vite';
 import { provideRouter, withHashLocation } from '@angular/router';
-import { provideIonicAngular } from '@ionic/angular/standalone';
 import { createDefaultPublicParameters } from '@santashop/models';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { AppSettingsService } from '../../../../shared/services/app-settings.service';
@@ -23,7 +23,7 @@ const meta = {
 		applicationConfig({
 			providers: [
 				provideRouter([], withHashLocation()),
-				provideIonicAngular(),
+				provideAdminUI(),
 				provideAdminLanguage(),
 				{
 					provide: AppSettingsService,
@@ -56,7 +56,7 @@ export const Loaded: Story = {
 		const canvas = within(canvasElement);
 		await expect(await canvas.findByText(/Version 42/)).toBeVisible();
 		await expect(
-			canvas.getByText('Publish').closest('ion-button'),
+			canvas.getByText('Publish').closest('button'),
 		).toHaveAttribute('disabled');
 	},
 };
@@ -67,7 +67,7 @@ export const PublishChange: Story = {
 		await userEvent.click(canvas.getByText('Maintenance mode enabled'));
 		await waitFor(async () => {
 			await expect(
-				canvas.getByText('Publish').closest('ion-button'),
+				canvas.getByText('Publish').closest('button'),
 			).not.toHaveAttribute('disabled');
 		});
 		await userEvent.click(canvas.getByText('Publish'));
@@ -106,7 +106,7 @@ export const Conflict: Story = {
 		await userEvent.click(canvas.getByText('Maintenance mode enabled'));
 		await waitFor(async () => {
 			await expect(
-				canvas.getByText('Publish').closest('ion-button'),
+				canvas.getByText('Publish').closest('button'),
 			).not.toHaveAttribute('disabled');
 		});
 		await userEvent.click(canvas.getByText('Publish'));
@@ -145,7 +145,7 @@ export const LoadFailure: Story = {
 		);
 		await waitFor(async () => {
 			await expect(
-				canvas.getByText('Reload settings').closest('ion-button'),
+				canvas.getByText('Reload settings').closest('button'),
 			).not.toHaveAttribute('disabled');
 		});
 		await expect(canvas.queryByText('Publish')).not.toBeInTheDocument();
@@ -172,8 +172,6 @@ export const Loading: Story = {
 	],
 	play: async ({ canvasElement }): Promise<void> => {
 		const canvas = within(canvasElement);
-		await expect(
-			await canvas.findByLabelText('Loading settings'),
-		).toBeVisible();
+		await expect(await canvas.findByRole('status')).toHaveTextContent('Loading settings');
 	},
 };

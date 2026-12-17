@@ -21,7 +21,7 @@ const meta = {
 		await userEvent.click(canvas.getByText('Preview operation'));
 		await expect(await canvas.findByText('Preview')).toBeVisible();
 		await expect(canvas.getByText('QUEUE 42 REMINDERS')).toBeVisible();
-		await expect(canvas.getByText('Start protected operation').closest('ion-button')).toHaveAttribute(
+		await expect(canvas.getByText('Start protected operation').closest('button')).toHaveAttribute(
 			'disabled',
 		);
 	},

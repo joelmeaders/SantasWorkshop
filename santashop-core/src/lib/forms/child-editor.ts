@@ -55,7 +55,7 @@ export abstract class ChildEditor {
 	protected editedChild(): Child | undefined {
 		const { id, firstName, lastName, dateOfBirth, ageGroup, toyType } = this.form.getRawValue();
 		if (this.form.invalid || !firstName || !lastName || !dateOfBirth || !ageGroup || !toyType) return;
-		// A submit can precede ionChange. Never save the previous choices against a different date.
+		// A submit can precede the date change event. Never save the previous choices against a different date.
 		const current = this.birthdayChoices(dateOfBirth);
 		if (ageGroup !== current.ageGroup || toyType !== current.toyType) return;
 		return {

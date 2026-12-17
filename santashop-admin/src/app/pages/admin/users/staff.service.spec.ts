@@ -1,5 +1,5 @@
+import { AlertController, ModalController } from '@santashop/core/ui';
 import { TestBed } from '@angular/core/testing';
-import { AlertController, ModalController } from '@ionic/angular/standalone';
 import { AuthService } from '@santashop/core/admin/firestore';
 import type {
 	CreateStaffUser,
@@ -74,7 +74,7 @@ describe('Staff accounts', () => {
 		readMany.mockReturnValueOnce(throwError(() => new Error('offline')));
 		page.refresh();
 		expect(page.staffState().status).toBe('error');
-		page.ionViewWillEnter();
+		page.ngOnInit();
 		expect(page.staffState()).toEqual({
 			status: 'ready',
 			accounts: [staff],

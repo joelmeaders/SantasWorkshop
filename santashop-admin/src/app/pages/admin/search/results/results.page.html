@@ -1,42 +1,33 @@
-<admin-header
-	title="{{ 'Search Results' | adminText }}"
-	backRoute="/admin/search"
-/>
+<admin-header title="{{ 'Search Results' | adminText }}" backRoute="/admin/search" />
 
-<ion-content class="ion-text-center">
+<main class="shop-content shop-text-center">
 	<div class="limited-container">
 		@if (state().status !== 'idle') {
-			<ion-button fill="outline" (click)="refresh()">
+			<button class="shop-button" type="button" data-fill="outline" (click)="refresh()">
 				{{ 'Refresh results' | adminText }}
-			</ion-button>
+			</button>
 		}
 		@if (state().status === 'idle') {
 			<h1>{{ 'No search was entered' | adminText }}</h1>
-			<ion-button
-				color="danger"
-				class="ion-padding ion-margin"
+			<a
+				data-color="danger"
+				class="shop-button shop-padding shop-margin"
 				routerLink="/admin/search"
-				(click)="reset()"
-			>
+				(click)="reset()">
 				{{ 'Go Back' | adminText }}
-			</ion-button>
+			</a>
 		}
 		@let results = searchResults();
 		@if (state().status === 'loading') {
 			<div class="center-100 searching">
-				<ion-spinner
-					name="crescent"
+				<span
+					class="shop-spinner"
 					aria-label="{{ 'Searching for registrations' | adminText }}"
-				/>
+					role="status"></span>
 				<p>{{ 'Searching, please wait...' | adminText }}</p>
-				<ion-button
-					color="medium"
-					class="ion-padding ion-margin"
-					routerLink=".."
-					(click)="reset()"
-				>
+				<a data-color="medium" class="shop-button shop-padding shop-margin" routerLink=".." (click)="reset()">
 					{{ 'Cancel' | adminText }}
-				</ion-button>
+				</a>
 			</div>
 		} @else if (state().status === 'error') {
 			<p role="alert">
@@ -47,101 +38,71 @@
 			</p>
 		} @else if (state().status === 'ready') {
 			@if (results && results.length > 0) {
-				<span>
-					<ion-card-header>
-						<ion-card-title>
+				<div>
+					<div class="shop-card-header">
+						<h2 class="shop-card-title">
 							{{ results.length | adminText }}
-							{{
-								(results.length === 1 ? 'Result' : 'Results')
-									| adminText
-							}}
-						</ion-card-title>
+							{{ (results.length === 1 ? 'Result' : 'Results') | adminText }}
+						</h2>
 						@let sortFn = sortBy();
-						<ion-card-subtitle>
+						<div class="shop-card-subtitle">
 							{{ 'Sort by' | adminText }}
 							@for (option of sorts; track option.label) {
-								<ion-chip
-									role="button"
-									tabindex="0"
+								<button
+									class="shop-chip"
+									type="button"
 									(click)="setSortType(option.compare)"
-									(keydown.enter)="setSortType(option.compare)"
-									(keydown.space)="setSortType(option.compare); $event.preventDefault()"
 									[attr.aria-pressed]="sortFn === option.compare"
-									[color]="sortFn === option.compare ? 'primary' : 'medium'"
-								>
+									[attr.data-color]="sortFn === option.compare ? 'primary' : 'medium'">
 									{{ option.label | adminText }}
-								</ion-chip>
+								</button>
 							}
-						</ion-card-subtitle>
-					</ion-card-header>
-					<ion-list>
+						</div>
+					</div>
+					<div class="shop-list">
 						@for (result of results; track result) {
-							<ion-item
-								detail
-								button
-								class="result-item"
-								lines="full"
-								[routerLink]="[
-									'/admin/checkin/review',
-									{ qrcode: result.code },
-								]"
-							>
+							<a
+								data-detail="true"
+								class="shop-item result-item"
+								data-lines="full"
+								[routerLink]="['/admin/checkin/review', { qrcode: result.code }]">
 								<div class="result-label">
 									<h3>
-										{{
-											result.displayFirstName ??
-												result.firstName
-										}}
-										{{
-											result.displayLastName ??
-												result.lastName
-										}}
+										{{ result.displayFirstName ?? result.firstName }}
+										{{ result.displayLastName ?? result.lastName }}
 									</h3>
-									<ion-label>
+									<span class="shop-label">
 										{{ result.emailAddress }}
-									</ion-label>
-									<ion-label>
-										{{ 'Zip: {{v0}}' | adminText: {v0:
-										(result.zip)} }}
-									</ion-label>
+									</span>
+									<span class="shop-label">
+										{{ 'Zip: {{v0}}' | adminText: { v0: result.zip } }}
+									</span>
 								</div>
-							</ion-item>
+							</a>
 						}
-					</ion-list>
-					<div class="center-100">
-						<ion-button
-							color="danger"
-							(click)="reset()"
-							routerLink=".."
-						>
-							<ion-icon
-								name="backspace-outline"
-								slot="start"
-								aria-hidden="true"
-							/>
-							<ion-label>
-								{{ 'Start Over' | adminText }}
-							</ion-label>
-						</ion-button>
 					</div>
-				</span>
+					<div class="center-100">
+						<a class="shop-button" data-color="danger" (click)="reset()" routerLink="..">
+							<svg class="shop-icon" data-slot="start" aria-hidden="true" focusable="false">
+								<use href="assets/icons.svg#backspace-outline" />
+							</svg>
+							<span class="shop-label">
+								{{ 'Start Over' | adminText }}
+							</span>
+						</a>
+					</div>
+				</div>
 			} @else {
 				<div class="center-100 searching">
 					<h2>{{ 'No results found' | adminText }}</h2>
-					<ion-button
-						color="danger"
-						(click)="reset()"
-						routerLink=".."
-					>
-						<ion-icon
-							name="backspace-outline"
-							slot="start"
-							aria-hidden="true"
-						/>
-						<ion-label> {{ 'Start Over' | adminText }} </ion-label>
-					</ion-button>
+					<a class="shop-button" data-color="danger" (click)="reset()" routerLink="..">
+						<svg class="shop-icon" data-slot="start" aria-hidden="true" focusable="false">
+							<use href="assets/icons.svg#backspace-outline" />
+						</svg>
+						<span class="shop-label">{{ 'Start Over' | adminText }}</span>
+					</a>
 				</div>
 			}
 		}
 	</div>
-</ion-content>
+</main>

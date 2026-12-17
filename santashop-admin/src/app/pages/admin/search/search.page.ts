@@ -1,10 +1,8 @@
+import { FieldDirective } from '@santashop/core/ui';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators, type ValidatorFn } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { IonButton, IonContent, IonIcon, IonInput, IonItem, IonLabel, IonList, IonRouterLink } from '@ionic/angular/standalone';
 import { SubmitOnEnterDirective } from '@santashop/core/admin';
-import { addIcons } from 'ionicons';
-import { backspaceOutline, searchOutline } from 'ionicons/icons';
 import { HeaderComponent } from '../../../shared/components/header/header.component';
 import { AdminTextPipe } from '../../../shared/preferences/admin-text.pipe';
 import { LookupService } from '../../../shared/services/lookup.service';
@@ -26,8 +24,8 @@ function field(...validators: ValidatorFn[]): FormControl<string> {
 	styleUrl: './search.page.scss',
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	imports: [
-		ReactiveFormsModule, RouterLink, IonRouterLink, HeaderComponent, AdminTextPipe, SubmitOnEnterDirective,
-		IonContent, IonList, IonItem, IonInput, IonLabel, IonButton, IonIcon,
+		ReactiveFormsModule, RouterLink, HeaderComponent, AdminTextPipe, SubmitOnEnterDirective,
+		FieldDirective,
 	],
 })
 export class SearchPage {
@@ -50,10 +48,6 @@ export class SearchPage {
 		code: new FormGroup({ code: field(Validators.minLength(7), Validators.maxLength(8)) }),
 	};
 	public readonly form = computed(() => this.forms[this.method()]);
-
-	constructor() {
-		addIcons({ backspaceOutline, searchOutline });
-	}
 
 	public search(): boolean {
 		const form = this.form();

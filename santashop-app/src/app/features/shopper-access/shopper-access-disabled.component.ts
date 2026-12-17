@@ -1,5 +1,5 @@
+import { ModalController } from '@santashop/core/ui';
 import { ChangeDetectionStrategy, Component, inject, Input, signal } from '@angular/core';
-import { IonButton, IonContent, IonHeader, IonTitle, IonToolbar, ModalController } from '@ionic/angular/standalone';
 import { TranslateModule } from '@ngx-translate/core';
 
 export const SHOPPER_ACCESS_MODAL_ID = 'shopper-access-disabled';
@@ -7,23 +7,23 @@ export const SHOPPER_ACCESS_MODAL_ID = 'shopper-access-disabled';
 @Component({
 	selector: 'app-shopper-access-disabled',
 	changeDetection: ChangeDetectionStrategy.OnPush,
-	imports: [IonButton, IonContent, IonHeader, IonTitle, IonToolbar, TranslateModule],
+	imports: [TranslateModule],
 	template: `
-		<ion-header>
-			<ion-toolbar>
-				<ion-title id="shopper-access-title">{{ 'SHOPPER_ACCESS.TITLE' | translate }}</ion-title>
-			</ion-toolbar>
-		</ion-header>
-		<ion-content class="ion-padding">
+		<header class="shop-header">
+			<div class="shop-toolbar">
+				<span class="shop-title" id="shopper-access-title">{{ 'SHOPPER_ACCESS.TITLE' | translate }}</span>
+			</div>
+		</header>
+		<div class="shop-content shop-padding">
 			<p>{{ 'SHOPPER_ACCESS.HELP' | translate }}</p>
 			<p class="support-email">{{ supportEmail }}</p>
 			@if (hasActiveRegistration) {
 				<p>{{ 'SHOPPER_ACCESS.CANCELLATION' | translate }}</p>
 			}
-			<ion-button fill="outline" (click)="copyEmail()">{{ 'SHOPPER_ACCESS.COPY_EMAIL' | translate }}</ion-button>
-			<ion-button color="xmasred" (click)="close()">{{ 'SHOPPER_ACCESS.CLOSE' | translate }}</ion-button>
+			<button class="shop-button" type="button" data-fill="outline" (click)="copyEmail()">{{ 'SHOPPER_ACCESS.COPY_EMAIL' | translate }}</button>
+			<button class="shop-button" type="button" data-color="xmasred" (click)="close()">{{ 'SHOPPER_ACCESS.CLOSE' | translate }}</button>
 			<p role="status">{{ (copyStatus() || '') | translate }}</p>
-		</ion-content>
+		</div>
 	`,
 	styles: `
 		:host { display: flex; height: 100%; flex-direction: column; }

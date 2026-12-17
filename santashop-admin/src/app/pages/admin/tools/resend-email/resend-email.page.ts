@@ -1,14 +1,9 @@
+import { AlertController, LoadingController, FieldDirective } from '@santashop/core/ui';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
-import {
-	AlertController, LoadingController, IonContent, IonCardHeader, IonList, IonItem, IonInput, IonButton,
-	IonIcon, IonLabel, IonCheckbox,
-} from '@ionic/angular/standalone';
 import { FunctionsWrapper } from '@santashop/core/admin/firestore';
 import type { ResendRegistrationEmailRequest } from '@santashop/models';
 import { firstValueFrom } from 'rxjs';
-import { addIcons } from 'ionicons';
-import { mailOutline } from 'ionicons/icons';
 import { HeaderComponent } from '../../../../shared/components/header/header.component';
 import { adminMessage, withAdminLoading } from '../../../../shared/preferences/admin-overlays';
 import { AdminLanguageService } from '../../../../shared/preferences/admin-language.service';
@@ -21,8 +16,8 @@ import { LookupService } from '../../../../shared/services/lookup.service';
 	styleUrls: ['./resend-email.page.scss'],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	imports: [
-		AdminTextPipe, HeaderComponent, ReactiveFormsModule, IonContent, IonCardHeader, IonList, IonItem,
-		IonInput, IonButton, IonIcon, IonLabel, IonCheckbox,
+		AdminTextPipe, HeaderComponent, ReactiveFormsModule,
+		FieldDirective,
 	],
 })
 export class ResendEmailPage {
@@ -38,10 +33,6 @@ export class ResendEmailPage {
 		acknowledgeUncertainDelivery: new FormControl(false, { nonNullable: true }),
 		emailAddress: new FormControl<string | null>(null, Validators.email),
 	});
-
-	constructor() {
-		addIcons({ mailOutline });
-	}
 
 	public get canSend(): boolean {
 		const { recoverQueueId, emailAddress } = this.form.controls;

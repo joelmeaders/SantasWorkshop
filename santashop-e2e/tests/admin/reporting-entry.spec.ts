@@ -8,7 +8,7 @@ import { type Page } from '@playwright/test';
 
 async function expectChartsBeforeTables(page: Page): Promise<void> {
 	const chartsFirst = await page
-		.locator('ion-content')
+		.locator('.shop-content')
 		.evaluate((content) => {
 			const charts = Array.from(content.querySelectorAll('canvas'));
 			const lastChart = charts.at(-1);
@@ -204,7 +204,7 @@ test.describe('admin reporting routes', () => {
 		await page.getByRole('button', { name: 'Show children' }).click();
 		await expect(
 			page
-				.locator('ion-toolbar')
+				.locator('.shop-toolbar')
 				.filter({
 					has: page.getByRole('heading', {
 						name: 'Children',

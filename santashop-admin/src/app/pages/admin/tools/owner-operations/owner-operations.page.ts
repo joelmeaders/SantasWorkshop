@@ -1,3 +1,4 @@
+import { FieldDirective, SelectDirective, OptionDirective } from '@santashop/core/ui';
 import { KeyValuePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -6,10 +7,6 @@ import { AuthService, PROGRAM_YEAR } from '@santashop/core/admin/firestore';
 import {
 	ownerOperationNeedsYear, type OwnerOperation, type OwnerOperationType, type PreviewOwnerOperationResponse,
 } from '@santashop/models';
-import {
-	IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonContent,
-	IonInput, IonItem, IonNote, IonSelect, IonSelectOption, IonSpinner,
-} from '@ionic/angular/standalone';
 import { HeaderComponent } from '../../../../shared/components/header/header.component';
 import { StatusPoller } from '../../../../shared/helpers/status-poller';
 import { AdminLanguageService } from '../../../../shared/preferences/admin-language.service';
@@ -28,8 +25,8 @@ interface OperationOption {
 	styleUrls: ['./owner-operations.page.scss'],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	imports: [
-		AdminTextPipe, KeyValuePipe, ReactiveFormsModule, HeaderComponent, IonButton, IonCard, IonCardContent,
-		IonCardHeader, IonCardTitle, IonContent, IonInput, IonItem, IonNote, IonSelect, IonSelectOption, IonSpinner,
+		AdminTextPipe, KeyValuePipe, ReactiveFormsModule, HeaderComponent,
+		FieldDirective, SelectDirective, OptionDirective,
 	],
 })
 export class OwnerOperationsPage {

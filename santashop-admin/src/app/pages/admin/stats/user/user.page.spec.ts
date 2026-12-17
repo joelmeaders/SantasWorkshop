@@ -148,7 +148,7 @@ describe('UserPage', () => {
 			.mockReturnValue(
 				of({ totalUsers: 0, referrerCount: [], zipCodeCount: [] }),
 			);
-		component.ionViewWillEnter();
+		component.refresh();
 		expect(collection.read).toHaveBeenCalledTimes(1);
 		expect(component.state().status).toBe('ready');
 		expect(component.userRecord()?.totalUsers).toBe(0);

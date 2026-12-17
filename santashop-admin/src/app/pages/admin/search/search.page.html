@@ -1,7 +1,7 @@
 @let direct = directMethod();
 @let active = method();
 <admin-header [title]="direct ? methods[direct].title : 'Search'" [backRoute]="direct ? '/admin/search' : '/admin'" />
-<ion-content [fullscreen]="!!direct" [class.ion-padding]="!!direct">
+<main class="shop-content" [class.shop-padding]="!!direct">
 	<div [class.limited-container]="!direct">
 		@if (!direct) {
 			<h1>{{ 'Find a registration' | adminText }}</h1>
@@ -15,52 +15,92 @@
 			</div>
 		}
 		<section [class.search-panel]="!direct">
-			<form coreSubmitOnEnter class="limited-container" [formGroup]="form()" (ngSubmit)="submit()"
+			<form
+				coreSubmitOnEnter
+				class="limited-container"
+				[formGroup]="form()"
+				(ngSubmit)="submit()"
 				[attr.aria-label]="methods[active].label | adminText">
-				<ion-list>
+				<div class="shop-list">
 					@switch (active) {
 						@case ('code') {
-							<ion-item counter>
-								<ion-input type="text" formControlName="code" maxlength="8" minlength="7"
-									[label]="'Code' | adminText" labelPlacement="stacked" aria-required="true"
-									[errorText]="'Enter a 7- or 8-character code.' | adminText"
-									[placeholder]="'required' | adminText" autocomplete="off" />
-							</ion-item>
+							<div class="shop-item">
+								<shop-field
+									[coreLabel]="'Code' | adminText"
+									layout="stacked"
+									[errorText]="'Enter a 7- or 8-character code.' | adminText">
+									<input
+										type="text"
+										formControlName="code"
+										maxlength="8"
+										minlength="7"
+										[attr.placeholder]="'required' | adminText"
+										autocomplete="off" />
+								</shop-field>
+							</div>
 						}
 						@case ('email') {
-							<ion-item>
-								<ion-input type="email" formControlName="emailAddress" autocomplete="off"
-									[label]="'Email' | adminText" labelPlacement="stacked" aria-required="true"
-									[errorText]="'Invalid email address' | adminText" [placeholder]="'required' | adminText" />
-							</ion-item>
+							<div class="shop-item">
+								<shop-field
+									[coreLabel]="'Email' | adminText"
+									layout="stacked"
+									[errorText]="'Invalid email address' | adminText">
+									<input
+										type="email"
+										formControlName="emailAddress"
+										autocomplete="off"
+										[attr.placeholder]="'required' | adminText" />
+								</shop-field>
+							</div>
 						}
 						@case ('name') {
-							<ion-item>
-								<ion-input type="text" formControlName="lastName" maxlength="20" minlength="2"
-									[label]="'Last name' | adminText" labelPlacement="stacked" aria-required="true"
-									[errorText]="'Invalid last name. 2-20 characters' | adminText"
-									[placeholder]="'required' | adminText" autocomplete="off" />
-							</ion-item>
-							<ion-item counter>
-								<ion-input type="text" inputmode="numeric" formControlName="zipCode"
-									[label]="'Zip code' | adminText" labelPlacement="stacked" aria-required="true"
-									[errorText]="'Invalid zip code. Must have 5 digits' | adminText"
-									maxlength="5" minlength="5" autocomplete="off" [placeholder]="'required' | adminText" />
-							</ion-item>
+							<div class="shop-item">
+								<shop-field
+									[coreLabel]="'Last name' | adminText"
+									layout="stacked"
+									[errorText]="'Invalid last name. 2-20 characters' | adminText">
+									<input
+										type="text"
+										formControlName="lastName"
+										maxlength="20"
+										minlength="2"
+										[attr.placeholder]="'required' | adminText"
+										autocomplete="off" />
+								</shop-field>
+							</div>
+							<div class="shop-item">
+								<shop-field
+									[coreLabel]="'Zip code' | adminText"
+									layout="stacked"
+									[errorText]="'Invalid zip code. Must have 5 digits' | adminText">
+									<input
+										type="text"
+										inputmode="numeric"
+										formControlName="zipCode"
+										maxlength="5"
+										minlength="5"
+										autocomplete="off"
+										[attr.placeholder]="'required' | adminText" />
+								</shop-field>
+							</div>
 						}
 					}
-				</ion-list>
+				</div>
 				<div class="search-buttons">
-					<ion-button color="danger" (click)="form().reset()" routerLink="/admin/search">
-						<ion-icon name="backspace-outline" slot="start" aria-hidden="true" />
-						<ion-label>{{ 'Reset' | adminText }}</ion-label>
-					</ion-button>
-					<ion-button (click)="search()" [routerLink]="results" [disabled]="!form().valid">
-						<ion-icon name="search-outline" slot="start" aria-hidden="true" />
-						<ion-label>{{ 'Search' | adminText }}</ion-label>
-					</ion-button>
+					<a class="shop-button" data-color="danger" (click)="form().reset()" routerLink="/admin/search">
+						<svg class="shop-icon" data-slot="start" aria-hidden="true" focusable="false">
+							<use href="assets/icons.svg#backspace-outline" />
+						</svg>
+						<span class="shop-label">{{ 'Reset' | adminText }}</span>
+					</a>
+					<button class="shop-button" type="submit" [disabled]="!form().valid">
+						<svg class="shop-icon" data-slot="start" aria-hidden="true" focusable="false">
+							<use href="assets/icons.svg#search-outline" />
+						</svg>
+						<span class="shop-label">{{ 'Search' | adminText }}</span>
+					</button>
 				</div>
 			</form>
 		</section>
 	</div>
-</ion-content>
+</main>

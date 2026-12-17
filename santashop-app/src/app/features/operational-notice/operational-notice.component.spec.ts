@@ -17,6 +17,7 @@ describe('OperationalNoticeComponent', () => {
 	const verify = vi.fn();
 	const login = vi.fn();
 	const logout = vi.fn();
+	const resetPassword = vi.fn();
 
 	beforeEach(() => {
 		language$.next('en');
@@ -31,7 +32,7 @@ describe('OperationalNoticeComponent', () => {
 				OperationalNoticeComponent,
 				{
 					provide: AuthService,
-					useValue: { currentUser$, login, logout },
+					useValue: { currentUser$, login, logout, resetPassword },
 				},
 				{ provide: ShopperAccessService, useValue: { verify } },
 				{ provide: CustomerLanguageService, useValue: { language$ } },
@@ -54,6 +55,40 @@ describe('OperationalNoticeComponent', () => {
 		await pending;
 		if (uid === 'first') expect(logout).toHaveBeenCalledExactlyOnceWith(false);
 		else expect(logout).not.toHaveBeenCalled();
+	});
+
+	it('sends one reset for a valid address and blocks overlapping sign-ins until it finishes', async () => {
+		const component = TestBed.inject(OperationalNoticeComponent);
+		const request = deferred<void>();
+		resetPassword.mockReturnValueOnce(request.promise);
+		await component.resetPassword();
+		await component.signIn();
+		expect(resetPassword).not.toHaveBeenCalled();
+		expect(login).not.toHaveBeenCalled();
+
+		const emailAddress = 'parent@example.com';
+		component.signInForm.setValue({ emailAddress, password: crypto.randomUUID().slice(0, 12) });
+		const pending = component.resetPassword();
+		await component.signIn();
+		await component.resetPassword();
+		expect(resetPassword).toHaveBeenCalledExactlyOnceWith(emailAddress);
+		expect(login).not.toHaveBeenCalled();
+
+		component.signInForm.controls.emailAddress.setValue('other@example.com');
+		request.resolve();
+		await pending;
+		await component.resetPassword();
+		expect(resetPassword).toHaveBeenLastCalledWith('other@example.com');
+	});
+
+	it('does not verify or sign out another account if sign-in returns no user', async () => {
+		const component = TestBed.inject(OperationalNoticeComponent);
+		component.signInForm.setValue({ emailAddress: 'parent@example.com', password: crypto.randomUUID().slice(0, 12) });
+		login.mockResolvedValueOnce(null);
+		await component.signIn();
+		expect(login).toHaveBeenCalledOnce();
+		expect(verify).not.toHaveBeenCalled();
+		expect(logout).not.toHaveBeenCalled();
 	});
 
 	it('selects the image for each operating mode', () => {

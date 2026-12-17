@@ -1,11 +1,16 @@
-<ion-content color="light" class="profile-page">
-	<ion-grid class="profile-shell">
-		<ion-row class="ion-justify-content-center">
-			<ion-col class="profile-column" size="12" sizeMd="9" sizeLg="7">
-				<ion-button class="remove-shadow customer-back-button" color="white" [routerLink]="['../overview']">
-					<ion-icon slot="start" name="arrow-back-sharp" aria-hidden="true" />
-					<ion-label>{{ 'COMMON.GO_BACK' | translate }}</ion-label>
-				</ion-button>
+<main data-color="light" class="shop-content profile-page">
+	<div class="shop-grid profile-shell">
+		<div class="shop-row shop-justify-content-center">
+			<div class="shop-col profile-column" data-xs="12" data-md="9" data-lg="7">
+				<a
+					class="shop-button remove-shadow customer-back-button"
+					data-color="white"
+					[routerLink]="['../overview']">
+					<svg class="shop-icon" data-slot="start" aria-hidden="true" focusable="false">
+						<use href="assets/icons.svg#arrow-back-sharp" />
+					</svg>
+					<span class="shop-label">{{ 'COMMON.GO_BACK' | translate }}</span>
+				</a>
 
 				<h1>{{ 'COMMON.MY_ACCOUNT' | translate }}</h1>
 				<p>{{ 'PROFILE.SETTINGS_INTRO' | translate }}</p>
@@ -13,7 +18,9 @@
 				@if (userProfile(); as user) {
 					@for (panel of panels; track panel.key) {
 						@let title = panel.title | translate;
-						<details class="settings-panel" [open]="panel.key === 'info' || (panel.key === 'email' && recoveringEmail())">
+						<details
+							class="settings-panel"
+							[open]="panel.key === 'info' || (panel.key === 'email' && recoveringEmail())">
 							<summary>
 								<span>{{ title }}</span>
 								@if (panel.key === 'info') {
@@ -22,40 +29,69 @@
 									<small>{{ user.emailAddress }}</small>
 								}
 							</summary>
-							<form coreSubmitOnEnter [formGroup]="panel.form" (ngSubmit)="panel.save()" novalidate
+							<form
+								coreSubmitOnEnter
+								[formGroup]="panel.form"
+								(ngSubmit)="panel.save()"
+								novalidate
 								[attr.autocomplete]="panel.key === 'email' ? 'off' : null"
-								[attr.aria-label]="title" [attr.aria-busy]="saving()">
-								<ion-list lines="none">
+								[attr.aria-label]="title"
+								[attr.aria-busy]="saving()">
+								<div class="shop-list" data-lines="none">
 									@switch (panel.key) {
-										@case ('info') { <app-contact-fields [controls]="panel.form.controls" /> }
-										@case ('email') { <app-credential-fields context="profile" [controls]="panel.form.controls" /> }
+										@case ('info') {
+											<app-contact-fields [controls]="panel.form.controls" />
+										}
+										@case ('email') {
+											<app-credential-fields context="profile" [controls]="panel.form.controls" />
+										}
 										@case ('password') {
 											@for (field of passwordFields; track field.key) {
 												@let control = panel.form.controls[field.key];
-												<ion-item>
-													<ion-input #input fill="outline" type="password" labelPlacement="floating"
-														[label]="field.label | translate" [autocomplete]="field.autocomplete"
-														[formControlName]="field.key" [attr.formControlName]="field.key"
-														autocapitalize="off" [spellcheck]="false"
-														[errorText]="control | niceFormError | translate: (control.errors?.['minlength'] ?? control.errors?.['maxlength'])">
-														<button [appPasswordToggle]="input" #toggle="appPasswordToggle"
-															[attr.aria-label]="(toggle.action + '_PASSWORD') | translate">
+												<div class="shop-item">
+													<shop-field
+														layout="floating"
+														[coreLabel]="field.label | translate"
+														[errorText]="
+															control
+																| niceFormError
+																| translate
+																	: control.errors?.['minlength'] ??
+																			control.errors?.['maxlength']
+														">
+														<input
+															#input
+															type="password"
+															[attr.autocomplete]="field.autocomplete"
+															[formControlName]="field.key"
+															[attr.formControlName]="field.key"
+															autocapitalize="off"
+															[spellcheck]="false"
+															placeholder=" " />
+														<button
+															[appPasswordToggle]="input"
+															#toggle="appPasswordToggle"
+															[attr.aria-label]="toggle.action + '_PASSWORD' | translate">
 															{{ toggle.action | translate }}
 														</button>
-													</ion-input>
-												</ion-item>
+													</shop-field>
+												</div>
 											}
 										}
 									}
-								</ion-list>
-								<ion-button type="submit" color="xmasred" [disabled]="saving() || panel.form.invalid">
+								</div>
+								<button
+									class="shop-button"
+									type="submit"
+									data-color="xmasred"
+									[disabled]="saving() || panel.form.invalid">
 									{{ 'PROFILE.SAVE_CHANGES' | translate }}
-								</ion-button>
+								</button>
 							</form>
 						</details>
 					}
 				}
-			</ion-col>
-		</ion-row>
-	</ion-grid>
-</ion-content>
+			</div>
+		</div>
+	</div>
+</main>

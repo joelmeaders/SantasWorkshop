@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/angular-vite';
 import { getDebugNode, type DebugElement } from '@angular/core';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import {
-	getIonButton,
+	getAction,
 	CUSTOMER_STORY_CONTROLS,
 	storyRegistration,
 } from '../../../../../../.storybook/registration/customer-story.helpers';
@@ -23,12 +23,12 @@ const join: NonNullable<Story['play']> = async ({
 	canvasElement,
 }): Promise<void> => {
 	const canvas = within(canvasElement);
-	const button = getIonButton(canvasElement, /^\s*Join the waiting list/i);
-	await expect(button.disabled).toBe(true);
+	const button = getAction(canvasElement, /^\s*Join the waiting list/i);
+	await expect(button).toBeDisabled();
 	await userEvent.click(
 		canvas.getByRole('checkbox', { name: /Yes, email me/ }),
 	);
-	await waitFor(() => expect(button.disabled).toBe(false));
+	await waitFor(() => expect(button).toBeEnabled());
 	await waitFor(() =>
 		expect(getComputedStyle(button).pointerEvents).not.toBe('none'),
 	);
@@ -41,7 +41,7 @@ export const Joined: Story = {
 export const LeaveWhenScheduleIsUnavailable: Story = {
 	decorators: waitingStoryDecorators({ registration: waitingMember, scheduleState: 'error' }),
 	play: async ({ canvasElement }): Promise<void> => {
-		await userEvent.click(getIonButton(canvasElement, /Leave the waiting list/));
+		await userEvent.click(getAction(canvasElement, /Leave the waiting list/));
 		await expect(await within(canvasElement).findByText('You left the waiting list.')).toBeVisible();
 	},
 };
@@ -56,7 +56,7 @@ export const Leaving: Story = {
 	}),
 	play: async ({ canvasElement }): Promise<void> => {
 		await userEvent.click(
-			getIonButton(canvasElement, /Leave the waiting list/),
+			getAction(canvasElement, /Leave the waiting list/),
 		);
 	},
 };
@@ -93,7 +93,7 @@ export const JoinAndLeave: Story = {
 			expect(context.canvasElement.querySelector('#leaveWaitingListButton')).not.toBeNull(),
 		);
 		await userEvent.click(
-			getIonButton(context.canvasElement, /Leave the waiting list/),
+			getAction(context.canvasElement, /Leave the waiting list/),
 		);
 		await expect(
 			await canvas.findByText('You left the waiting list.'),
@@ -108,7 +108,7 @@ export const ErrorAndRetry: Story = {
 			await within(context.canvasElement).findByRole('alert'),
 		).toHaveTextContent('Please try again');
 		await userEvent.click(
-			getIonButton(context.canvasElement, /Join the waiting list/),
+			getAction(context.canvasElement, /Join the waiting list/),
 		);
 		await expect(
 			await within(context.canvasElement).findByText(

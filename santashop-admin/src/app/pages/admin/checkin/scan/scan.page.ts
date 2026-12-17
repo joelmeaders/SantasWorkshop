@@ -1,12 +1,10 @@
+import { AlertController, SelectDirective, OptionDirective } from '@santashop/core/ui';
 import { AdminLanguageService } from '../../../../shared/preferences/admin-language.service';
 import { adminMessage, createAdminAlert, presentAdminAlert } from '../../../../shared/preferences/admin-overlays';
 import { AdminTextPipe } from '../../../../shared/preferences/admin-text.pipe';
-import { ChangeDetectionStrategy, Component, DestroyRef, effect, inject, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, effect, inject, signal, viewChild, OnDestroy } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
-import {
-	AlertController, IonContent, IonButton, IonItem, IonIcon, IonSelect, IonSelectOption,
-} from '@ionic/angular/standalone';
 import {
 	catchError, from, ignoreElements, map, Observable, of, Subject, Subscription, switchMap, throttleTime,
 } from 'rxjs';
@@ -15,8 +13,6 @@ import { CheckInContextService, isBlockedScan } from '../../../../shared/service
 import { ZXingScannerComponent, ZXingScannerModule } from '@zxing/ngx-scanner';
 import { AnalyticsWrapper, filterNil } from '@santashop/core/admin/firestore';
 import { HeaderComponent } from '../../../../shared/components/header/header.component';
-import { addIcons } from 'ionicons';
-import { camera } from 'ionicons/icons';
 import {
 	isRegistrationCode, type ResolveRegistrationScanRequest,
 	type ResolveRegistrationScanResult,
@@ -33,15 +29,11 @@ import { RegistrationScanService } from '../../../../shared/services/registratio
 		AdminTextPipe,
 		HeaderComponent,
 		ZXingScannerModule,
-		IonContent,
-		IonButton,
-		IonItem,
-		IonIcon,
-		IonSelect,
-		IonSelectOption,
+		SelectDirective,
+		OptionDirective,
 	],
 })
-export class ScanPage {
+export class ScanPage implements OnDestroy {
 	private readonly language = inject(AdminLanguageService);
 	private readonly scannerService = inject(ScannerService);
 	private readonly registrationScan = inject(RegistrationScanService);
@@ -59,11 +51,9 @@ export class ScanPage {
 	public readonly scanError = new Subject<Error>();
 	private readonly scanResult = new Subject<ResolveRegistrationScanRequest>();
 	private readonly scanner = viewChild<ZXingScannerComponent>('scanner');
-	private active?: Subscription;
+	private readonly active = new Subscription();
 
 	constructor() {
-		addIcons({ camera });
-		inject(DestroyRef).onDestroy(() => this.active?.unsubscribe());
 		effect((onCleanup) => {
 			const scanner = this.scanner();
 			if (!scanner || !this.cameraEnabled()) return;
@@ -71,13 +61,7 @@ export class ScanPage {
 			onCleanup(() => { cancelled = true; });
 			void this.initializeScanner(scanner, () => cancelled);
 		});
-	}
 
-	public ionViewWillEnter(): void {
-		// Opening this page must never ask for camera permission. Manual entry works independently.
-		this.cameraEnabled.set(false);
-		this.active?.unsubscribe();
-		this.active = new Subscription();
 		this.active.add(this.scanError.pipe(
 			throttleTime(5000),
 			switchMap((error) => this.scannerService.onScanError(error)),
@@ -94,9 +78,8 @@ export class ScanPage {
 		).subscribe());
 	}
 
-	public ionViewWillLeave(): void {
-		this.active?.unsubscribe();
-		this.active = undefined;
+	public ngOnDestroy(): void {
+		this.active.unsubscribe();
 		this.disableScanner();
 	}
 
@@ -129,8 +112,8 @@ export class ScanPage {
 		this.scannerService.onCamerasFound(devices);
 	}
 
-	public onDeviceSelectChange($event: { detail?: { value?: string } }): void {
-		this.scannerService.onDeviceSelectChange($event);
+	public onDeviceSelectChange(id?: string): void {
+		this.scannerService.onDeviceSelectChange(id);
 	}
 
 	public onDeviceChange(device: MediaDeviceInfo): void {

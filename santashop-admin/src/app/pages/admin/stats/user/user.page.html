@@ -1,92 +1,115 @@
 <admin-header title="{{ 'Shopper Stats' | adminText }}" />
 
-<ion-content class="ion-padding-vertical"
-	><div class="report-workspace">
-		<admin-report-actions class="page-actions" [schedule]="schedule" [year]="year"
-			(selected)="selectYear($event)" (refresh)="refresh()" />
+<main class="shop-content shop-padding-vertical">
+	<div class="report-workspace">
+		<admin-report-actions
+			class="page-actions"
+			[schedule]="schedule"
+			[year]="year"
+			(selected)="selectYear($event)"
+			(refresh)="refresh()" />
 
-		@if (state(); as state) { @if (state.status === 'loading') {
-		<p role="status">{{ 'Loading report…' | adminText }}</p>
-		} @else if (state.status === 'error') {
-		<p role="alert">
-			{{ 'Report could not be loaded. Select Refresh report to try again.'
-			| adminText }}
-		</p>
-		} @else if (!state.data) {
-		<p>{{ 'No shopper data for this year.' | adminText }}</p>
-		} @else {
-		<div class="ion-padding-horizontal">
-			<admin-report-freshness
-				label="{{ 'Shopper details' | adminText }}"
-				[calculatedAt]="state.data.calculatedAt"
-				[currentSeason]="year === programYear"
-			/>
-			<h2>
-				{{ 'Total shoppers: {{v0}}' | adminText: {v0:
-				(state.data.totalUsers ?? 'Unavailable') | adminText} }}
-			</h2>
-		</div>
-		<ion-grid>
-			<ion-row>
-				@for (group of breakdowns; track group.file) {
-					<ion-col sizeXs="12" sizeSm="12" sizeMd="6" sizeLg="6">
-						<ion-toolbar color="none" class="ion-padding-horizontal">
-							<h3 slot="start">{{ group.title | adminText }}</h3>
-						</ion-toolbar>
-						@if (group.help) {
-							<p class="ion-padding-horizontal">{{ group.help | adminText }}</p>
+		@if (state(); as state) {
+			@if (state.status === 'loading') {
+				<p role="status">{{ 'Loading report…' | adminText }}</p>
+			} @else if (state.status === 'error') {
+				<p role="alert">
+					{{ 'Report could not be loaded. Select Refresh report to try again.' | adminText }}
+				</p>
+			} @else if (!state.data) {
+				<p>{{ 'No shopper data for this year.' | adminText }}</p>
+			} @else {
+				<div class="shop-padding-horizontal">
+					<admin-report-freshness
+						label="{{ 'Shopper details' | adminText }}"
+						[calculatedAt]="state.data.calculatedAt"
+						[currentSeason]="year === programYear" />
+					<h2>
+						{{
+							'Total shoppers: {{v0}}'
+								| adminText: { v0: state.data.totalUsers ?? 'Unavailable' | adminText }
+						}}
+					</h2>
+				</div>
+				<div class="shop-grid">
+					<div class="shop-row">
+						@for (group of breakdowns; track group.file) {
+							<div class="shop-col" data-xs="12" data-sm="12" data-md="6" data-lg="6">
+								<div class="shop-toolbar shop-padding-horizontal">
+									<h3 slot="start">{{ group.title | adminText }}</h3>
+								</div>
+								@if (group.help) {
+									<p class="shop-padding-horizontal">{{ group.help | adminText }}</p>
+								}
+								<admin-report-chart
+									class="referrer-container"
+									[heading]="group.title"
+									[kind]="group.kind"
+									[data]="{ datasets: group.data.chart(), labels: [''] }" />
+							</div>
 						}
-						<admin-report-chart class="referrer-container" [heading]="group.title"
-							[kind]="group.kind" [data]="{ datasets: group.data.chart(), labels: [''] }" />
-					</ion-col>
-				}
-			</ion-row>
-		</ion-grid>
-		<div class="ion-padding">
-			<h2>{{ 'Report details' | adminText }}</h2>
-			@if (state.data.population !== 'all-users') {
-			<p>
-				{{ 'Older totals may leave out shoppers without a ZIP code or
-				referral.' | adminText }}
-			</p>
-			} @else {
-			<p>
-				{{ 'Includes all saved shopper profiles. Missing answers appear
-				as Unknown.' | adminText }}
-			</p>
-			}
-			@for (group of breakdowns; track group.file) {
-				<admin-report-table [caption]="group.caption"
-					[columns]="group.columns" [rows]="group.data.rows()" [totals]="group.data.total()"
-					[filename]="group.file + year" [exportContext]="exportContext()" />
-			}
-			@if (state.data.dailySignups !== undefined) {
-			<p>
-				{{ 'Saved daily counts include shopper profiles later removed,
+					</div>
+				</div>
+				<div class="shop-padding">
+					<h2>{{ 'Report details' | adminText }}</h2>
+					@if (state.data.population !== 'all-users') {
+						<p>
+							{{
+								'Older totals may leave out shoppers without a ZIP code or
+				referral.' | adminText
+							}}
+						</p>
+					} @else {
+						<p>
+							{{
+								'Includes all saved shopper profiles. Missing answers appear
+				as Unknown.' | adminText
+							}}
+						</p>
+					}
+					@for (group of breakdowns; track group.file) {
+						<admin-report-table
+							[caption]="group.caption"
+							[columns]="group.columns"
+							[rows]="group.data.rows()"
+							[totals]="group.data.total()"
+							[filename]="group.file + year"
+							[exportContext]="exportContext()" />
+					}
+					@if (state.data.dailySignups !== undefined) {
+						<p>
+							{{
+								'Saved daily counts include shopper profiles later removed,
 				so they may be higher than the total above. Profiles removed
-				before a report ran are not counted.' | adminText }}
-			</p>
-			<p>
-				{{ 'Profiles with missing creation dates: {{v0}}. Profiles
-				created in other years: {{ v1 }}.' | adminText: {v0:
-				(state.data.signupDatesUnavailable ?? 'Unavailable') |
-				adminText, v1: (state.data.signupDatesOutsideProgramYear ??
-				'Unavailable') | adminText} }}
-			</p>
-			<admin-report-table
-				caption="Shopper profiles by day"
-				[columns]="signupColumns"
-				[rows]="signupRows()"
-				[filename]="'profile-creation-days-' + year"
-				[exportContext]="signupExportContext()"
-			/>
-			} @else {
-			<p>
-				{{ 'Daily shopper totals were not saved in this report.' |
-				adminText }}
-			</p>
+				before a report ran are not counted.' | adminText
+							}}
+						</p>
+						<p>
+							{{
+								'Profiles with missing creation dates: {{v0}}. Profiles
+				created in other years: {{ v1 }}.'
+									| adminText
+										: {
+												v0: state.data.signupDatesUnavailable ?? 'Unavailable' | adminText,
+												v1:
+													state.data.signupDatesOutsideProgramYear ?? 'Unavailable'
+													| adminText,
+										  }
+							}}
+						</p>
+						<admin-report-table
+							caption="Shopper profiles by day"
+							[columns]="signupColumns"
+							[rows]="signupRows()"
+							[filename]="'profile-creation-days-' + year"
+							[exportContext]="signupExportContext()" />
+					} @else {
+						<p>
+							{{ 'Daily shopper totals were not saved in this report.' | adminText }}
+						</p>
+					}
+				</div>
 			}
-		</div>
-		} }
-	</div></ion-content
->
+		}
+	</div>
+</main>

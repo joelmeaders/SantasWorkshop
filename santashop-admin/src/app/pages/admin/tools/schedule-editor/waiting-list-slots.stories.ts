@@ -54,7 +54,7 @@ export const IndividualOpenAndClose: Story = {
 	play: async ({ canvasElement }): Promise<void> => {
 		const toggle = canvasElement.querySelector(
 			'#slotEnabled-past-october',
-		) as HTMLIonToggleElement;
+		) as HTMLInputElement;
 		await expect(toggle.disabled).toBe(false);
 		await userEvent.click(toggle);
 		const fixtures = getAdminStoryFixtures(canvasElement);

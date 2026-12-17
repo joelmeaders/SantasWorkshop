@@ -2,6 +2,12 @@
 
 All notable changes to the E2E testing suite will be documented in this file.
 
+## [2026.10.38] - 2026-12-16
+
+### Changed
+
+- Exercise native fields, switches and dialogs in both apps. Verify cross-tab sign-out with dialogs open, staff role selection by keyboard, long-form scrolling and returning from a scan timeline.
+
 ## [2026.10.37] - 2026-12-14
 
 ### Changed

@@ -62,24 +62,24 @@ export const AccountSettings: Story = {
 		const passwordPanel = passwordSummary.closest('details');
 		if (!passwordPanel) throw new Error('Missing password settings');
 		await userEvent.click(passwordSummary);
-		const fields = canvasElement.querySelectorAll('ion-input');
+		const fields = canvasElement.querySelectorAll('shop-field');
 		for (const field of fields) {
 			expect(
 				getComputedStyle(field).getPropertyValue('--background').trim(),
 			).toMatch(/^#(?:fff|ffffff)$/i);
 		}
 		const [current, newPassword] =
-			passwordPanel.querySelectorAll('ion-input');
-		const native = await newPassword.getInputElement();
+			passwordPanel.querySelectorAll('input');
+		const native = newPassword;
 		const save = within(passwordPanel)
 			.getByText(/save changes/i)
-			.closest('ion-button');
-		await userEvent.type(await current.getInputElement(), 'current-pass');
+			.closest('button');
+		await userEvent.type(current, 'current-pass');
 		await userEvent.type(native, 'short');
 		expect(save).toBeDisabled();
 		await userEvent.type(native, '-pass-2026');
 		await waitFor(() => expect(save).toBeEnabled());
-		const field = native.closest<HTMLElement>('ion-input');
+		const field = native.closest<HTMLElement>('shop-field');
 		if (!field) throw new Error('Missing new password field');
 		const toggle = within(field);
 		await userEvent.click(
@@ -92,7 +92,7 @@ export const AccountSettings: Story = {
 		);
 		await waitFor(() => expect(native).toHaveAttribute('type', 'password'));
 		await userEvent.clear(native);
-		await userEvent.clear(await current.getInputElement());
+		await userEvent.clear(current);
 		await userEvent.click(passwordSummary);
 	},
 };

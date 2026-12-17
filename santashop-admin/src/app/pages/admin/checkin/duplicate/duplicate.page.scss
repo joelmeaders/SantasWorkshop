@@ -3,10 +3,10 @@
 }
 
 .message {
-	color: var(--ion-text-color);
+	color: var(--shop-text-color);
 	background: var(--admin-surface);
 	border: 1px solid var(--admin-border);
-	border-top: 4px solid var(--ion-color-danger);
+	border-top: 4px solid var(--shop-color-danger);
 	border-radius: 12px;
 	padding: 20px;
 	max-width: 44rem;
@@ -14,14 +14,14 @@
 	text-align: center;
 }
 
-ion-list {
+.shop-list {
 	max-width: 44rem;
 	margin: 0 auto 1.5rem;
 	border-radius: 0.75rem;
 	overflow: hidden;
 }
 
-ion-button {
+.shop-button {
 	max-width: 44rem;
 	margin-inline: auto;
 }

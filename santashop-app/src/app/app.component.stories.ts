@@ -16,7 +16,7 @@ const meta = {
 		docs: {
 			description: {
 				component:
-					'The production Ionic application shell initializes language, analytics, global alerts, and routed customer content.',
+					'The production application shell initializes language, analytics, global alerts, and routed customer content.',
 			},
 		},
 	},
@@ -28,8 +28,8 @@ type Story = StoryObj<AppComponent>;
 export const ReadyForRouting: Story = {
 	play: async ({ canvasElement }) => {
 		const canvas = within(canvasElement);
-		expect(canvasElement.querySelector('ion-app')).toBeTruthy();
-		expect(canvasElement.querySelector('ion-router-outlet')).toBeTruthy();
+		expect(canvasElement.querySelector('.shop-app')).toBeTruthy();
+		expect(canvasElement.querySelector('router-outlet')).toBeTruthy();
 		expect(canvas.getByRole('heading', { level: 1 })).toHaveTextContent(
 			/denver santa claus shop/i,
 		);

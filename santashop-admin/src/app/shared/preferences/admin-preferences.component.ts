@@ -74,7 +74,7 @@ import { AdminTextPipe } from './admin-text.pipe';
 			padding: 0.6rem 0.7rem;
 			font: inherit;
 			font-size: 0.8125rem;
-			color: var(--ion-text-color);
+			color: var(--shop-text-color);
 			background: var(--admin-surface);
 			cursor: pointer;
 		}

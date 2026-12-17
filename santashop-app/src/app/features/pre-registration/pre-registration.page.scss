@@ -1,10 +1,5 @@
 :host {
-	--workshop-header-height: calc(4.8125rem + var(--ion-safe-area-top, 0px));
-	display: block;
+	display: flex;
+	flex-direction: column;
 	height: 100%;
-}
-
-ion-router-outlet#main {
-	height: calc(100% - var(--workshop-header-height));
-	top: var(--workshop-header-height);
 }

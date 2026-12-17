@@ -1,7 +1,7 @@
 import { test, expect } from '../../../fixtures/test-fixtures';
 import {
 	defaultAdminAccount,
-	fillIonicInput,
+	fillInput,
 	navigateToScheduleEditorViaLanding,
 	scheduleSlot,
 	signInAdminViaUi,
@@ -33,17 +33,17 @@ test.describe('schedule editor outside Denver', () => {
 		const row = page.locator('#scheduleRow-denver-slot');
 		await row.locator('.slot-editor > summary').click();
 		await expect(row).toContainText('10:00 AM – 11:00 AM');
-		await expect(page.locator('#slotDate-denver-slot input')).toHaveValue(
+		await expect(page.locator('#slotDate-denver-slot')).toHaveValue(
 			e2eDate(12, 12),
 		);
-		await fillIonicInput(page, '#slotDate-denver-slot', e2eDate(12, 13));
+		await fillInput(page, '#slotDate-denver-slot', e2eDate(12, 13));
 		await page.locator('#saveTimeSlot-denver-slot').click();
 		await expect(page.locator('#scheduleEditorStatus')).toContainText(
 			'Updated schedule time slot.',
 		);
 		await page.reload();
 		await row.locator('.slot-editor > summary').click();
-		await expect(page.locator('#slotDate-denver-slot input')).toHaveValue(
+		await expect(page.locator('#slotDate-denver-slot')).toHaveValue(
 			e2eDate(12, 13),
 		);
 		await expect(row).toContainText('10:00 AM – 11:00 AM');

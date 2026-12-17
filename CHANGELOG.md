@@ -7,6 +7,12 @@ and this project adheres to a versioning scheme of `year.minor.patch`.
 
 ## [Unreleased]
 
+## [2026.12.7] - 2026-12-16
+
+### Changed
+
+- Replace Ionic in registration and admin with shared Lit controls and native HTML. Lower both initial bundle budgets and check the shared UI in Storybook.
+
 ## [2026.12.6] - 2026-12-14
 
 ### Changed

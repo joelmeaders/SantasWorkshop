@@ -1,98 +1,78 @@
 @let slot = dateTimeSlot();
-<ion-card
-	class="workflow-card schedule-card"
-	[class.is-locked]="!canChooseDateTime()"
->
-	<ion-card-header>
-		<ion-item class="inset-ion-item-title" lines="none">
-			<ion-card-title id="appointment-heading">{{
-				'OVERVIEW.SCHEDULE' | translate
-			}}</ion-card-title>
+<div class="shop-card workflow-card schedule-card" [class.is-locked]="!canChooseDateTime()">
+	<div class="shop-card-header">
+		<div class="shop-item inset-item-title" data-lines="none">
+			<h2 class="shop-card-title" id="appointment-heading">{{ 'OVERVIEW.SCHEDULE' | translate }}</h2>
 			@if (slot) {
-				<ion-badge color="success" slot="end">{{
-					'OVERVIEW.COMPLETE' | translate
-				}}</ion-badge>
+				<span class="shop-badge" data-color="success" data-slot="end">
+					{{ 'OVERVIEW.COMPLETE' | translate }}
+				</span>
 			}
-		</ion-item>
-	</ion-card-header>
+		</div>
+	</div>
 	@if (!collapsed()) {
-		<ion-card-content>
+		<div class="shop-card-content">
 			@if (!canChooseDateTime()) {
 				<p class="card-guidance">
 					{{ 'OVERVIEW.APPOINTMENT_LOCKED' | translate }}
 				</p>
 			} @else {
 				@if (slot && !expanded()) {
-					<ion-item lines="none">
-						<ion-icon
-							name="calendar-outline"
-							slot="start"
-							aria-hidden="true"
-						/>
-						<ion-label class="ion-text-wrap"
-							><strong>{{
-								slot.dateTime
-									| localizedDate
-										: 'fullDate'
-										: 'America/Denver'
-							}}</strong>
-							<p>{{ slot.dateTime | timeSlot }}</p></ion-label
-						>
-					</ion-item>
+					<div class="shop-item" data-lines="none">
+						<svg class="shop-icon" data-slot="start" aria-hidden="true" focusable="false">
+							<use href="assets/icons.svg#calendar-outline" />
+						</svg>
+						<div class="shop-label shop-text-wrap">
+							<strong>{{ slot.dateTime | localizedDate: 'fullDate' : 'America/Denver' }}</strong>
+							<p>{{ slot.dateTime | timeSlot }}</p>
+						</div>
+					</div>
 					<div class="card-actions">
-						<ion-button
-							color="xmasred"
-							fill="outline"
+						<button
+							class="shop-button"
+							type="button"
+							data-color="xmasred"
+							data-fill="outline"
 							(click)="open()"
-							[disabled]="busy()"
-							><ion-icon
-								name="create-outline"
-								slot="start"
-								aria-hidden="true"
-							/>{{
-								'OVERVIEW.CHANGE_TIME' | translate
-							}}</ion-button
-						>
+							[disabled]="busy()">
+							<svg class="shop-icon" data-slot="start" aria-hidden="true" focusable="false">
+								<use href="assets/icons.svg#create-outline" />
+							</svg>
+							{{ 'OVERVIEW.CHANGE_TIME' | translate }}
+						</button>
 					</div>
 				} @else {
 					<p class="card-guidance">
 						{{ 'SCHEDULE.CHOOSE_DATE_TIME' | translate }}
 					</p>
 					@if (slotsLoading()) {
-						<div
-							class="schedule-loading"
-							data-schedule-loading
-							role="status"
-							aria-live="polite"
-						>
-							<ion-spinner name="crescent" aria-hidden="true" />
+						<div class="schedule-loading" data-schedule-loading role="status" aria-live="polite">
+							<span class="shop-spinner" aria-hidden="true"></span>
 							<span>{{ 'SCHEDULE.LOADING' | translate }}</span>
 						</div>
 					} @else if (availableSlotDays().length) {
 						<app-appointment-options
 							[days]="availableSlotDays()"
 							[busy]="busy()"
-							(chosen)="select($event)"
-						/>
+							(chosen)="select($event)" />
 					} @else {
-						<ion-note color="danger">{{
-							'SCHEDULE.FULL' | translate
-						}}</ion-note>
+						<span class="shop-note" data-color="danger">{{ 'SCHEDULE.FULL' | translate }}</span>
 					}
 					@if (slot) {
 						<div class="card-actions">
-							<ion-button
+							<button
+								class="shop-button"
 								data-cancel-schedule-change
-								fill="clear"
+								data-fill="clear"
 								type="button"
 								(click)="collapse()"
-								[disabled]="busy()"
-								>{{ 'COMMON.CANCEL' | translate }}</ion-button
-							>
+								[disabled]="busy()">
+								{{ 'COMMON.CANCEL' | translate }}
+							</button>
 						</div>
 					}
 				}
 			}
-		</ion-card-content>
+		</div>
 	}
-</ion-card>
+</div>

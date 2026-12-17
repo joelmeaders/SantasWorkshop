@@ -22,7 +22,7 @@ test.describe('public critical-path accessibility', () => {
 		page,
 	}) => {
 		await page.goto('/sign-up');
-		await expect(page.locator('#firstName input')).toBeVisible({
+		await expect(page.locator('#firstName')).toBeVisible({
 			timeout: 15000,
 		});
 
@@ -53,7 +53,7 @@ test.describe('public critical-path accessibility', () => {
 			await seedScenario(scenario);
 			await page.goto('/');
 			await expect(
-				page.locator('ion-modal app-operational-notice'),
+				page.locator('shop-modal app-operational-notice'),
 			).toBeVisible({ timeout: 10000 });
 
 			await expectNoBlockingAccessibilityViolations(page);

@@ -2,15 +2,15 @@ import type { Page } from '@playwright/test';
 import { test, expect } from '../../fixtures/test-fixtures';
 import {
 	defaultOwnerAccount,
-	fillIonicInput,
+	fillInput,
 	signInAdminViaUi,
 } from '../../fixtures/admin-helpers';
 
 async function prepareRepair(page: Page): Promise<void> {
 	await signInAdminViaUi(page, defaultOwnerAccount());
 	await page.goto('/admin/owner-operations');
-	await page.locator('ion-select[formControlName="operation"]').click();
-	const picker = page.locator('ion-alert');
+	await page.locator('shop-select[formControlName="operation"] button.select-trigger').click();
+	const picker = page.locator('dialog.choice-dialog[open]');
 	await picker
 		.getByRole('radio', { name: 'Repair check-in flags', exact: true })
 		.click();
@@ -18,14 +18,14 @@ async function prepareRepair(page: Page): Promise<void> {
 	await page.locator('#ownerOperationPreview').click();
 	await expect(page.locator('#previewHeading')).toBeVisible();
 	const phrase = await page.locator('code').innerText();
-	await fillIonicInput(
+	await fillInput(
 		page,
-		'ion-input[formControlName="password"]',
+		'input[formControlName="password"]',
 		defaultOwnerAccount().password,
 	);
-	await fillIonicInput(
+	await fillInput(
 		page,
-		'ion-input[formControlName="confirmationPhrase"]',
+		'input[formControlName="confirmationPhrase"]',
 		phrase,
 	);
 }

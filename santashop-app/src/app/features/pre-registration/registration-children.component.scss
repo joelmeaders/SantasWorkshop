@@ -12,7 +12,7 @@
 	overflow: hidden;
 }
 
-.children-list ion-item, .submission-children-list ion-item {
+.children-list .shop-item, .submission-children-list .shop-item {
 	--background: #fff;
 }
 
@@ -25,7 +25,7 @@
 	text-align: start;
 }
 
-.children-ticket-list ion-item {
+.children-ticket-list .shop-item {
 	--border-radius: var(--santa-radius-sm);
 	border-radius: var(--santa-radius-sm);
 	margin-block: 0.35rem;

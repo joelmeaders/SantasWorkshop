@@ -33,19 +33,19 @@ type Story = StoryObj<HomePage>;
 export const SocialLinks: Story = {
 	play: async ({ canvasElement }) => {
 		const content = canvasElement.querySelector(
-			'ion-content',
-		) as HTMLIonContentElement;
-		await content.scrollToBottom(0);
+			'.shop-content',
+		) as HTMLElement;
+		content.scrollTo(0, content.scrollHeight);
 		for (const [name, href] of [
 			['Facebook', 'https://www.facebook.com/denversantaclausshop/'],
 			['Instagram', 'https://www.instagram.com/denversantaclausshop/'],
 		]) {
 			const button = canvasElement.querySelector(
-				`.social-links ion-button[href="${href}"]`,
-			) as HTMLIonButtonElement;
+				`.social-links a[href="${href}"]`,
+			) as HTMLAnchorElement;
 			await waitFor(() =>
 				expect(
-					button.shadowRoot?.querySelector('a'),
+					button,
 				).toHaveAccessibleName(name),
 			);
 			expect(button.href).toBe(href);
@@ -67,7 +67,7 @@ export const SignIn: Story = {
 		const password = canvas.getByLabelText(/^Password/, {
 			selector: 'input',
 		});
-		const submit = canvas.getByText('Sign In', { selector: 'ion-button' });
+		const submit = canvas.getByText('Sign In', { selector: '.shop-button' });
 		expect(submit).toBeDisabled();
 		await userEvent.type(email, 'jordan.garcia@example.com');
 		await userEvent.type(password, 'northpole2026');

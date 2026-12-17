@@ -16,7 +16,7 @@ describe('SubmitCardComponent', () => {
 		component = fixture.instance;
 	});
 
-	it('announces review state changes to the workspace', () => {
+	it('distinguishes a shopper returning to edits from a review reset on reconnect', () => {
 		const reviewRequested = vi.fn().mockName('reviewRequested');
 		const changesRequested = vi.fn().mockName('changesRequested');
 		component.reviewRequested.subscribe(reviewRequested);
@@ -27,6 +27,12 @@ describe('SubmitCardComponent', () => {
 		expect(component.expanded()).toBe(true);
 		expect(reviewRequested).toHaveBeenCalledOnce();
 
+		component.collapse();
+		expect(component.expanded()).toBe(false);
+		expect(changesRequested).not.toHaveBeenCalled();
+
+		component.open();
+		expect(reviewRequested).toHaveBeenCalledTimes(2);
 		component.makeChanges();
 		expect(component.expanded()).toBe(false);
 		expect(changesRequested).toHaveBeenCalledOnce();

@@ -1,9 +1,6 @@
+import { FieldDirective, SelectDirective, OptionDirective, ModalController } from '@santashop/core/ui';
 import { ChangeDetectionStrategy, Component, Input, OnInit, inject } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators, type ValidationErrors } from '@angular/forms';
-import {
-	IonButton, IonContent, IonHeader, IonInput, IonItem, IonList, IonNote, IonSelect,
-	IonSelectOption, IonTitle, IonToggle, IonToolbar, ModalController,
-} from '@ionic/angular/standalone';
 import {
 	STAFF_PASSWORD_MIN_LENGTH, effectiveStaffRoles, reviewNeedsAdmin, validStaffDisplayName,
 	type CreateStaffUser, type StaffAccount, type StaffRole, type UpdateStaffUser,
@@ -22,8 +19,8 @@ export const staffRoleLabels: Record<StaffRole, string> = {
 	templateUrl: './user-editor.component.html',
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	imports: [
-		AdminTextPipe, ReactiveFormsModule, IonHeader, IonToolbar, IonTitle, IonButton, IonContent,
-		IonList, IonItem, IonInput, IonSelect, IonSelectOption, IonToggle, IonNote,
+		AdminTextPipe, ReactiveFormsModule,
+		FieldDirective, SelectDirective, OptionDirective,
 	],
 })
 export class UserEditorComponent implements OnInit {
@@ -36,7 +33,10 @@ export class UserEditorComponent implements OnInit {
 
 	public readonly form = this.builder.group({
 		emailAddress: ['', [Validators.required, Validators.email]],
-		displayName: this.builder.control<string>('', (field) => validStaffDisplayName(field.value) ? null : { name: true }),
+		displayName: this.builder.control<string>('', [
+			Validators.required,
+			(field): ValidationErrors | null => validStaffDisplayName(field.value) ? null : { name: true },
+		]),
 		roles: this.builder.control<StaffRole[]>([], [
 			Validators.required,
 			(field): ValidationErrors | null => Array.isArray(field.value) && reviewNeedsAdmin(field.value)

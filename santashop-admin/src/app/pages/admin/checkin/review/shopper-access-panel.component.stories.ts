@@ -43,15 +43,11 @@ export const DisableReasonInteraction: Story = {
 		);
 		const dialog = within(alert);
 		await expect(dialog.getByText('Disable shopper access?')).toBeVisible();
-		await expect(
-			dialog
-				.getAllByRole('radio')
-				.map((reason) => reason.textContent?.trim()),
-		).toEqual([
-			'Duplicate registration',
-			'Suspected automated signup',
-			'Registration information couldn’t be verified',
-		]);
+		const reasons = dialog.getAllByRole('radio');
+		await expect(reasons).toHaveLength(3);
+		await expect(reasons[0]).toHaveAccessibleName('Duplicate registration');
+		await expect(reasons[1]).toHaveAccessibleName('Suspected automated signup');
+		await expect(reasons[2]).toHaveAccessibleName('Registration information couldn’t be verified');
 		await userEvent.click(
 			dialog.getByRole('button', { name: 'Disable access' }),
 		);

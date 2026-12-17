@@ -1,121 +1,188 @@
-<ion-content color="light" class="signup-page">
-	<ion-grid class="signup-shell height-max">
+<main data-color="light" class="shop-content signup-page">
+	<div class="shop-grid signup-shell height-max">
 		@let accountEnabled = createAccountEnabled();
 		@if (accountEnabled === true) {
-			<ion-row class="signup-row ion-align-items-center ion-justify-content-center">
-				<ion-col class="form-column" sizeXs="12" sizeSm="10" sizeMd="9" sizeLg="7">
+			<div class="shop-row signup-row shop-align-items-center shop-justify-content-center">
+				<div class="shop-col form-column" data-xs="12" data-sm="10" data-md="9" data-lg="7">
 					<div class="signup-actions">
-						<ion-button class="remove-shadow customer-back-button" color="white" [routerLink]="['/']">
-							<ion-icon slot="start" name="arrow-back-sharp" aria-hidden="true" />
-							<ion-label>{{ 'COMMON.GO_BACK' | translate }}</ion-label>
-						</ion-button>
+						<a
+							class="shop-button remove-shadow customer-back-button"
+							data-color="white"
+							[routerLink]="['/']">
+							<svg class="shop-icon" data-slot="start" aria-hidden="true" focusable="false">
+								<use href="assets/icons.svg#arrow-back-sharp" />
+							</svg>
+							<span class="shop-label">{{ 'COMMON.GO_BACK' | translate }}</span>
+						</a>
 						<app-language-toggle />
 					</div>
-					<ion-card class="sign-up-card form-card">
-						<ion-card-header>
+					<div class="shop-card sign-up-card form-card">
+						<div class="shop-card-header">
 							<img src="assets/images/gift-classic.svg" class="signup-gift" alt="" aria-hidden="true" />
-							<ion-card-title>{{ 'SIGNUP.TITLE1' | translate }}</ion-card-title>
-							<ion-card-subtitle>{{ 'SIGNUP.TITLE2' | translate }}</ion-card-subtitle>
-						</ion-card-header>
-						<ion-card-content class="ion-text-center">
+							<h2 class="shop-card-title">{{ 'SIGNUP.TITLE1' | translate }}</h2>
+							<div class="shop-card-subtitle">{{ 'SIGNUP.TITLE2' | translate }}</div>
+						</div>
+						<div class="shop-card-content shop-text-center">
 							<form class="account-form" [formGroup]="form" novalidate>
-								<ion-list lines="none" role="presentation">
-									<ion-item-group class="form-section es-pd-bottom-xl" role="list">
-										<ion-item-divider>
-											<ion-label><strong>{{ 'SIGNUP.YOUR_INFO' | translate }}</strong></ion-label>
-										</ion-item-divider>
+								<div class="shop-list" data-lines="none" role="presentation">
+									<div class="shop-item-group form-section es-pd-bottom-xl" role="group">
+										<div class="shop-item-divider">
+											<span class="shop-label">
+												<strong>{{ 'SIGNUP.YOUR_INFO' | translate }}</strong>
+											</span>
+										</div>
 										<app-contact-fields [controls]="form.controls" [signup]="true" />
 										@let referral = form.controls.referredBy;
 										@let showError = referral.invalid && referral.touched;
-										<div class="referral-selector-item" role="listitem">
-											<button id="referralSelector" type="button" class="referral-selector"
-												aria-haspopup="dialog" (click)="showReferralModal()"
+										<div class="referral-selector-item">
+											<button
+												id="referralSelector"
+												type="button"
+												class="referral-selector"
+												aria-haspopup="dialog"
+												(click)="showReferralModal()"
 												[attr.aria-describedby]="showError ? 'referralSelectorError' : null">
 												<span class="referral-selector-label">
 													<span class="referral-selector-question">
 														{{ 'REFERRAL.REFERRED_BY' | translate }}
-														<span class="referral-selector-required">{{ 'REFERRAL.REQUIRED' | translate }}</span>
+														<span class="referral-selector-required">
+															{{ 'REFERRAL.REQUIRED' | translate }}
+														</span>
 													</span>
-													<span class="referral-selector-value" [class.referral-selector-placeholder]="!referral.value">
-														{{ referral.value ? displayReferral(referral.value) : ('REFERRAL.SELECT' | translate) }}
+													<span
+														class="referral-selector-value"
+														[class.referral-selector-placeholder]="!referral.value">
+														{{
+															referral.value
+																? displayReferral(referral.value)
+																: ('REFERRAL.SELECT' | translate)
+														}}
 													</span>
 												</span>
 												<span class="referral-selector-chevron" aria-hidden="true">›</span>
 											</button>
 										</div>
 										@if (showError) {
-											<ion-note id="referralSelectorError" class="referral-selector-error" color="danger">
+											<span
+												id="referralSelectorError"
+												class="shop-note referral-selector-error"
+												data-color="danger">
 												{{ referral | niceFormError | translate }}
-											</ion-note>
+											</span>
 										}
-									</ion-item-group>
-									<ion-item-group class="form-section es-pd-bottom-xl" role="list">
-										<ion-item-divider>
-											<ion-label><strong>{{ 'SIGNUP.ACCOUNT_INFO' | translate }}</strong></ion-label>
-										</ion-item-divider>
+									</div>
+									<div class="shop-item-group form-section es-pd-bottom-xl" role="group">
+										<div class="shop-item-divider">
+											<span class="shop-label">
+												<strong>{{ 'SIGNUP.ACCOUNT_INFO' | translate }}</strong>
+											</span>
+										</div>
 										<app-credential-fields context="signup" [controls]="form.controls" />
-									</ion-item-group>
-									<ion-item-group class="form-section legal-section">
+									</div>
+									<div class="shop-item-group form-section legal-section">
 										@let terms = 'SIGNUP.LEGAL2' | translate;
 										@let privacy = 'SIGNUP.LEGAL4' | translate;
-										@let consent = ('SIGNUP.LEGAL1' | translate) + ' ' + terms + ' ' +
-											('SIGNUP.LEGAL3' | translate) + ' ' + privacy;
-										<div class="ion-padding-top legal-links">
-											<button type="button" class="legal-link" aria-haspopup="dialog"
-												(click)="showLegalDocument('terms')">{{ terms }}</button>
-											<button type="button" class="legal-link" aria-haspopup="dialog"
-												(click)="showLegalDocument('privacy')">{{ privacy }}</button>
+										@let consent =
+											('SIGNUP.LEGAL1' | translate) +
+											' ' +
+											terms +
+											' ' +
+											('SIGNUP.LEGAL3' | translate) +
+											' ' +
+											privacy;
+										<div class="shop-padding-top legal-links">
+											<button
+												type="button"
+												class="legal-link"
+												aria-haspopup="dialog"
+												(click)="showLegalDocument('terms')">
+												{{ terms }}
+											</button>
+											<button
+												type="button"
+												class="legal-link"
+												aria-haspopup="dialog"
+												(click)="showLegalDocument('privacy')">
+												{{ privacy }}
+											</button>
 										</div>
-										@for (choice of [
-											{ key: 'legal', label: consent },
-											{ key: 'newsletter', label: ('COMMON.NEWSLETTER' | translate) }
-										]; track choice.key) {
+										@for (
+											choice of [
+												{ key: 'legal', label: consent },
+												{ key: 'newsletter', label: ('COMMON.NEWSLETTER' | translate) },
+											];
+											track choice.key
+										) {
 											@let legal = choice.key === 'legal';
 											@let required = legal && !form.controls.legal.value;
-											<div [class]="legal ? 'ion-padding' : 'ion-padding-horizontal'">
-												<div class="ion-float-right check-container">
-													<ion-checkbox class="check" [formControlName]="choice.key"
-														[attr.id]="legal ? 'legalCheckbox' : null" [attr.aria-label]="choice.label"
+											<div [class]="legal ? 'shop-padding' : 'shop-padding-horizontal'">
+												<div class="shop-float-right check-container">
+													<input
+														type="checkbox"
+														class="shop-checkbox check"
+														[formControlName]="choice.key"
+														[attr.id]="legal ? 'legalCheckbox' : null"
+														[attr.aria-label]="choice.label"
 														[attr.aria-required]="legal ? 'true' : null"
 														[attr.aria-describedby]="required ? 'consentError' : null" />
 												</div>
-												<ion-text color="medium">{{ choice.label }}</ion-text>
+												<span class="shop-text" data-color="medium">{{ choice.label }}</span>
 												@if (required) {
-													<ion-text color="danger" id="consentError">({{ form.controls.legal | niceFormError | translate }})</ion-text>
+													<span class="shop-text" data-color="danger" id="consentError">
+														({{ form.controls.legal | niceFormError | translate }})
+													</span>
 												}
 											</div>
 										}
-									</ion-item-group>
-								</ion-list>
-								<div class="ion-margin"></div>
+									</div>
+								</div>
+								<div class="shop-margin"></div>
 							</form>
-							<ion-button id="submitButton" size="large" color="xmasred"
-								class="submit-account es-pd-left-lg es-pd-right-lg es-mg-bottom-xl"
-								[disabled]="!form.valid || submitting()" (click)="onCreateAccount()">
+							<button
+								type="button"
+								id="submitButton"
+								data-size="large"
+								data-color="xmasred"
+								class="shop-button submit-account es-pd-left-lg es-pd-right-lg es-mg-bottom-xl"
+								[disabled]="!form.valid || submitting()"
+								(click)="onCreateAccount()">
 								{{ 'SIGNUP.SUBMIT_BUTTON' | translate }}
-							</ion-button>
-							<div class="ion-text-center es-mg-top-lg">
-								<ion-button fill="clear" color="tertiary" [routerLink]="['/']" [queryParams]="{ mode: 'sign-in' }">
+							</button>
+							<div class="shop-text-center es-mg-top-lg">
+								<a
+									class="shop-button"
+									data-fill="clear"
+									data-color="tertiary"
+									[routerLink]="['/']"
+									[queryParams]="{ mode: 'sign-in' }">
 									{{ 'SIGNUP.HAVE_ACCOUNT' | translate }}
-								</ion-button><br />
-								<ion-button fill="clear" color="tertiary" [routerLink]="['/']" [queryParams]="{ mode: 'reset' }">
+								</a>
+								<br />
+								<a
+									class="shop-button"
+									data-fill="clear"
+									data-color="tertiary"
+									[routerLink]="['/']"
+									[queryParams]="{ mode: 'reset' }">
 									{{ 'SIGNIN.FORGOT_PASSWORD' | translate }}
-								</ion-button>
+								</a>
 							</div>
-						</ion-card-content>
-					</ion-card>
-				</ion-col>
-			</ion-row>
+						</div>
+					</div>
+				</div>
+			</div>
 		} @else {
-			<ion-row>
-				<ion-col size="12" class="ion-text-center es-pd-top-xxl">
+			<div class="shop-row">
+				<div data-xs="12" class="shop-col shop-text-center es-pd-top-xxl">
 					@if (accountEnabled === false) {
-						<div class="alert"><p>{{ 'SIGNUP.CREATE_ACCOUNT_DISABLED' | translate }}</p></div>
+						<div class="alert">
+							<p>{{ 'SIGNUP.CREATE_ACCOUNT_DISABLED' | translate }}</p>
+						</div>
 					} @else {
-						<ion-spinner name="crescent" />
+						<span class="shop-spinner" role="status"></span>
 					}
-				</ion-col>
-			</ion-row>
+				</div>
+			</div>
 		}
-	</ion-grid>
-</ion-content>
+	</div>
+</main>

@@ -1,9 +1,9 @@
+import { provideAdminUI } from '@santashop/core/ui';
 import { enableProdMode } from '@angular/core';
 import { provideHttpClient, withInterceptorsFromDi, withXhr } from '@angular/common/http';
 import { bootstrapApplication } from '@angular/platform-browser';
-import { provideRouter, RouteReuseStrategy, TitleStrategy } from '@angular/router';
+import { provideRouter, TitleStrategy } from '@angular/router';
 import { ReCaptchaEnterpriseProvider } from 'firebase/app-check';
-import { IonicRouteStrategy, provideIonicAngular } from '@ionic/angular/standalone';
 import { firebaseApi, initializeShop, type ShopConfig } from '@santashop/core/admin';
 import { AppComponent } from './app/app.component';
 import { AdminTitleStrategy } from './app/shared/preferences/admin-title.strategy';
@@ -18,7 +18,7 @@ export type AdminBootstrapConfig = ShopConfig;
 
 const defaultDependencies = {
 	...firebaseApi, bootstrapApplication, enableProdMode,
-	provideHttpClient, provideIonicAngular, provideRouter, withInterceptorsFromDi, withXhr,
+	provideHttpClient, provideAdminUI, provideRouter, withInterceptorsFromDi, withXhr,
 	reCaptchaEnterpriseProvider: ReCaptchaEnterpriseProvider,
 };
 export type AdminBootstrapDependencies = Readonly<typeof defaultDependencies>;
@@ -61,10 +61,9 @@ export function bootstrapAdminApplication(overrides: Partial<AdminBootstrapOptio
 			...providers,
 			dependencies.provideRouter(options.routes),
 			dependencies.provideHttpClient(dependencies.withXhr(), dependencies.withInterceptorsFromDi()),
-			dependencies.provideIonicAngular({ mode: 'md', animated: true }),
+			dependencies.provideAdminUI(),
 			provideAdminLanguage(),
 			provideRegistrationReview(),
-			{ provide: RouteReuseStrategy, useClass: IonicRouteStrategy },
 		],
 	}).then(() => undefined).catch(options.logger);
 }

@@ -11,31 +11,31 @@ const year = E2E_PROGRAM_YEAR;
 async function createStaff(page: Page): Promise<void> {
 	await page.goto('/admin/users');
 	await page.getByTitle('Add user').click();
-	const modal = page.locator('ion-modal');
+	const modal = page.locator('shop-modal:not(.popover) > dialog[open]');
 	for (const [field, value] of [
 		['emailAddress', 'return-staff@test.com'],
 		['displayName', 'Return Staff'],
 		['password', 'Test1234!'],
 	]) {
 		await modal
-			.locator(`ion-input[formControlName="${field}"] input`)
+			.locator(`input[formControlName="${field}"]`)
 			.fill(value);
 	}
-	await modal.locator('ion-select[formControlName="roles"]').click();
+	await modal.locator('shop-select[formControlName="roles"] button.select-trigger').click();
 	await page
-		.locator('ion-alert')
+		.locator('dialog.choice-dialog[open]')
 		.getByText('Check-In', { exact: true })
 		.click();
 	await page
-		.locator('ion-alert')
+		.locator('dialog.choice-dialog[open]')
 		.getByRole('button', { name: 'OK', exact: true })
 		.click();
 	await modal
 		.getByRole('button', { name: 'Create user', exact: true })
 		.click();
-	await expect(page.locator('ion-alert')).toContainText('User created.');
+	await expect(page.locator('shop-alert > dialog[open]')).toContainText('User created.');
 	await page
-		.locator('ion-alert')
+		.locator('shop-alert > dialog[open]')
 		.getByRole('button', { name: 'OK', exact: true })
 		.click();
 	await expect(page.getByText('Return Staff', { exact: true })).toBeVisible();
@@ -54,8 +54,8 @@ const stats = (
 });
 
 async function chooseYear(page: Page, value: number): Promise<void> {
-	await page.locator('.page-actions ion-select').click();
-	const picker = page.locator('ion-alert');
+	await page.locator('.page-actions shop-select button.select-trigger').click();
+	const picker = page.locator('dialog.choice-dialog[open]');
 	await picker
 		.getByRole('radio', { name: String(value), exact: true })
 		.click();
@@ -92,7 +92,7 @@ test.describe('admin refresh navigation and recovery', () => {
 		await seedScheduleStats(stats(2));
 		await signInAdminViaUi(page, defaultAdminAccount());
 		await page
-			.locator('ion-item[routerLink="../stats/registration"]')
+			.getByRole('button', {name:'Registration Stats', exact:true})
 			.click();
 		await expect(page.locator('.count-container h1').first()).toHaveText(
 			'2',
@@ -104,7 +104,7 @@ test.describe('admin refresh navigation and recovery', () => {
 		await expect(page).toHaveURL(/\/admin\/landing$/);
 		await seedScheduleStats(stats(8));
 		await page
-			.locator('ion-item[routerLink="../stats/registration"]')
+			.getByRole('button', {name:'Registration Stats', exact:true})
 			.click();
 		await expect(page.locator('.count-container h1').first()).toHaveText(
 			'8',
@@ -118,7 +118,7 @@ test.describe('admin refresh navigation and recovery', () => {
 		page,
 	}) => {
 		await signInAdminViaUi(page, defaultAdminAccount());
-		await page.locator('ion-item[routerLink="../users"]').click();
+		await page.getByRole('button', {name:'User Management', exact:true}).click();
 		await expect(
 			page.getByText('No staff accounts yet.', { exact: false }),
 		).toBeVisible();
@@ -132,7 +132,7 @@ test.describe('admin refresh navigation and recovery', () => {
 		} finally {
 			await writer.close();
 		}
-		await page.locator('ion-item[routerLink="../users"]').click();
+		await page.getByRole('button', {name:'User Management', exact:true}).click();
 		await expect(
 			page.getByText('return-staff@test.com', { exact: true }),
 		).toBeVisible();
@@ -163,7 +163,7 @@ test.describe('admin refresh navigation and recovery', () => {
 		await expect(page.locator('.count-container h1').first()).toHaveText(
 			'11',
 		);
-		await expect(page.locator('.page-actions ion-select')).toHaveJSProperty(
+		await expect(page.locator('.page-actions shop-select')).toHaveJSProperty(
 			'value',
 			year - 1,
 		);
@@ -268,7 +268,7 @@ test.describe('admin refresh navigation and recovery', () => {
 		await signInAdminViaUi(page, defaultAdminAccount());
 		await page.locator('#scanRiskReviewNav').click();
 		const rows = page.locator(
-			'ion-list[aria-label="Shoppers with suspicious scans"] ion-item',
+			'.shop-list[aria-label="Shoppers with suspicious scans"] .shop-item',
 		);
 		await expect(rows).toHaveCount(20);
 		await page
@@ -307,6 +307,10 @@ test.describe('admin refresh navigation and recovery', () => {
 			.getByRole('button', { name: 'Refresh scan risks', exact: true })
 			.click();
 		await expect(rows).toHaveCount(21);
+
+		await page.getByRole('link', { name: 'Go back', exact: true }).click();
+		await page.locator('#scanRiskReviewNav').click();
+		await expect(rows).toHaveCount(20);
 	});
 
 	test('RECOVERY-SEARCH retries the same query after a connection failure', async ({
@@ -327,12 +331,12 @@ test.describe('admin refresh navigation and recovery', () => {
 		await signInAdminViaUi(page, defaultAdminAccount());
 		await page.goto('/admin/search/by-email');
 		await page
-			.locator('ion-input[formControlName="emailAddress"] input')
+			.locator('input[formControlName="emailAddress"]')
 			.fill('retry@test.com');
 		await page.route('**/documents:runQuery**', (route) =>
 			route.abort('internetdisconnected'),
 		);
-		await page.getByRole('link', { name: 'Search', exact: true }).click();
+		await page.getByRole('form').getByRole('button', { name: 'Search', exact: true }).click();
 		await expect(page.getByRole('alert')).toBeVisible();
 		await page.unroute('**/documents:runQuery**');
 		await page

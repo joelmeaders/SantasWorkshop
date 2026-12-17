@@ -2,7 +2,6 @@ import { AdminLanguageService } from '../../preferences/admin-language.service';
 import { AdminTextPipe } from '../../preferences/admin-text.pipe';
 import { ChangeDetectionStrategy, Component, computed, input, inject } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
-import { IonButton } from '@ionic/angular/standalone';
 import { downloadReportCsv, reportCellValue, ReportCell, ReportLabel } from '../../helpers/report-export';
 
 type ReportRows = readonly (readonly ReportCell[])[];
@@ -10,12 +9,12 @@ type ReportRows = readonly (readonly ReportCell[])[];
 @Component({
 	selector: 'admin-report-table',
 	changeDetection: ChangeDetectionStrategy.OnPush,
-	imports: [AdminTextPipe, IonButton, NgTemplateOutlet],
+	imports: [AdminTextPipe, NgTemplateOutlet],
 	template: `
 		@let title = caption() | adminText;
-		<ion-button fill="outline" (click)="download()" [disabled]="!rows().length">
+		<button class="shop-button" type="button" data-fill="outline" (click)="download()" [disabled]="!rows().length">
 			{{ 'Download {{v0}} CSV' | adminText: { v0: title } }}
-		</ion-button>
+		</button>
 		<ng-template #reportRow let-cells>
 			<tr>
 				@for (cell of cells; track $index) {
@@ -87,7 +86,7 @@ type ReportRows = readonly (readonly ReportCell[])[];
 		td {
 			padding: 0.65rem 0.75rem;
 			text-align: start;
-			border-bottom: 1px solid var(--ion-color-step-200, #ccc);
+			border-bottom: 1px solid var(--admin-border);
 			vertical-align: top;
 		}
 		.label-description {
@@ -96,12 +95,12 @@ type ReportRows = readonly (readonly ReportCell[])[];
 			font-size: 0.8125rem;
 			font-weight: 400;
 			line-height: 1.4;
-			color: var(--ion-text-color, #222);
+			color: var(--shop-text-color, #222);
 			max-width: 32rem;
 		}
 		thead,
 		tfoot {
-			background: var(--ion-color-light, #f4f5f8);
+			background: var(--shop-color-light, #f4f5f8);
 		}
 	`,
 })

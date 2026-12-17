@@ -7,7 +7,7 @@ p {
 	gap: 8px;
 	margin-block: 16px;
 }
-button {
+.search-methods button {
 	min-height: 48px;
 	flex: 1 1 100px;
 	padding: 12px;
@@ -15,12 +15,12 @@ button {
 	border-radius: 8px;
 	background: var(--admin-surface);
 	box-shadow: var(--admin-raised-small);
-	color: var(--ion-text-color);
+	color: var(--shop-text-color);
 	font: inherit;
 	font-size: 0.875rem;
 	cursor: pointer;
 }
-button[aria-pressed='true'] {
+.search-methods button[aria-pressed='true'] {
 	color: var(--admin-accent);
 	background: var(--admin-surface);
 	border-color: var(--admin-accent);

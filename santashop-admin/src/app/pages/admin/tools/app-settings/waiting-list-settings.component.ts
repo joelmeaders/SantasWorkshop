@@ -2,12 +2,6 @@ import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { ReactiveFormsModule } from '@angular/forms';
 import { SettingsEditor } from './settings-editor';
 import {
-	IonButton,
-	IonItem,
-	IonToggle,
-	IonSpinner,
-} from '@ionic/angular/standalone';
-import {
 	defaultWaitingListSettings,
 	type WaitingListSettingsResponse,
 } from '@santashop/models';
@@ -18,15 +12,11 @@ import { AdminTextPipe } from '../../../../shared/preferences/admin-text.pipe';
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	imports: [
 		ReactiveFormsModule,
-		IonButton,
-		IonItem,
-		IonToggle,
-		IonSpinner,
 		AdminTextPipe,
 	],
 	template: `<section
 		aria-labelledby="waiting-settings-heading"
-		class="ion-padding"
+		class="shop-padding"
 	>
 		<h2 id="waiting-settings-heading">
 			{{ 'Waiting list controls' | adminText }}
@@ -35,7 +25,7 @@ import { AdminTextPipe } from '../../../../shared/preferences/admin-text.pipe';
 			{{ 'Joining and email delivery have separate controls.' | adminText }}
 		</p>
 		@if (busy()) {
-			<ion-spinner [attr.aria-label]="'Loading' | adminText" />
+			<span class="shop-spinner" [attr.aria-label]="'Loading' | adminText" role="status"></span>
 		}
 		@if (error()) {
 			<p role="alert">{{ error() | adminText }}</p>
@@ -45,25 +35,27 @@ import { AdminTextPipe } from '../../../../shared/preferences/admin-text.pipe';
 		}
 		@if (loaded()) {
 			<form [formGroup]="form" (ngSubmit)="publish()">
-				<ion-item
-					><ion-toggle formControlName="joiningEnabled">{{
-						'Allow customers to join the waiting list' | adminText
-					}}</ion-toggle></ion-item
-				>
-				<ion-item
-					><ion-toggle formControlName="emailSendingEnabled">{{
-						'Allow waiting-list capacity emails' | adminText
-					}}</ion-toggle></ion-item
-				>
+				<div class="shop-item">
+					<label class="shop-choice">
+						<input type="checkbox" role="switch" class="shop-toggle" formControlName="joiningEnabled" />
+						{{ 'Allow customers to join the waiting list' | adminText }}
+					</label>
+				</div>
+				<div class="shop-item">
+					<label class="shop-choice">
+						<input type="checkbox" role="switch" class="shop-toggle" formControlName="emailSendingEnabled" />
+						{{ 'Allow waiting-list capacity emails' | adminText }}
+					</label>
+				</div>
 				<p>{{ 'Existing members can always leave the list.' | adminText }}</p>
-				<ion-button type="submit" [disabled]="busy() || !form.dirty">{{
+				<button class="shop-button" type="submit" [disabled]="busy() || !form.dirty">{{
 					'Publish waiting list settings' | adminText
-				}}</ion-button>
+				}}</button>
 			</form>
 		}
-		<ion-button fill="outline" [disabled]="busy()" (click)="reload()">{{
+		<button class="shop-button" type="button" data-fill="outline" [disabled]="busy()" (click)="reload()">{{
 			'Reload waiting list settings' | adminText
-		}}</ion-button>
+		}}</button>
 	</section>`,
 })
 export class WaitingListSettingsComponent extends SettingsEditor {

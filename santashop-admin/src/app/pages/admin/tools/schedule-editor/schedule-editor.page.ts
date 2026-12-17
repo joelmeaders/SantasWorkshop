@@ -1,3 +1,4 @@
+import { AlertController, FieldDirective, SelectDirective, OptionDirective } from '@santashop/core/ui';
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -6,14 +7,6 @@ import { AuthService, PROGRAM_YEAR, shopSchedule } from '@santashop/core/admin/f
 import {
 	appointmentDays, DateTimeSlot, EVENT_TIME_ZONE, createZonedDate, getZonedDateKey, getZonedDateParts, isClockHour,
 } from '@santashop/models';
-import {
-	AlertController, IonBadge, IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle,
-	IonCheckbox, IonContent, IonIcon, IonInput, IonItem, IonNote, IonSelect, IonSelectOption, IonToggle,
-} from '@ionic/angular/standalone';
-import { addIcons } from 'ionicons';
-import {
-	addCircleOutline, calendarOutline, createOutline, saveOutline, removeCircleOutline, trashOutline,
-} from 'ionicons/icons';
 import { HeaderComponent } from '../../../../shared/components/header/header.component';
 import { AdminDatePipe } from '../../../../shared/preferences/admin-date.pipe';
 import { AdminTimeSlotPipe } from '../../../../shared/preferences/admin-time-slot.pipe';
@@ -40,14 +33,6 @@ interface Confirmation {
 	phrase: string;
 }
 
-function inputValue(event: Event): CapacityInputValue {
-	return (event as CustomEvent<{ value?: CapacityInputValue }>).detail.value;
-}
-
-function isChecked(event: Event): boolean {
-	return (event as CustomEvent<{ checked: boolean }>).detail.checked;
-}
-
 @Component({
 	selector: 'admin-schedule-editor',
 	templateUrl: './schedule-editor.page.html',
@@ -56,8 +41,7 @@ function isChecked(event: Event): boolean {
 	providers: [ScheduleEditorService],
 	imports: [
 		AdminDatePipe, AdminTextPipe, HeaderComponent, FormsModule, ReactiveFormsModule, AdminTimeSlotPipe, NgTemplateOutlet,
-		IonBadge, IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonCheckbox, IonContent,
-		IonIcon, IonInput, IonItem, IonNote, IonSelect, IonSelectOption, IonToggle,
+		FieldDirective, SelectDirective, OptionDirective,
 	],
 })
 export class ScheduleEditorPage {
@@ -108,10 +92,6 @@ export class ScheduleEditorPage {
 		{ date: 'endDate', dateId: 'generateEndDate', dateLabel: 'End date',
 			hour: 'endHour', hourId: 'generateEndHour', hourLabel: 'End hour' },
 	];
-
-	constructor() {
-		addIcons({ calendarOutline, addCircleOutline, createOutline, saveOutline, removeCircleOutline, trashOutline });
-	}
 
 	public get selectedCount(): number {
 		return this.selectedSlotIds.size;
@@ -220,10 +200,10 @@ export class ScheduleEditorPage {
 		return !!slotId && this.selectedSlotIds.has(slotId);
 	}
 
-	public toggleSelection(slotId: string | undefined, event: Event): void {
+	public toggleSelection(slotId: string | undefined, checked: boolean): void {
 		if (!slotId) return;
 		const next = new Set(this.selectedSlotIds);
-		if (isChecked(event)) next.add(slotId);
+		if (checked) next.add(slotId);
 		else next.delete(slotId);
 		this.selectedSlotIds = next;
 	}
@@ -237,15 +217,13 @@ export class ScheduleEditorPage {
 		else this.selectedSlotIds = new Set(this.slots().flatMap((slot) => slot.id ? [slot.id] : []));
 	}
 
-	public setSlotDateDraft(slotId: string | undefined, event: Event): void {
+	public setSlotDateDraft(slotId: string | undefined, value: string): void {
 		if (!slotId) return;
-		const value = inputValue(event);
-		this.drafts.set(slotId, { ...this.drafts.get(slotId), date: value ? String(value) : undefined });
+		this.drafts.set(slotId, { ...this.drafts.get(slotId), date: value || undefined });
 	}
 
-	public setSlotHourDraft(slotId: string | undefined, event: Event): void {
+	public setSlotHourDraft(slotId: string | undefined, value: CapacityInputValue): void {
 		if (!slotId) return;
-		const value = inputValue(event);
 		const hour = value === '' || value == null ? Number.NaN : Number(value);
 		this.drafts.set(slotId, { ...this.drafts.get(slotId), hour: isClockHour(hour) ? hour : undefined });
 	}
@@ -266,8 +244,7 @@ export class ScheduleEditorPage {
 		}
 	}
 
-	public async updateCapacity(slot: ScheduleEditorRow, event: Event): Promise<void> {
-		const value = inputValue(event);
+	public async updateCapacity(slot: ScheduleEditorRow, value: CapacityInputValue): Promise<void> {
 		if (value === '' || value == null) return this.showError('Invalid capacity', 'Capacity is required.');
 		let maxSlots: number;
 		try {
@@ -283,8 +260,7 @@ export class ScheduleEditorPage {
 		);
 	}
 
-	public async updateEnabled(slot: ScheduleEditorRow, event: Event): Promise<void> {
-		const enabled = isChecked(event);
+	public async updateEnabled(slot: ScheduleEditorRow, enabled: boolean): Promise<void> {
 		const slots = this.editableSlots(slot);
 		await this.saveChanges(slots, { enabled }, () =>
 			this.language.text('{{v0}} {{v1}} schedule{{v2}}.', {

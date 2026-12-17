@@ -1,29 +1,27 @@
-import { ChangeDetectionStrategy, Component, inject, input, output } from '@angular/core';
+import { AlertController, ModalController } from '@santashop/core/ui';
 import {
-	AlertController, ModalController, IonItemDivider, IonLabel, IonBadge, IonButton, IonIcon,
-	IonItem, IonNote, IonItemSliding, IonItemOptions, IonItemOption,
-} from '@ionic/angular/standalone';
+	ChangeDetectionStrategy, Component, CUSTOM_ELEMENTS_SCHEMA, type ElementRef, inject, input, output, viewChild,
+} from '@angular/core';
 import { dateToCalendarString } from '@santashop/core/admin/firestore';
 import type { Child } from '@santashop/models';
-import { addIcons } from 'ionicons';
-import { addCircle, createOutline, menuOutline, trashOutline } from 'ionicons/icons';
 import { AdminCalendarDatePipe } from '../../preferences/admin-calendar-date.pipe';
 import { confirmAdminAction } from '../../preferences/admin-overlays';
 import { AdminTextPipe } from '../../preferences/admin-text.pipe';
 import { AddEditChildModalComponent } from '../add-edit-child-modal/add-edit-child-modal.component';
 
 @Component({
+	schemas: [CUSTOM_ELEMENTS_SCHEMA],
 	selector: 'admin-manage-children',
 	templateUrl: './manage-children.component.html',
 	styleUrls: ['./manage-children.component.scss'],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	imports: [
-		AdminTextPipe, AdminCalendarDatePipe, IonItemDivider, IonLabel, IonBadge, IonButton,
-		IonIcon, IonItem, IonNote, IonItemSliding, IonItemOptions, IonItemOption,
+		AdminTextPipe, AdminCalendarDatePipe,
 	],
 })
 export class ManageChildrenComponent {
 	public readonly calendarDate = dateToCalendarString;
+	private readonly addButton = viewChild<ElementRef<HTMLButtonElement>>('addButton');
 	private readonly modalController = inject(ModalController);
 	private readonly alertController = inject(AlertController);
 
@@ -34,10 +32,6 @@ export class ManageChildrenComponent {
 	public readonly adddedChild = output<Child>();
 	public readonly editedChild = output<Child>();
 	public readonly removedChild = output<number>();
-
-	constructor() {
-		addIcons({ addCircle, createOutline, menuOutline, trashOutline });
-	}
 
 	public async addEditChild(child?: Child): Promise<void> {
 		if (this.disabled()) return;
@@ -65,6 +59,8 @@ export class ManageChildrenComponent {
 			header: 'Are you sure?',
 			subHeader: `${child.firstName} ${child.lastName}`,
 		}), 'OK');
-		if (confirmed && !this.disabled() && this.children().includes(child)) this.removedChild.emit(childId);
+		if (!confirmed || this.disabled() || !this.children().includes(child)) return;
+		this.removedChild.emit(childId);
+		this.addButton()?.nativeElement.focus();
 	}
 }

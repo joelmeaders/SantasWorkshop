@@ -1,72 +1,75 @@
-<ion-header>
-	<ion-toolbar>
-		<ion-title> {{ 'Choose Referring Agency' | adminText }} </ion-title>
-		<ion-button
-			slot="end"
-			fill="outline"
-			color="danger"
-			(click)="dismiss()"
-		>
+<header class="shop-header">
+	<div class="shop-toolbar">
+		<span class="shop-title">{{ 'Choose Referring Agency' | adminText }}</span>
+		<button
+			class="shop-button"
+			type="button"
+			data-slot="end"
+			data-fill="outline"
+			data-color="danger"
+			(click)="dismiss()">
 			{{ 'Cancel' | adminText }}
-		</ion-button>
-	</ion-toolbar>
-</ion-header>
+		</button>
+	</div>
+</header>
 
-<ion-content>
+<div class="shop-content">
 	@if (referralChoice() === undefined) {
-		<ion-list>
-			<ion-searchbar
-				(ionInput)="filter($event)"
-				animated="true"
-				placeholder="{{ 'Enter agency name' | adminText }}"
-			/>
-			<ion-item-group>
-				<ion-item-divider color="light" disabled>
-					<ion-label> {{ 'Common' | adminText }} </ion-label>
-				</ion-item-divider>
+		<div class="shop-list">
+			<div class="shop-searchbar">
+				<svg class="shop-icon" aria-hidden="true"><use href="assets/icons.svg#search-outline" /></svg>
+				<input
+					#search
+					type="search"
+					(input)="filter(search.value)"
+					placeholder="{{ 'Enter agency name' | adminText }}"
+					aria-label="{{ 'Enter agency name' | adminText }}" />
+			</div>
+			<div class="shop-item-group">
+				<div class="shop-item-divider" data-color="light">
+					<span class="shop-label">{{ 'Common' | adminText }}</span>
+				</div>
 				@for (ref of referrals(); track $index; let i = $index) {
 					@if (ref === '----------') {
-						<ion-item-divider disabled color="light">
-							<ion-label>
+						<div class="shop-item-divider" data-color="light">
+							<span class="shop-label">
 								{{ (i < 10 ? 'Alphabetical' : '') | adminText }}
-							</ion-label>
-						</ion-item-divider>
+							</span>
+						</div>
 					} @else {
-						<ion-item
-							button
-							detail
-							lines="full"
-							(click)="setValue(ref)"
-						>
-							<ion-label class="ref-choices">{{
-								ref | adminText
-							}}</ion-label>
-						</ion-item>
+						<button
+							class="shop-item"
+							type="button"
+							data-detail="true"
+							data-lines="full"
+							(click)="setValue(ref)">
+							<span class="shop-label ref-choices">{{ ref | adminText }}</span>
+						</button>
 					}
 				}
-			</ion-item-group>
-		</ion-list>
+			</div>
+		</div>
 	}
 
 	@if (referralChoice() === 'Other') {
-		<ion-item lines="none">
-			<ion-input
-				[value]="otherName()"
-				(ionInput)="otherName.set($event.detail.value ?? '')"
-				class="other-input"
-				label="{{ 'Type name of referral:' | adminText }}"
-				labelPlacement="stacked"
-				maxlength="20"
-				minlength="3"
-			/>
-		</ion-item>
-		<ion-button
-			expand="block"
-			size="default"
+		<div class="shop-item" data-lines="none">
+			<shop-field class="other-input" coreLabel="{{ 'Type name of referral:' | adminText }}" layout="stacked">
+				<input
+					#otherAgency
+					[value]="otherName()"
+					(input)="otherName.set(otherAgency.value)"
+					maxlength="20"
+					minlength="3" />
+			</shop-field>
+		</div>
+		<button
+			class="shop-button"
+			type="button"
+			data-expand="block"
+			data-size="default"
 			[disabled]="!validOtherName()"
-			(click)="saveOther()"
-		>
+			(click)="saveOther()">
 			{{ 'Save' | adminText }}
-		</ion-button>
+		</button>
 	}
-</ion-content>
+</div>

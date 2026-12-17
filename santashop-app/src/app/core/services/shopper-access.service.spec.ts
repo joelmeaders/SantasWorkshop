@@ -1,6 +1,6 @@
+import { ModalController } from '@santashop/core/ui';
 import * as fc from 'fast-check';
 import { TestBed } from '@angular/core/testing';
-import { ModalController } from '@ionic/angular/standalone';
 import { AuthService, FunctionsWrapper } from '@santashop/core/customer';
 import { BehaviorSubject } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';

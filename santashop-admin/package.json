@@ -1,6 +1,6 @@
 {
 	"name": "@santashop/admin",
-	"version": "2026.12.6",
+	"version": "2026.12.7",
 	"description": "",
 	"scripts": {
 		"lint": "ng lint santashop-admin --fix --cache",
@@ -37,7 +37,6 @@
 		"@codemirror/lang-html": "catalog:",
 		"@codemirror/state": "catalog:",
 		"@codemirror/view": "catalog:",
-		"@ionic/angular": "catalog:",
 		"@ngx-translate/core": "catalog:",
 		"chart.js": "catalog:",
 		"chartjs-plugin-datalabels": "catalog:",

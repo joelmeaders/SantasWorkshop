@@ -1,78 +1,73 @@
 html,
 body {
-	background: var(--ion-background-color);
-	color: var(--ion-text-color);
+	background: var(--shop-background-color);
+	color: var(--shop-text-color);
 }
 * {
 	box-sizing: border-box;
 }
 body {
-	font-family: var(--ion-font-family);
+	font-family: var(--shop-font-family);
 }
 :focus-visible {
 	outline: 3px solid var(--admin-accent);
 	outline-offset: 3px;
 }
-ion-content {
+.shop-content {
 	--padding-bottom: max(20px, env(safe-area-inset-bottom));
-}
-ion-content::part(scroll) {
 	scrollbar-gutter: stable;
 }
-ion-toolbar {
-	--border-color: var(--admin-border);
+.shop-toolbar {
+	color: var(--shop-text-color);
 }
-ion-title {
+.shop-title {
 	font-size: 1.125rem;
 	font-weight: 650;
 }
-ion-list {
-	background: transparent;
+.shop-list {
+	background: var(--admin-surface);
 	padding-block: 8px;
 }
-ion-list-header {
+.shop-list-header {
 	padding-block: 0.75rem 0.5rem;
 	font-size: 0.8125rem;
 	font-weight: 700;
 	color: var(--admin-muted);
 	letter-spacing: 0.02em;
 }
-ion-item {
+.shop-item {
 	--min-height: 56px;
 	--border-color: var(--admin-border);
 	--inner-padding-end: 16px;
-	--highlight-color-focused: var(--admin-accent);
 }
-ion-item::part(native) {
-	min-width: 0;
-}
-ion-label {
+
+.shop-label {
 	white-space: normal;
 }
-ion-note {
+.shop-note {
 	color: var(--admin-muted);
 	font-size: 0.875rem;
 }
-ion-card {
+.shop-card {
 	margin: 0 0 1rem;
 	border: 1px solid var(--admin-edge);
 	border-radius: 12px;
 	box-shadow: var(--admin-raised);
-	color: var(--ion-text-color);
+	color: var(--shop-text-color);
 }
-ion-card-title {
+.shop-card-title {
 	font-size: 1.125rem;
 	line-height: 1.3;
 }
-ion-card-header {
-	color: var(--ion-text-color);
+.shop-card-header {
+	color: var(--shop-text-color);
 }
-ion-card-subtitle {
+.shop-card-subtitle {
 	color: var(--admin-muted);
 	line-height: 1.5;
 	text-transform: none;
 }
-ion-button {
+.shop-button {
 	min-height: 44px;
 	--border-radius: 10px;
 	--box-shadow: var(--admin-raised-small);
@@ -81,61 +76,33 @@ ion-button {
 	text-transform: none;
 	height: auto;
 	white-space: normal;
-}
-ion-button::part(native) {
-	min-height: 44px;
 	padding-block: 10px;
 }
-ion-button.button-clear {
+.shop-button[data-fill='clear'] {
 	--box-shadow: none;
 }
-ion-button.button-outline {
+.shop-button[data-fill='outline'] {
 	--background: var(--admin-surface);
 	--border-width: 1px;
 }
-ion-button:not(.button-disabled):active {
+.shop-button:not(:disabled):active {
 	--box-shadow: var(--admin-inset);
 }
-ion-button.button-disabled {
+.shop-button:disabled {
 	--box-shadow: none;
 }
-ion-chip {
+.shop-chip {
 	min-height: 44px;
 	height: auto;
 }
-ion-input,
-ion-textarea,
-ion-select {
+shop-field,
+shop-select {
 	font-size: 1rem;
 	--placeholder-color: var(--admin-muted);
-	--placeholder-opacity: 1;
 }
-ion-input,
-ion-textarea {
-	--highlight-color-focused: var(--admin-accent);
-}
-ion-modal {
-	--background: var(--admin-surface);
-	--border-radius: 12px;
-}
-ion-alert,
-ion-loading,
-ion-popover,
-ion-action-sheet {
-	--background: var(--admin-surface);
-	--color: var(--ion-text-color);
-}
-ion-alert .alert-button {
-	min-height: 44px;
-}
-ion-alert .alert-message,
-ion-alert .alert-input {
-	color: var(--ion-text-color);
-}
-ion-alert .alert-wrapper {
-	border: 1px solid var(--admin-border);
-	border-radius: 16px;
-}
+shop-alert .alert-button { min-height: 44px; }
+shop-alert .alert-wrapper { border: 1px solid var(--admin-border); border-radius: 16px; }
+
 h1 {
 	font-size: clamp(1.4rem, 4vw, 1.8rem);
 	line-height: 1.2;
@@ -163,11 +130,11 @@ p {
 	padding-block: 12px;
 	justify-content: flex-end;
 }
-.search-buttons ion-button {
+.search-buttons .shop-button {
 	flex: 1 1 130px;
 }
 [role='alert'] {
-	color: var(--ion-color-danger);
+	color: var(--shop-color-danger);
 }
 pre,
 code {
@@ -177,38 +144,20 @@ code {
 	.limited-container {
 		padding: 16px;
 	}
-	ion-item {
+	.shop-item {
 		--padding-start: 12px;
 		--inner-padding-end: 12px;
 	}
-	ion-grid {
-		--ion-grid-padding: 0;
+	.shop-grid {
+		--shop-grid-padding: 0;
 	}
-	ion-modal {
+	dialog.shop-modal, shop-modal > dialog {
 		--border-radius: 0;
 	}
 }
-@media (prefers-reduced-motion: reduce) {
-	*,
-	*::before,
-	*::after {
-		scroll-behavior: auto !important;
-		animation-duration: 0.01ms !important;
-		transition-duration: 0.01ms !important;
-	}
-}
-
-ion-header,
-ion-toolbar,
-ion-header.header-md {
-	box-shadow: none;
-}
-ion-header::after {
-	background-image: none;
-}
 
 html[data-admin-theme] core-app-update-prompt .app-update-prompt {
-	color: var(--ion-text-color);
+	color: var(--shop-text-color);
 	background: var(--admin-surface);
 	border-color: var(--admin-accent);
 	box-shadow: var(--admin-raised);
@@ -225,8 +174,8 @@ html[data-admin-theme]
 	core-app-update-prompt
 	.app-update-actions
 	button.primary {
-	color: var(--ion-color-primary-contrast);
-	background: var(--ion-color-primary);
+	color: var(--shop-color-primary-contrast);
+	background: var(--shop-color-primary);
 }
 html[data-admin-theme]
 	core-app-update-prompt
@@ -240,115 +189,40 @@ html[data-admin-theme]
 	}
 }
 
-ion-header::after {
-	display: none;
-}
-
-ion-checkbox::part(label),
-ion-toggle::part(label) {
-	white-space: normal;
-	overflow-wrap: anywhere;
-}
-
-/* Form rows blend into their section, without Ionic's list separators. */
-form ion-item,
-.form-list ion-item,
-ion-item:has(
-	ion-input,
-	ion-textarea,
-	ion-select,
-	ion-checkbox,
-	ion-toggle,
-	ion-radio,
-	ion-range,
-	ion-datetime
-) {
-	--background: transparent;
-	--inner-border-width: 0;
-	--border-width: 0;
-	--highlight-height: 0;
-}
-form ion-item-divider,
-.form-list ion-item-divider {
-	border-bottom: 0;
+form .shop-item,
+.form-list .shop-item,
+.shop-item:has(> shop-field, > shop-select, > .shop-choice) {
 	--background: transparent;
 }
+.shop-choice :is(.shop-checkbox, .shop-toggle) {
+	order: 1;
+	margin-inline-start: auto;
+}
 
-ion-item:has(> ion-input),
-ion-item:has(> ion-textarea),
-ion-item:has(> ion-select) {
-	--background: transparent;
+.shop-item:has(> shop-field, > shop-select) {
 	--padding-start: 8px;
 	--inner-padding-end: 8px;
 	margin-block: 8px;
 }
 
-ion-input,
-ion-textarea,
-ion-select {
-	--background: transparent;
+form .shop-item-divider,
+.form-list .shop-item-divider {
+	border-bottom: 0;
+	background: transparent;
+}
+
+shop-field,
+shop-select {
 	--padding-start: 16px;
 	--padding-end: 16px;
-	border: 1px solid var(--admin-border);
-	border-radius: 8px;
-	box-shadow: var(--admin-inset);
-}
-/* The outer field border and focus outline replace Ionic's internal rules. */
-ion-input,
-ion-textarea {
-	--border-width: 0 !important;
-	--highlight-height: 0 !important;
-}
-/* Ionic reserves a padded helper row even when it has no visible content. */
-ion-input .input-bottom:not(:has(> :not(:empty))),
-ion-textarea .textarea-bottom:not(:has(> :not(:empty))) {
-	display: none;
-}
-ion-input .input-bottom:has(> :not(:empty)),
-ion-textarea .textarea-bottom:has(> :not(:empty)) {
-	padding-bottom: 8px;
-}
-/* Ionic removes field padding inside an item. Restore room for inset edges. */
-ion-item ion-input,
-ion-item ion-textarea {
-	--padding-start: 16px !important;
-	--padding-end: 16px !important;
-}
-ion-select {
-	--background: transparent;
-	background: transparent;
-	padding-inline: 16px;
-}
-ion-input.has-focus,
-ion-textarea.has-focus,
-ion-select:focus-within {
-	outline: 2px solid var(--admin-accent);
-	outline-offset: 2px;
-}
-ion-input.ion-invalid.ion-touched,
-ion-textarea.ion-invalid.ion-touched {
-	border-color: var(--ion-color-danger);
-}
-ion-searchbar {
-	--background: var(--admin-surface);
-	--border-radius: 16px;
-	--box-shadow: var(--admin-inset);
-	--color: var(--ion-text-color);
 	--placeholder-color: var(--admin-muted);
+	min-height: 58px;
+	--field-border: var(--admin-border);
+	--field-radius: 8px;
+	--background: transparent;
 }
-ion-segment {
-	padding: 6px;
-	border-radius: 10px;
-	background: var(--admin-surface);
-	box-shadow: var(--admin-inset);
-}
-ion-segment-button {
-	--indicator-color: var(--admin-surface);
-	--indicator-box-shadow: var(--admin-raised-small);
-	--border-radius: 12px;
-	--color: var(--admin-muted);
-	--color-checked: var(--admin-accent);
-}
+
+shop-select { padding-inline: 32px; }
 
 .page-actions {
 	display: flex;
@@ -362,10 +236,9 @@ ion-segment-button {
 
 /* Depth is decorative. Boundaries and focus remain visible without shadows. */
 @media (forced-colors: active) {
-	ion-card,
-	ion-input,
-	ion-textarea,
-	ion-select {
+	.shop-card,
+	shop-field,
+	shop-select {
 		border: 1px solid CanvasText;
 	}
 }
@@ -386,15 +259,15 @@ ion-segment-button {
 .review-instructions p {
 	margin: 8px 0 0;
 }
-.form-list ion-item-divider {
+.form-list .shop-item-divider {
 	margin-top: 12px;
 	font-size: 0.875rem;
 	font-weight: 650;
 }
-.form-list ion-item-divider:first-child {
+.form-list .shop-item-divider:first-child {
 	margin-top: 0;
 }
-.form-list ion-item h1 {
+.form-list .shop-item h1 {
 	font-size: 1.375rem;
 	margin-block: 8px;
 }
@@ -406,8 +279,11 @@ ion-segment-button {
 	margin: 12px auto 20px;
 	--border-radius: 10px;
 }
-.form-list .confirm-button h1 {
+.form-list .confirm-button .shop-label {
+	margin-block: 18px;
 	font-size: 1.125rem;
+	font-weight: 600;
+	line-height: 1.2;
 }
 
 .report-workspace {
@@ -420,13 +296,13 @@ ion-segment-button {
 	flex-wrap: wrap;
 	margin-bottom: 16px;
 }
-.report-workspace > .page-actions ion-item {
+.report-workspace > .page-actions .shop-item {
 	width: 180px;
 }
-.report-workspace ion-grid {
+.report-workspace .shop-grid {
 	padding: 0;
 }
-.report-workspace ion-col {
+.report-workspace .shop-col {
 	min-width: 0;
 }
 .report-workspace h3 {

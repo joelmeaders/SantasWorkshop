@@ -1,9 +1,9 @@
+import { AlertController, ModalController } from '@santashop/core/ui';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { deferred } from '../../../../../../../test-helpers/vitest';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router } from '@angular/router';
 import { BehaviorSubject, firstValueFrom, of, Subject, throwError } from 'rxjs';
-import { AlertController, ModalController } from '@ionic/angular/standalone';
 import { AppStateService, AuthService } from '@santashop/core/admin/firestore';
 import type { Registration } from '@santashop/models';
 import { provideCallables } from '../../../../../test-helpers';
@@ -118,7 +118,7 @@ describe('ReviewPage', () => {
 		const response = deferred<number>();
 		checkIn.mockReturnValueOnce(response.promise);
 		const pending = page.checkIn();
-		page.ionViewWillLeave();
+		page.ngOnDestroy();
 		const next = { ...registration, uid: 'new', qrcode: 'NEWCODE1' };
 		context.setRegistration(next, 'manual');
 		if (result === 'success') response.resolve(3);
@@ -174,7 +174,7 @@ describe('ReviewPage', () => {
 			{ ...child, id: 2, firstName: 'Nora' },
 		]);
 		expect(page.wasEdited).toBe(true);
-		page.ionViewWillLeave();
+		page.ngOnDestroy();
 		await page.addChild(child);
 		await page.editChild(child);
 		await page.removeChild(1);
@@ -183,17 +183,17 @@ describe('ReviewPage', () => {
 		expect(checkIn).not.toHaveBeenCalled();
 		const next = { ...registration, uid: 'other', qrcode: 'NEXTCODE' };
 		lookup.mockReturnValue(of(next));
-		await page.ionViewDidEnter();
+		await page.ngOnInit();
 		expect(lookup).toHaveBeenCalledWith(next.qrcode);
 		expect(page.registration()).toEqual(next);
 		expect(page.wasEdited).toBe(false);
 	});
 
 	it('offers search recovery after a missing registration', async () => {
-		page.ionViewWillLeave();
+		page.ngOnDestroy();
 		lookup.mockReturnValue(throwError(() => new Error('Missing')));
 		decision.mockResolvedValue({ role: 'search' });
-		await page.ionViewDidEnter();
+		await page.ngOnInit();
 		await vi.waitFor(() =>
 			expect(navigate).toHaveBeenCalledWith(['admin/search']),
 		);
@@ -267,14 +267,14 @@ describe('ReviewPage', () => {
 		const late = new Subject<Registration>();
 		lookup.mockReturnValueOnce(late).mockReturnValueOnce(throwError(() => new Error('Unavailable')))
 			.mockReturnValueOnce(of(registration));
-		page.ionViewDidEnter();
-		page.ionViewWillLeave();
+		page.ngOnInit();
+		page.ngOnDestroy();
 		late.next(registration);
 		expect(page.registration()).toBeUndefined();
-		page.ionViewDidEnter();
+		page.ngOnInit();
 		await vi.waitFor(() => expect(decision).toHaveBeenCalled());
-		page.ionViewWillLeave();
-		page.ionViewDidEnter();
+		page.ngOnDestroy();
+		page.ngOnInit();
 		expect(page.registration()).toEqual(registration);
 	});
 

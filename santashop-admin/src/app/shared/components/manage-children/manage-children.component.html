@@ -1,40 +1,72 @@
-<ion-item-divider>
-	<ion-label>{{ 'Children' | adminText }} <ion-badge>{{ children().length }}</ion-badge></ion-label>
-	<ion-button [disabled]="disabled()" slot="end" fill="clear" shape="round" (click)="addEditChild()">
-		<ion-icon name="add-circle" slot="end" aria-hidden="true" />
+<div class="shop-item-divider">
+	<span class="shop-label">
+		{{ 'Children' | adminText }}
+		<span class="shop-badge">{{ children().length }}</span>
+	</span>
+	<button
+		#addButton
+		class="shop-button"
+		type="button"
+		[disabled]="disabled()"
+		data-slot="end"
+		data-fill="clear"
+		data-shape="round"
+		(click)="addEditChild()">
 		{{ 'Add Child' | adminText }}
-	</ion-button>
-</ion-item-divider>
+		<svg class="shop-icon" data-slot="end" aria-hidden="true" focusable="false">
+			<use href="assets/icons.svg#add-circle" />
+		</svg>
+	</button>
+</div>
 
-@for (child of children(); track child) {
-	<ion-item-sliding #slider [disabled]="disabled()">
-		<ion-item button [disabled]="disabled()" (click)="slider.open('end')" detail detailIcon="menu-outline">
-			<ion-label>
-				<h2>{{ child.firstName }} {{ child.lastName }}</h2>
-				<p>
-					<ion-badge color="dark">{{ 'Age: {{v0}}' | adminText: {v0: child.ageGroup} }}</ion-badge>
+@for (child of children(); track child.id) {
+	<shop-actions>
+		<button class="shop-item" type="button" [disabled]="disabled()" slot="summary">
+			<span class="shop-label">
+				<span class="shop-name">{{ child.firstName }} {{ child.lastName }}</span>
+				<span class="shop-description">
+					<span class="shop-badge" data-color="dark">
+						{{ 'Age: {{v0}}' | adminText: { v0: child.ageGroup } }}
+					</span>
 					{{ (child.dateOfBirth ? calendarDate(child.dateOfBirth) : undefined) | adminCalendarDate }}
-				</p>
-			</ion-label>
-		</ion-item>
-		<ion-item-options>
-			<ion-item-option color="primary" [disabled]="disabled()" (click)="addEditChild(child)">
-				<ion-icon name="create-outline" slot="top" aria-hidden="true" />
-				<ion-label slot="bottom">{{ 'Edit' | adminText }}</ion-label>
-			</ion-item-option>
-			<ion-item-option color="danger" [disabled]="disabled()" (click)="removeChild(child.id!)">
-				<ion-icon name="trash-outline" slot="top" aria-hidden="true" />
-				<ion-label slot="bottom">{{ 'Delete' | adminText }}</ion-label>
-			</ion-item-option>
-		</ion-item-options>
-	</ion-item-sliding>
+				</span>
+			</span>
+			<svg class="shop-icon" data-slot="end" aria-hidden="true" focusable="false">
+				<use href="assets/icons.svg#menu-outline" />
+			</svg>
+		</button>
+		<div class="shop-item-options">
+			<button
+				class="shop-item-option"
+				type="button"
+				data-color="primary"
+				[disabled]="disabled()"
+				(click)="addEditChild(child)">
+				<svg class="shop-icon" data-slot="top" aria-hidden="true" focusable="false">
+					<use href="assets/icons.svg#create-outline" />
+				</svg>
+				<span class="shop-label" data-slot="bottom">{{ 'Edit' | adminText }}</span>
+			</button>
+			<button
+				class="shop-item-option"
+				type="button"
+				data-color="danger"
+				[disabled]="disabled()"
+				(click)="removeChild(child.id!)">
+				<svg class="shop-icon" data-slot="top" aria-hidden="true" focusable="false">
+					<use href="assets/icons.svg#trash-outline" />
+				</svg>
+				<span class="shop-label" data-slot="bottom">{{ 'Delete' | adminText }}</span>
+			</button>
+		</div>
+	</shop-actions>
 } @empty {
-	<ion-item button detail [disabled]="disabled()" (click)="addEditChild()">
+	<button class="shop-item" type="button" data-detail="true" [disabled]="disabled()" (click)="addEditChild()">
 		<span>
-			<ion-label>{{ 'Add children' | adminText }}</ion-label>
-			<ion-note color="danger" slot="error" class="error-note">
+			<span class="shop-label">{{ 'Add children' | adminText }}</span>
+			<span data-color="danger" data-slot="error" class="shop-note error-note">
 				{{ 'Add all children 11 years old or younger' | adminText }}
-			</ion-note>
+			</span>
 		</span>
-	</ion-item>
+	</button>
 }

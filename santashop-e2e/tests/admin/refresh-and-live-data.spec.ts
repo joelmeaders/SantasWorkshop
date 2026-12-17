@@ -241,7 +241,7 @@ test.describe('admin data freshness', () => {
 		await signInAdminViaUi(page, defaultAdminAccount());
 		await page.goto('/admin/pre-registration');
 		const options = page.locator(
-			'ion-select[formControlName="dateTimeSlot"] ion-select-option',
+			'shop-select[formControlName="dateTimeSlot"] shop-option',
 		);
 		await expect(options).toHaveCount(1);
 		await seedDateTimeSlots([{ ...slot, enabled: false }]);
@@ -261,8 +261,8 @@ test.describe('admin data freshness', () => {
 		await page
 			.getByRole('button', { name: 'Change Date/Time', exact: true })
 			.click();
-		const modal = page.locator('ion-modal');
-		await expect(modal.locator('ion-accordion')).toHaveCount(1);
+		const modal = page.locator('shop-modal:not(.popover) > dialog[open]');
+		await expect(modal.locator('details')).toHaveCount(1);
 		await seedDateTimeSlots([{ ...slot, enabled: false }]);
 		await expect(
 			modal.getByText('No available time slots at this time.', {
@@ -270,7 +270,7 @@ test.describe('admin data freshness', () => {
 			}),
 		).toBeVisible();
 		await seedDateTimeSlots([slot]);
-		await expect(modal.locator('ion-accordion')).toHaveCount(1);
+		await expect(modal.locator('details')).toHaveCount(1);
 	});
 
 	test('LIVE-002 schedule capacity changes arrive while the editor stays open', async ({

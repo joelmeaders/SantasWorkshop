@@ -1,5 +1,4 @@
-/* Ionic pages normally receive their height from ion-router-outlet.
-   A direct Storybook render needs the same viewport-sized containing block. */
+/* Give isolated pages the same viewport as routed pages. */
 #storybook-root,
 .santashop-story-canvas {
 	width: 100%;
@@ -12,8 +11,8 @@
 	height: 100%;
 }
 
-#storybook-root > * > *:has(> ion-content),
-.santashop-story-canvas > * > *:has(> ion-content) {
+#storybook-root > * > *:has(> .shop-content),
+.santashop-story-canvas > * > *:has(> .shop-content) {
 	position: relative;
 	display: flex;
 	flex-direction: column;

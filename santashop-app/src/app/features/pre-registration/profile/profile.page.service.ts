@@ -1,3 +1,4 @@
+import { type ShopAlert } from '@santashop/core/ui';
 import { Injectable, OnDestroy, inject, signal } from '@angular/core';
 import type { AbstractControl } from '@angular/forms';
 import { TranslateService } from '@ngx-translate/core';
@@ -131,12 +132,12 @@ export class ProfilePageService implements OnDestroy {
 		if (current()) await this.router.navigate(['/pre-registration/profile']);
 	}
 
-	public async emailChangedAlert(): ReturnType<HTMLIonAlertElement['onDidDismiss']> {
+	public async emailChangedAlert(): ReturnType<ShopAlert['onDidDismiss']> {
 		const alert = await this.dialogs.notify('PROFILE.DONE', 'PROFILE.EMAIL_UPDATED', 'Ok');
 		return alert.onDidDismiss();
 	}
 
-	public async passwordChangedAlert(): ReturnType<HTMLIonAlertElement['onDidDismiss']> {
+	public async passwordChangedAlert(): ReturnType<ShopAlert['onDidDismiss']> {
 		const alert = await this.dialogs.notify('PROFILE.PASSWORD_CHANGED', 'PROFILE.PASSWORD_CHANGED_TEXT', 'Ok');
 		return alert.onDidDismiss();
 	}

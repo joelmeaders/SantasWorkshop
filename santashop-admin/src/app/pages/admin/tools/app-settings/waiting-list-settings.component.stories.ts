@@ -1,10 +1,10 @@
+import { provideAdminUI } from '@santashop/core/ui';
 import {
 	applicationConfig,
 	type Meta,
 	type StoryObj,
 } from '@storybook/angular-vite';
 import { provideRouter, withHashLocation } from '@angular/router';
-import { provideIonicAngular } from '@ionic/angular/standalone';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import type {
 	PublishWaitingListSettingsRequest,
@@ -29,7 +29,7 @@ const fixture = (
 		applicationConfig({
 			providers: [
 				provideRouter([], withHashLocation()),
-				provideIonicAngular(),
+				provideAdminUI(),
 				provideAdminLanguage(),
 				{
 					provide: AppSettingsService,
@@ -79,7 +79,7 @@ const publish: NonNullable<Story['play']> = async (context): Promise<void> => {
 	await edit(context);
 	const button = within(context.canvasElement)
 		.getByText('Publish waiting list settings')
-		.closest('ion-button')!;
+		.closest('button')!;
 	await waitFor(() =>
 		expect(getComputedStyle(button).pointerEvents).not.toBe('none'),
 	);

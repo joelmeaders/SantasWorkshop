@@ -2,20 +2,29 @@
 
 @include form.headings;
 
-ion-item-divider {
-	color: var(--ion-color-dark);
+.shop-item-divider {
+	color: var(--shop-color-dark);
 }
 
-ion-item-option {
+.shop-name {
+	font-size: 1.2em;
+	font-weight: 600;
+}
+
+shop-actions > button {
+	border-bottom: 1px solid var(--admin-border);
+}
+
+.shop-item-option {
 	width: 74px;
 
-	ion-icon {
+	.shop-icon {
 		font-size: 24px;
 		margin-bottom: 6px;
 	}
 }
 
-ion-badge {
+.shop-badge {
 	position: relative;
 	top: 5px;
 }

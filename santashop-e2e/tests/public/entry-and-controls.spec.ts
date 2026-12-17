@@ -102,7 +102,7 @@ test.describe('public entry and runtime operating controls', () => {
 	}) => {
 		await seedScenario('registration-closed');
 		await page.goto('/');
-		await expect(page.locator('ion-modal app-operational-notice')).toBeVisible({
+		await expect(page.locator('shop-modal app-operational-notice')).toBeVisible({
 			timeout: 10000,
 		});
 	});
@@ -113,7 +113,7 @@ test.describe('public entry and runtime operating controls', () => {
 	}) => {
 		await seedScenario('maintenance-mode');
 		await page.goto('/');
-		await expect(page.locator('ion-modal app-operational-notice')).toBeVisible({
+		await expect(page.locator('shop-modal app-operational-notice')).toBeVisible({
 			timeout: 10000,
 		});
 	});
@@ -124,7 +124,7 @@ test.describe('public entry and runtime operating controls', () => {
 	}) => {
 		await seedScenario('weather-mode');
 		await page.goto('/');
-		await expect(page.locator('ion-modal app-operational-notice')).toBeVisible({
+		await expect(page.locator('shop-modal app-operational-notice')).toBeVisible({
 			timeout: 10000,
 		});
 	});
@@ -148,7 +148,7 @@ test.describe('public entry and runtime operating controls', () => {
 		});
 		await page.goto('/');
 
-		const globalAlert = page.locator('ion-alert');
+		const globalAlert = page.locator('shop-alert > dialog[open]');
 		await expect(globalAlert).toBeVisible({ timeout: 10000 });
 		await expect(globalAlert).toContainText('Important notice');
 		await expect(globalAlert).toContainText(
@@ -165,7 +165,7 @@ test.describe('public entry and runtime operating controls', () => {
 	}) => {
 		await seedScenario('create-account-enabled');
 		await page.goto('/');
-		await expect(page.locator('ion-alert')).toHaveCount(0);
+		await expect(page.locator('shop-alert > dialog[open]')).toHaveCount(0);
 
 		await seedPublicParams({
 			globalAlert: {
@@ -182,7 +182,7 @@ test.describe('public entry and runtime operating controls', () => {
 			window.dispatchEvent(new Event('focus'));
 		});
 
-		const alert = page.locator('ion-alert');
+		const alert = page.locator('shop-alert > dialog[open]');
 		await expect(alert).toContainText('Live operational notice', {
 			timeout: 15000,
 		});

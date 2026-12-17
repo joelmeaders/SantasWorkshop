@@ -1,16 +1,12 @@
-import { ChangeDetectionStrategy, Component, effect, input, output, signal } from '@angular/core';
+import {
+	afterNextRender, ChangeDetectionStrategy, Component, effect, ElementRef, inject, Injector, input, output, signal, viewChild,
+} from '@angular/core';
 import { ReactiveFormsModule } from '@angular/forms';
 import type { Auth, Child, DateTimeSlot } from '@santashop/models';
 import { newAuthForm, TimeSlotPipe } from '@santashop/core/customer';
 import { TranslateModule } from '@ngx-translate/core';
 import { CredentialFieldsComponent } from '../../../../shared/credential-fields.component';
 import { LocalizedDatePipe } from '../../../../shared/pipes/localized-date.pipe';
-import {
-	IonBadge, IonButton, IonCard, IonCardContent, IonCardHeader, IonCardSubtitle, IonCardTitle,
-	IonIcon, IonItem, IonLabel, IonList,
-} from '@ionic/angular/standalone';
-import { addIcons } from 'ionicons';
-import { checkmarkCircleOutline } from 'ionicons/icons';
 import { RegistrationChildrenComponent } from '../../registration-children.component';
 
 export type EmailUpdateRequest = Auth;
@@ -22,11 +18,12 @@ export type EmailUpdateRequest = Auth;
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	imports: [
 		ReactiveFormsModule, CredentialFieldsComponent, RegistrationChildrenComponent, LocalizedDatePipe,
-		TimeSlotPipe, TranslateModule, IonBadge, IonButton, IonCard, IonCardContent, IonCardHeader,
-		IonCardSubtitle, IonCardTitle, IonIcon, IonItem, IonLabel, IonList,
+		TimeSlotPipe, TranslateModule,
 	],
 })
 export class SubmitCardComponent {
+	private readonly injector = inject(Injector);
+	private readonly reviewButton = viewChild<ElementRef<HTMLButtonElement>>('reviewButton');
 	public readonly children = input<Child[]>([]);
 	public readonly dateTimeSlot = input<DateTimeSlot | null | undefined>();
 	public readonly emailAddress = input('');
@@ -41,7 +38,6 @@ export class SubmitCardComponent {
 	public readonly changeEmailForm = newAuthForm();
 
 	constructor() {
-		addIcons({ checkmarkCircleOutline });
 		effect(() => {
 			if (
 				typeof window !== 'undefined' &&
@@ -59,9 +55,14 @@ export class SubmitCardComponent {
 		this.reviewRequested.emit();
 	}
 
-	public makeChanges(): void {
+	public collapse(): void {
 		this.expanded.set(false);
+	}
+
+	public makeChanges(): void {
+		this.collapse();
 		this.changesRequested.emit();
+		afterNextRender(() => this.reviewButton()?.nativeElement.focus(), { injector: this.injector });
 	}
 
 	public submit(): void {

@@ -1,19 +1,20 @@
-<ion-header>
-	<ion-toolbar>
-		<ion-title> {{ 'Choose Date & Time' | adminText }} </ion-title>
-		<ion-button
-			slot="end"
-			fill="outline"
-			color="danger"
-			(click)="dismiss()"
-		>
+<header class="shop-header">
+	<div class="shop-toolbar">
+		<span class="shop-title">{{ 'Choose Date & Time' | adminText }}</span>
+		<button
+			class="shop-button"
+			type="button"
+			data-slot="end"
+			data-fill="outline"
+			data-color="danger"
+			(click)="dismiss()">
 			{{ 'Cancel' | adminText }}
-		</ion-button>
-	</ion-toolbar>
-</ion-header>
+		</button>
+	</div>
+</header>
 
-<ion-content>
-	<div class="ion-padding">
+<div class="shop-content">
+	<div class="shop-padding">
 		@if (currentSlot) {
 			<section class="current-appointment">
 				<h2>{{ 'Current Date/Time' | adminText }}</h2>
@@ -24,59 +25,53 @@
 			</section>
 		}
 
-		<ion-list-header class="ion-padding-top">
+		<div class="shop-list-header shop-padding-top">
 			{{ 'Available Dates/Times' | adminText }}
-		</ion-list-header>
+		</div>
 
 		@if (choiceExpired()) {
 			<p role="alert">{{ 'That appointment is no longer available. Please choose another time.' | adminText }}</p>
 		}
 		@let days = availableDays();
 		@if (days.length) {
-			<ion-accordion-group color="light" [value]="days[0].dateKey">
+			<div class="shop-accordion-group" role="group" data-color="light">
 				@for (day of days; track day.dateKey) {
-					<ion-accordion [value]="day.dateKey">
-						<ion-item slot="header" color="light">
-							<ion-label>
+					<details class="shop-accordion" name="day" [open]="$first">
+						<summary class="shop-item" data-color="light">
+							<span class="shop-label">
 								{{ day.dateTime | adminDate: 'EEEE, MMMM d' }}
-							</ion-label>
-						</ion-item>
-						<ion-list
-							slot="content"
-							color="light"
-							class="time-options ion-no-padding"
-						>
+							</span>
+						</summary>
+						<div data-slot="content" data-color="light" class="shop-list time-options shop-no-padding">
 							@for (slot of day.slots; track slot.id ?? slot.dateTime.getTime()) {
-								<ion-item
-									color="light"
+								<button
+									class="shop-item"
+									type="button"
+									data-color="light"
 									(click)="selectDateTime(slot)"
 									[disabled]="!slot.enabled"
-									[detail]="true"
-									button
-								>
-									<ion-label>
+									[attr.data-detail]="true">
+									<span class="shop-label">
 										{{ slot.dateTime | adminTimeSlot }}
 
-										<ion-text color="primary">
+										<span class="shop-text" data-color="primary">
 											{{ spotsRemaining(slot) }}
-										</ion-text>
-									</ion-label>
-								</ion-item>
+										</span>
+									</span>
+								</button>
 							}
-						</ion-list>
-					</ion-accordion>
+						</div>
+					</details>
 				}
-			</ion-accordion-group>
+			</div>
 		} @else {
-			<ion-card color="danger">
-				<ion-card-header>
-					<ion-note>
-						{{
-							'No available time slots at this time.' | adminText
-						}}
-					</ion-note>
-				</ion-card-header>
-			</ion-card>
+			<div class="shop-card" data-color="danger">
+				<div class="shop-card-header">
+					<span class="shop-note">
+						{{ 'No available time slots at this time.' | adminText }}
+					</span>
+				</div>
+			</div>
 		}
 	</div>
-</ion-content>
+</div>

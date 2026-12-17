@@ -1,18 +1,12 @@
-<ion-content color="light" class="workspace-page">
-	@let canSubmitValue = canSubmit();
-	<ion-grid class="workspace-shell height-max es-mg-bottom-xxl">
-		<ion-row class="height-max">
-			<ion-col size="12">
-				<ion-row class="ion-justify-content-center">
-					<ion-col sizeXs="12" sizeSm="9" sizeLg="8">
-						<section class="workspace-intro" aria-labelledby="registration-workspace-title"
-						>
-							<img
-								src="assets/images/gift-toybox.svg"
-								class="workspace-gift"
-								alt=""
-								aria-hidden="true"
-							/>
+@let canSubmitValue = canSubmit();
+<main data-color="light" class="shop-content workspace-page">
+	<div class="shop-grid workspace-shell height-max es-mg-bottom-xxl">
+		<div class="shop-row height-max">
+			<div class="shop-col" data-xs="12">
+				<div class="shop-row shop-justify-content-center">
+					<div class="shop-col" data-xs="12" data-sm="9" data-lg="8">
+						<section class="workspace-intro" aria-labelledby="registration-workspace-title">
+							<img src="assets/images/gift-toybox.svg" class="workspace-gift" alt="" aria-hidden="true" />
 							<h1 id="registration-workspace-title">
 								{{ 'OVERVIEW.WORKSPACE_TITLE' | translate }}
 							</h1>
@@ -25,10 +19,12 @@
 							[registration]="userRegistration()"
 							[slots]="availableSlots()"
 							[dataError]="scheduleError()"
-							(retry)="retrySchedule()"
-						/>
-						<section class="workflow-section children-step" id="children" tabindex="-1" aria-labelledby="children-heading"
-						>
+							(retry)="retrySchedule()" />
+						<section
+							class="workflow-section children-step"
+							id="children"
+							tabindex="-1"
+							aria-labelledby="children-heading">
 							<app-children-card
 								[children]="children()"
 								[childCount]="childCount()"
@@ -36,54 +32,29 @@
 								[busy]="isSaving()"
 								[collapsed]="reviewing()"
 								(saveRequested)="saveChild($event)"
-								(deleteRequested)="deleteChild($event)"
-							/>
+								(deleteRequested)="deleteChild($event)" />
 						</section>
 
-						<section class="workflow-section appointment-step" id="appointment" tabindex="-1" aria-labelledby="appointment-heading"
-						>
+						<section
+							class="workflow-section appointment-step"
+							id="appointment"
+							tabindex="-1"
+							aria-labelledby="appointment-heading">
 							<app-schedule-card
 								[dateTimeSlot]="dateTimeSlot()"
 								[slots]="availableSlots()"
 								[canChooseDateTime]="canChooseDateTime()"
 								[busy]="isSaving()"
 								[collapsed]="reviewing()"
-								(selectRequested)="chooseDateTime($event)"
-							/>
+								(selectRequested)="chooseDateTime($event)" />
 						</section>
 
-						@if (canSubmitValue && !reviewing()) {
 						<section
-							class="completion-nudge"
-							animate.enter="completion-nudge-enter"
-							role="status"
-							aria-live="polite"
-							aria-labelledby="completion-nudge-title"
-						>
-							<ion-icon
-								class="completion-nudge-icon"
-								name="alert-circle-outline"
-								aria-hidden="true"
-							/>
-							<div class="completion-nudge-copy">
-								<strong id="completion-nudge-title">
-									{{ 'OVERVIEW.FINAL_STEP_TITLE' | translate }}
-								</strong>
-								<span>{{ 'OVERVIEW.FINAL_STEP_MESSAGE' | translate }}</span>
-							</div>
-							<ion-button
-								id="reviewAndSubmitButton"
-								color="xmasred"
-								[disabled]="isSaving()"
-								(click)="reviewAndSubmit()"
-							>
-								{{ 'OVERVIEW.FINAL_STEP_ACTION' | translate }}
-							</ion-button>
-						</section>
-						}
-
-						<section id="review" tabindex="-1" aria-labelledby="review-heading" class="workflow-section review-step es-mg-bottom-xxl"
-						>
+							#reviewSection
+							id="review"
+							tabindex="-1"
+							aria-labelledby="review-heading"
+							class="workflow-section review-step es-mg-bottom-xxl">
 							<app-submit-card
 								[children]="children()"
 								[dateTimeSlot]="dateTimeSlot()"
@@ -93,12 +64,39 @@
 								(submitRequested)="submitRegistration()"
 								(emailUpdateRequested)="updateEmailAddress($event)"
 								(reviewRequested)="startReview()"
-								(changesRequested)="makeChanges()"
-							/>
+								(changesRequested)="makeChanges()" />
 						</section>
-					</ion-col>
-				</ion-row>
-			</ion-col>
-		</ion-row>
-	</ion-grid>
-</ion-content>
+					</div>
+				</div>
+			</div>
+		</div>
+	</div>
+</main>
+
+@if (canSubmitValue && !reviewing()) {
+	<section
+		class="completion-nudge"
+		animate.enter="completion-nudge-enter"
+		role="status"
+		aria-live="polite"
+		aria-labelledby="completion-nudge-title">
+		<svg class="shop-icon completion-nudge-icon" aria-hidden="true" focusable="false">
+			<use href="assets/icons.svg#alert-circle-outline" />
+		</svg>
+		<div class="completion-nudge-copy">
+			<strong id="completion-nudge-title">
+				{{ 'OVERVIEW.FINAL_STEP_TITLE' | translate }}
+			</strong>
+			<span>{{ 'OVERVIEW.FINAL_STEP_MESSAGE' | translate }}</span>
+		</div>
+		<button
+			class="shop-button"
+			type="button"
+			id="reviewAndSubmitButton"
+			data-color="xmasred"
+			[disabled]="isSaving()"
+			(click)="reviewAndSubmit()">
+			{{ 'OVERVIEW.FINAL_STEP_ACTION' | translate }}
+		</button>
+	</section>
+}

@@ -1,11 +1,7 @@
-<ion-header class="workshop-header" color="light">
-	<ion-toolbar class="workshop-toolbar" color="light">
-		<ion-item class="user-identity" lines="none" color="none">
-			<img
-				src="assets/DSCS-Santa-Body_Red.png"
-				class="sm-logo"
-				[alt]="'COMMON.LOGO_ALT' | translate"
-			/>
+<header class="shop-header workshop-header" data-color="light">
+	<div class="shop-toolbar workshop-toolbar" data-color="light">
+		<div class="shop-item user-identity" data-lines="none">
+			<img src="assets/DSCS-Santa-Body_Red.png" class="sm-logo" [alt]="'COMMON.LOGO_ALT' | translate" />
 			@if (user(); as user) {
 				<h2 class="user-greeting">
 					<strong>
@@ -13,22 +9,24 @@
 					</strong>
 				</h2>
 			}
-		</ion-item>
-		<ion-button
+		</div>
+		<button
+			type="button"
 			id="menuButton"
-			class="menu-button"
-			slot="end"
-			fill="clear"
-			(click)="menu($event)"
-		>
+			class="shop-button menu-button"
+			data-slot="end"
+			data-fill="clear"
+			(click)="menu($event)">
 			<span class="visually-hidden">{{ 'COMMON.OPEN_ACCOUNT_HELP_MENU' | translate }}</span>
-			<ion-icon
-				slot="icon-only"
-				name="menu-sharp"
-				color="dark"
-				size="large"
+			<svg
+				class="shop-icon"
+				data-slot="icon-only"
+				data-color="dark"
+				data-size="large"
 				aria-hidden="true"
-			/>
-		</ion-button>
-	</ion-toolbar>
-</ion-header>
+				focusable="false">
+				<use href="assets/icons.svg#menu-sharp" />
+			</svg>
+		</button>
+	</div>
+</header>

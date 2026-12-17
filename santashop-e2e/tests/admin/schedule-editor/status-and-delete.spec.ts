@@ -1,6 +1,5 @@
 import { test, expect } from '../../../fixtures/test-fixtures';
 import {
-	clickIonToggle,
 	confirmAlertButton,
 	defaultAdminAccount,
 	navigateToScheduleEditorViaLanding,
@@ -81,7 +80,7 @@ test.describe('admin schedule editor - status and delete', () => {
 		await page
 			.locator('#scheduleRow-slot-over-capacity .slot-editor > summary')
 			.click();
-		await clickIonToggle(page, '#slotEnabled-slot-over-capacity');
+		await page.locator('#slotEnabled-slot-over-capacity').click();
 		await expect(page.locator('#scheduleEditorStatus')).toContainText(
 			'Enabled 1 schedule.',
 		);

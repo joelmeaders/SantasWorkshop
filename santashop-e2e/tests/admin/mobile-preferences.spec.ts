@@ -33,20 +33,20 @@ test.describe('mobile staff preferences', () => {
 			.click();
 		await expect(page.locator('html')).toHaveAttribute('lang', 'es');
 		await expect(
-			page.locator('#adminSignInEmail input:not(.cloned-input)'),
+			page.locator('#adminSignInEmail'),
 		).toHaveValue(defaultAdminAccount().emailAddress);
 		await expect(
-			page.locator('#adminSignInPassword input:not(.cloned-input)'),
+			page.locator('#adminSignInPassword'),
 		).toHaveValue(defaultAdminAccount().password);
 		await page
 			.getByRole('combobox', { name: 'Apariencia', exact: true })
 			.selectOption('dark');
 		await page
-			.locator('ion-popover')
+			.locator('dialog.preferences-dialog')
 			.getByRole('button', { name: 'Aceptar', exact: true })
 			.click();
 		await expect(
-			page.locator('ion-popover:not(.overlay-hidden)'),
+			page.locator('dialog.preferences-dialog'),
 		).toHaveCount(0);
 		await page.locator('#adminSignInButton').click();
 		await expect(page).toHaveURL(/\/admin\/landing$/);
@@ -63,12 +63,12 @@ test.describe('mobile staff preferences', () => {
 		await page.locator('#searchNav').click();
 		const search = page.locator('admin-search');
 		const lastName = search.locator(
-			'ion-input[formControlName="lastName"] input:not(.cloned-input)',
+			'input[formControlName="lastName"]',
 		);
 		await lastName.fill('Muñoz');
 		await search
 			.locator(
-				'ion-input[formControlName="zipCode"] input:not(.cloned-input)',
+				'input[formControlName="zipCode"]',
 			)
 			.fill('01234');
 		await search
@@ -78,16 +78,16 @@ test.describe('mobile staff preferences', () => {
 			.getByRole('button', { name: 'English', exact: true })
 			.click();
 		await page
-			.locator('ion-popover')
+			.locator('dialog.preferences-dialog')
 			.getByRole('button', { name: 'OK', exact: true })
 			.click();
 		await expect(
-			page.locator('ion-popover:not(.overlay-hidden)'),
+			page.locator('dialog.preferences-dialog'),
 		).toHaveCount(0);
 		await expect(lastName).toHaveValue('Muñoz');
 		await expect(
 			search.locator(
-				'ion-input[formControlName="zipCode"] input:not(.cloned-input)',
+				'input[formControlName="zipCode"]',
 			),
 		).toHaveValue('01234');
 		await search
@@ -95,7 +95,7 @@ test.describe('mobile staff preferences', () => {
 			.click();
 		await search
 			.locator(
-				'ion-input[formControlName="emailAddress"] input:not(.cloned-input)',
+				'input[formControlName="emailAddress"]',
 			)
 			.fill('qa@example.test');
 		await search
@@ -118,13 +118,13 @@ test.describe('mobile staff preferences', () => {
 			'dark',
 		);
 		await page
-			.locator('ion-popover')
+			.locator('dialog.preferences-dialog')
 			.getByRole('button', { name: 'OK', exact: true })
 			.click();
 		await expect(
-			page.locator('ion-popover:not(.overlay-hidden)'),
+			page.locator('dialog.preferences-dialog'),
 		).toHaveCount(0);
-		await expect(page.locator('ion-footer')).toBeVisible();
+		await expect(page.locator('.shop-footer')).toBeVisible();
 		await expect
 			.poll(() =>
 				page.evaluate(
@@ -137,9 +137,9 @@ test.describe('mobile staff preferences', () => {
 		await page.goto('/admin/checkin/scan');
 		await expect(page.locator('#manualCheckInCodeButton')).toBeVisible();
 		await expect(page.locator('zxing-scanner')).toHaveCount(0);
-		await expect(page.locator('ion-footer')).toBeVisible();
+		await expect(page.locator('.shop-footer')).toBeVisible();
 		await page
-			.locator('ion-footer')
+			.locator('.shop-footer')
 			.getByText('Search', { exact: true })
 			.click();
 		await expect(page).toHaveURL(/\/admin\/search$/);
@@ -147,19 +147,17 @@ test.describe('mobile staff preferences', () => {
 		await expect
 			.poll(() =>
 				page
-					.locator('ion-item:has(> ion-input)')
+					.locator('.shop-item:has(> shop-field)')
 					.first()
 					.evaluate((e) =>
-						getComputedStyle(e)
-							.getPropertyValue('--inner-border-width')
-							.trim(),
+						getComputedStyle(e).borderBottomWidth,
 					),
 			)
-			.toBe('0');
+			.toBe('0px');
 		await page.goto('/admin/stats/registration');
-		await expect(page.locator('ion-footer')).toBeVisible();
+		await expect(page.locator('.shop-footer')).toBeVisible();
 		await page.setViewportSize({ width: 1440, height: 900 });
-		await expect(page.locator('ion-footer')).toBeVisible();
+		await expect(page.locator('.shop-footer')).toBeVisible();
 		await page.locator('#checkInTab').click();
 		await expect(page).toHaveURL(/\/admin\/checkin\/scan$/);
 		await expect(page.locator('zxing-scanner')).toHaveCount(0);

@@ -1,6 +1,6 @@
 # Admin application architecture
 
-The admin application uses standalone Angular and Ionic with Firebase Auth,
+The admin application uses standalone Angular with shared Lit controls, Firebase Auth,
 Firestore, and callable Cloud Functions. The route trees are
 [entry routes](../../santashop-admin/src/app/app.routes.ts) and [staff routes](../../santashop-admin/src/app/admin.routes.ts). For a stale screen, identify its [refresh behavior](DATA_FRESHNESS.md) before changing a listener. See [admin checks](../../santashop-admin/README.md#checks) for validation.
 

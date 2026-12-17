@@ -1,10 +1,10 @@
 <admin-header title="{{ 'Schedule Editor' | adminText }}" />
 <ng-template #hours>
 	@for (hour of hourOptions; track hour) {
-		<ion-select-option [value]="hour">{{ formatHour(hour) }}</ion-select-option>
+		<shop-option [coreValue]="hour">{{ formatHour(hour) }}</shop-option>
 	}
 </ng-template>
-<ion-content class="schedule-editor-content">
+<main class="shop-content schedule-editor-content">
 	<div class="limited-container schedule-editor">
 		@if (statusMessage) {
 			<p id="scheduleEditorStatus" class="status-message" role="status">{{ statusMessage }}</p>
@@ -12,139 +12,220 @@
 		<section class="editor-shell">
 			<div class="editor-shell__intro">
 				<h2>{{ 'Schedule and capacity' | adminText }}</h2>
-				<ion-item class="editor-shell__year" lines="none">
-					<ion-select id="scheduleEditorYear" [label]="'Program year' | adminText" labelPlacement="stacked"
-						[okText]="'OK' | adminText" [cancelText]="'Cancel' | adminText"
-						[(ngModel)]="year" (ionChange)="onYearChange()">
+				<div class="shop-item editor-shell__year" data-lines="none">
+					<shop-select
+						ngDefaultControl
+						id="scheduleEditorYear"
+						[coreLabel]="'Program year' | adminText"
+						[okText]="'OK' | adminText"
+						[cancelText]="'Cancel' | adminText"
+						[(ngModel)]="year"
+						(choice)="onYearChange()">
 						@for (availableYear of availableYears; track availableYear) {
-							<ion-select-option [value]="availableYear">{{ availableYear }}</ion-select-option>
+							<shop-option [coreValue]="availableYear">{{ availableYear }}</shop-option>
 						}
-					</ion-select>
-				</ion-item>
+					</shop-select>
+				</div>
 			</div>
 			<div class="editor-panels">
-				<ion-card class="editor-panel editor-panel--generator">
+				<div class="shop-card editor-panel editor-panel--generator">
 					@if (isOwner()) {
 						<details class="generator-tools">
 							<summary>{{ 'Generate hourly schedules' | adminText }}</summary>
-							<ion-card-content>
+							<div class="shop-card-content">
 								<p class="panel-description">
-									{{ 'Pick a date range, hourly window, and capacity to create a full day of slots in one go.' | adminText }}
+									{{
+										'Pick a date range, hourly window, and capacity to create a full day of slots in one go.'
+											| adminText
+									}}
 								</p>
 								<form [formGroup]="generatorForm" class="editor-grid">
 									@for (bound of boundaries; track bound.date) {
-										<ion-item>
-											<ion-input [id]="bound.dateId" type="date" labelPlacement="stacked"
-												[label]="bound.dateLabel | adminText"
-												[formControlName]="bound.date" [attr.formControlName]="bound.date" />
-										</ion-item>
+										<div class="shop-item">
+											<shop-field layout="stacked" [coreLabel]="bound.dateLabel | adminText">
+												<input
+													[id]="bound.dateId"
+													type="date"
+													[formControlName]="bound.date"
+													[attr.formControlName]="bound.date" />
+											</shop-field>
+										</div>
 									}
-									<ion-item>
-										<ion-input id="generateCapacity" [label]="'Capacity' | adminText" labelPlacement="stacked"
-											type="number" min="0" step="1" formControlName="capacity" />
-									</ion-item>
+									<div class="shop-item">
+										<shop-field [coreLabel]="'Capacity' | adminText" layout="stacked">
+											<input
+												id="generateCapacity"
+												type="number"
+												min="0"
+												step="1"
+												formControlName="capacity" />
+										</shop-field>
+									</div>
 									@for (bound of boundaries; track bound.hour) {
-										<ion-item>
-											<ion-select [id]="bound.hourId" [label]="bound.hourLabel | adminText" labelPlacement="stacked"
-												[okText]="'OK' | adminText" [cancelText]="'Cancel' | adminText"
-												[formControlName]="bound.hour" [attr.formControlName]="bound.hour">
+										<div class="shop-item">
+											<shop-select
+												ngDefaultControl
+												[id]="bound.hourId"
+												[coreLabel]="bound.hourLabel | adminText"
+												[okText]="'OK' | adminText"
+												[cancelText]="'Cancel' | adminText"
+												[formControlName]="bound.hour"
+												[attr.formControlName]="bound.hour">
 												<ng-container *ngTemplateOutlet="hours" />
-											</ion-select>
-										</ion-item>
+											</shop-select>
+										</div>
 									}
 								</form>
 								<div class="panel-footer">
-									<ion-note>{{ 'Creates one slot every hour for program year {{v0 }}.' | adminText: {v0: year} }}</ion-note>
-									<ion-button id="generateSchedulesButton" (click)="generateSlots()">
-										<ion-icon name="add-circle-outline" slot="start" aria-hidden="true" />
+									<span class="shop-note">
+										{{
+											'Creates one slot every hour for program year {{v0 }}.'
+												| adminText: { v0: year }
+										}}
+									</span>
+									<button
+										class="shop-button"
+										type="button"
+										id="generateSchedulesButton"
+										(click)="generateSlots()">
+										<svg class="shop-icon" data-slot="start" aria-hidden="true" focusable="false">
+											<use href="assets/icons.svg#add-circle-outline" />
+										</svg>
 										{{ 'Generate schedules' | adminText }}
-									</ion-button>
+									</button>
 								</div>
-							</ion-card-content>
+							</div>
 						</details>
 					} @else {
-						<ion-card-header>
-							<ion-card-title>{{ 'Schedule initialization' | adminText }}</ion-card-title>
-						</ion-card-header>
-						<ion-card-content>
-							<ion-note>
-								{{ 'Only a project owner can generate the initial schedule. Administrators can continue editing existing schedules.' | adminText }}
-							</ion-note>
-						</ion-card-content>
+						<div class="shop-card-header">
+							<h2 class="shop-card-title">{{ 'Schedule initialization' | adminText }}</h2>
+						</div>
+						<div class="shop-card-content">
+							<span class="shop-note">
+								{{
+									'Only a project owner can generate the initial schedule. Administrators can continue editing existing schedules.'
+										| adminText
+								}}
+							</span>
+						</div>
 					}
-				</ion-card>
+				</div>
 
-				<ion-card class="editor-panel editor-panel--bulk">
-					<ion-card-header>
-						<ion-card-title>{{ 'Bulk edit selected schedules' | adminText }}</ion-card-title>
-					</ion-card-header>
-					<ion-card-content>
+				<div class="shop-card editor-panel editor-panel--bulk">
+					<div class="shop-card-header">
+						<h2 class="shop-card-title">{{ 'Bulk edit selected schedules' | adminText }}</h2>
+					</div>
+					<div class="shop-card-content">
 						<p class="panel-description">
 							{{ 'Use this when several slots need the same capacity or enabled state.' | adminText }}
 						</p>
 						<form [formGroup]="bulkEditForm" class="bulk-edit-grid">
-							<ion-item>
-								<ion-input id="bulkEditCapacity" [label]="'Capacity' | adminText" labelPlacement="stacked"
-									type="number" min="0" step="1" formControlName="capacity" />
-							</ion-item>
-							<ion-item>
-								<ion-select id="bulkEditEnabled" labelPlacement="stacked" [label]="'Enabled state' | adminText"
-									[okText]="'OK' | adminText" [cancelText]="'Cancel' | adminText" formControlName="enabled">
-									<ion-select-option value="">{{ 'Leave as-is' | adminText }}</ion-select-option>
-									<ion-select-option value="enabled">{{ 'Enabled' | adminText }}</ion-select-option>
-									<ion-select-option value="disabled">{{ 'Disabled' | adminText }}</ion-select-option>
-								</ion-select>
-							</ion-item>
+							<div class="shop-item">
+								<shop-field [coreLabel]="'Capacity' | adminText" layout="stacked">
+									<input
+										id="bulkEditCapacity"
+										type="number"
+										min="0"
+										step="1"
+										formControlName="capacity" />
+								</shop-field>
+							</div>
+							<div class="shop-item">
+								<shop-select
+									ngDefaultControl
+									id="bulkEditEnabled"
+									[coreLabel]="'Enabled state' | adminText"
+									[okText]="'OK' | adminText"
+									[cancelText]="'Cancel' | adminText"
+									formControlName="enabled">
+									<shop-option coreValue="">{{ 'Leave as-is' | adminText }}</shop-option>
+									<shop-option coreValue="enabled">{{ 'Enabled' | adminText }}</shop-option>
+									<shop-option coreValue="disabled">{{ 'Disabled' | adminText }}</shop-option>
+								</shop-select>
+							</div>
 							<div class="bulk-edit-actions">
-								<ion-button id="applyBulkEditButton" (click)="applyBulkEdit()"
+								<button
+									class="shop-button"
+									type="button"
+									id="applyBulkEditButton"
+									(click)="applyBulkEdit()"
 									[disabled]="!hasSelections">
-									<ion-icon name="create-outline" slot="start" aria-hidden="true" />
-									{{ 'Apply to {{v0}} selected' | adminText: {v0: selectedCount} }}
-								</ion-button>
-								<ion-button id="clearSelectionButton" fill="outline" color="medium" [disabled]="!hasSelections"
+									<svg class="shop-icon" data-slot="start" aria-hidden="true" focusable="false">
+										<use href="assets/icons.svg#create-outline" />
+									</svg>
+									{{ 'Apply to {{v0}} selected' | adminText: { v0: selectedCount } }}
+								</button>
+								<button
+									class="shop-button"
+									type="button"
+									id="clearSelectionButton"
+									data-fill="outline"
+									data-color="medium"
+									[disabled]="!hasSelections"
 									(click)="clearSelection()">
-									<ion-icon name="remove-circle-outline" slot="start" aria-hidden="true" />
+									<svg class="shop-icon" data-slot="start" aria-hidden="true" focusable="false">
+										<use href="assets/icons.svg#remove-circle-outline" />
+									</svg>
 									{{ 'Clear selection' | adminText }}
-								</ion-button>
+								</button>
 							</div>
 						</form>
 						<div class="selection-summary" [class.selection-summary--active]="hasSelections">
-							<ion-badge color="primary">{{ '{{v0}} selected' | adminText: {v0: selectedCount} }}</ion-badge>
-							<ion-note color="medium">
-								{{ 'If multiple rows are selected, changing capacity or enabled state on any selected row applies to the full selection.' | adminText }}
-							</ion-note>
+							<span class="shop-badge" data-color="primary">
+								{{ '{{v0}} selected' | adminText: { v0: selectedCount } }}
+							</span>
+							<span class="shop-note" data-color="medium">
+								{{
+									'If multiple rows are selected, changing capacity or enabled state on any selected row applies to the full selection.'
+										| adminText
+								}}
+							</span>
 						</div>
-					</ion-card-content>
-				</ion-card>
+					</div>
+				</div>
 			</div>
 		</section>
 
-		<ion-card class="schedule-surface">
-			<ion-card-header>
+		<div class="shop-card schedule-surface">
+			<div class="shop-card-header">
 				<div class="schedule-surface__header">
 					<div>
 						<p class="eyebrow">{{ 'Schedule list' | adminText }}</p>
-						<ion-card-title>{{ 'Schedules' | adminText }}</ion-card-title>
-						<ion-note color="medium">
-							{{ 'Review each time slot, then use the inline controls below to adjust date, hour, capacity, or status.' | adminText }}
-						</ion-note>
+						<h2 class="shop-card-title">{{ 'Schedules' | adminText }}</h2>
+						<span class="shop-note" data-color="medium">
+							{{
+								'Review each time slot, then use the inline controls below to adjust date, hour, capacity, or status.'
+									| adminText
+							}}
+						</span>
 					</div>
 					<div class="schedule-surface__controls">
 						@if (hasSelections) {
-							<ion-badge color="primary">{{ '{{v0}} selected' | adminText: {v0: selectedCount} }}</ion-badge>
+							<span class="shop-badge" data-color="primary">
+								{{ '{{v0}} selected' | adminText: { v0: selectedCount } }}
+							</span>
 						}
-						<ion-button id="selectAllSchedulesButton" fill="outline" size="small"
+						<button
+							class="shop-button"
+							type="button"
+							id="selectAllSchedulesButton"
+							data-fill="outline"
+							data-size="small"
 							(click)="toggleAllLoadedSlots()">
-							<ion-icon name="calendar-outline" slot="start" aria-hidden="true" />
+							<svg class="shop-icon" data-slot="start" aria-hidden="true" focusable="false">
+								<use href="assets/icons.svg#calendar-outline" />
+							</svg>
 							{{ (allLoadedSlotsSelected ? 'Clear all' : 'Select all') | adminText }}
-						</ion-button>
+						</button>
 					</div>
 				</div>
-			</ion-card-header>
-			<ion-card-content>
+			</div>
+			<div class="shop-card-content">
 				@let groups = groupedSlots();
 				@if (!groups.length) {
-					<p class="empty-state ion-text-center">{{ 'No schedules found for {{v0}} yet.' | adminText: {v0: year} }}</p>
+					<p class="empty-state shop-text-center">
+						{{ 'No schedules found for {{v0}} yet.' | adminText: { v0: year } }}
+					</p>
 				} @else {
 					<div class="day-groups">
 						@for (group of groups; track group.dateKey) {
@@ -153,39 +234,67 @@
 									<div>
 										<h3>{{ group.dateTime | adminDate: 'fullDate' }}</h3>
 										<p>
-											{{ group.slots.length }} {{ (group.slots.length === 1 ? 'slot' : 'slots') | adminText }}
+											{{ group.slots.length }}
+											{{ (group.slots.length === 1 ? 'slot' : 'slots') | adminText }}
 											@if (countSelectedSlots(group.slots); as selected) {
-												{{ '· {{v0}} selected' | adminText: {v0: selected} }}
+												{{ '· {{v0}} selected' | adminText: { v0: selected } }}
 											}
 										</p>
 									</div>
 								</div>
 								<div class="day-group__slots">
 									@for (slot of group.slots; track slot.id ?? slot.dateTime.toISOString()) {
-										<article [attr.id]="'scheduleRow-' + slot.id" class="slot-card" [class.slot-card--disabled]="!slot.enabled">
+										<article
+											[attr.id]="'scheduleRow-' + slot.id"
+											class="slot-card"
+											[class.slot-card--disabled]="!slot.enabled">
 											<div class="slot-card__summary">
-												<ion-checkbox [attr.id]="'selectSchedule-' + slot.id"
-													[attr.aria-label]="'Select schedule {{id}}' | adminText: {id: slot.id}"
-													[checked]="isSelected(slot.id)" (ionChange)="toggleSelection(slot.id, $event)" />
+												<input
+													#selectSlot
+													type="checkbox"
+													class="shop-checkbox"
+													[attr.id]="'selectSchedule-' + slot.id"
+													[attr.aria-label]="
+														'Select schedule {{id}}' | adminText: { id: slot.id }
+													"
+													[checked]="isSelected(slot.id)"
+													(change)="toggleSelection(slot.id, selectSlot.checked)" />
 												<div class="slot-card__heading">
 													<div>
 														<h4>{{ slot.dateTime | adminTimeSlot }}</h4>
-														<p>{{ 'Reserved {{v0}} of {{ v1 }}' | adminText: {v0: slot.slotsReserved, v1: slot.maxSlots} }}</p>
+														<p>
+															{{
+																'Reserved {{v0}} of {{ v1 }}'
+																	| adminText
+																		: { v0: slot.slotsReserved, v1: slot.maxSlots }
+															}}
+														</p>
 													</div>
 													<div class="slot-card__badges">
 														@switch (slot.capacityState) {
 															@case ('over-capacity') {
-																<ion-badge color="danger">{{ 'Over capacity' | adminText }}</ion-badge>
+																<span class="shop-badge" data-color="danger">
+																	{{ 'Over capacity' | adminText }}
+																</span>
 															}
 															@case ('at-capacity') {
-																<ion-badge color="warning">{{ 'At capacity' | adminText }}</ion-badge>
+																<span class="shop-badge" data-color="warning">
+																	{{ 'At capacity' | adminText }}
+																</span>
 															}
 															@default {
-																<ion-badge color="success">{{ '{{v0}} left' | adminText: {v0: slot.remaining} }}</ion-badge>
+																<span class="shop-badge" data-color="success">
+																	{{
+																		'{{v0}} left'
+																			| adminText: { v0: slot.remaining }
+																	}}
+																</span>
 															}
 														}
 														@if (!slot.enabled) {
-															<ion-badge color="medium">{{ 'Disabled' | adminText }}</ion-badge>
+															<span class="shop-badge" data-color="medium">
+																{{ 'Disabled' | adminText }}
+															</span>
 														}
 													</div>
 												</div>
@@ -193,40 +302,88 @@
 											<details class="slot-editor">
 												<summary>{{ 'Edit schedule' | adminText }}</summary>
 												<div class="slot-card__controls">
-													<ion-item lines="none">
-														<ion-input [attr.id]="'slotDate-' + slot.id" [label]="'Date' | adminText"
-															labelPlacement="stacked" type="date" [value]="getSlotDraftDate(slot)"
-															(ionChange)="setSlotDateDraft(slot.id, $event)" />
-													</ion-item>
-													<ion-item lines="none">
-														<ion-select [attr.id]="'slotHour-' + slot.id" [label]="'Hour' | adminText" labelPlacement="stacked"
-															[okText]="'OK' | adminText" [cancelText]="'Cancel' | adminText"
-															[value]="getSlotDraftHour(slot)" (ionChange)="setSlotHourDraft(slot.id, $event)">
+													<div class="shop-item" data-lines="none">
+														<shop-field [coreLabel]="'Date' | adminText" layout="stacked">
+															<input
+																#slotDate
+																[attr.id]="'slotDate-' + slot.id"
+																type="date"
+																[value]="getSlotDraftDate(slot)"
+																(change)="setSlotDateDraft(slot.id, slotDate.value)" />
+														</shop-field>
+													</div>
+													<div class="shop-item" data-lines="none">
+														<shop-select
+															[attr.id]="'slotHour-' + slot.id"
+															[coreLabel]="'Hour' | adminText"
+															[okText]="'OK' | adminText"
+															[cancelText]="'Cancel' | adminText"
+															[value]="getSlotDraftHour(slot)"
+															(choice)="setSlotHourDraft(slot.id, $event)">
 															<ng-container *ngTemplateOutlet="hours" />
-														</ion-select>
-													</ion-item>
-													<ion-item lines="none">
-														<ion-input [attr.id]="'slotCapacity-' + slot.id" [label]="'Capacity' | adminText"
-															labelPlacement="stacked" type="number" min="0" step="1"
-															[value]="slot.maxSlots" (ionChange)="updateCapacity(slot, $event)" />
-													</ion-item>
+														</shop-select>
+													</div>
+													<div class="shop-item" data-lines="none">
+														<shop-field
+															[coreLabel]="'Capacity' | adminText"
+															layout="stacked">
+															<input
+																#capacity
+																[attr.id]="'slotCapacity-' + slot.id"
+																type="number"
+																min="0"
+																step="1"
+																[value]="slot.maxSlots"
+																(change)="updateCapacity(slot, capacity.value)" />
+														</shop-field>
+													</div>
 													<div class="slot-card__toggle">
-														<ion-toggle [attr.id]="'slotEnabled-' + slot.id" [checked]="slot.enabled" (ionChange)="updateEnabled(slot, $event)">
+														<label class="shop-choice">
+															<input
+																#enabled
+																type="checkbox"
+																role="switch"
+																class="shop-toggle"
+																[attr.id]="'slotEnabled-' + slot.id"
+																[checked]="slot.enabled"
+																(change)="updateEnabled(slot, enabled.checked)" />
 															{{ 'Enabled' | adminText }}
-														</ion-toggle>
+														</label>
 													</div>
 												</div>
 												<div class="slot-card__actions">
-													<ion-button [attr.id]="'saveTimeSlot-' + slot.id" fill="solid" color="primary"
+													<button
+														class="shop-button"
+														type="button"
+														[attr.id]="'saveTimeSlot-' + slot.id"
+														data-fill="solid"
+														data-color="primary"
 														(click)="saveSlotDateTime(slot)">
-														<ion-icon name="save-outline" slot="start" aria-hidden="true" />
+														<svg
+															class="shop-icon"
+															data-slot="start"
+															aria-hidden="true"
+															focusable="false">
+															<use href="assets/icons.svg#save-outline" />
+														</svg>
 														{{ 'Save time slot' | adminText }}
-													</ion-button>
-													<ion-button [attr.id]="'deleteSchedule-' + slot.id" fill="outline" color="danger"
+													</button>
+													<button
+														class="shop-button"
+														type="button"
+														[attr.id]="'deleteSchedule-' + slot.id"
+														data-fill="outline"
+														data-color="danger"
 														(click)="confirmDelete(slot)">
-														<ion-icon name="trash-outline" slot="start" aria-hidden="true" />
+														<svg
+															class="shop-icon"
+															data-slot="start"
+															aria-hidden="true"
+															focusable="false">
+															<use href="assets/icons.svg#trash-outline" />
+														</svg>
 														{{ 'Delete' | adminText }}
-													</ion-button>
+													</button>
 												</div>
 											</details>
 										</article>
@@ -236,7 +393,7 @@
 						}
 					</div>
 				}
-			</ion-card-content>
-		</ion-card>
+			</div>
+		</div>
 	</div>
-</ion-content>
+</main>

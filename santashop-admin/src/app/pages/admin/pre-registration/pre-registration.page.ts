@@ -1,5 +1,5 @@
+import { LoadingController } from '@santashop/core/ui';
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
-import { LoadingController } from '@ionic/angular/standalone';
 import { FunctionsWrapper } from '@santashop/core/admin/firestore';
 import { Registration, requiresAppointmentReview } from '@santashop/models';
 import { firstValueFrom } from 'rxjs';

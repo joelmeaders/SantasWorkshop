@@ -32,8 +32,4 @@ export abstract class RefreshableReport {
 	public refresh(): void {
 		this.refreshRequests.next();
 	}
-
-	public ionViewWillEnter(): void {
-		this.refresh();
-	}
 }

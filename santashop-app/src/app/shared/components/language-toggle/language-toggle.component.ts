@@ -7,14 +7,12 @@ import {
 import { toSignal } from '@angular/core/rxjs-interop';
 import { TranslatePipe } from '@ngx-translate/core';
 
-import { IonText, IonToggle } from '@ionic/angular/standalone';
-
 @Component({
 	selector: 'app-language-toggle',
 	templateUrl: './language-toggle.component.html',
 	styleUrls: ['./language-toggle.component.scss'],
 	changeDetection: ChangeDetectionStrategy.OnPush,
-	imports: [IonToggle, IonText, TranslatePipe],
+	imports: [TranslatePipe],
 })
 export class LanguageToggleComponent {
 	private readonly language = inject(CustomerLanguageService);

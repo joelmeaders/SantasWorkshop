@@ -1,6 +1,6 @@
+import { AlertController, type ShopLoading } from '@santashop/core/ui';
 import { Injectable, OnDestroy, inject } from '@angular/core';
 import { Router } from '@angular/router';
-import { AlertController } from '@ionic/angular/standalone';
 import { TranslateService } from '@ngx-translate/core';
 import {
 	AnalyticsWrapper, AuthService, ErrorHandlerService, FunctionsWrapper, trackAnalyticsOperation,
@@ -58,7 +58,7 @@ export class SignUpPageService implements OnDestroy {
 		}
 	}
 
-	private async register(info: OnboardUser, loader: HTMLIonLoadingElement): Promise<Recovery | undefined> {
+	private async register(info: OnboardUser, loader: ShopLoading): Promise<Recovery | undefined> {
 		try {
 			await trackAnalyticsOperation(this.analytics, 'create_account', () => this.createAccount(info));
 		} catch (error) {

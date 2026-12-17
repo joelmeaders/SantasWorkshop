@@ -1,9 +1,9 @@
+import { AlertController } from '@santashop/core/ui';
 import {
 	createComponentWithoutTemplate,
 	type ComponentInputs,
 } from '../../../../../../../test-helpers/vitest';
 import { TestBed } from '@angular/core/testing';
-import { AlertController } from '@ionic/angular/standalone';
 import { FunctionsWrapper } from '@santashop/core/admin/firestore';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ShopperAccessPanelComponent } from './shopper-access-panel.component';

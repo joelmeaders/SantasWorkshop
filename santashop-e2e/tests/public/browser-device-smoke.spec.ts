@@ -1,5 +1,5 @@
 import { test, expect } from '../../fixtures/test-fixtures';
-import { fillIonicInput } from '../../fixtures/account-helpers';
+import { fillInput } from '../../fixtures/account-helpers';
 
 test.describe('public browser and device compatibility', () => {
 	test.beforeEach(async ({ clearData, seedScenario }) => {
@@ -14,12 +14,12 @@ test.describe('public browser and device compatibility', () => {
 		await page.locator('#createAccountButton').click();
 		await expect(page).toHaveURL(/\/sign-up$/);
 
-		const firstNameSelector = '#firstName input:not(.cloned-input)';
-		const lastNameSelector = '#lastName input:not(.cloned-input)';
+		const firstNameSelector = '#firstName';
+		const lastNameSelector = '#lastName';
 		const firstName = page.locator(firstNameSelector);
 		const lastName = page.locator(lastNameSelector);
-		await fillIonicInput(page, firstNameSelector, 'Browser');
-		await fillIonicInput(page, lastNameSelector, 'Matrix');
+		await fillInput(page, firstNameSelector, 'Browser');
+		await fillInput(page, lastNameSelector, 'Matrix');
 		await expect(firstName).toHaveValue('Browser');
 		await expect(lastName).toHaveValue('Matrix');
 		await expect

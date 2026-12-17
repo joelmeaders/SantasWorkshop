@@ -1,3 +1,4 @@
+import { AlertController, LoadingController, ModalController, provideAdminUI } from '@santashop/core/ui';
 import { provideAdminLanguage } from '../../santashop-admin/src/app/shared/preferences/admin-language.providers';
 import {
 	type DebugElement,
@@ -13,12 +14,6 @@ import {
 	provideRouter,
 	withHashLocation,
 } from '@angular/router';
-import {
-	AlertController,
-	LoadingController,
-	ModalController,
-	provideIonicAngular,
-} from '@ionic/angular/standalone';
 import {
 	AnalyticsWrapper,
 	AppStateService,
@@ -552,7 +547,7 @@ const createLookupService = (
 					},
 		),
 	),
-	getRegistrationByQrCode$: fn(() => fixtures.registration$.asObservable()),
+	getRegistrationByQrCode$: fn(() => of(fixtures.registration$.value)),
 	getSearchIndexByEmailAddress$: fn(() => of(cloneStoryData(demoSearchResults[0]))),
 	searchByLastNameZip: fn(),
 	searchByEmail: fn(),
@@ -591,7 +586,7 @@ const createProviders = (
 			provide: ADMIN_STORY_FIXTURES,
 			useFactory: () => createAdminStoryFixtures(options),
 		},
-		provideIonicAngular({ mode: 'md', animated: false }),
+		provideAdminUI(),
 		provideRouter(
 			[
 				{ path: '', pathMatch: 'full', redirectTo: 'admin/landing' },
@@ -942,23 +937,6 @@ export function adminAppearance(
 		},
 	};
 }
-
-export const enterIonicStoryPage = async <
-	T extends { ionViewWillEnter: () => unknown },
->(
-	canvasElement: HTMLElement,
-	selector: string,
-): Promise<T> => {
-	const host = canvasElement.querySelector(selector);
-	if (!host) throw new Error(`Story did not render ${selector}.`);
-
-	const debugElement = getDebugNode(host) as DebugElement | null;
-	const instance = debugElement?.componentInstance as T | undefined;
-	if (!instance) throw new Error(`Story could not inspect ${selector}.`);
-
-	await instance.ionViewWillEnter();
-	return instance;
-};
 
 export const getAdminStoryComponent = <T>(
 	canvasElement: HTMLElement,

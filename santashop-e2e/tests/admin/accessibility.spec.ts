@@ -57,7 +57,7 @@ test.describe('staff critical-path accessibility', () => {
 		await signInAdminViaUi(page, account);
 		await page.goto('/admin/checkin/scan');
 		await page.locator('#manualCheckInCodeButton').click();
-		const alert = page.locator('ion-alert');
+		const alert = page.locator('shop-alert > dialog[open]');
 		await expect(alert).toBeVisible();
 		await alert.locator('input').fill('A11YDUP1');
 		await alert.getByRole('button', { name: 'OK', exact: true }).click();

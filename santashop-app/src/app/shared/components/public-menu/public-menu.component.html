@@ -1,50 +1,36 @@
-<ion-content class="account-menu">
+<div class="shop-content account-menu">
 	@if (isLoggedIn()) {
-		<ion-list lines="none" class="menu-list ion-text-center">
-			<ion-item
-				button
-				tappable
-				(click)="profile()"
-				class="menu-item ion-text-center"
-			>
-				<ion-label>
+		<div data-lines="none" class="shop-list menu-list shop-text-center">
+			<button type="button" (click)="profile()" class="shop-item menu-item shop-text-center">
+				<span class="shop-label">
 					{{ 'COMMON.MY_ACCOUNT' | translate }}
-				</ion-label>
-			</ion-item>
-			<ion-item class="language-item ion-text-center">
+				</span>
+			</button>
+			<div class="shop-item language-item shop-text-center">
 				<app-language-toggle />
-			</ion-item>
-			<ion-item
-				button
-				tappable
-				(click)="help()"
-				class="menu-item ion-text-center"
-			>
-				<ion-label>
+			</div>
+			<button type="button" (click)="help()" class="shop-item menu-item shop-text-center">
+				<span class="shop-label">
 					{{ 'COMMON.HELP' | translate }}
-				</ion-label>
-			</ion-item>
-			<ion-item
+				</span>
+			</button>
+			<button
+				type="button"
 				id="signOutButton"
-				button
-				tappable
 				(click)="logout()"
-				class="menu-item sign-out-item ion-text-center"
-			>
-				<ion-label>
+				class="shop-item menu-item sign-out-item shop-text-center">
+				<span class="shop-label">
 					{{ 'COMMON.SIGN_OUT' | translate }}
-				</ion-label>
-			</ion-item>
-			<ion-item
-				button
-				tappable
+				</span>
+			</button>
+			<a
 				href="https://www.denversantaclausshop.org/"
 				target="_blank"
-				class="menu-item ion-text-center"
+				class="shop-item menu-item shop-text-center"
 				(click)="closeMenu()"
-			>
-				<ion-label> {{ 'COMMON.OUR_WEBSITE' | translate }} </ion-label>
-			</ion-item>
-		</ion-list>
+				rel="noopener noreferrer">
+				<span class="shop-label">{{ 'COMMON.OUR_WEBSITE' | translate }}</span>
+			</a>
+		</div>
 	}
-</ion-content>
+</div>

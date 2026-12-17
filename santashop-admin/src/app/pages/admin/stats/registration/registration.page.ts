@@ -3,7 +3,6 @@ import { eventDateTime } from '../../../../shared/preferences/admin-language.ser
 import { reportLabel, reportDate, type ReportCell } from '../../../../shared/helpers/report-export';
 import { AnnualReport, reportImports } from '../annual-report';
 import { chartHour, chartTotal, sortByCount, totalCount } from '../report-chart';
-import { IonTitle } from '@ionic/angular/standalone';
 import { timestampToDate } from '@santashop/core/admin/firestore';
 import {
 	groupByDay, COLLECTION_SCHEMA, DateTimeSlot, RegistrationStats, ScheduleStats, getZonedDateParts,
@@ -23,7 +22,7 @@ function byDay<T extends { date: Date }>(rows: T[]): Map<number, T[]> {
 	templateUrl: './registration.page.html',
 	styleUrls: ['./registration.page.scss'],
 	changeDetection: ChangeDetectionStrategy.OnPush,
-	imports: [...reportImports, AdminNumberPipe, IonTitle],
+	imports: [...reportImports, AdminNumberPipe],
 })
 export class RegistrationPage extends AnnualReport {
 	public readonly state = this.load(() => forkJoin({

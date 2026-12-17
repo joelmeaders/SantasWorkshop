@@ -36,7 +36,7 @@ const meta = {
 		expect(byFirst).toHaveAttribute('aria-pressed', 'false');
 		const emailSort = canvas.getByText('Email');
 		await userEvent.click(emailSort);
-		await expect(emailSort.closest('ion-chip')).toHaveAttribute(
+		await expect(emailSort.closest('button')).toHaveAttribute(
 			'aria-pressed',
 			'true',
 		);

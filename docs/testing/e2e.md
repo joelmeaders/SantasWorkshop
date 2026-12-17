@@ -250,9 +250,9 @@ permissions, backend state, or another actor. Check isolated UI variations in
 - When availability depends on today, start the browser clock and emulator booking clock at the same instant before navigation. Keep the slot in the configured season and test its Denver date from another timezone. See [appointment time zone](../../santashop-e2e/tests/public/event-time-zone.spec.ts).
 
 - Wait for a URL and a visible element. Firebase listeners keep `networkidle` from settling.
-- Reuse Ionic input helpers. Assert the native input value and blur when the UI listens to `ionChange`.
-- For Ionic buttons, inspect the `button-disabled` class when native enabled assertions do not reflect host state.
-- Use `ion-alert button.alert-button-role-confirm` for the signup email confirmation action.
+- Locate the labeled native input and assert its value. Blur it when the form commits on change.
+- Check native button state with `toBeEnabled()` or `toBeDisabled()`.
+- Scope signup confirmation to the active `alertdialog` and choose its button by accessible name.
 - Use existing stable selectors and semantic locators. Inspect pointer interception before changing click behavior.
 - Keep one worker, no retries, and isolated seeds because tests share the emulator instance.
 - Keep event dates aligned with the configured program year and `America/Denver` business timezone.

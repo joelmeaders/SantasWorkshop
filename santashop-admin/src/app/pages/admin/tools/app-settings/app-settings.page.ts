@@ -1,8 +1,6 @@
+import { FieldDirective } from '@santashop/core/ui';
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { ReactiveFormsModule } from '@angular/forms';
-import {
-	IonButton, IonContent, IonInput, IonItem, IonList, IonListHeader, IonSpinner, IonTextarea, IonToggle,
-} from '@ionic/angular/standalone';
 import { createDefaultPublicParameters, parsePublicParameters, PublicParametersSettingsResponse } from '@santashop/models';
 import { HeaderComponent } from '../../../../shared/components/header/header.component';
 import { AdminLanguageService } from '../../../../shared/preferences/admin-language.service';
@@ -17,7 +15,7 @@ import { WaitingListSettingsComponent } from './waiting-list-settings.component'
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	imports: [
 		WaitingListSettingsComponent, AdminTextPipe, ReactiveFormsModule, HeaderComponent,
-		IonButton, IonContent, IonInput, IonItem, IonList, IonListHeader, IonSpinner, IonTextarea, IonToggle,
+		FieldDirective,
 	],
 })
 export class AppSettingsPage extends SettingsEditor {

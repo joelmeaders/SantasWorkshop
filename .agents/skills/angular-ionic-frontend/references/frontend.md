@@ -2,12 +2,12 @@
 
 ## Trace the feature
 
-Follow the route to the standalone component, template, injected services, and backend contract. Check the library's public exports before adding shared code. Match nearby lazy routes, guards, standalone Ionic imports, and dependency injection patterns. Keep business decisions in TypeScript and the template focused on rendering.
+Follow the route to the standalone component, template, injected services, and backend contract. Check the library's public exports before adding shared code. Match nearby lazy routes, guards, shared Lit controls, and dependency injection patterns. Keep business decisions in TypeScript and the template focused on rendering.
 
 ## State and identity
 
 - Keep asynchronous streams observable where cancellation and ordering matter. Derive local values with computed signals. Give a stream an explicit initial state when the first value can arrive later.
-- Distinguish loading, empty, unavailable, and failed states. Preserve meaningful zero and false values. Bind subscription cleanup to the owning lifetime. Ionic may retain a page after navigation, so stop page-only work when leaving it.
+- Distinguish loading, empty, unavailable, and failed states. Preserve meaningful zero and false values. Bind subscription cleanup to the owning lifetime. Stop page-only work when its route is destroyed.
 - Invalidate stale reads after a query or account change. Prevent duplicate submits and preserve a draft after recoverable failures. Reuse a retry identifier only for the same logical operation when supported by the backend.
 - Keep authorization in the backend and security rules as well as guarding navigation. Trace callable writes and follow-on triggers before changing a persistence contract.
 

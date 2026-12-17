@@ -1,4 +1,4 @@
-import { AdminSelectLanguageService } from './admin-select-language.service';
+import { AlertController, LoadingController } from '@santashop/core/ui';
 import {
 	EnvironmentProviders,
 	Injectable,
@@ -14,7 +14,6 @@ import {
 import { Observable, from } from 'rxjs';
 import { AdminLanguageService } from './admin-language.service';
 import { AdminThemeService } from './admin-theme.service';
-import { AlertController, LoadingController } from '@ionic/angular/standalone';
 import { AdminAlertController, AdminLoadingController } from './admin-overlays';
 
 @Injectable()
@@ -42,7 +41,6 @@ export function provideAdminLanguage(): EnvironmentProviders {
 		}),
 		provideAppInitializer(() => {
 			inject(AdminThemeService);
-			inject(AdminSelectLanguageService);
 			return inject(AdminLanguageService).initialize();
 		}),
 	]);

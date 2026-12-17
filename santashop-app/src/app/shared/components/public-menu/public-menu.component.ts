@@ -1,15 +1,8 @@
+import { PopoverController, ModalController } from '@santashop/core/ui';
 import { CustomerLanguageService } from '../../../core/services/customer-language.service';
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
-import {
-	PopoverController,
-	ModalController,
-	IonLabel,
-	IonContent,
-	IonList,
-	IonItem,
-} from '@ionic/angular/standalone';
 import { TranslateModule } from '@ngx-translate/core';
 import { AuthService } from '@santashop/core/customer';
 import { LanguageToggleComponent } from '../language-toggle/language-toggle.component';
@@ -20,7 +13,7 @@ import { HelpPage } from '../../../features/pre-registration/help/help.page';
 	templateUrl: './public-menu.component.html',
 	styleUrls: ['./public-menu.component.scss'],
 	changeDetection: ChangeDetectionStrategy.OnPush,
-	imports: [IonContent, IonList, IonItem, IonLabel, LanguageToggleComponent, TranslateModule],
+	imports: [LanguageToggleComponent, TranslateModule],
 })
 export class PublicMenuComponent {
 	private readonly authService = inject(AuthService);
@@ -56,16 +49,14 @@ export class PublicMenuComponent {
 		await this.closeMenu();
 		const modal = await this.modalController.create({
 			component: HelpPage,
-			initialBreakpoint: 1,
-			breakpoints: [0, 1],
+			cssClass: 'help-sheet',
 		});
 		await modal.present();
 	}
 
 	public async logout(): Promise<void> {
-		await this.authService.logout();
 		await this.closeMenu();
-		location.reload();
+		await this.authService.logout();
 	}
 
 	public async setLanguage(value: 'en' | 'es'): Promise<void> {

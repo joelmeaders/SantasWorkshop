@@ -26,7 +26,6 @@
 					"/*.js",
 					"/*.css",
 					"/assets/**",
-					"/svg/**",
 					"/robots.txt"
 				]
 			}

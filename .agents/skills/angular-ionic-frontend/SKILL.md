@@ -1,9 +1,9 @@
 ---
 name: angular-ionic-frontend
-description: Build, refactor, test, and debug standalone Angular and Ionic frontends using TypeScript, signals, RxJS, and Firebase. Use for component and page work, forms, routing, data access, Vitest and fast-check properties, Storybook interactions and visuals, or Playwright journeys with Firebase emulators.
+description: Build, refactor, test, and debug standalone Angular and Lit frontends using TypeScript, signals, RxJS, and Firebase. Use for component and page work, forms, routing, data access, Vitest and fast-check properties, Storybook interactions and visuals, or Playwright journeys with Firebase emulators.
 ---
 
-# Angular and Ionic frontend
+# Angular and Lit frontend
 
 ## Table of contents
 

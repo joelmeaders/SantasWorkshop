@@ -1,6 +1,5 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { IonContent } from '@ionic/angular/standalone';
 import { AuthService } from '@santashop/core/admin';
 import { HeaderComponent } from '../../../../shared/components/header/header.component';
 import { AdminTextPipe } from '../../../../shared/preferences/admin-text.pipe';
@@ -11,7 +10,6 @@ import { RegistrationReviewPageComponent } from './registration-review-page.comp
 	imports: [
 		AdminTextPipe,
 		HeaderComponent,
-		IonContent,
 		RegistrationReviewPageComponent,
 	],
 	template: `
@@ -19,12 +17,12 @@ import { RegistrationReviewPageComponent } from './registration-review-page.comp
 			[title]="'Registration review' | adminText"
 			backRoute="/admin/landing"
 		/>
-		<ion-content class="ion-padding">
+		<div class="shop-content shop-padding">
 			<admin-registration-review-page
 				[enabled]="true"
 				[claims]="claims() ?? undefined"
 			/>
-		</ion-content>
+		</div>
 	`,
 	changeDetection: ChangeDetectionStrategy.OnPush,
 })

@@ -83,7 +83,7 @@ test.describe('calendar birthday in a western time zone', () => {
 		);
 		await page.reload();
 		const row = page
-			.locator('app-children-card ion-item')
+			.locator('app-children-card .shop-item')
 			.filter({ hasText: `Comet ${child.lastName}` });
 		await expect(row).toContainText(
 			e2eCalendarDateLabel(1, 1, E2E_PROGRAM_YEAR - 11),

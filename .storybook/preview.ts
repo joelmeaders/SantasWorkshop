@@ -1,16 +1,7 @@
 import type { Preview } from '@storybook/angular-vite';
 import { Chart } from 'chart.js';
 
-import '@ionic/angular/css/core.css';
-import '@ionic/angular/css/normalize.css';
-import '@ionic/angular/css/structure.css';
-import '@ionic/angular/css/typography.css';
-import '@ionic/angular/css/display.css';
-import '@ionic/angular/css/padding.css';
-import '@ionic/angular/css/float-elements.css';
-import '@ionic/angular/css/text-alignment.css';
-import '@ionic/angular/css/text-transformation.css';
-import '@ionic/angular/css/flex-utils.css';
+import '../santashop-core/ui/styles.scss';
 import './layout.css';
 
 import adminGlobalStyles from '../santashop-admin/src/global.scss?inline';

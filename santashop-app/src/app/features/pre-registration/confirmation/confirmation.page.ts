@@ -1,12 +1,10 @@
+import { ModalController } from '@santashop/core/ui';
 import {
 	ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, inject, viewChild, signal, type Signal,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { AnalyticsWrapper, trackAnalyticsOperation, ErrorHandlerService, AppStateService, TimeSlotPipe } from '@santashop/core';
-import {
-	ModalController, IonContent, IonGrid, IonRow, IonCol, IonCard, IonText, IonButton, IonItem,
-} from '@ionic/angular/standalone';
 import { CustomerDialogs } from '../../../shared/customer-dialogs';
 import { IError, DateTimeSlot, sameAppointment, requiresAppointmentReview } from '@santashop/models';
 import { TranslateService, TranslateModule } from '@ngx-translate/core';
@@ -28,7 +26,6 @@ type TicketChange =
 	providers: [DateTimeSlotsService],
 	imports: [
 		RegistrationChildrenComponent, LocalizedDatePipe, TimeSlotPipe, TranslateModule,
-		IonContent, IonGrid, IonRow, IonCol, IonCard, IonText, IonButton, IonItem,
 	],
 })
 export class ConfirmationPage {
@@ -47,7 +44,6 @@ export class ConfirmationPage {
 	private readonly analytics = inject(AnalyticsWrapper);
 	private readonly appStateService = inject(AppStateService);
 	private readonly dateTimeService = inject(DateTimeSlotsService);
-	private readonly content = viewChild.required(IonContent);
 	private readonly eventInformation =
 		viewChild.required<ElementRef<HTMLElement>>('eventInformation');
 
@@ -74,18 +70,10 @@ export class ConfirmationPage {
 		);
 	}
 
-	public async showEventInformation(): Promise<void> {
+	public showEventInformation(): void {
 		const target = this.eventInformation().nativeElement;
-		const content = this.content();
-		const scrollElement = await content.getScrollElement();
-		const top =
-			scrollElement.scrollTop +
-			target.getBoundingClientRect().top -
-			scrollElement.getBoundingClientRect().top;
-		const reduceMotion = window.matchMedia(
-			'(prefers-reduced-motion: reduce)',
-		).matches;
-		await content.scrollToPoint(undefined, top, reduceMotion ? 0 : 300);
+		const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+		target.scrollIntoView({ behavior: reduceMotion ? 'instant' : 'smooth' });
 		target.focus({ preventScroll: true });
 	}
 

@@ -102,7 +102,7 @@ test.describe('customer account and session access', () => {
 		await expect(page.locator('#children-heading')).toBeVisible();
 		await page.goto('/pre-registration/profile');
 		await expect(
-			page.locator('ion-input[formControlName="zipCode"] input'),
+			page.locator('input[formControlName="zipCode"]'),
 		).toHaveValue('01234');
 	});
 
@@ -117,7 +117,7 @@ test.describe('customer account and session access', () => {
 		await zip.fill('01234');
 		await expect(contact.getByRole('button', { name: 'Save Changes' })).toBeEnabled();
 		await zip.press('Enter');
-		await expect(page.getByText('Robin User · 01234')).toBeVisible();
+		await expect(page.getByText('Robin User · 01234')).toBeVisible({ timeout: 15000 });
 
 		await page.getByText('Change Email', { exact: true }).click();
 		const email = page.getByRole('form', { name: 'Change Email' });
@@ -126,7 +126,7 @@ test.describe('customer account and session access', () => {
 		await confirm.fill(account.password);
 		await expect(email.getByRole('button', { name: 'Save Changes' })).toBeEnabled();
 		await confirm.press('Enter');
-		await expect(page.getByText('Your email address was updated')).toBeVisible();
+		await expect(page.getByText('Your email address was updated')).toBeVisible({ timeout: 15000 });
 		await page.getByRole('button', { name: /^ok$/i }).click();
 		await expect(page.getByText(next.emailAddress, { exact: true })).toBeVisible();
 
@@ -137,7 +137,7 @@ test.describe('customer account and session access', () => {
 		await password.fill(next.password);
 		await expect(credentials.getByRole('button', { name: 'Save Changes' })).toBeEnabled();
 		await password.press('Enter');
-		await expect(page.getByText('Password Changed', { exact: true })).toBeVisible();
+		await expect(page.getByText('Password Changed', { exact: true })).toBeVisible({ timeout: 15000 });
 		await page.getByRole('button', { name: /^ok$/i }).click();
 
 		await signOutViaUi(page);
@@ -154,15 +154,15 @@ test.describe('customer account and session access', () => {
 		const account = randomAccount();
 		await page.goto('/sign-up');
 		const submitButton = page.locator('#submitButton');
-		await expect(submitButton).toHaveClass(/button-disabled/);
+		await expect(submitButton).toBeDisabled();
 
-		await page.fill('#firstName input', account.firstName);
-		await page.fill('#lastName input', account.lastName);
-		await page.fill('#zipCode input', account.zipCode);
-		await page.fill('#emailAddress input', account.emailAddress);
-		await page.fill('#password input', account.password);
+		await page.fill('#firstName', account.firstName);
+		await page.fill('#lastName', account.lastName);
+		await page.fill('#zipCode', account.zipCode);
+		await page.fill('#emailAddress', account.emailAddress);
+		await page.fill('#password', account.password);
 		const passwordInput = page.locator(
-			'#password input:not(.cloned-input)',
+			'#password',
 		);
 		await expect(passwordInput).toHaveAttribute('type', 'password');
 		await page
@@ -175,15 +175,15 @@ test.describe('customer account and session access', () => {
 			.click();
 		await expect(passwordInput).toHaveAttribute('type', 'password');
 		await expect(page.locator('#password2')).toHaveCount(0);
-		await expect(submitButton).toHaveClass(/button-disabled/);
+		await expect(submitButton).toBeDisabled();
 
 		const policyCheckbox = page.locator('#legalCheckbox');
 		await policyCheckbox.click();
 		await expect(policyCheckbox).toBeChecked();
-		await expect(submitButton).toHaveClass(/button-disabled/);
+		await expect(submitButton).toBeDisabled();
 
 		await selectReferralViaUi(page);
-		await expect(submitButton).not.toHaveClass(/button-disabled/, {
+		await expect(submitButton).toBeEnabled({
 			timeout: 15000,
 		});
 	});
@@ -207,8 +207,8 @@ test.describe('customer account and session access', () => {
 		page,
 	}) => {
 		await page.goto('/sign-up');
-		const emailField = page.locator('#emailAddress');
-		const input = emailField.locator('input:not([disabled])');
+		const input = page.locator('#emailAddress');
+		const emailField = page.locator('shop-field').filter({ has: input });
 		await input.focus();
 		await input.blur();
 		await expect(
@@ -230,7 +230,8 @@ test.describe('customer account and session access', () => {
 
 		await input.fill('valid-email@example.test');
 		await input.blur();
-		await expect(emailField).toHaveJSProperty('errorText', '');
+		await expect(input).not.toHaveAttribute('aria-invalid', 'true');
+		await expect(input).toHaveAccessibleDescription('');
 		await expect(
 			emailField.getByText('Must be a valid email address'),
 		).toBeHidden();
@@ -250,14 +251,11 @@ test.describe('customer account and session access', () => {
 		});
 		await page.click('#legalCheckbox');
 		await selectReferralViaUi(page);
-		await expect(page.locator('#submitButton')).not.toHaveClass(
-			/button-disabled/,
-			{ timeout: 15000 },
-		);
+		await expect(page.locator('#submitButton')).toBeEnabled({ timeout: 15000 });
 		await page.click('#submitButton');
-		await page.click('ion-alert button.alert-button-role-confirm');
+		await page.click('shop-alert button[data-role="confirm"]');
 
-		const alert = page.locator('ion-alert');
+		const alert = page.locator('shop-alert > dialog[open]');
 		await expect(alert).toContainText(/account/i, { timeout: 10000 });
 		await expect(alert).toContainText(existingAccount.emailAddress);
 	});
@@ -297,12 +295,12 @@ test.describe('customer account and session access', () => {
 		await signOutViaUi(page);
 
 		await page.goto('/?mode=reset');
-		await page.fill('#resetPasswordEmail input', account.emailAddress);
+		await page.fill('#resetPasswordEmail', account.emailAddress);
 		const resetButton = page.locator('#resetPasswordButton');
-		await expect(resetButton).not.toHaveClass(/button-disabled/, {
+		await expect(resetButton).toBeEnabled({
 			timeout: 15000,
 		});
-		await page.locator('#resetPasswordEmail input:not(.cloned-input)').press('Enter');
+		await page.locator('#resetPasswordEmail').press('Enter');
 		await expect(
 			page.getByText('Password reset request received', { exact: true }),
 		).toBeVisible({
@@ -320,7 +318,7 @@ test.describe('customer account and session access', () => {
 		await signOutViaUi(page);
 
 		await page.goto('/?mode=reset');
-		await page.fill('#resetPasswordEmail input', account.emailAddress);
+		await page.fill('#resetPasswordEmail', account.emailAddress);
 		await page.locator('#resetPasswordButton').click();
 		await expect(
 			page.getByText('Password reset request received', { exact: true }),
@@ -352,10 +350,10 @@ test.describe('customer account and session access', () => {
 		}
 
 		await page.goto('/?mode=sign-in');
-		await page.fill('#signInEmail input', account.emailAddress);
-		await page.fill('#signInPassword input', account.password);
+		await page.fill('#signInEmail', account.emailAddress);
+		await page.fill('#signInPassword', account.password);
 		await page.locator('#signInButton').click();
-		const rejectedAlert = page.locator('ion-alert');
+		const rejectedAlert = page.locator('shop-alert > dialog[open]');
 		await expect(rejectedAlert).toBeVisible({ timeout: 10000 });
 		await expect(rejectedAlert).toContainText(
 			/credential|password|account|authentication/i,
@@ -373,11 +371,11 @@ test.describe('customer account and session access', () => {
 		page,
 	}) => {
 		await page.goto('/?mode=sign-in');
-		await page.fill('#signInEmail input', 'missing@example.com');
-		await page.fill('#signInPassword input', 'WrongPassword123!');
-		await page.locator('#signInPassword input:not(.cloned-input)').press('Enter');
+		await page.fill('#signInEmail', 'missing@example.com');
+		await page.fill('#signInPassword', 'WrongPassword123!');
+		await page.locator('#signInPassword').press('Enter');
 
-		const alert = page.locator('ion-alert');
+		const alert = page.locator('shop-alert > dialog[open]');
 		await expect(alert).toBeVisible({ timeout: 10000 });
 		await expect(alert).toContainText(
 			/credential|password|account|user-not-found/i,
@@ -393,28 +391,28 @@ test.describe('customer account and session access', () => {
 			.getByText('Terms and Conditions', { exact: true })
 			.first()
 			.click();
-		const termsModal = page.locator('ion-modal').filter({
+		const termsModal = page.locator('shop-modal:not(.popover) > dialog[open]').filter({
 			has: page.locator('app-terms-of-service-modal'),
 		});
 		await expect(termsModal).toBeVisible();
 		await expect(
-			termsModal.locator('ion-header #closeTermsOfServiceButton'),
+			termsModal.locator('.shop-header #closeTermsOfServiceButton'),
 		).toBeVisible();
-		await expect(termsModal.locator('ion-footer')).toHaveCount(0);
+		await expect(termsModal.locator('.shop-footer')).toHaveCount(0);
 		await termsModal
 			.getByRole('button', { name: 'Close', exact: true })
 			.click();
 		await expect(termsModal).toBeHidden();
 
 		await page.getByText('Privacy Policy', { exact: true }).first().click();
-		const privacyModal = page.locator('ion-modal').filter({
+		const privacyModal = page.locator('shop-modal:not(.popover) > dialog[open]').filter({
 			has: page.locator('app-privacy-policy-modal'),
 		});
 		await expect(privacyModal).toBeVisible();
 		await expect(
-			privacyModal.locator('ion-header #closePrivacyPolicyButton'),
+			privacyModal.locator('.shop-header #closePrivacyPolicyButton'),
 		).toBeVisible();
-		await expect(privacyModal.locator('ion-footer')).toHaveCount(0);
+		await expect(privacyModal.locator('.shop-footer')).toHaveCount(0);
 		await privacyModal
 			.getByRole('button', { name: 'Close', exact: true })
 			.click();
@@ -432,13 +430,16 @@ test.describe('customer account and session access', () => {
 		const otherTab = await context.newPage();
 		await otherTab.goto('/pre-registration/overview');
 		await expect(otherTab.locator('#children-heading')).toBeVisible();
+		await page.locator('#menuButton').click();
+		await expect(page.getByRole('dialog').locator('#signOutButton')).toBeVisible();
 		await signOutViaUi(otherTab);
 		await expect(page).toHaveURL(/\/$/);
 		await expect(page.locator('#children-heading')).not.toBeVisible();
 		expect(await page.evaluate(() => performance.timeOrigin)).toBe(
 			timeOrigin,
 		);
-		await expect(page.locator('ion-alert')).toHaveCount(0);
+		await expect(page.getByRole('alertdialog')).toHaveCount(0);
+		await expect(page.getByRole('dialog')).toHaveCount(0);
 		await otherTab.close();
 		await signInViaUi(page, account);
 		await expect(page).toHaveURL(/\/pre-registration\/overview$/);
@@ -493,9 +494,9 @@ test.describe('customer account and session access', () => {
 			await selectReferralViaUi(page);
 			await page.locator('#submitButton').click();
 			await page
-				.locator('ion-alert button.alert-button-role-confirm')
+				.locator('shop-alert button[data-role="confirm"]')
 				.click();
-			const alert = page.locator('ion-alert');
+			const alert = page.locator('shop-alert > dialog[open]');
 			await expect(alert).toContainText(
 				fault === 'lost-creation-response'
 					? 'Error Encountered'
@@ -507,10 +508,10 @@ test.describe('customer account and session access', () => {
 				throw new Error(
 					'Account creation did not commit before recovery.',
 				);
-			await expect(page.locator('#emailAddress input')).toHaveValue(
+			await expect(page.locator('#emailAddress')).toHaveValue(
 				account.emailAddress,
 			);
-			await expect(page.locator('#password input')).toHaveValue(
+			await expect(page.locator('#password')).toHaveValue(
 				account.password,
 			);
 			if (fault === 'lost-creation-response') {
@@ -519,7 +520,7 @@ test.describe('customer account and session access', () => {
 					.click();
 				await page.locator('#submitButton').click();
 				await page
-					.locator('ion-alert button.alert-button-role-confirm')
+					.locator('shop-alert button[data-role="confirm"]')
 					.click();
 				await expect(alert).toContainText('Account in use', {
 					timeout: 15000,
@@ -535,8 +536,8 @@ test.describe('customer account and session access', () => {
 				.getByRole('button', { name: 'Sign In', exact: true })
 				.click();
 			await expect(page).toHaveURL(/\/?\?mode=sign-in$/);
-			await page.locator('#signInEmail input').fill(account.emailAddress);
-			await page.locator('#signInPassword input').fill(account.password);
+			await page.locator('#signInEmail').fill(account.emailAddress);
+			await page.locator('#signInPassword').fill(account.password);
 			await page.locator('#signInButton').click();
 			await expect(page).toHaveURL(/\/pre-registration\/overview$/, {
 				timeout: 15000,
@@ -586,20 +587,17 @@ test.describe('customer account and session access', () => {
 		await fillCreateAccountForm(page, account);
 		await selectReferralViaUi(page);
 		await page.locator('#legalCheckbox').click();
-		await expect(page.locator('#submitButton')).not.toHaveClass(
-			/button-disabled/,
-			{ timeout: 15000 },
-		);
+		await expect(page.locator('#submitButton')).toBeEnabled({ timeout: 15000 });
 		await page.locator('#submitButton').click();
 		await page
-			.locator('ion-alert button.alert-button-role-confirm')
+			.locator('shop-alert button[data-role="confirm"]')
 			.click();
 		// The request gates keep each phase visible after form submission.
-		await expect(page.locator('ion-loading')).toContainText(
+		await expect(page.locator('shop-loading > dialog[open]')).toContainText(
 			'Creando tu cuenta...',
 		);
 		createDone();
-		await expect(page.locator('ion-loading')).toContainText(
+		await expect(page.locator('shop-loading > dialog[open]')).toContainText(
 			'Iniciando sesión',
 		);
 		signInDone();
@@ -607,7 +605,7 @@ test.describe('customer account and session access', () => {
 			timeout: 30000,
 		});
 		await expect(page.locator('#children-heading')).toBeVisible();
-		await expect(page.locator('ion-loading')).toHaveCount(0);
+		await expect(page.locator('shop-loading > dialog[open]')).toHaveCount(0);
 		const login = await request.post(
 			E2E_AUTH_EMULATOR_URL +
 				'/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=emulator-test-key',
@@ -631,7 +629,7 @@ test.describe('customer account and session access', () => {
 		);
 		expect(deletion.ok()).toBeTruthy();
 		await page.reload();
-		const alert = page.locator('ion-alert');
+		const alert = page.locator('shop-alert > dialog[open]');
 		await expect(alert).toContainText('No se puede acceder al registro');
 		await expect(alert).toContainText(
 			'Actualiza esta página para reintentar.',

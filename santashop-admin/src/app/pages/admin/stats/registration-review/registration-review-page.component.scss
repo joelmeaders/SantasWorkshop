@@ -102,19 +102,19 @@ button {
 	color: inherit;
 	padding: 0.47rem 0.64rem;
 	background: transparent;
-	border: 1px solid var(--ion-color-medium);
+	border: 1px solid var(--shop-color-medium);
 	border-radius: 0.52rem;
 }
 button:hover {
 	background: var(--admin-surface-muted);
 }
 button:focus-visible {
-	outline: 2px solid var(--ion-color-primary);
+	outline: 2px solid var(--shop-color-primary);
 	outline-offset: 2px;
 }
 button[aria-pressed='true'],
 .case[aria-current='true'] {
-	border-color: var(--ion-color-primary);
+	border-color: var(--shop-color-primary);
 	background: var(--admin-accent-soft);
 	font-weight: 700;
 }
@@ -200,7 +200,7 @@ textarea {
 	margin-block: 0.25rem;
 	padding: 0.5rem;
 	background: var(--admin-surface);
-	color: var(--ion-text-color);
+	color: var(--shop-text-color);
 	border: 1px solid var(--admin-border);
 	border-radius: 0.5rem;
 }
@@ -230,20 +230,20 @@ textarea {
 	min-width: 0;
 	color: inherit;
 	background: var(--admin-surface);
-	border: 1px solid var(--ion-color-medium);
+	border: 1px solid var(--shop-color-medium);
 	border-radius: 0.52rem;
 	padding: 0.48rem;
 }
 .search-controls button,
 .primary-button {
 	margin: 0;
-	border-color: var(--ion-color-primary);
-	background: var(--ion-color-primary);
-	color: var(--ion-color-primary-contrast);
+	border-color: var(--shop-color-primary);
+	background: var(--shop-color-primary);
+	color: var(--shop-color-primary-contrast);
 }
 .search-controls button:hover,
 .primary-button:hover {
-	background: var(--ion-color-primary-shade);
+	background: var(--shop-color-primary-shade);
 }
 .queue-search > button {
 	justify-self: start;
@@ -286,7 +286,7 @@ button:disabled {
 	margin-block: 0.5rem 0;
 }
 .case-status select {
-	color: var(--ion-text-color);
+	color: var(--shop-text-color);
 	background: var(--admin-surface);
 	border: 1px solid var(--admin-border);
 	border-radius: 0.45rem;

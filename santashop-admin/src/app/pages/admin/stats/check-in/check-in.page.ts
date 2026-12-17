@@ -3,9 +3,6 @@ import { reportLabel, reportDate, type ReportCell } from '../../../../shared/hel
 import { AnnualReport, reportImports } from '../annual-report';
 import { chartHour, chartTotal } from '../report-chart';
 import { calendarDateKey, groupByDay, CheckInAggregatedStats, CheckInDateTimeCount } from '@santashop/models';
-import { IonButton, IonIcon, IonSpinner, IonText, IonTitle, IonToolbar } from '@ionic/angular/standalone';
-import { addIcons } from 'ionicons';
-import { refreshSharp } from 'ionicons/icons';
 import { CheckInTimingComponent } from './check-in-timing.component';
 
 @Component({
@@ -13,7 +10,7 @@ import { CheckInTimingComponent } from './check-in-timing.component';
 	templateUrl: './check-in.page.html',
 	styleUrls: ['./check-in.page.scss'],
 	changeDetection: ChangeDetectionStrategy.OnPush,
-	imports: [...reportImports, CheckInTimingComponent, IonButton, IonIcon, IonSpinner, IonText, IonTitle, IonToolbar],
+	imports: [...reportImports, CheckInTimingComponent],
 })
 export class CheckInPage extends AnnualReport {
 	private readonly timing = viewChild(CheckInTimingComponent);
@@ -113,11 +110,6 @@ export class CheckInPage extends AnnualReport {
 			datasets: [{ label: this.language.calendarDate(date), data: entries.map((entry) => entry[view]) }],
 		}));
 	});
-
-	constructor() {
-		super();
-		addIcons({ refreshSharp });
-	}
 
 	private getDateKey(entry: CheckInDateTimeCount): string {
 		return entry.dateKey && /^\d{4}-\d{2}-\d{2}$/.test(entry.dateKey)

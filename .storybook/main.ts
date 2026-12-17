@@ -35,7 +35,6 @@ const config: StorybookConfig = {
 		{ from: '../santashop-core/src/assets', to: '/assets' },
 		{ from: '../santashop-app/src/assets', to: '/assets' },
 		{ from: '../santashop-admin/src/assets', to: '/assets' },
-		{ from: '../node_modules/ionicons/dist/ionicons/svg', to: '/svg' },
 	],
 	async viteFinal(viteConfig) {
 		const { mergeConfig } = await import('vite');
@@ -43,6 +42,10 @@ const config: StorybookConfig = {
 		return mergeConfig(viteConfig, {
 			resolve: {
 				alias: [
+					{
+						find: /^@santashop\/core\/ui$/,
+						replacement: path.resolve(workspaceDirectory, 'santashop-core/ui/index.ts'),
+					},
 					{
 						find: /^@santashop\/core\/admin\/firestore$/,
 						replacement: path.resolve(

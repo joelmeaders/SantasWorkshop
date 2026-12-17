@@ -9,20 +9,19 @@
 .sign-in-intro p {
 	color: var(--admin-muted);
 }
-ion-card {
+.shop-card {
 	width: 100%;
 }
-ion-card-header {
+.shop-card-header {
 	padding: 24px;
 }
-ion-card-content {
+.shop-card-content {
 	padding: 0 12px 16px;
 }
-ion-button {
-	width: 100%;
+.shop-button {
 	margin-top: 16px;
 }
-ion-note {
+.shop-note {
 	overflow-wrap: anywhere;
 }
 @media (min-width: 768px) {

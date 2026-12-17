@@ -2,7 +2,6 @@ import { ChangeDetectionStrategy, Component, computed, type Signal } from '@angu
 import { reportLabel, type ReportCell } from '../../../../shared/helpers/report-export';
 import { AnnualReport, reportImports } from '../annual-report';
 import { sortByCount, totalCount } from '../report-chart';
-import { IonToolbar } from '@ionic/angular/standalone';
 import { UserStats } from '@santashop/models';
 
 interface Ranking {
@@ -16,7 +15,7 @@ interface Ranking {
 	templateUrl: './user.page.html',
 	styleUrls: ['./user.page.scss'],
 	changeDetection: ChangeDetectionStrategy.OnPush,
-	imports: [...reportImports, IonToolbar],
+	imports: [...reportImports],
 })
 export class UserPage extends AnnualReport {
 	public readonly state = this.load(() => this.statsForYear<UserStats>('user'));

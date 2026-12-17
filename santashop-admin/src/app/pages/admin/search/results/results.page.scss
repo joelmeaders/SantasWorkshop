@@ -11,10 +11,8 @@ h3 {
 	font-size: 1.1rem;
 	font-weight: 650;
 }
-ion-item.result-item {
-	--inner-padding-top: 8px;
-	--inner-padding-bottom: 8px;
-	--border-radius: 12px;
+.shop-item.result-item {
+	padding-block: 8px;
 	margin-block: 8px;
 }
 .result-label {
@@ -22,7 +20,7 @@ ion-item.result-item {
 	min-width: 0;
 	overflow-wrap: anywhere;
 }
-.result-label ion-label {
+.result-label .shop-label {
 	display: block;
 	color: var(--admin-muted);
 	font-size: 0.875rem;

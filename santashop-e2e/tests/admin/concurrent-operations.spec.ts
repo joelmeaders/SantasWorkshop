@@ -136,9 +136,9 @@ test.describe('competing staff and uncertain writes', () => {
 			// A fresh lookup must also see the stored check-in, not just the two page states.
 			await blocked.goto('/admin/checkin/scan');
 			await blocked.locator('#manualCheckInCodeButton').click();
-			await blocked.locator('ion-alert input').fill(registration.code);
+			await blocked.locator('shop-alert input').fill(registration.code);
 			await blocked
-				.locator('ion-alert')
+				.locator('shop-alert > dialog[open]')
 				.getByRole('button', { name: 'OK', exact: true })
 				.click();
 			await expect(blocked).toHaveURL(/\/duplicate\/concurrent-family$/);
@@ -181,7 +181,7 @@ test.describe('competing staff and uncertain writes', () => {
 			{ times: 1 },
 		);
 		await page.getByText('Yes, check in', { exact: true }).click();
-		await expect(page.locator('ion-alert')).toContainText(
+		await expect(page.locator('shop-alert > dialog[open]')).toContainText(
 			'Error checking in',
 		);
 		expect(committed).toBe(true);
@@ -288,7 +288,7 @@ test.describe('competing staff and uncertain writes', () => {
 					annualCheckin: { customerCount: 1, childCount: 2 },
 				});
 			} else {
-				await expect(page.locator('ion-alert')).toContainText(
+				await expect(page.locator('shop-alert > dialog[open]')).toContainText(
 					'Error checking in',
 				);
 				await expect(page).not.toHaveURL(/\/confirmation$/);
@@ -365,13 +365,13 @@ test.describe('competing staff and uncertain writes', () => {
 						exact: true,
 					})
 					.click();
-				const day = operator.locator('ion-modal ion-accordion').last();
-				await day.locator('ion-item[slot="header"]').click();
+				const day = operator.locator('shop-modal details').last();
+				await day.locator('summary').click();
 				await day
-					.locator('ion-list[slot="content"] ion-item')
+					.locator('.shop-list[data-slot="content"] .shop-item')
 					.first()
 					.click();
-				await expect(operator.locator('ion-alert')).toContainText(
+				await expect(operator.locator('shop-alert > dialog[open]')).toContainText(
 					'Confirm Changes',
 				);
 			}
@@ -379,7 +379,7 @@ test.describe('competing staff and uncertain writes', () => {
 			await Promise.all(
 				[page, other].map((operator) =>
 					operator
-						.locator('ion-alert')
+						.locator('shop-alert > dialog[open]')
 						.getByRole('button', { name: 'Continue', exact: true })
 						.click(),
 				),

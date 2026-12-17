@@ -1,3 +1,4 @@
+import { AlertController, ToastController } from '@santashop/core/ui';
 import { deferred } from '../../../../../../test-helpers/vitest';
 import * as fc from 'fast-check';
 
@@ -14,7 +15,6 @@ import {
 } from '@santashop/core';
 import { DateTimeSlot, Registration, ToyType } from '@santashop/models';
 import { BehaviorSubject, Observable, of, throwError } from 'rxjs';
-import { AlertController, ToastController } from '@ionic/angular/standalone';
 import {
 	provideTranslateServiceMock,
 	provideAuthMock,
@@ -283,7 +283,7 @@ describe('OverviewPage', () => {
 		const pending = deferred();
 		choose.mockReturnValueOnce(pending.promise);
 		const review = component.startReview();
-		component.ionViewWillEnter();
+		component.resumeReview();
 		pending.resolve();
 		await review;
 		expect(component.reviewing()).toBe(false);
@@ -300,7 +300,7 @@ describe('OverviewPage', () => {
 		expect(analytics.logEvent).toHaveBeenCalledWith(
 			'workspace_review_started',
 		);
-		component.ionViewWillEnter();
+		component.resumeReview();
 		expect(component.reviewing()).toBe(false);
 		await component.startReview();
 		expect(choose).toHaveBeenCalledTimes(2);

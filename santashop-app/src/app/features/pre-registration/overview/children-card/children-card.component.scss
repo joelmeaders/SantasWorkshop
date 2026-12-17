@@ -1,6 +1,6 @@
 @use '../workflow-card';
 
-.workflow-card ion-card-header {
+.workflow-card .shop-card-header {
 	background: linear-gradient(
 		135deg,
 		rgba(23, 100, 71, 0.12),
@@ -17,7 +17,7 @@
 	padding-inline: 1rem;
 }
 
-ion-modal form {
+.shop-modal form {
 	margin-inline: auto;
 	max-width: 42rem;
 	padding: 1rem;
@@ -30,8 +30,13 @@ ion-modal form {
 	padding: 0.5rem 1rem 1rem;
 }
 
+.shop-choice .shop-radio {
+	order: 1;
+	margin-inline-start: auto;
+}
+
 .toy-type-heading {
-	--color: var(--santa-text);
+	--color: var(--santa-ink);
 	--padding-start: 0;
 	font-size: 0.95rem;
 	min-height: auto;
@@ -40,7 +45,7 @@ ion-modal form {
 }
 
 @media (max-width: 480px) {
-	ion-modal form {
+	.shop-modal form {
 		padding-inline: 0.5rem;
 	}
 }

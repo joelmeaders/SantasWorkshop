@@ -1,8 +1,8 @@
+import { AlertController, LoadingController, ModalController, PopoverController } from '@santashop/core/ui';
 import { Provider, type Type } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute } from '@angular/router';
 import { AdminReadRepository, type AdminReadCollection } from './app/shared/services/admin-read-repository.service';
-import { AlertController, LoadingController, ModalController, PopoverController } from '@ionic/angular/standalone';
 import { of } from 'rxjs';
 import { vi, type Mock, type Mocked } from 'vitest';
 import {

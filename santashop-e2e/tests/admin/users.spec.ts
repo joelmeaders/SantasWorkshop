@@ -32,24 +32,24 @@ test.describe('admin staff user management', () => {
 		).toBeVisible();
 
 		await page.getByTitle('Add user').click();
-		const modal = page.locator('ion-modal');
+		const modal = page.locator('shop-modal:not(.popover) > dialog[open]');
 		await expect(modal).toBeVisible();
 		await expect(
 			modal.getByText('New User', { exact: true }),
 		).toBeVisible();
 
 		await modal
-			.locator('ion-input[formControlName="emailAddress"] input')
+			.locator('input[formControlName="emailAddress"]')
 			.fill('operator-e2e@test.com');
 		await modal
-			.locator('ion-input[formControlName="displayName"] input')
+			.locator('input[formControlName="displayName"]')
 			.fill('E2E Operator');
 		await modal
-			.locator('ion-input[formControlName="password"] input')
+			.locator('input[formControlName="password"]')
 			.fill('Test1234!');
 
-		await modal.locator('ion-select[formControlName="roles"]').click();
-		const roleAlert = page.locator('ion-alert');
+		await modal.locator('shop-select[formControlName="roles"] button.select-trigger').click();
+		const roleAlert = page.locator('dialog.choice-dialog[open]');
 		await expect(roleAlert).toBeVisible();
 		await roleAlert.getByText('Check-In', { exact: true }).click();
 		await roleAlert
@@ -59,7 +59,7 @@ test.describe('admin staff user management', () => {
 		await modal
 			.getByRole('button', { name: 'Create user', exact: true })
 			.click();
-		const resultAlert = page.locator('ion-alert');
+		const resultAlert = page.locator('shop-alert > dialog[open]');
 		await expect(resultAlert).toContainText('User created.', {
 			timeout: 15000,
 		});
@@ -67,10 +67,10 @@ test.describe('admin staff user management', () => {
 			.getByRole('button', { name: 'OK', exact: true })
 			.click();
 
-		await expect(page.locator('ion-item')).toContainText('E2E Operator', {
+		await expect(page.locator('.shop-item')).toContainText('E2E Operator', {
 			timeout: 15000,
 		});
-		await expect(page.locator('ion-item')).toContainText('Check-In');
+		await expect(page.locator('.shop-item')).toContainText('Check-In');
 		await expect(
 			otherView.getByText('E2E Operator', { exact: true }),
 		).toHaveCount(0);
@@ -89,20 +89,19 @@ test.describe('admin staff user management', () => {
 		await signInAdminViaUi(page, defaultOwnerAccount());
 		await page.goto('/admin/users');
 		await page.getByTitle('Add user').click();
-		const createModal = page.locator('ion-modal');
+		const createModal = page.locator('shop-modal:not(.popover) > dialog[open]');
 		await createModal
-			.locator('ion-input[formControlName="emailAddress"] input')
+			.locator('input[formControlName="emailAddress"]')
 			.fill('managed-staff-e2e@test.com');
 		await createModal
-			.locator('ion-input[formControlName="displayName"] input')
+			.locator('input[formControlName="displayName"]')
 			.fill('Managed Staff');
 		await createModal
-			.locator('ion-input[formControlName="password"] input')
+			.locator('input[formControlName="password"]')
 			.fill('Test1234!');
 		await createModal
-			.locator('ion-select[formControlName="roles"]')
-			.click();
-		const createRoleAlert = page.locator('ion-alert');
+			.locator('shop-select[formControlName="roles"] button.select-trigger').click();
+		const createRoleAlert = page.locator('dialog.choice-dialog[open]');
 		await createRoleAlert.getByText('Check-In', { exact: true }).click();
 		await createRoleAlert
 			.getByRole('button', { name: 'OK', exact: true })
@@ -110,7 +109,7 @@ test.describe('admin staff user management', () => {
 		await createModal
 			.getByRole('button', { name: 'Create user', exact: true })
 			.click();
-		const createdAlert = page.locator('ion-alert');
+		const createdAlert = page.locator('shop-alert > dialog[open]');
 		await expect(createdAlert).toContainText('User created.', {
 			timeout: 15000,
 		});
@@ -118,24 +117,34 @@ test.describe('admin staff user management', () => {
 			.getByRole('button', { name: 'OK', exact: true })
 			.click();
 
-		const accountItem = page.locator('ion-item').filter({
+		const accountItem = page.locator('.shop-item').filter({
 			hasText: 'managed-staff-e2e@test.com',
 		});
 		await expect(accountItem).toContainText('Check-In');
 		await accountItem.getByTitle('Edit user').click();
-		const modal = page.locator('ion-modal');
-		await modal.locator('ion-select[formControlName="roles"]').click();
-		const roleAlert = page.locator('ion-alert');
-		await roleAlert.getByText('Administrator', { exact: true }).click();
+		const modal = page.locator('shop-modal:not(.popover) > dialog[open]');
+		const roles = modal.getByRole('button', { name: /Roles.*Check-In/ });
+		await roles.click();
+		const roleAlert = page.getByRole('dialog', { name: 'Roles' });
+		const administrator = roleAlert.getByRole('checkbox', { name: 'Administrator' });
+		await administrator.check();
+		await administrator.press('Enter');
+		await expect(roleAlert).toBeVisible();
+		await page.keyboard.press('Escape');
+		await expect(roles).toBeFocused();
+		await expect(roles).not.toContainText('Administrator');
+		await roles.click();
+		await expect(administrator).not.toBeChecked();
+		await administrator.check();
 		await roleAlert
 			.getByRole('button', { name: 'OK', exact: true })
 			.click();
-		await modal.locator('ion-toggle[formControlName="disabled"]').click();
+		await modal.locator('.shop-toggle[formControlName="disabled"]').click();
 		await modal
 			.getByRole('button', { name: 'Save changes', exact: true })
 			.click();
 
-		const savedAlert = page.locator('ion-alert');
+		const savedAlert = page.locator('shop-alert > dialog[open]');
 		await expect(savedAlert).toContainText('Changes saved.', {
 			timeout: 15000,
 		});
@@ -146,11 +155,11 @@ test.describe('admin staff user management', () => {
 		await expect(accountItem).toContainText('Disabled');
 
 		await accountItem.getByTitle('Delete user').click();
-		const deleteAlert = page.locator('ion-alert');
+		const deleteAlert = page.locator('shop-alert > dialog[open]');
 		await deleteAlert
 			.getByRole('button', { name: 'Delete', exact: true })
 			.click();
-		const deletedAlert = page.locator('ion-alert');
+		const deletedAlert = page.locator('shop-alert > dialog[open]');
 		await expect(deletedAlert).toContainText('User deleted.', {
 			timeout: 15000,
 		});
@@ -159,7 +168,7 @@ test.describe('admin staff user management', () => {
 			.click();
 		await expect(
 			page
-				.locator('ion-item')
+				.locator('.shop-item')
 				.filter({ hasText: 'managed-staff-e2e@test.com' }),
 		).toHaveCount(0);
 	});
@@ -173,20 +182,19 @@ test.describe('admin staff user management', () => {
 		await signInAdminViaUi(page, defaultOwnerAccount());
 		await page.goto('/admin/users');
 		await page.getByTitle('Add user').click();
-		const createModal = page.locator('ion-modal');
+		const createModal = page.locator('shop-modal:not(.popover) > dialog[open]');
 		await createModal
-			.locator('ion-input[formControlName="emailAddress"] input')
+			.locator('input[formControlName="emailAddress"]')
 			.fill(emailAddress);
 		await createModal
-			.locator('ion-input[formControlName="displayName"] input')
+			.locator('input[formControlName="displayName"]')
 			.fill('Password Reset Staff');
 		await createModal
-			.locator('ion-input[formControlName="password"] input')
+			.locator('input[formControlName="password"]')
 			.fill(originalPassword);
 		await createModal
-			.locator('ion-select[formControlName="roles"]')
-			.click();
-		const roleAlert = page.locator('ion-alert');
+			.locator('shop-select[formControlName="roles"] button.select-trigger').click();
+		const roleAlert = page.locator('dialog.choice-dialog[open]');
 		await roleAlert.getByText('Check-In', { exact: true }).click();
 		await roleAlert
 			.getByRole('button', { name: 'OK', exact: true })
@@ -194,7 +202,7 @@ test.describe('admin staff user management', () => {
 		await createModal
 			.getByRole('button', { name: 'Create user', exact: true })
 			.click();
-		const createdAlert = page.locator('ion-alert');
+		const createdAlert = page.locator('shop-alert > dialog[open]');
 		await expect(createdAlert).toContainText('User created.', {
 			timeout: 15000,
 		});
@@ -203,11 +211,11 @@ test.describe('admin staff user management', () => {
 			.click();
 
 		const accountItem = page
-			.locator('ion-item')
+			.locator('.shop-item')
 			.filter({ hasText: emailAddress });
 		await accountItem.getByTitle('Reset password').click();
 		const resetAlert = page
-			.locator('ion-alert')
+			.locator('shop-alert > dialog[open]')
 			.filter({ hasText: 'Reset Password' });
 		await expect(resetAlert).toContainText('Reset Password');
 		await resetAlert.locator('input').fill(replacementPassword);
@@ -215,7 +223,7 @@ test.describe('admin staff user management', () => {
 			.getByRole('button', { name: 'Save', exact: true })
 			.click();
 		const resultAlert = page
-			.locator('ion-alert')
+			.locator('shop-alert > dialog[open]')
 			.filter({ hasText: 'Password updated.' });
 		await expect(resultAlert).toContainText('Password updated.', {
 			timeout: 15000,

@@ -1,6 +1,6 @@
 # Customer application architecture
 
-The customer application uses standalone Angular and Ionic, Firebase Auth,
+The customer application uses standalone Angular with shared Lit controls, Firebase Auth,
 Firestore, Cloud Functions, and Firebase Storage. Shared services are in
 [core](../../santashop-core/README.md). See [shared models](../../santashop-models/src/index.ts) for record contracts. Trace a journey from the [route definitions](../../santashop-app/src/app/app.routes.ts) through [backend mutations](../function-call-map.md#customer-mutations-and-configuration), then run the [customer checks](../../santashop-app/README.md).
 

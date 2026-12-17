@@ -1,6 +1,6 @@
 {
 	"name": "@santashop/core",
-	"version": "2026.12.2",
+	"version": "2026.12.3",
 	"author": "Joel Meaders",
 	"scripts": {
 		"lint": "ng lint santashop-core --fix --cache",
@@ -17,9 +17,10 @@
 	"peerDependencies": {
 		"@angular/common": "catalog:",
 		"@angular/core": "catalog:",
+		"@angular/forms": "catalog:",
 		"@angular/service-worker": "catalog:",
-		"@ionic/angular": "catalog:",
-		"firebase": "catalog:"
+		"firebase": "catalog:",
+		"lit": "catalog:"
 	},
 	"sideEffects": false
 }

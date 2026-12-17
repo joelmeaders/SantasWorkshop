@@ -1,6 +1,6 @@
 <admin-header title="{{ 'App settings' | adminText }}" />
-<ion-content>
-	<div class="limited-container ion-padding">
+<main class="shop-content">
+	<div class="limited-container shop-padding">
 		<h1>{{ 'App settings' | adminText }}</h1>
 		<p>
 			{{
@@ -8,74 +8,103 @@
       automatically.' | adminText
 			}}
 		</p>
-		@if (busy()) {
-			<ion-spinner aria-label="{{ 'Loading settings' | adminText }}" />
-		}
 		@if (error()) {
 			<p role="alert">{{ error() | adminText }}</p>
 		}
-		<p role="status">{{ status() | adminText }}</p>
+		<p role="status">
+			@if (busy()) {
+				<span class="shop-spinner" aria-hidden="true"></span>
+				{{ 'Loading settings' | adminText }}
+			} @else {
+				{{ status() | adminText }}
+			}
+		</p>
 		@if (loaded()) {
 			<p>
-				{{ 'Version {{v0}}. {{ v1 }}' | adminText: {v0: (version()), v1:
-				(form.dirty ? 'You have unsaved edits.' : 'No unsaved edits.') |
-				adminText} }}
+				{{
+					'Version {{v0}}. {{ v1 }}'
+						| adminText
+							: {
+									v0: version(),
+									v1: (form.dirty ? 'You have unsaved edits.' : 'No unsaved edits.') | adminText,
+							  }
+				}}
 			</p>
 			<form [formGroup]="form" (ngSubmit)="publish()">
-				<ion-list>
-					<ion-list-header>{{ 'Customer controls' | adminText }}</ion-list-header>
+				<div class="shop-list">
+					<div class="shop-list-header">{{ 'Customer controls' | adminText }}</div>
 					@for (flag of customerFlags; track flag[0]) {
-						<ion-item>
-							<ion-toggle [formControlName]="flag[0]" [attr.formControlName]="flag[0]">{{ flag[1] | adminText }}</ion-toggle>
-						</ion-item>
+						<div class="shop-item">
+							<label class="shop-choice">
+								<input
+									type="checkbox"
+									role="switch"
+									class="shop-toggle"
+									[formControlName]="flag[0]"
+									[attr.formControlName]="flag[0]" />
+								{{ flag[1] | adminText }}
+							</label>
+						</div>
 					}
 					@for (lang of languages; track lang.message) {
-						<ion-item>
-							<ion-textarea [label]="lang.customer | adminText" labelPlacement="stacked"
-								[formControlName]="lang.message" [attr.formControlName]="lang.message" [autoGrow]="true" />
-						</ion-item>
+						<div class="shop-item">
+							<shop-field [coreLabel]="lang.customer | adminText" layout="stacked">
+								<textarea
+									[formControlName]="lang.message"
+									[attr.formControlName]="lang.message"></textarea>
+							</shop-field>
+						</div>
 					}
-				</ion-list>
-				<ion-list formGroupName="admin">
-					<ion-list-header>{{ 'Admin controls' | adminText }}</ion-list-header>
+				</div>
+				<div class="shop-list" formGroupName="admin">
+					<div class="shop-list-header">{{ 'Admin controls' | adminText }}</div>
 					@for (flag of adminFlags; track flag[0]) {
-						<ion-item>
-							<ion-toggle [formControlName]="flag[0]" [attr.formControlName]="flag[0]">{{ flag[1] | adminText }}</ion-toggle>
-						</ion-item>
+						<div class="shop-item">
+							<label class="shop-choice">
+								<input
+									type="checkbox"
+									role="switch"
+									class="shop-toggle"
+									[formControlName]="flag[0]"
+									[attr.formControlName]="flag[0]" />
+								{{ flag[1] | adminText }}
+							</label>
+						</div>
 					}
-				</ion-list>
-				<ion-list formGroupName="globalAlert">
-					<ion-list-header>{{ 'Global alert' | adminText }}</ion-list-header>
-					<ion-item>
-						<ion-toggle formControlName="displayAlert">{{ 'Display alert' | adminText }}</ion-toggle>
-					</ion-item>
+				</div>
+				<div class="shop-list" formGroupName="globalAlert">
+					<div class="shop-list-header">{{ 'Global alert' | adminText }}</div>
+					<div class="shop-item">
+						<label class="shop-choice">
+							<input type="checkbox" role="switch" class="shop-toggle" formControlName="displayAlert" />
+							{{ 'Display alert' | adminText }}
+						</label>
+					</div>
 					@for (lang of languages; track lang.title) {
-						<ion-item>
-							<ion-input [label]="lang.heading | adminText" labelPlacement="stacked"
-								[formControlName]="lang.title" [attr.formControlName]="lang.title" />
-						</ion-item>
+						<div class="shop-item">
+							<shop-field [coreLabel]="lang.heading | adminText" layout="stacked">
+								<input [formControlName]="lang.title" [attr.formControlName]="lang.title" />
+							</shop-field>
+						</div>
 					}
 					@for (lang of languages; track lang.message) {
-						<ion-item>
-							<ion-textarea [label]="lang.alert | adminText" labelPlacement="stacked"
-								[formControlName]="lang.message" [attr.formControlName]="lang.message" [autoGrow]="true" />
-						</ion-item>
+						<div class="shop-item">
+							<shop-field [coreLabel]="lang.alert | adminText" layout="stacked">
+								<textarea
+									[formControlName]="lang.message"
+									[attr.formControlName]="lang.message"></textarea>
+							</shop-field>
+						</div>
 					}
-				</ion-list>
-				<ion-button
-					type="submit"
-					[disabled]="busy() || !form.dirty || form.invalid"
-				>
+				</div>
+				<button class="shop-button" type="submit" [disabled]="busy() || !form.dirty || form.invalid">
 					{{ 'Publish' | adminText }}
-				</ion-button>
+				</button>
 			</form>
 		}
-		<ion-button fill="outline" [disabled]="busy()" (click)="reload()">
-			{{
-				(form.dirty ? 'Discard edits and reload' : 'Reload settings')
-					| adminText
-			}}
-		</ion-button>
+		<button class="shop-button" type="button" data-fill="outline" [disabled]="busy()" (click)="reload()">
+			{{ (form.dirty ? 'Discard edits and reload' : 'Reload settings') | adminText }}
+		</button>
 		<admin-waiting-list-settings />
 	</div>
-</ion-content>
+</main>

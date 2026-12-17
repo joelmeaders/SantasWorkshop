@@ -1,5 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, OnInit, signal, viewChild } from '@angular/core';
-import { IonButton, IonContent, IonSpinner } from '@ionic/angular/standalone';
+import { ChangeDetectionStrategy, Component, inject, ElementRef, OnInit, signal, viewChild } from '@angular/core';
 import { ScrollRegionDirective } from '@santashop/core/admin';
 import type { StartWaitingListCampaignRequest, WaitingListCampaign, WaitingListCampaignPreview } from '@santashop/models';
 import { HeaderComponent } from '../../../../shared/components/header/header.component';
@@ -13,13 +12,13 @@ const active = ({ status }: WaitingListCampaign): boolean => status === 'queued'
 @Component({
 	selector: 'admin-waiting-list',
 	changeDetection: ChangeDetectionStrategy.OnPush,
-	imports: [ScrollRegionDirective, WaitingListEmailPreviewComponent, IonButton, IonContent, IonSpinner, AdminTextPipe, HeaderComponent],
+	imports: [ScrollRegionDirective, WaitingListEmailPreviewComponent, AdminTextPipe, HeaderComponent],
 	templateUrl: './waiting-list.page.html',
 	styleUrls: ['./waiting-list.page.scss'],
 })
 export class WaitingListPage implements OnInit {
 	private readonly service = inject(WaitingListCampaignService);
-	private readonly content = viewChild(IonContent);
+	private readonly content = viewChild<ElementRef<HTMLElement>>('content');
 	private startRequest?: StartWaitingListCampaignRequest;
 	public readonly preview = signal<WaitingListCampaignPreview | undefined>(undefined);
 	public readonly campaigns = signal<WaitingListCampaign[]>([]);
@@ -102,7 +101,7 @@ export class WaitingListPage implements OnInit {
 
 	public select(campaign: WaitingListCampaign, scroll = true): void {
 		this.selected.set(campaign);
-		if (scroll) void this.content()?.scrollToTop(200);
+		if (scroll) this.content()?.nativeElement.scrollTo({ top: 0, behavior: 'smooth' });
 		if (active(campaign)) void this.poller.start(campaign.id, false);
 		else this.poller.stop();
 	}

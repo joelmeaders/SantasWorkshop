@@ -1,3 +1,4 @@
+import { AlertController } from '@santashop/core/ui';
 import starter from '../../../../../assets/email-templates/2026/event-reminder-2026-en.json';
 import * as fc from 'fast-check';
 import { beforeEach, describe, expect, it, type Mocked, vi } from 'vitest';
@@ -9,7 +10,6 @@ import {
 	provideRouter,
 	Router,
 } from '@angular/router';
-import { AlertController } from '@ionic/angular/standalone';
 import { EmailTemplateEditorPage } from './email-template-editor.page';
 import {
 	createActivatedRouteMock,
@@ -109,7 +109,7 @@ describe('EmailTemplateEditorPage', () => {
 	});
 
 	it('sends one preview when the same request is submitted twice', async () => {
-		await component.ionViewWillEnter();
+		await component.loadEditor();
 		component.testEmailForm.controls.recipientEmail.setValue(recipientEmail);
 		await Promise.all([component.sendTestEmail(), component.sendTestEmail()]);
 		expect(api.sendTestEmailTemplate).toHaveBeenCalledTimes(1);
@@ -117,7 +117,7 @@ describe('EmailTemplateEditorPage', () => {
 
 	it('keeps the last starter selected when the earlier download finishes later', async () => {
 		Object.assign(TestBed.inject(ActivatedRoute).snapshot, { paramMap: convertToParamMap({}) });
-		await component.ionViewWillEnter();
+		await component.loadEditor();
 		const first = deferred<Response>();
 		const fetchStarter = vi.spyOn(globalThis, 'fetch').mockReturnValueOnce(first.promise)
 			.mockResolvedValueOnce(Response.json(starter));
@@ -136,7 +136,7 @@ describe('EmailTemplateEditorPage', () => {
 	});
 
 	it('leaves the next template alone if an earlier deletion dialog closes after navigation', async () => {
-		await component.ionViewWillEnter();
+		await component.loadEditor();
 		const decision = deferred<{ role: string }>();
 		const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
 		vi.mocked(alerts.create, { partial: true }).mockResolvedValueOnce({
@@ -144,7 +144,7 @@ describe('EmailTemplateEditorPage', () => {
 		});
 		const pending = component.deleteTemplate();
 		Object.assign(TestBed.inject(ActivatedRoute).snapshot, { paramMap: convertToParamMap({}) });
-		await component.ionViewWillEnter();
+		await component.loadEditor();
 		decision.resolve({ role: 'destructive' });
 		await pending;
 		expect(api.deleteEmailTemplate).not.toHaveBeenCalled();
@@ -152,13 +152,13 @@ describe('EmailTemplateEditorPage', () => {
 	});
 
 	it('does not replace a newly opened draft with the result of a previous save', async () => {
-		await component.ionViewWillEnter();
+		await component.loadEditor();
 		const save = deferred<{ template: typeof template; revision: typeof revision; html: string }>();
 		api.saveEmailTemplateRevision.mockReturnValueOnce(save.promise);
 		const pending = component.saveRevision();
 		await vi.waitFor(() => expect(api.saveEmailTemplateRevision).toHaveBeenCalled());
 		Object.assign(TestBed.inject(ActivatedRoute).snapshot, { paramMap: convertToParamMap({}) });
-		await component.ionViewWillEnter();
+		await component.loadEditor();
 		component.onHtmlChange('<p>My new draft</p>');
 		save.resolve({ template, revision, html });
 		await pending;
@@ -167,7 +167,7 @@ describe('EmailTemplateEditorPage', () => {
 	});
 
 	it('sends the current draft with detected fields from both the subject and HTML', async () => {
-		await component.ionViewWillEnter();
+		await component.loadEditor();
 		expect(component.fieldMappings.value).toMatchObject([
 			{ name: 'firstName', mapping: 'firstName' },
 			{ name: 'eventName', mapping: 'eventName' },
@@ -187,7 +187,7 @@ describe('EmailTemplateEditorPage', () => {
 	});
 
 	it('loads a selected historical revision into the editable draft', async () => {
-		await component.ionViewWillEnter();
+		await component.loadEditor();
 		const subjectPart = 'Updated {{firstName}}';
 		const updated = '<p>Updated {{firstName}}</p>';
 		api.getEmailTemplateRevision.mockResolvedValue({
@@ -215,7 +215,7 @@ describe('EmailTemplateEditorPage', () => {
 	});
 
 	it('normalizes field mappings to the selected delivery profile and refreshes preview HTML', async () => {
-		await component.ionViewWillEnter();
+		await component.loadEditor();
 		requireDefined(component.fieldMappings.at(0).get('mapping')).setValue(
 			'unsupported.field',
 		);
@@ -229,7 +229,7 @@ describe('EmailTemplateEditorPage', () => {
 	});
 
 	it('keeps the new revision current after saving a draft in edit mode', async () => {
-		await component.ionViewWillEnter();
+		await component.loadEditor();
 
 		expect(component.isCreateMode()).toBe(false);
 		api.saveEmailTemplateRevision.mockResolvedValue({
@@ -258,7 +258,7 @@ describe('EmailTemplateEditorPage', () => {
 	});
 
 	it('keeps a newer revision when an earlier read arrives late', async () => {
-		await component.ionViewWillEnter();
+		await component.loadEditor();
 		const earlier = deferred<{ template: typeof template; revision: typeof revision; html: string }>();
 		const next = { ...revision, id: 'rev-2', revisionNumber: 2 };
 		api.getEmailTemplateRevision.mockReturnValueOnce(earlier.promise)
@@ -273,7 +273,7 @@ describe('EmailTemplateEditorPage', () => {
 	});
 
 	it('does not publish after a draft changes during confirmation', async () => {
-		await component.ionViewWillEnter();
+		await component.loadEditor();
 		const decision = deferred<{ role: string }>();
 		const present = vi.fn();
 		vi.mocked(alerts.create, { partial: true }).mockResolvedValueOnce({
@@ -291,7 +291,7 @@ describe('EmailTemplateEditorPage', () => {
 	it('does not reuse seasonal approval for a different delivery profile or language', async () => {
 		const route = TestBed.inject(ActivatedRoute);
 		route.snapshot = { ...route.snapshot, paramMap: convertToParamMap({}) } as ActivatedRoute['snapshot'];
-		await component.ionViewWillEnter();
+		await component.loadEditor();
 		const fields = component.form.controls;
 		fields['seasonalReviewRequired'].setValue(true);
 		component.confirmSeasonalReview(true);
@@ -303,7 +303,7 @@ describe('EmailTemplateEditorPage', () => {
 	});
 
 	it('publishes the selected revision and marks it as current', async () => {
-		await component.ionViewWillEnter();
+		await component.loadEditor();
 		reply('confirm');
 		api.publishEmailTemplate.mockResolvedValue({
 			template: {
@@ -334,7 +334,7 @@ describe('EmailTemplateEditorPage', () => {
 				...detail,
 				template: { ...detail.template, language },
 			});
-			await component.ionViewWillEnter();
+			await component.loadEditor();
 
 			const decision = deferred<{ role: string }>();
 			const confirmation = {
@@ -376,7 +376,7 @@ describe('EmailTemplateEditorPage', () => {
 		const navigate = vi
 			.spyOn(TestBed.inject(Router), 'navigate')
 			.mockResolvedValue(true);
-		await component.ionViewWillEnter();
+		await component.loadEditor();
 		expect(component.isCreateMode()).toBe(true);
 		expect(component.form.controls.key.enabled).toBe(true);
 		expect(component.previewHtml).toBe('');
@@ -415,7 +415,7 @@ describe('EmailTemplateEditorPage', () => {
 		);
 	});
 	it('preserves an existing template when a starter fails or is declined and opens approved copies separately', async () => {
-		await component.ionViewWillEnter();
+		await component.loadEditor();
 		const navigate = vi
 			.spyOn(TestBed.inject(Router), 'navigate')
 			.mockResolvedValue(true);
@@ -458,7 +458,7 @@ describe('EmailTemplateEditorPage', () => {
 		}
 	});
 	it('distinguishes the active revision from an unpublished revision', async () => {
-		await component.ionViewWillEnter();
+		await component.loadEditor();
 		component.currentTemplate.set({
 			...template,
 			publishedRevisionId: revision.id,
@@ -472,7 +472,7 @@ describe('EmailTemplateEditorPage', () => {
 	it.each(['publish', 'delete'])(
 		'keeps the editor open and reports a failed %s',
 		async (action) => {
-			await component.ionViewWillEnter();
+			await component.loadEditor();
 			const navigate = vi.spyOn(TestBed.inject(Router), 'navigate');
 			const deleting = action === 'delete';
 			reply(deleting ? 'destructive' : 'confirm');
@@ -496,7 +496,7 @@ describe('EmailTemplateEditorPage', () => {
 	);
 
 	it('leaves the editor after confirmed deletion only', async () => {
-		await component.ionViewWillEnter();
+		await component.loadEditor();
 		const navigate = vi
 			.spyOn(TestBed.inject(Router), 'navigate')
 			.mockResolvedValue(true);
@@ -510,7 +510,7 @@ describe('EmailTemplateEditorPage', () => {
 		expect(navigate).toHaveBeenCalledWith(['/admin/email-templates']);
 	});
 	it('invalidates seasonal review after content changes and blocks publication of unsaved edits', async () => {
-		await component.ionViewWillEnter();
+		await component.loadEditor();
 		component.form.controls.seasonalReviewRequired.setValue(true);
 		for (const field of ['subjectPart', 'textPart', 'html'] as const) {
 			component.confirmSeasonalReview(true);
@@ -528,7 +528,7 @@ describe('EmailTemplateEditorPage', () => {
 	});
 
 	it('refreshes draft field mappings without saving or publishing an edit', async () => {
-		await component.ionViewWillEnter();
+		await component.loadEditor();
 		fc.assert(
 			fc.property(fc.stringMatching(/^[a-z]{1,16}$/), (copy) => {
 				const body = '<p>' + copy + ' {{firstName}}: {{dateTime}}</p>';

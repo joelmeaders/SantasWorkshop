@@ -1,8 +1,4 @@
 import { vi } from 'vitest';
-import { addIcons } from 'ionicons';
-import { menuOutline } from 'ionicons/icons';
-
-addIcons({ menuOutline });
 
 Object.defineProperty(navigator, 'mediaDevices', {
 	configurable: true,

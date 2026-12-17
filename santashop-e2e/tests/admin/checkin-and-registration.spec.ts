@@ -1,7 +1,7 @@
 import { test, expect } from '../../fixtures/test-fixtures';
 import {
 	defaultAdminAccount,
-	fillIonicInput,
+	fillInput,
 	fillAdminSignInForm,
 	signInAdminViaUi,
 } from '../../fixtures/admin-helpers';
@@ -18,7 +18,7 @@ const scanManualCode = async (
 ): Promise<void> => {
 	await page.goto('/admin/checkin/scan');
 	await page.locator('#manualCheckInCodeButton').click();
-	const alert = page.locator('ion-alert').last();
+	const alert = page.locator('shop-alert > dialog[open]').last();
 	await expect(alert).toBeVisible();
 	await alert.locator('input').fill(code);
 	await alert.getByRole('button', { name: 'OK', exact: true }).click();
@@ -62,7 +62,7 @@ test.describe('check-in and staff registration operations', () => {
 		await expect(page).toHaveURL(/\/admin\/checkin\/scan$/);
 		if (pageErrors.length) throw new Error(pageErrors.join('\n'));
 		await page.locator('#manualCheckInCodeButton').click();
-		const alert = page.locator('ion-alert').last();
+		const alert = page.locator('shop-alert > dialog[open]').last();
 		await expect(alert).toBeVisible();
 		const input = alert.locator('input');
 		await expect(input).toHaveAttribute(
@@ -113,7 +113,7 @@ test.describe('check-in and staff registration operations', () => {
 	}) => {
 		await signInAdminViaUi(page, defaultAdminAccount());
 		await scanManualCode(page, 'MISSING1');
-		const alert = page.locator('ion-alert').last();
+		const alert = page.locator('shop-alert > dialog[open]').last();
 		await expect(alert).toContainText(
 			'That registration could not be found',
 		);
@@ -144,7 +144,7 @@ test.describe('check-in and staff registration operations', () => {
 		});
 		await signInAdminViaUi(page, defaultAdminAccount());
 		await scanManualCode(page, 'E2EINC01');
-		const alert = page.locator('ion-alert').last();
+		const alert = page.locator('shop-alert > dialog[open]').last();
 		await expect(alert).toContainText(
 			'That registration is incomplete and cannot be checked in.',
 		);
@@ -372,7 +372,7 @@ test.describe('check-in and staff registration operations', () => {
 		await page.click('#adminSignInButton');
 		await expect(page).toHaveURL(/\/admin\/landing$/);
 		await scanManualCode(page, 'E2EDIS01');
-		const alert = page.locator('ion-alert').last();
+		const alert = page.locator('shop-alert > dialog[open]').last();
 		await expect(alert).toContainText(
 			'There is an issue with this account.',
 		);
@@ -382,16 +382,16 @@ test.describe('check-in and staff registration operations', () => {
 		await alert.getByRole('button', { name: 'OK', exact: true }).click();
 		await page.goto('/admin/search/by-email');
 		await page
-			.locator('ion-input[formControlName="emailAddress"] input')
+			.locator('input[formControlName="emailAddress"]')
 			.fill(registration.emailAddress);
-		await page.getByRole('link', { name: 'Search', exact: true }).click();
+		await page.getByRole('form').getByRole('button', { name: 'Search', exact: true }).click();
 		await expect(page.locator('.result-item')).toHaveCount(1);
 		await page.locator('.result-item').click();
 		await expect(
 			page.getByText('Yes, check in', { exact: true }),
 		).toBeVisible();
 		await page.getByText('Yes, check in', { exact: true }).click();
-		const checkInError = page.locator('ion-alert').last();
+		const checkInError = page.locator('shop-alert > dialog[open]').last();
 		await expect(checkInError).toContainText(
 			'There is an issue with this account.',
 		);
@@ -598,7 +598,7 @@ test.describe('check-in and staff registration operations', () => {
 			/\/admin\/stats\/scan-risk\/scan-mixed-e2e$/,
 		);
 		const timeline = page.locator(
-			'ion-list[aria-label="Customer scan timeline"] ion-item',
+			'.shop-list[aria-label="Customer scan timeline"] .shop-item',
 		);
 		await expect(timeline).toHaveCount(4);
 		await expect(timeline.nth(0).getByRole('heading')).toHaveText(
@@ -644,15 +644,15 @@ test.describe('check-in and staff registration operations', () => {
 		await page
 			.getByRole('button', { name: 'Change Date/Time', exact: true })
 			.click();
-		const modal = page.locator('ion-modal');
+		const modal = page.locator('shop-modal:not(.popover) > dialog[open]');
 		await expect(modal).toBeVisible();
-		const editedDay = modal.locator('ion-accordion').last();
-		await editedDay.locator('ion-item[slot="header"]').click();
+		const editedDay = modal.locator('details').last();
+		await editedDay.locator('summary').click();
 		await editedDay
-			.locator('ion-list[slot="content"] ion-item')
+			.locator('.shop-list[data-slot="content"] .shop-item')
 			.first()
 			.click();
-		const confirm = page.locator('ion-alert').last();
+		const confirm = page.locator('shop-alert > dialog[open]').last();
 		await expect(confirm).toContainText('Confirm Changes');
 		await confirm
 			.getByRole('button', { name: 'Continue', exact: true })
@@ -690,44 +690,56 @@ test.describe('check-in and staff registration operations', () => {
 				await page.keyboard.press('Shift+Tab');
 				await page.keyboard.press('Enter');
 			} else if (action === 'edit') {
-				await page
-					.getByRole('heading', { name: 'Test Child', exact: true })
-					.click();
-				await page
-					.locator('ion-item-option')
-					.filter({ hasText: 'Edit' })
-					.click();
+				const row = page.getByRole('button', { name: /Test Child/ });
+				await expect(row).toHaveAttribute('aria-expanded', 'false');
+				await row.click();
+				await expect(row).toHaveAttribute('aria-expanded', 'true');
+				await page.getByRole('button', { name: 'Edit', exact: true }).click();
 			} else {
 				await page
 					.getByRole('button', { name: 'Add Child', exact: true })
 					.click();
 			}
-			const modal = page.locator('ion-modal');
+			const modal = page.locator('shop-modal:not(.popover) > dialog[open]');
 			await expect(modal).toBeVisible();
-			await fillIonicInput(
+			await fillInput(
 				page,
-				'ion-modal ion-input[formControlName="firstName"]',
+				'shop-modal input[formControlName="firstName"]',
 				'Updated',
 			);
 			if (action === 'add') {
-				await fillIonicInput(
+				await fillInput(
 					page,
-					'ion-modal ion-input[formControlName="lastName"]',
+					'shop-modal input[formControlName="lastName"]',
 					'Child',
 				);
-				await fillIonicInput(
+				await fillInput(
 					page,
-					'ion-modal ion-input[formControlName="dateOfBirth"]',
+					'shop-modal input[formControlName="dateOfBirth"]',
 					'2015-01-01',
 				);
 			}
-			await modal
-				.getByRole('radio', { name: 'Girls', exact: true })
-				.click();
+			const girls = modal.getByRole('radio', { name: 'Girls', exact: true });
+			await girls.check();
+			if (action === 'keyboard') {
+				const boys = modal.getByRole('radio', { name: 'Boys', exact: true });
+				await girls.press('ArrowDown');
+				await expect(boys).toBeChecked();
+				await boys.press('ArrowUp');
+				await expect(girls).toBeChecked();
+				await expect(boys).not.toBeChecked();
+				await page.keyboard.press('Tab');
+				await expect(modal.getByRole('button', { name: 'Save Child' })).toBeFocused();
+			}
 			await modal
 				.getByRole('button', { name: 'Save Child', exact: true })
 				.click();
 			await expect(modal).toHaveCount(0);
+			if (action === 'keyboard') {
+				await expect(page.getByRole('button', { name: 'Edit', exact: true })).toBeFocused();
+				await page.keyboard.press('Escape');
+				await expect(page.getByRole('button', { name: /Updated Child/ })).toBeFocused();
+			}
 			await page.getByText('Yes, check in', { exact: true }).click();
 			await expect(page).toHaveURL(/\/admin\/checkin\/confirmation$/);
 			await expect(
@@ -778,7 +790,7 @@ test.describe('check-in and staff registration operations', () => {
 		await page
 			.getByRole('button', { name: 'Cancel Registration', exact: true })
 			.click();
-		const confirm = page.locator('ion-alert').last();
+		const confirm = page.locator('shop-alert > dialog[open]').last();
 		await expect(confirm).toContainText(
 			'Deleting this reservation cannot be undone',
 		);
@@ -812,67 +824,57 @@ test.describe('check-in and staff registration operations', () => {
 		await signInAdminViaUi(page, defaultAdminAccount());
 		await page.goto('/admin/pre-registration');
 		const chooseTime = async (): Promise<void> => {
-			await page.locator('ion-select[formControlName="dateTimeSlot"]').click();
-			await page.locator('ion-alert').getByRole('radio').first().click();
+			await page.locator('shop-select[formControlName="dateTimeSlot"] button.select-trigger').click();
+			await page.locator('dialog.choice-dialog[open]').getByRole('radio').first().click();
 			await page
-				.locator('ion-alert')
+				.locator('dialog.choice-dialog[open]')
 				.getByRole('button', { name: 'OK', exact: true })
 				.click();
 		};
 		const enterRegistration = async (): Promise<void> => {
-			await fillIonicInput(
+			await fillInput(
 				page,
-				'ion-input[formControlName="firstName"]',
+				'input[formControlName="firstName"]',
 				'Pre',
 			);
-			await fillIonicInput(
+			await fillInput(
 				page,
-				'ion-input[formControlName="lastName"]',
+				'input[formControlName="lastName"]',
 				'Registered',
 			);
-			await fillIonicInput(
+			await fillInput(
 				page,
-				'ion-input[formControlName="emailAddress"]',
+				'input[formControlName="emailAddress"]',
 				'pre.registered-e2e@test.com',
 			);
-			await fillIonicInput(
+			await fillInput(
 				page,
-				'ion-input[formControlName="zipCode"]',
+				'input[formControlName="zipCode"]',
 				'80202',
 			);
 			await page.getByText('Pick Agency', { exact: true }).click();
 			await page
-				.locator('ion-modal')
+				.locator('shop-modal:not(.popover) > dialog[open]')
 				.getByText('SNAP', { exact: true })
 				.click();
 			await chooseTime();
-			await page.locator('admin-manage-children ion-item[button]').click();
-			const modal = page.locator('ion-modal');
+			await page.locator('admin-manage-children button.shop-item').click();
+			const modal = page.locator('shop-modal:not(.popover) > dialog[open]');
 			await expect(modal).toBeVisible({ timeout: 10000 });
-			await fillIonicInput(
+			await fillInput(
 				modal.page(),
-				'ion-modal ion-input[formControlName="firstName"]',
+				'shop-modal input[formControlName="firstName"]',
 				'Kid',
 			);
-			await fillIonicInput(
+			await fillInput(
 				modal.page(),
-				'ion-modal ion-input[formControlName="lastName"]',
+				'shop-modal input[formControlName="lastName"]',
 				'One',
 			);
 			const childDateOfBirth = `${E2E_PROGRAM_YEAR - 1}-01-01`;
-			await fillIonicInput(
+			await fillInput(
 				modal.page(),
-				'ion-modal ion-input[formControlName="dateOfBirth"]',
-				childDateOfBirth,
-			);
-			await modal.locator('ion-input[formControlName="dateOfBirth"]').evaluate(
-				(element, dateOfBirth) =>
-					element.dispatchEvent(
-						new CustomEvent('ionChange', {
-							detail: { value: dateOfBirth },
-							bubbles: true,
-						}),
-					),
+				'shop-modal input[formControlName="dateOfBirth"]',
 				childDateOfBirth,
 			);
 			await modal.getByRole('button', { name: /save/i }).click();
@@ -884,15 +886,15 @@ test.describe('check-in and staff registration operations', () => {
 			id: 'pre-register-slot', programYear: E2E_PROGRAM_YEAR, dateTime: movedTime, maxSlots: 8,
 		}]);
 		await submit.click();
-		const changed = page.locator('ion-alert');
+		const changed = page.locator('shop-alert > dialog[open]');
 		await expect(changed).toContainText('The selected appointment has changed.');
 		await expect(changed).toContainText('Pick a date and time');
 		await changed.getByRole('button', { name: 'OK', exact: true }).press('Enter');
-		await expect(page.locator('ion-input[formControlName="firstName"] input')).toHaveValue('Pre');
+		await expect(page.locator('input[formControlName="firstName"]')).toHaveValue('Pre');
 		await expect(page.getByText('Kid One', { exact: true })).toBeVisible();
 		await chooseTime();
 		await submit.click();
-		await expect(page.locator('ion-alert')).toContainText(
+		await expect(page.locator('shop-alert > dialog[open]')).toContainText(
 			'Registration Complete',
 			{ timeout: 20000 },
 		);
@@ -932,27 +934,27 @@ test.describe('check-in and staff registration operations', () => {
 			),
 		).toBe(true);
 		await page
-			.locator('ion-alert')
+			.locator('shop-alert > dialog[open]')
 			.getByRole('button', { name: 'OK', exact: true })
 			.click();
 		await expect(
-			page.locator('ion-input[formControlName="firstName"] input'),
+			page.locator('input[formControlName="firstName"]'),
 		).toHaveValue('');
-		await expect(page.locator('ion-loading:not(.overlay-hidden)')).toHaveCount(
+		await expect(page.locator('shop-loading > dialog[open]')).toHaveCount(
 			0,
 		);
 		await expect(page.getByText('Kid One', { exact: true })).toHaveCount(0);
 		await enterRegistration();
 		await submit.click();
-		await expect(page.locator('ion-alert')).toContainText(
+		await expect(page.locator('shop-alert > dialog[open]')).toContainText(
 			'This customer already has an account.',
 		);
 		await page
-			.locator('ion-alert')
+			.locator('shop-alert > dialog[open]')
 			.getByRole('button', { name: 'OK', exact: true })
 			.click();
 		await expect(
-			page.locator('ion-input[formControlName="firstName"] input'),
+			page.locator('input[formControlName="firstName"]'),
 		).toHaveValue('Pre');
 		const after = await inspectRegistrationBoundary(email);
 		expect(after.authUserCount).toBe(before.authUserCount);
@@ -979,62 +981,50 @@ test.describe('check-in and staff registration operations', () => {
 				await expect(page).toHaveURL(/\/admin\/landing$/);
 				await page.goto('/admin/registration');
 				await expect(page).toHaveURL(/\/admin\/registration$/);
-				await fillIonicInput(
+				await fillInput(
 					page,
-					'ion-input[formControlName="firstName"]',
+					'input[formControlName="firstName"]',
 					'Walk',
 				);
-				await fillIonicInput(
+				await fillInput(
 					page,
-					'ion-input[formControlName="lastName"]',
+					'input[formControlName="lastName"]',
 					'In',
 				);
-				await fillIonicInput(
+				await fillInput(
 					page,
-					'ion-input[formControlName="emailAddress"]',
+					'input[formControlName="emailAddress"]',
 					'walk.in-e2e@test.com',
 				);
-				await fillIonicInput(
+				await fillInput(
 					page,
-					'ion-input[formControlName="zipCode"]',
+					'input[formControlName="zipCode"]',
 					'80203',
 				);
 				await page.getByText('Pick Agency', { exact: true }).click();
 				await page
-					.locator('ion-modal')
+					.locator('shop-modal:not(.popover) > dialog[open]')
 					.getByText('SNAP', { exact: true })
 					.click();
-				await page.locator('admin-manage-children ion-item[button]').click();
-				const modal = page.locator('ion-modal');
+				await page.locator('admin-manage-children button.shop-item').click();
+				const modal = page.locator('shop-modal:not(.popover) > dialog[open]');
 				await expect(modal).toBeVisible({ timeout: 10000 });
-				await fillIonicInput(
+				await fillInput(
 					modal.page(),
-					'ion-modal ion-input[formControlName="firstName"]',
+					'shop-modal input[formControlName="firstName"]',
 					'Kid',
 				);
-				await fillIonicInput(
+				await fillInput(
 					modal.page(),
-					'ion-modal ion-input[formControlName="lastName"]',
+					'shop-modal input[formControlName="lastName"]',
 					'Walk',
 				);
 				const childDateOfBirth = `${E2E_PROGRAM_YEAR - 1}-12-31`;
-				await fillIonicInput(
+				await fillInput(
 					modal.page(),
-					'ion-modal ion-input[formControlName="dateOfBirth"]',
+					'shop-modal input[formControlName="dateOfBirth"]',
 					childDateOfBirth,
 				);
-				await modal
-					.locator('ion-input[formControlName="dateOfBirth"]')
-					.evaluate(
-						(element, dateOfBirth) =>
-							element.dispatchEvent(
-								new CustomEvent('ionChange', {
-									detail: { value: dateOfBirth },
-									bubbles: true,
-								}),
-							),
-						childDateOfBirth,
-					);
 				await modal.getByRole('button', { name: /save/i }).click();
 				const readCollection = async (
 					collection: string,
@@ -1096,15 +1086,13 @@ test.describe('check-in and staff registration operations', () => {
 						{ times: 1 },
 					);
 					await page.getByText('Yes, continue', { exact: true }).click();
-					await expect(page.locator('ion-alert')).toContainText(
+					await expect(page.locator('shop-alert > dialog[open]')).toContainText(
 						'Retry to recover the same family submission.',
 					);
-					await page
-						.locator('ion-alert ion-backdrop')
-						.click({ position: { x: 5, y: 5 } });
-					await expect(page.locator('ion-alert')).toHaveCount(0);
+					await page.mouse.click(5, 5);
+					await expect(page.locator('shop-alert > dialog[open]')).toHaveCount(0);
 					await expect(
-						page.locator('ion-input[formControlName="firstName"] input'),
+						page.locator('input[formControlName="firstName"]'),
 					).toHaveValue('Walk');
 				}
 				await page.getByText('Yes, continue', { exact: true }).click();

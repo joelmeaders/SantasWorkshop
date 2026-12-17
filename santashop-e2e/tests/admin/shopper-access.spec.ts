@@ -21,7 +21,7 @@ const shopper = {
 async function openReview(page: Page): Promise<void> {
 	await page.goto('/admin/checkin/scan');
 	await page.locator('#manualCheckInCodeButton').click();
-	const alert = page.locator('ion-alert').last();
+	const alert = page.locator('shop-alert > dialog[open]').last();
 	await expect(alert).toBeVisible();
 	await alert.locator('input').fill(shopper.code);
 	await alert.getByRole('button', { name: 'OK', exact: true }).click();
@@ -71,7 +71,7 @@ test.describe('shopper access is not shown on Check-in review', () => {
 		await signInAdminViaUi(page, owner);
 		await page.goto('/admin/search/by-email');
 		await expect(
-			page.locator('ion-input[formcontrolname=emailAddress]'),
+			page.locator('input[formcontrolname=emailAddress]'),
 		).toBeVisible();
 		await expect(page.getByTestId('find-shopper-account')).toHaveCount(0);
 		await expect(page.getByTestId('shopper-access-panel')).toHaveCount(0);

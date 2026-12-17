@@ -1,6 +1,6 @@
 {
 	"name": "santasworkshop",
-	"version": "2026.12.6",
+	"version": "2026.12.7",
 	"author": "Joel Meaders",
 	"private": true,
 	"scripts": {
@@ -42,7 +42,7 @@
 		"storybook": "pnpm run storybook:prepare && ng run santashop-admin:storybook",
 		"build-storybook": "pnpm run storybook:prepare && ng run santashop-admin:build-storybook",
 		"storybook:build": "pnpm run build-storybook",
-		"storybook:test": "pnpm run storybook:prepare && vitest run --config vitest.storybook.config.ts --project=storybook",
+		"storybook:test": "pnpm run storybook:prepare && vitest run --config vitest.storybook.config.ts --project=storybook --coverage",
 		"storybook:test:watch": "pnpm run storybook:prepare && vitest --config vitest.storybook.config.ts --project=storybook",
 		"storybook:typecheck": "node scripts/storybook-check.mjs typecheck",
 		"storybook:lint": "node scripts/storybook-check.mjs lint",
@@ -100,7 +100,7 @@
 		"storybook:visual:update": "playwright test --config storybook-visual/playwright.config.ts --update-snapshots=all",
 		"storybook:visual:report": "playwright show-report storybook-visual/report",
 		"ci:ui:shared": "pnpm run storybook:prepare && pnpm run ci:core:test",
-		"ci:storybook:run": "pnpm run storybook:typecheck && pnpm run storybook:lint && ng run santashop-admin:build-storybook && vitest run --config vitest.storybook.config.ts --project=storybook",
+		"ci:storybook:run": "pnpm run storybook:typecheck && pnpm run storybook:lint && ng run santashop-admin:build-storybook && vitest run --config vitest.storybook.config.ts --project=storybook --coverage",
 		"ci:ui:test": "pnpm run storybook:prepare && pnpm --filter @santashop/app test && pnpm --filter @santashop/admin test && pnpm run ci:core:test && pnpm run ci:storybook:run"
 	},
 	"dependencies": {
@@ -111,7 +111,6 @@
 		"@angular/platform-browser": "catalog:",
 		"@angular/router": "catalog:",
 		"@angular/service-worker": "catalog:",
-		"@ionic/angular": "catalog:",
 		"@ngx-translate/core": "catalog:",
 		"@ngx-translate/http-loader": "catalog:",
 		"@zxing/browser": "catalog:",
@@ -121,7 +120,7 @@
 		"chartjs-plugin-datalabels": "catalog:",
 		"date-fns": "catalog:",
 		"firebase": "catalog:",
-		"ionicons": "catalog:",
+		"lit": "catalog:",
 		"ng2-charts": "catalog:",
 		"rxjs": "catalog:",
 		"tslib": "catalog:"
@@ -142,7 +141,6 @@
 		"@codemirror/state": "catalog:",
 		"@codemirror/view": "catalog:",
 		"@eslint/js": "catalog:",
-		"@ionic/angular-toolkit": "catalog:",
 		"@lezer/highlight": "catalog:",
 		"@playwright/test": "catalog:",
 		"@storybook/addon-a11y": "catalog:",

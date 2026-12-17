@@ -27,11 +27,11 @@ export const fillAdminSignInForm = async (
 	page: Page,
 	account: Pick<E2eAdminSeedUser, 'emailAddress' | 'password'>,
 ): Promise<void> => {
-	await expect(page.locator('#adminSignInEmail input')).toBeVisible({
+	await expect(page.locator('#adminSignInEmail')).toBeVisible({
 		timeout: 15000,
 	});
-	await fillField(page, '#adminSignInEmail input', account.emailAddress);
-	await fillField(page, '#adminSignInPassword input', account.password);
+	await fillInput(page, '#adminSignInEmail', account.emailAddress);
+	await fillInput(page, '#adminSignInPassword', account.password);
 };
 
 export const signInAdminViaUi = async (
@@ -40,10 +40,7 @@ export const signInAdminViaUi = async (
 ): Promise<void> => {
 	await page.goto('/');
 	await fillAdminSignInForm(page, account);
-	await expect(page.locator('#adminSignInButton')).not.toHaveClass(
-		/button-disabled/,
-		{ timeout: 15000 },
-	);
+	await expect(page.locator('#adminSignInButton')).toBeEnabled({ timeout: 15000 });
 	await page.click('#adminSignInButton');
 	await page.waitForURL('**/admin/landing', { timeout: 30000 });
 	await expect(page.locator('#scheduleEditorNav')).toBeVisible({
@@ -66,45 +63,23 @@ export const navigateToScheduleEditorViaLanding = async (
 	});
 };
 
-export const fillIonicInput = async (
+export const fillInput = async (
 	page: Page,
 	selector: string,
 	value: string,
 ): Promise<void> => {
-	const input = page.locator(`${selector} input`).first();
+	const input = page.locator(selector);
 	await expect(input).toBeVisible({ timeout: 15000 });
 	await input.fill(value);
 	await expect(input).toHaveValue(value, { timeout: 10000 });
-	await input.evaluate((element) => {
-		element.dispatchEvent(new Event('input', { bubbles: true }));
-		element.dispatchEvent(new Event('change', { bubbles: true }));
-	});
 	await input.blur();
-};
-
-export const clickIonCheckbox = async (
-	page: Page,
-	selector: string,
-): Promise<void> => {
-	const checkbox = page.locator(selector);
-	await expect(checkbox).toBeVisible({ timeout: 10000 });
-	await checkbox.click();
-};
-
-export const clickIonToggle = async (
-	page: Page,
-	selector: string,
-): Promise<void> => {
-	const toggle = page.locator(selector);
-	await expect(toggle).toBeVisible({ timeout: 10000 });
-	await toggle.click();
 };
 
 export const confirmAlertButton = async (
 	page: Page,
 	buttonText: string,
 ): Promise<void> => {
-	const alert = page.locator('ion-alert');
+	const alert = page.locator('shop-alert > dialog[open]');
 	await expect(alert).toBeVisible({ timeout: 10000 });
 	const button = alert.getByRole('button', { name: buttonText });
 	await expect(button).toBeVisible({ timeout: 10000 });
@@ -128,14 +103,4 @@ export const scheduleSlot = (
 		enabled: true,
 		...remainingOverrides,
 	};
-};
-
-const fillField = async (
-	page: Page,
-	selector: string,
-	value: string,
-): Promise<void> => {
-	const input = page.locator(selector).first();
-	await input.fill(value);
-	await expect(input).toHaveValue(value, { timeout: 10000 });
 };

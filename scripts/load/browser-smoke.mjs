@@ -99,8 +99,8 @@ export async function browserSmoke(
 		await page.goto('/pre-registration/overview#appointment');
 		const slot = page.locator(`[data-select-slot-id="${slotId}"]`);
 		await slot
-			.locator('xpath=ancestor::ion-accordion')
-			.locator('ion-item[slot="header"]')
+			.locator('xpath=ancestor::details')
+			.locator('summary')
 			.click();
 		await slot.click();
 		const review = page.locator('#reviewAndSubmitButton');

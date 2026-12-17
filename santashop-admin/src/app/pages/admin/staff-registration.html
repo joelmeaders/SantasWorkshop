@@ -1,157 +1,188 @@
 <admin-header [title]="(onsite ? 'Registration' : 'Pre-Registration') | adminText" />
 
-<ion-content class="ion-padding-horizontal">
+<div class="shop-content shop-padding-horizontal">
 	<div class="limited-container">
 		<div class="form-list">
-			<ion-list-header color="none" class="review-instructions">
-				<span>
+			<div class="shop-list-header review-instructions">
+				<div>
 					<h2>{{ 'Instructions' | adminText }}</h2>
 					@if (onsite) {
-						<ion-note>
-							{{ 'Fill out all information below. Ensure children are validated with documentation and information is entered correctly.' | adminText }}
-						</ion-note>
+					<span class="shop-note">
+						{{ 'Fill out all information below. Ensure children are validated with documentation and
+						information is entered correctly.' | adminText }}
+					</span>
 					} @else {
-						<ion-note>
-							{{ "Complete the required fields below to register the customer. Submission reserves the appointment and queues a confirmation email with the customer's ticket." | adminText }}
-						</ion-note>
-						<p><ion-note>
-							{{ 'The service creates an account for the customer. If the customer wants to log into their account they need to reset the password.' | adminText }}
-						</ion-note></p>
+					<span class="shop-note">
+						{{ "Complete the required fields below to register the customer. Submission reserves the
+						appointment and queues a confirmation email with the customer's ticket." | adminText }}
+					</span>
+					<p>
+						<span class="shop-note">
+							{{ 'The service creates an account for the customer. If the customer wants to log into their
+							account they need to reset the password.' | adminText }}
+						</span>
+					</p>
 					}
-				</span>
-			</ion-list-header>
+				</div>
+			</div>
 			@if (onsite) {
-				<p>{{ 'Fields marked * are required.' | adminText }}</p>
+			<p>{{ 'Fields marked * are required.' | adminText }}</p>
 			}
 			<ng-template #family>
 				<div class="margin-top">
 					@if (onsite) {
-						<p>{{ 'At least one child is required.' | adminText }}</p>
+					<p>{{ 'At least one child is required.' | adminText }}</p>
 					}
 					<admin-manage-children
-						[disabled]="form.disabled" [markRequiredFields]="onsite" [children]="children()"
-						(adddedChild)="addChild($event)" (editedChild)="editChild($event)"
-						(removedChild)="removeChild($event)"
-					/>
+						[disabled]="form.disabled"
+						[markRequiredFields]="onsite"
+						[children]="children()"
+						(adddedChild)="addChild($event)"
+						(editedChild)="editChild($event)"
+						(removedChild)="removeChild($event)" />
 				</div>
 			</ng-template>
 
 			<form class="registration-fields" [formGroup]="form" autocomplete="off" novalidate>
 				@if (!onsite) {
-					<ion-item>
-						<ion-select labelPlacement="stacked" formControlName="preferredLanguage"
-							[okText]="'OK' | adminText" [cancelText]="'Cancel' | adminText"
-							[label]="'Email language' | adminText">
-							<ion-select-option value="en">{{ 'English' | adminText }}</ion-select-option>
-							<ion-select-option value="es">{{ 'Español' | adminText }}</ion-select-option>
-						</ion-select>
-					</ion-item>
+				<div class="shop-item">
+					<shop-select
+						ngDefaultControl
+						formControlName="preferredLanguage"
+						[okText]="'OK' | adminText"
+						[cancelText]="'Cancel' | adminText"
+						[coreLabel]="'Email language' | adminText">
+						<shop-option coreValue="en">{{ 'English' | adminText }}</shop-option>
+						<shop-option coreValue="es">{{ 'Español' | adminText }}</shop-option>
+					</shop-select>
+				</div>
 				}
-				<ion-item-divider>
-					<ion-label>{{ 'Parent / Guardian' | adminText }}</ion-label>
-				</ion-item-divider>
+				<div class="shop-item-divider">
+					<span class="shop-label">{{ 'Parent / Guardian' | adminText }}</span>
+				</div>
 				@for (field of fields; track field.key) {
-					<ion-item>
-						<ion-input
-							[formControlName]="field.key" [attr.formControlName]="field.key"
+				<div class="shop-item">
+					<shop-field
+						layout="stacked"
+						[coreLabel]="field.label | adminText"
+						[errorText]="
+								onsite && !form.controls[field.key].dirty ? undefined : (field.error | adminText)
+							">
+						<input
+							[formControlName]="field.key"
+							[attr.formControlName]="field.key"
 							[type]="field.key === 'emailAddress' ? 'email' : 'text'"
-							[inputmode]="field.key === 'zipCode' ? 'numeric' : undefined"
-							[required]="onsite" labelPlacement="stacked" autocomplete="off"
-							[minlength]="field.min" [maxlength]="field.max"
-							[label]="onsite ? undefined : (field.label | adminText)"
-							[placeholder]="onsite ? undefined : (field.placeholder | adminText)"
-							[errorText]="onsite && !form.controls[field.key].dirty ? undefined : (field.error | adminText)"
-						>
-							@if (onsite) {
-								<span slot="label">{{ field.label | adminText }}
-									<strong class="required-mark" aria-hidden="true"></strong>
-								</span>
-							}
-						</ion-input>
-					</ion-item>
+							[attr.inputmode]="field.key === 'zipCode' ? 'numeric' : undefined"
+							[required]="onsite"
+							autocomplete="off"
+							[attr.minlength]="field.min"
+							[attr.maxlength]="field.max"
+							[attr.placeholder]="onsite ? undefined : (field.placeholder | adminText)" />
+					</shop-field>
+				</div>
 				}
-				<ion-item>
-					@if (onsite) {
-						<ion-label class="ion-text-wrap">
-							{{ 'Would you like to get occasional emails about our events & services' | adminText }}
-						</ion-label>
-						<ion-checkbox slot="end" formControlName="newsletter"
-							aria-label="{{ 'Receive occasional emails about our events and services' | adminText }}" />
-					} @else {
-						<ion-checkbox formControlName="newsletter">
-							<span class="ion-text-wrap">
-								{{ 'Would you like to get occasional emails about our events & services?' | adminText }}
-							</span>
-						</ion-checkbox>
-					}
-				</ion-item>
+				<div class="shop-item">
+					<label class="shop-choice">
+						<input
+							type="checkbox"
+							class="shop-checkbox"
+							formControlName="newsletter"
+							[attr.aria-label]="onsite ? ('Receive occasional emails about our events and services' | adminText) : null" />
+						<span class="shop-text-wrap">
+							{{ (onsite ? 'Would you like to get occasional emails about our events & services' : 'Would
+							you like to get occasional emails about our events & services?') | adminText }}
+						</span>
+					</label>
+				</div>
 
 				@let description = onsite ? 'onsite-referral-required' : null;
-				<ion-item-divider class="margin-top">
-					<ion-label [attr.id]="description">
+				<div class="shop-item-divider margin-top">
+					<span class="shop-label" [attr.id]="description">
 						{{ (onsite ? 'Referred By (required)' : 'Referred By') | adminText }}
-					</ion-label>
-					<ion-button slot="end" fill="clear" [attr.aria-describedby]="description" [disabled]="form.disabled" (click)="chooseReferral()">
+					</span>
+					<button
+						class="shop-button"
+						type="button"
+						data-slot="end"
+						data-fill="clear"
+						[attr.aria-describedby]="description"
+						[disabled]="form.disabled"
+						(click)="chooseReferral()">
 						{{ 'Pick Agency' | adminText }}
-						<ion-icon slot="end" name="search-outline" aria-hidden="true" />
-					</ion-button>
-				</ion-item-divider>
+						<svg class="shop-icon" data-slot="end" aria-hidden="true" focusable="false">
+							<use href="assets/icons.svg#search-outline" />
+						</svg>
+					</button>
+				</div>
 				@let agency = chosenReferrer() ?? ('None Selected' | adminText);
-				<ion-item [disabled]="form.disabled" (click)="chooseReferral()" button detail [attr.aria-describedby]="description">
+				<button
+					class="shop-item"
+					type="button"
+					[disabled]="form.disabled"
+					(click)="chooseReferral()"
+					data-detail="true"
+					[attr.aria-describedby]="description">
 					@if (onsite) {
-						<ion-label>{{ agency }}</ion-label>
+					<span class="shop-label">{{ agency }}</span>
 					} @else {
-						<span>
-							<ion-label>{{ agency }}</ion-label>
-							@if (!chosenReferrer()) {
-								<ion-note color="danger" slot="error" class="error-note">
-									{{ 'Choose a referring agency' | adminText }}
-								</ion-note>
-							}
-						</span>
-					}
-				</ion-item>
-				@if (onsite) {
-					@if (!chosenReferrer()) {
-						<ion-note color="danger" slot="error" class="error-note">
+					<span>
+						<span class="shop-label">{{ agency }}</span>
+						@if (!chosenReferrer()) {
+						<span data-color="danger" data-slot="error" class="shop-note error-note">
 							{{ 'Choose a referring agency' | adminText }}
-						</ion-note>
-					}
-				} @else {
-					<ng-container *ngTemplateOutlet="family" />
-					<ion-item-divider class="margin-top">
-						<ion-label>{{ 'Reservation' | adminText }}</ion-label>
-						@if (!form.controls['dateTimeSlot'].value) {
-							<ion-text color="danger" class="error-note" slot="end">
-								{{ 'Pick a date and time' | adminText }}
-							</ion-text>
+						</span>
 						}
-					</ion-item-divider>
-					@if (availableSlots(); as slots) {
-						<ion-item>
-							<ion-select labelPlacement="stacked" formControlName="dateTimeSlot"
-								[okText]="'OK' | adminText" [cancelText]="'Cancel' | adminText"
-								[label]="'Available Days/Times' | adminText">
-								@for (slot of slots; track slotIndex($index, slot)) {
-									<ion-select-option [value]="slot">{{ slot.dateTime | adminDate: 'short' }}</ion-select-option>
-								}
-							</ion-select>
-						</ion-item>
+					</span>
 					}
-				}
+				</button>
+				@if (onsite) { @if (!chosenReferrer()) {
+				<span data-color="danger" data-slot="error" class="shop-note error-note">
+					{{ 'Choose a referring agency' | adminText }}
+				</span>
+				} } @else {
+				<ng-container *ngTemplateOutlet="family" />
+				<div class="shop-item-divider margin-top">
+					<span class="shop-label">{{ 'Reservation' | adminText }}</span>
+					@if (!form.controls['dateTimeSlot'].value) {
+					<span data-color="danger" class="shop-text error-note" data-slot="end">
+						{{ 'Pick a date and time' | adminText }}
+					</span>
+					}
+				</div>
+				@if (availableSlots(); as slots) {
+				<div class="shop-item">
+					<shop-select
+						ngDefaultControl
+						formControlName="dateTimeSlot"
+						[okText]="'OK' | adminText"
+						[cancelText]="'Cancel' | adminText"
+						[coreLabel]="'Available Days/Times' | adminText">
+						@for (slot of slots; track slotIndex($index, slot)) {
+						<shop-option [coreValue]="slot"> {{ slot.dateTime | adminDate: 'short' }} </shop-option>
+						}
+					</shop-select>
+				</div>
+				} }
 			</form>
 			@if (onsite) {
-				<ng-container *ngTemplateOutlet="family" />
+			<ng-container *ngTemplateOutlet="family" />
 			}
 
-			<ion-item-divider class="success-divider">
-				<ion-label>{{ 'Is all information correct and accurate?' | adminText }}</ion-label>
-			</ion-item-divider>
-			<ion-item lines="none" button color="success" class="confirm-button"
-				[disabled]="saving() || form.invalid || !children().length" (click)="submit()">
-				<ion-label><h1>{{ 'Yes, continue' | adminText }}</h1></ion-label>
-				<ion-icon name="checkmark-circle" slot="end" size="large" aria-hidden="true" />
-			</ion-item>
+			<div class="shop-item-divider success-divider">
+				<span class="shop-label">{{ 'Is all information correct and accurate?' | adminText }}</span>
+			</div>
+			<button
+				type="button"
+				data-lines="none"
+				data-color="success"
+				class="shop-item confirm-button"
+				[disabled]="saving() || form.invalid || !children().length"
+				(click)="submit()">
+				<span class="shop-label">{{ 'Yes, continue' | adminText }}</span>
+				<svg class="shop-icon" data-slot="end" data-size="large" aria-hidden="true" focusable="false">
+					<use href="assets/icons.svg#checkmark-circle" />
+				</svg>
+			</button>
 		</div>
 	</div>
-</ion-content>
+</div>

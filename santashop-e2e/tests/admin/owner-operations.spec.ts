@@ -1,7 +1,7 @@
 import { test, expect } from '../../fixtures/test-fixtures';
 import {
 	defaultOwnerAccount,
-	fillIonicInput,
+	fillInput,
 	signInAdminViaUi,
 } from '../../fixtures/admin-helpers';
 
@@ -28,9 +28,8 @@ test.describe('owner protected operations', () => {
 
 		for (const operation of operations) {
 			await page
-				.locator('ion-select[formControlName="operation"]')
-				.click();
-			const alert = page.locator('ion-alert').last();
+				.locator('shop-select[formControlName="operation"] button.select-trigger').click();
+			const alert = page.locator('dialog.choice-dialog[open]').last();
 			await expect(alert).toBeVisible();
 			await alert
 				.getByRole('radio', { name: operation, exact: true })
@@ -74,8 +73,8 @@ test.describe('owner protected operations', () => {
 		const owner = defaultOwnerAccount();
 		await signInAdminViaUi(page, owner);
 		await page.goto('/admin/owner-operations');
-		await page.locator('ion-select[formControlName="operation"]').click();
-		const operationPicker = page.locator('ion-alert').last();
+		await page.locator('shop-select[formControlName="operation"] button.select-trigger').click();
+		const operationPicker = page.locator('dialog.choice-dialog[open]').last();
 		await expect(operationPicker).toBeVisible();
 		await operationPicker
 			.getByRole('radio', { name: 'Repair check-in flags', exact: true })
@@ -90,19 +89,19 @@ test.describe('owner protected operations', () => {
 		});
 
 		const phrase = await page.locator('code').innerText();
-		await fillIonicInput(
+		await fillInput(
 			page,
-			'ion-input[formControlName="password"]',
+			'input[formControlName="password"]',
 			owner.password,
 		);
-		await fillIonicInput(
+		await fillInput(
 			page,
-			'ion-input[formControlName="confirmationPhrase"]',
+			'input[formControlName="confirmationPhrase"]',
 			phrase,
 		);
 		await page.locator('#ownerOperationStart').click();
 		await expect(
-			page.locator('ion-spinner[aria-label="Operation in progress"]'),
+			page.locator('.shop-spinner[aria-label="Operation in progress"]'),
 		).toBeVisible();
 		await expect(
 			page.getByText('Status: Completed', { exact: true }),
@@ -119,8 +118,8 @@ test.describe('owner protected operations', () => {
 	}) => {
 		await signInAdminViaUi(page, defaultOwnerAccount());
 		await page.goto('/admin/owner-operations');
-		await page.locator('ion-select[formControlName="operation"]').click();
-		const alert = page.locator('ion-alert').last();
+		await page.locator('shop-select[formControlName="operation"] button.select-trigger').click();
+		const alert = page.locator('dialog.choice-dialog[open]').last();
 		await expect(alert).toBeVisible();
 		await alert
 			.getByRole('radio', { name: 'Repair check-in flags', exact: true })
@@ -133,14 +132,14 @@ test.describe('owner protected operations', () => {
 		});
 
 		const phrase = await page.locator('code').innerText();
-		await fillIonicInput(
+		await fillInput(
 			page,
-			'ion-input[formControlName="password"]',
+			'input[formControlName="password"]',
 			defaultOwnerAccount().password,
 		);
-		await fillIonicInput(
+		await fillInput(
 			page,
-			'ion-input[formControlName="confirmationPhrase"]',
+			'input[formControlName="confirmationPhrase"]',
 			`${phrase}-wrong`,
 		);
 		await expect(page.locator('#ownerOperationStart')).toBeEnabled();

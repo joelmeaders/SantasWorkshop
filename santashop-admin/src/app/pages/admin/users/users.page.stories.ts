@@ -51,12 +51,12 @@ export const AdministratorView: Story = {
 		const editButtons = canvas.getAllByTitle('Edit user');
 		await expect(editButtons).toHaveLength(1);
 		for (const label of ['Edit user', 'Delete user', 'Reset password']) {
-			const button = canvas.getByTitle(label).shadowRoot?.querySelector('button');
+			const button = canvas.getByTitle(label);
 			await expect(button).toHaveAccessibleName(label + ', Casey Check-In');
 		}
-		const add = canvas.getByTitle('Add user').shadowRoot?.querySelector('button');
-		const preferences = canvasElement.querySelector('.preferences-trigger')?.shadowRoot?.querySelector('button');
-		const back = canvasElement.querySelector('ion-button[routerdirection]')?.shadowRoot?.querySelector('a');
+		const add = canvas.getByTitle('Add user');
+		const preferences = canvasElement.querySelector('.preferences-trigger');
+		const back = canvasElement.querySelector('a.shop-button');
 		await expect(add).toHaveAccessibleName('Add user');
 		await expect(preferences).toHaveAccessibleName('EN / ES: Language');
 		await expect(back).toHaveAccessibleName('Go back');
@@ -65,7 +65,7 @@ export const AdministratorView: Story = {
 		try {
 			await language.setLanguage('es');
 			const edit = await canvas.findByTitle('Editar usuario');
-			await expect(edit.shadowRoot?.querySelector('button')).toHaveAccessibleName('Editar usuario, Casey Check-In');
+			await expect(edit).toHaveAccessibleName('Editar usuario, Casey Check-In');
 			await expect(add).toHaveAccessibleName('Agregar usuario');
 			await expect(preferences).toHaveAccessibleName('EN / ES: Idioma');
 			await expect(back).toHaveAccessibleName('Volver');
@@ -73,8 +73,8 @@ export const AdministratorView: Story = {
 			await language.setLanguage('en');
 			await canvas.findByTitle('Edit user');
 		}
-		const adminRow = canvas.getByText('Morgan Admin').closest('ion-item');
-		await expect(adminRow?.querySelector('ion-buttons')).toBeNull();
+		const adminRow = canvas.getByText('Morgan Admin').closest('.shop-item');
+		await expect(adminRow?.querySelector('.shop-buttons')).toBeNull();
 		await expect(canvas.getAllByTitle('Reset password')).toHaveLength(1);
 		await expect(canvas.getAllByTitle('Delete user')).toHaveLength(1);
 	},

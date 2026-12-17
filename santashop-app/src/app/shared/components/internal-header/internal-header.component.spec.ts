@@ -1,6 +1,6 @@
+import { PopoverController } from '@santashop/core/ui';
 import { computed } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { PopoverController } from '@ionic/angular/standalone';
 import { AuthService } from '@santashop/core/customer';
 import * as fc from 'fast-check';
 import { Subject } from 'rxjs';

@@ -1,3 +1,4 @@
+import { AlertController } from '@santashop/core/ui';
 import * as fc from 'fast-check';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -6,7 +7,6 @@ import { deferred } from '../../../../../test-helpers/vitest';
 import { config } from '../../../config';
 import { SignInPage } from './sign-in.page';
 import { provideRouter, Router } from '@angular/router';
-import { AlertController } from '@ionic/angular/standalone';
 import { AuthService } from '@santashop/core/admin';
 class StaffSignInPage extends SignInPage {
 	public readonly credentials = this.form;

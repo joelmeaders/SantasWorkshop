@@ -1,6 +1,6 @@
 # Santa's Workshop
 
-Santa's Workshop supports seasonal family registration, appointment booking and staff check-in. Both Angular/Ionic apps share TypeScript models, Angular services and a Firebase backend.
+Santa's Workshop supports seasonal family registration, appointment booking and staff check-in. Both Angular apps share [Lit controls](santashop-core/README.md), TypeScript models, Angular services and a Firebase backend.
 
 [Project documentation](docs/README.md) · [Contributor instructions](AGENTS.md) · [Testing](docs/test-coverage.md) · [Release procedure](docs/release-readiness.md)
 

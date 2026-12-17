@@ -26,11 +26,11 @@ export const FullTerms: Story = {
 		const canvas = within(canvasElement);
 		expect(canvas.getAllByRole('heading').length).toBeGreaterThan(3);
 		const content = canvasElement.querySelector(
-			'ion-content',
-		) as HTMLIonContentElement;
+			'.shop-content',
+		) as HTMLElement;
 		const section = canvasElement.querySelector('section') as HTMLElement;
-		const scrollElement = await content.getScrollElement();
-		await content.scrollToTop(0);
+		const scrollElement = content;
+		content.scrollTo(0, 0);
 		section.focus({ preventScroll: true });
 		expect(section).toHaveFocus();
 		const initialScrollTop = scrollElement.scrollTop;
@@ -41,7 +41,7 @@ export const FullTerms: Story = {
 		);
 		const close = canvasElement.querySelector(
 			'#closeTermsOfServiceButton',
-		) as HTMLIonButtonElement;
+		) as HTMLButtonElement;
 		await userEvent.click(close);
 		expect(close).toBeEnabled();
 	},

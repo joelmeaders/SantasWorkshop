@@ -1,5 +1,5 @@
+import { ModalController } from '@santashop/core/ui';
 import { getDebugNode } from '@angular/core';
-import { ModalController } from '@ionic/angular/standalone';
 import type { Meta, StoryObj } from '@storybook/angular-vite';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { customerStoryDecorators } from '../../../../../.storybook/registration/customer-story.helpers';
@@ -30,6 +30,9 @@ export const RegistrationOpen: Story = {
 	play: async ({ canvasElement }) => {
 		const canvas = within(canvasElement);
 		expect(canvas.getByText(/set up your account/i)).toBeVisible();
+		for (const name of ['First Name', 'Last Name', 'Zip Code', 'Email', 'Password']) {
+			expect(canvas.getByLabelText(name, { selector: 'input' })).toBeRequired();
+		}
 		const referral = canvas.getByRole('button', {
 			name: /how did you hear.*required/i,
 		});
@@ -47,17 +50,17 @@ export const RegistrationOpen: Story = {
 		}
 		const legal = canvasElement.querySelector(
 			'#legalCheckbox',
-		) as HTMLIonCheckboxElement;
+		) as HTMLInputElement;
 		expect(legal).toHaveAccessibleName(/Terms and Conditions.*Privacy Policy/i);
 		await userEvent.click(legal);
 		await waitFor(() => expect(legal).toBeChecked());
 		expect(canvasElement.querySelector('#submitButton')).toBeDisabled();
 		const input = canvasElement.querySelector(
-			'#password input',
+			'#password',
 		) as HTMLInputElement;
-		const content = canvasElement.querySelector('ion-content');
+		const content = canvasElement.querySelector<HTMLElement>('.shop-content');
 		if (!content) throw new Error('Missing signup content');
-		const { scrollTop } = await content.getScrollElement();
+		const { scrollTop } = content;
 		await userEvent.type(input, ' winter-pass-2026 ');
 		const language = canvas.getByRole('switch', {
 			name: /switch language/i,
@@ -85,10 +88,11 @@ export const RegistrationOpen: Story = {
 		await userEvent.clear(input);
 		input.blur();
 		await waitFor(() =>
-			expect(canvas.getByText(/this field is required/i)).toBeVisible(),
+			expect(input).toHaveAccessibleDescription(/this field is required/i),
 		);
+		expect(input).toBeInvalid();
 		// The required message changes the scrollable height. Restore the original viewport after it renders.
-		await content.scrollToPoint(0, scrollTop, 0);
+		content.scrollTo(0, scrollTop);
 		input.focus();
 	},
 };

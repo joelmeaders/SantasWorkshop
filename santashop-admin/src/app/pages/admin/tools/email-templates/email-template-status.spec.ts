@@ -52,7 +52,7 @@ describe('currentDeliveryTemplateKeys', () => {
 				fc.shuffledSubarray(items, { minLength: items.length }),
 				async (data) => {
 					list.mockResolvedValue({ data });
-					await page.ionViewWillEnter();
+					await page.ngOnInit();
 					expect(page.isLoading()).toBe(false);
 					expect(page.currentKeys()).toEqual(
 						new Set([

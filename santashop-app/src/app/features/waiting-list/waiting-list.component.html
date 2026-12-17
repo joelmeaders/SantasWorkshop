@@ -5,14 +5,16 @@
 		<h2 id="waiting-list-heading">{{ 'WAITING_LIST.TITLE' | translate }}</h2>
 		@if (pending()) {
 			<p role="status">
-				<ion-spinner aria-hidden="true" />
+				<span class="shop-spinner" aria-hidden="true"></span>
 				{{ 'WAITING_LIST.LOADING' | translate }}
 			</p>
 		}
 		@if (error() || showDataError()) {
 			<p role="alert">{{ 'WAITING_LIST.ERROR' | translate }}</p>
 			@if (!state()) {
-				<ion-button fill="outline" (click)="reload()">{{ 'WAITING_LIST.RETRY' | translate }}</ion-button>
+				<button class="shop-button" type="button" data-fill="outline" (click)="reload()">
+					{{ 'WAITING_LIST.RETRY' | translate }}
+				</button>
 			}
 		}
 		@if (saved()) {
@@ -23,17 +25,26 @@
 			<p>{{ 'WAITING_LIST.NOT_RESERVED' | translate }}</p>
 			@if (!active) {
 				<label class="consent">
-					<input type="checkbox" [checked]="consent()" [disabled]="busy()"
-						(change)="consent.set($any($event.target).checked)" />
+					<input
+						#accept
+						type="checkbox"
+						[checked]="consent()"
+						[disabled]="busy()"
+						(change)="consent.set(accept.checked)" />
 					<span>{{ 'WAITING_LIST.CONSENT' | translate }}</span>
 				</label>
 			}
 			@let action = active ? 'WAITING_LIST.LEAVE' : 'WAITING_LIST.JOIN';
-			<ion-button [id]="active ? 'leaveWaitingListButton' : 'joinWaitingListButton'"
-				[fill]="active ? 'outline' : 'solid'" [color]="active ? undefined : 'xmasred'"
-				[disabled]="busy() || (!active && !consent())" (click)="change(!active)">
+			<button
+				class="shop-button"
+				type="button"
+				[id]="active ? 'leaveWaitingListButton' : 'joinWaitingListButton'"
+				[attr.data-fill]="active ? 'outline' : 'solid'"
+				[attr.data-color]="active ? undefined : 'xmasred'"
+				[disabled]="busy() || (!active && !consent())"
+				(click)="change(!active)">
 				{{ (busy() ? 'WAITING_LIST.SAVING' : action) | translate }}
-			</ion-button>
+			</button>
 		}
 	</section>
 }

@@ -1,72 +1,77 @@
 <admin-header title="{{ 'Santa Shop' | adminText }}" [showBack]="false" />
-<ion-content>
+<main class="shop-content">
 	<div class="card-container">
 		<div class="sign-in-intro">
 			<h1>{{ 'Welcome back' | adminText }}</h1>
 			<p>
-				{{ 'Tools for the people who make the season happen.' |
-				adminText }}
+				{{ 'Tools for the people who make the season happen.' | adminText }}
 			</p>
 		</div>
-		<ion-card>
-			<ion-card-header>
-				<ion-card-title> {{ 'Sign in' | adminText }} </ion-card-title>
-			</ion-card-header>
-			<ion-card-content>
+		<div class="shop-card">
+			<div class="shop-card-header">
+				<h2 class="shop-card-title">{{ 'Sign in' | adminText }}</h2>
+			</div>
+			<div class="shop-card-content">
 				<form coreSubmitOnEnter [formGroup]="form" (ngSubmit)="login()">
-					<ion-item>
-						<ion-input
-							id="adminSignInEmail"
-							label="{{ 'Email Address' | adminText }}"
-							labelPlacement="stacked"
-							formControlName="emailAddress"
-							autocomplete="email"
-							type="email"
-							[errorText]="form.controls.emailAddress.dirty && form.controls.emailAddress.invalid ? ('Invalid email address' | adminText) : undefined"
-						/>
-					</ion-item>
-					<ion-item>
-						<ion-input
-							id="adminSignInPassword"
-							label="{{ 'Password' | adminText }}"
-							labelPlacement="stacked"
-							formControlName="password"
-							autocomplete="current-password"
-							type="password"
-							[errorText]="form.controls.password.dirty && form.controls.password.invalid ? ('Password is required' | adminText) : undefined"
-						/>
-					</ion-item>
-					<ion-toolbar color="none">
-						<ion-button
-							id="adminSignInButton"
-							slot="end"
-							[disabled]="form.invalid || isSubmitting()"
-							type="submit"
-						>
-							{{ 'Login' | adminText }}
-						</ion-button>
-					</ion-toolbar>
+					<div class="shop-item">
+						<shop-field
+							coreLabel="{{ 'Email Address' | adminText }}"
+							layout="stacked"
+							[errorText]="
+								form.controls.emailAddress.dirty && form.controls.emailAddress.invalid
+									? ('Invalid email address' | adminText)
+									: undefined
+							">
+							<input
+								id="adminSignInEmail"
+								formControlName="emailAddress"
+								autocomplete="email"
+								type="email" />
+						</shop-field>
+					</div>
+					<div class="shop-item">
+						<shop-field
+							coreLabel="{{ 'Password' | adminText }}"
+							layout="stacked"
+							[errorText]="
+								form.controls.password.dirty && form.controls.password.invalid
+									? ('Password is required' | adminText)
+									: undefined
+							">
+							<input
+								id="adminSignInPassword"
+								formControlName="password"
+								autocomplete="current-password"
+								type="password" />
+						</shop-field>
+					</div>
+					<button
+						class="shop-button"
+						id="adminSignInButton"
+						data-expand="block"
+						[disabled]="form.invalid || isSubmitting()"
+						type="submit">
+						{{ 'Login' | adminText }}
+					</button>
 				</form>
-				<ion-button
-					routerLink="/reset-password"
-					type="button"
-					fill="clear"
-					>{{ 'Forgot your password?' | adminText }}</ion-button
-				>
-			</ion-card-content>
-		</ion-card>
+				<a class="shop-button" routerLink="/reset-password" data-expand="block" data-fill="clear">
+					{{ 'Forgot your password?' | adminText }}
+				</a>
+			</div>
+		</div>
 	</div>
 
-	<ion-grid>
-		<ion-row>
-			<ion-col class="ion-text-center">
+	<div class="shop-grid">
+		<div class="shop-row">
+			<div class="shop-col shop-text-center">
 				<p>
-					<ion-note>
-						{{ environmentName }}<br />
+					<span class="shop-note">
+						{{ environmentName }}
+						<br />
 						{{ environmentVersion }}
-					</ion-note>
+					</span>
 				</p>
-			</ion-col>
-		</ion-row>
-	</ion-grid>
-</ion-content>
+			</div>
+		</div>
+	</div>
+</main>

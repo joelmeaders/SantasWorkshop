@@ -1,15 +1,21 @@
-import { ChangeDetectionStrategy, Component, computed, input, output, signal, viewChild } from '@angular/core';
-import { ReactiveFormsModule } from '@angular/forms';
+import { FieldDirective, DialogDirective } from '@santashop/core/ui';
 import {
-	IonBadge, IonButton, IonButtons, IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonContent,
-	IonHeader, IonIcon, IonInput, IonItem, IonListHeader, IonModal, IonNote, IonRadio, IonRadioGroup,
-	IonTitle, IonToolbar,
-} from '@ionic/angular/standalone';
+	afterNextRender,
+	ChangeDetectionStrategy,
+	Component,
+	computed,
+	ElementRef,
+	inject,
+	Injector,
+	input,
+	output,
+	signal,
+	viewChild,
+} from '@angular/core';
+import { ReactiveFormsModule } from '@angular/forms';
 import type { Child } from '@santashop/models';
 import { ChildEditor, NiceFormErrorPipe, newChildId } from '@santashop/core';
 import { TranslateModule } from '@ngx-translate/core';
-import { addIcons } from 'ionicons';
-import { addCircle, trashOutline } from 'ionicons/icons';
 import { RegistrationChildrenComponent } from '../../registration-children.component';
 
 @Component({
@@ -18,10 +24,8 @@ import { RegistrationChildrenComponent } from '../../registration-children.compo
 	styleUrls: ['./children-card.component.scss'],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	imports: [
-		ReactiveFormsModule, TranslateModule, NiceFormErrorPipe, RegistrationChildrenComponent, IonBadge, IonButton,
-		IonButtons, IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonContent, IonHeader,
-		IonIcon, IonInput, IonItem, IonListHeader, IonModal, IonNote, IonRadio, IonRadioGroup,
-		IonTitle, IonToolbar,
+		ReactiveFormsModule, TranslateModule, NiceFormErrorPipe, RegistrationChildrenComponent,
+		FieldDirective, DialogDirective,
 	],
 })
 export class ChildrenCardComponent extends ChildEditor {
@@ -39,12 +43,9 @@ export class ChildrenCardComponent extends ChildEditor {
 		{ key: 'firstName', label: 'ADDCHILD.FIRST_NAME', autocomplete: 'given-name' },
 		{ key: 'lastName', label: 'ADDCHILD.LAST_NAME', autocomplete: 'family-name' },
 	] as const;
-	private readonly firstNameInput = viewChild<IonInput>('nameInput');
-
-	constructor() {
-		super();
-		addIcons({ trashOutline, addCircle });
-	}
+	private readonly injector = inject(Injector);
+	private readonly addButton = viewChild<ElementRef<HTMLButtonElement>>('addButton');
+	private readonly firstNameInput = viewChild<ElementRef<HTMLInputElement>>('nameInput');
 
 	protected get editorYear(): number {
 		return this.programYear() || new Date().getFullYear();
@@ -59,7 +60,7 @@ export class ChildrenCardComponent extends ChildEditor {
 		const birthday = this.loadChild(child, child?.id ?? newChildId(this.children()));
 		this.birthdaySelected(birthday);
 		this.editorOpen.set(true);
-		this.focusFirstName();
+		afterNextRender(() => this.firstNameInput()?.nativeElement.focus(), { injector: this.injector });
 	}
 
 	public birthdaySelected(value: string | null | undefined): void {
@@ -90,15 +91,11 @@ export class ChildrenCardComponent extends ChildEditor {
 	}
 
 	public collapseEditor(): void {
+		if (!this.editorOpen()) return;
 		this.editorOpen.set(false);
-	}
-
-	public modalPresented(): void {
-		this.focusFirstName();
-	}
-
-	private focusFirstName(): void {
-		window.setTimeout(() => void this.firstNameInput()?.setFocus());
+		afterNextRender(() => {
+			if (document.activeElement === document.body) this.addButton()?.nativeElement.focus();
+		}, { injector: this.injector });
 	}
 }
 

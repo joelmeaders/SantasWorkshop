@@ -1,5 +1,5 @@
 import { type Meta, type StoryObj } from '@storybook/angular-vite';
-import { expect, within } from 'storybook/test';
+import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { adminStoryDecorators } from '../../../../../../.storybook/admin/admin-story.providers';
 import { HeaderComponent } from './header.component';
 
@@ -19,7 +19,13 @@ const meta = {
 	play: async ({ canvasElement }): Promise<void> => {
 		const canvas = within(canvasElement);
 		await expect(canvas.getByText('Customer Check-In')).toBeVisible();
-		await expect(canvasElement.querySelector('ion-button')).toBeTruthy();
+		expect(canvas.getByRole('link', { name: 'Go back' })).toBeVisible();
+		const language = canvas.getByRole('button', { name: 'EN / ES: Language' });
+		await userEvent.click(language);
+		const preferences = await canvas.findByRole('dialog', { name: 'EN / ES: Language' });
+		expect(within(preferences).getByRole('button', { name: 'English' })).toHaveFocus();
+		await userEvent.click(within(preferences).getByRole('button', { name: 'OK' }));
+		await waitFor(() => expect(language).toHaveFocus());
 	},
 } satisfies Meta<HeaderComponent>;
 

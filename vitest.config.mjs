@@ -4,6 +4,9 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
 	resolve: {
 		alias: {
+			'@santashop/core/ui': fileURLToPath(
+				new URL('./santashop-core/ui/index.ts', import.meta.url),
+			),
 			'@santashop/core/admin/firestore': fileURLToPath(
 				new URL('./santashop-core/src/admin-firestore.ts', import.meta.url),
 			),

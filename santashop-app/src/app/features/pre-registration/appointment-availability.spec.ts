@@ -1,10 +1,10 @@
+import { ModalController } from '@santashop/core/ui';
 import {
 	createComponentWithoutTemplate,
 	type ComponentInputs,
 } from '../../../../../test-helpers/vitest';
 import * as fc from 'fast-check';
 import { TestBed } from '@angular/core/testing';
-import { ModalController } from '@ionic/angular/standalone';
 
 import type { DateTimeSlot } from '@santashop/models';
 import { BehaviorSubject, Subject } from 'rxjs';

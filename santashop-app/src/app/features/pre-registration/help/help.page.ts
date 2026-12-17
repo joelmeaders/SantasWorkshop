@@ -1,20 +1,6 @@
+import { ModalController } from '@santashop/core/ui';
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { TranslateModule } from '@ngx-translate/core';
-import { addIcons } from 'ionicons';
-import { arrowBackSharp } from 'ionicons/icons';
-import {
-	IonContent,
-	IonGrid,
-	IonRow,
-	IonCol,
-	IonButton,
-	IonIcon,
-	IonCard,
-	IonCardHeader,
-	IonCardContent,
-	IonLabel,
-	ModalController,
-} from '@ionic/angular/standalone';
 
 @Component({
 	selector: 'app-help',
@@ -23,23 +9,25 @@ import {
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	imports: [
 		TranslateModule,
-		IonContent,
-		IonGrid,
-		IonRow,
-		IonCol,
-		IonButton,
-		IonIcon,
-		IonCard,
-		IonCardHeader,
-		IonCardContent,
-		IonLabel,
 	],
 })
 export class HelpPage {
 	private readonly modalController = inject(ModalController);
 
-	constructor() {
-		addIcons({ arrowBackSharp });
+	private swipeStart?: Touch;
+
+	protected beginSwipe(event: TouchEvent): void {
+		const content = event.currentTarget as HTMLElement;
+		this.swipeStart = content.scrollTop <= 0 && event.touches.length === 1 ? event.touches[0] : undefined;
+	}
+
+	protected finishSwipe(event: TouchEvent): void {
+		const start = this.swipeStart;
+		this.swipeStart = undefined;
+		if (!start) return;
+		const end = event.changedTouches[0];
+		const distance = end.clientY - start.clientY;
+		if (distance > 80 && distance > Math.abs(end.clientX - start.clientX)) void this.close();
 	}
 
 	public async close(): Promise<void> {

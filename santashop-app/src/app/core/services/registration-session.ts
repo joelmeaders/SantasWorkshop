@@ -1,6 +1,6 @@
+import { AlertController, type ShopAlert } from '@santashop/core/ui';
 import { DestroyRef, Injectable, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { AlertController } from '@ionic/angular/standalone';
 import { AuthService } from '@santashop/core';
 import { shareReplay, tap } from 'rxjs';
 
@@ -10,7 +10,7 @@ type AlertOptions = NonNullable<Parameters<AlertController['create']>[0]>;
 export class RegistrationSession {
 	private readonly alerts = inject(AlertController);
 	private readonly destroyRef = inject(DestroyRef);
-	private readonly notices = new Set<HTMLIonAlertElement>();
+	private readonly notices = new Set<ShopAlert>();
 	private generation = 0;
 	private identity = '0:';
 
@@ -41,8 +41,7 @@ export class RegistrationSession {
 		if (!this.isCurrent(key)) return;
 		const alert = await this.alerts.create(options);
 		if (!this.isCurrent(key)) {
-			// Ionic cannot dismiss an overlay until it has been presented.
-			alert.remove();
+			await alert.dismiss();
 			return;
 		}
 

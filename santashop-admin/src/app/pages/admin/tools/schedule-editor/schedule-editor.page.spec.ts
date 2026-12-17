@@ -1,7 +1,7 @@
+import { AlertController } from '@santashop/core/ui';
 import fc from 'fast-check';
 import { beforeEach, describe, expect, it, type Mocked, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
-import { AlertController } from '@ionic/angular/standalone';
 
 import { BehaviorSubject } from 'rxjs';
 import { DateTimeSlot } from '@santashop/models';
@@ -86,7 +86,7 @@ describe('ScheduleEditorPage', () => {
 				async (value) => {
 					alerts.create.mockClear();
 					editor.bulkUpdate.mockClear();
-					await component.updateCapacity(slot, valueEvent(value));
+					await component.updateCapacity(slot, value);
 					const number = Number(value);
 					if (
 						value !== '' &&
@@ -131,8 +131,8 @@ describe('ScheduleEditorPage', () => {
 					const date = '2025-12-' + String(day).padStart(2, '0');
 					const expected = new Date(Date.UTC(2025, 11, day, h + 7));
 					const slot = createRow({ id: 'edit' });
-					component.setSlotDateDraft('edit', valueEvent(date));
-					component.setSlotHourDraft('edit', valueEvent(h));
+					component.setSlotDateDraft('edit', date);
+					component.setSlotHourDraft('edit', h);
 					await component.saveSlotDateTime(slot);
 					expect(save).toHaveBeenLastCalledWith('edit', expected);
 					const unchanged = createRow({
@@ -170,15 +170,15 @@ describe('ScheduleEditorPage', () => {
 		slots.next([slot]);
 		const capacityWrite = deferred<void>();
 		editor.bulkUpdate.mockReturnValueOnce(capacityWrite.promise);
-		const capacityUpdate = component.updateCapacity(slot, valueEvent('3'));
+		const capacityUpdate = component.updateCapacity(slot, '3');
 		await vi.waitFor(() => {
 			expect(editor.bulkUpdate).toHaveBeenCalledWith(
 				[expect.objectContaining({ id: 'slot-1', maxSlots: 2 })],
 				{ maxSlots: 3 },
 			);
 		});
-		component.setSlotDateDraft('slot-1', valueEvent('2025-12-13'));
-		component.setSlotHourDraft('slot-1', valueEvent(14));
+		component.setSlotDateDraft('slot-1', '2025-12-13');
+		component.setSlotHourDraft('slot-1', 14);
 
 		await component.saveSlotDateTime(slot);
 
@@ -349,7 +349,7 @@ describe('ScheduleEditorPage', () => {
 		slots.next([first, second]);
 		component.selectedSlotIds = new Set(['slot-1', 'slot-2']);
 
-		await component.updateEnabled(first, checkEvent(false));
+		await component.updateEnabled(first, false);
 		expect(editor.bulkUpdate).toHaveBeenLastCalledWith(
 			expect.arrayContaining([
 				expect.objectContaining({ id: 'slot-1' }),
@@ -360,7 +360,7 @@ describe('ScheduleEditorPage', () => {
 
 		expect(component.statusMessage).toBe('Disabled 2 schedules.');
 		editor.bulkUpdate.mockRejectedValueOnce(new Error('offline'));
-		await component.updateEnabled(first, checkEvent(true));
+		await component.updateEnabled(first, true);
 		expect(alerts.create).toHaveBeenCalledWith(
 			expect.objectContaining({
 				header: 'Unable to update schedules',
@@ -426,7 +426,7 @@ describe('ScheduleEditorPage', () => {
 				component.toggleAllLoadedSlots();
 				expect(component.hasSelections).toBe(false);
 				component.toggleAllLoadedSlots();
-				component.toggleSelection('early', checkEvent(false));
+				component.toggleSelection('early', false);
 				expect(component.selectedCount).toBe(2);
 				expect(component.countSelectedSlots(groups[1].slots)).toBe(1);
 				component.clearSelection();
@@ -434,7 +434,7 @@ describe('ScheduleEditorPage', () => {
 			}),
 			{ seed: 20261213, numRuns: 10 },
 		);
-		component.toggleSelection('late', checkEvent(true));
+		component.toggleSelection('late', true);
 		component.year = 2026;
 		component.onYearChange();
 		expect(component.hasSelections).toBe(false);
@@ -442,9 +442,9 @@ describe('ScheduleEditorPage', () => {
 	});
 	it('does not select, move or delete an unidentified slot', async () => {
 		const slot = createRow({ id: undefined });
-		component.toggleSelection(slot.id, checkEvent(true));
-		component.setSlotDateDraft(slot.id, valueEvent('2025-12-13'));
-		component.setSlotHourDraft(slot.id, valueEvent(15));
+		component.toggleSelection(slot.id, true);
+		component.setSlotDateDraft(slot.id, '2025-12-13');
+		component.setSlotHourDraft(slot.id, 15);
 		expect(component.hasSelections).toBe(false);
 		expect(component.getSlotDraftDate(slot)).toBe('2025-12-12');
 		expect(component.getSlotDraftHour(slot)).toBe(10);
@@ -455,8 +455,8 @@ describe('ScheduleEditorPage', () => {
 		expect(editor.deleteSlot).not.toHaveBeenCalled();
 	});
 	it('clears stale drafts and preserves valid date and hour values after a rejected edit', async () => {
-		component.setSlotDateDraft('slot-1', valueEvent('2025-12-13'));
-		component.setSlotHourDraft('slot-1', valueEvent(25));
+		component.setSlotDateDraft('slot-1', '2025-12-13');
+		component.setSlotHourDraft('slot-1', 25);
 		const slot = createRow({ id: 'slot-1' });
 		expect(component.getSlotDraftDate(slot)).toBe('2025-12-13');
 		expect(component.getSlotDraftHour(slot)).toBe(10);
@@ -466,9 +466,9 @@ describe('ScheduleEditorPage', () => {
 		expect(alerts.create).toHaveBeenCalledWith(
 			expect.objectContaining({ message: 'offline' }),
 		);
-		component.setSlotDateDraft('slot-1', valueEvent(''));
-		component.setSlotHourDraft('slot-1', valueEvent(12));
-		component.setSlotHourDraft('slot-1', valueEvent(null));
+		component.setSlotDateDraft('slot-1', '');
+		component.setSlotHourDraft('slot-1', 12);
+		component.setSlotHourDraft('slot-1', null);
 		expect(component.getSlotDraftDate(slot)).toBe('2025-12-12');
 		expect(component.getSlotDraftHour(slot)).toBe(10);
 		expect(component.formatHour(0)).toBe('12:00 AM');
@@ -479,10 +479,10 @@ describe('ScheduleEditorPage', () => {
 		const slot = createRow({ id: 'slot-1' });
 		const update = deferred<void>();
 		editor.updateSlotDateTime.mockReturnValueOnce(update.promise);
-		component.setSlotHourDraft(slot.id, valueEvent(14));
+		component.setSlotHourDraft(slot.id, 14);
 		const saving = component.saveSlotDateTime(slot);
-		component.setSlotHourDraft(slot.id, valueEvent(18));
-		component.setSlotDateDraft(slot.id, valueEvent('2025-12-15'));
+		component.setSlotHourDraft(slot.id, 18);
+		component.setSlotDateDraft(slot.id, '2025-12-15');
 		update.resolve();
 		await saving;
 		expect(component.getSlotDraftHour(slot)).toBe(18);
@@ -532,10 +532,4 @@ function createRow(overrides: Partial<DateTimeSlot>): Row {
 		slotsReserved,
 		capacityState: 'available',
 	};
-}
-function valueEvent(value: string | number | null): Event {
-	return new CustomEvent('ionChange', { detail: { value } });
-}
-function checkEvent(checked: boolean): Event {
-	return new CustomEvent('ionChange', { detail: { checked } });
 }

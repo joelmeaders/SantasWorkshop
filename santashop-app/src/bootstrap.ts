@@ -1,9 +1,9 @@
+import { provideCustomerUI } from '@santashop/core/ui';
 import { type ApplicationConfig, type ApplicationRef, enableProdMode, type Type } from '@angular/core';
 import { provideHttpClient, withInterceptorsFromDi, withXhr } from '@angular/common/http';
-import { provideRouter, RouteReuseStrategy, type Routes } from '@angular/router';
+import { provideRouter, type Routes } from '@angular/router';
 import { provideTranslateService } from '@ngx-translate/core';
 import { provideTranslateHttpLoader } from '@ngx-translate/http-loader';
-import { IonicRouteStrategy, provideIonicAngular } from '@ionic/angular/standalone';
 import { FIREBASE_STORAGE, MOBILE_EVENT, initializeShop, type firebaseApi } from '@santashop/core/customer';
 import type { FirebaseOptions } from 'firebase/app';
 import type { ReCaptchaEnterpriseProvider } from 'firebase/app-check';
@@ -65,7 +65,7 @@ export function bootstrapCustomerApplication(
 			...providers,
 			provideRouter(application.routes),
 			provideHttpClient(withXhr(), withInterceptorsFromDi()),
-			provideIonicAngular({ mode: 'md', animated: true }),
+			provideCustomerUI(),
 			provideTranslateService({
 				fallbackLang: 'en',
 				loader: provideTranslateHttpLoader({ prefix: './assets/i18n/', suffix: '.json' }),
@@ -73,7 +73,6 @@ export function bootstrapCustomerApplication(
 			{ provide: FIREBASE_STORAGE, useValue: storage },
 			{ provide: FIREBASE_FIRESTORE_LITE, useValue: firestore },
 			{ provide: CUSTOMER_APP_CONFIG, useValue: appConfig },
-			{ provide: RouteReuseStrategy, useClass: IonicRouteStrategy },
 			{ provide: MOBILE_EVENT, useValue: true },
 		],
 	});

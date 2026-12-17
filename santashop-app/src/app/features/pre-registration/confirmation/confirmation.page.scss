@@ -57,8 +57,7 @@
 
 .qr-code {
 	height: auto;
-	max-width: 26rem;
-	width: min(72vw, 26rem);
+	width: min(72vw, 26rem, 65dvh);
 }
 
 .ticket-actions {
@@ -124,7 +123,7 @@
 		width: 7.5rem;
 	}
 
-	.ticket-actions ion-button {
+	.ticket-actions .shop-button {
 		flex: 1 1 100%;
 	}
 

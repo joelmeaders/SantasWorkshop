@@ -21,20 +21,20 @@
 }
 
 .field-group {
-	border: 1px solid var(--ion-color-light-shade);
+	border: 1px solid var(--shop-color-light-shade);
 	border-radius: 12px;
 	overflow: hidden;
 	margin-bottom: 0.75rem;
 }
 
 .seasonal-review-note {
-	color: var(--ion-color-dark);
+	color: var(--shop-color-dark);
 }
 
 .preview-frame {
 	width: 100%;
 	min-height: 28rem;
-	border: 1px solid var(--ion-color-light-shade);
+	border: 1px solid var(--shop-color-light-shade);
 	border-radius: 12px;
 	background: white;
 }
@@ -56,8 +56,8 @@
 	min-width: 0;
 	align-content: start;
 }
-.editor-main ion-card,
-.sidebar ion-card {
+.editor-main .shop-card,
+.sidebar .shop-card {
 	margin-bottom: 0;
 }
 .field-group {

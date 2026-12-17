@@ -1,5 +1,5 @@
+import { AlertController, LoadingController } from '@santashop/core/ui';
 import { Injectable, inject } from '@angular/core';
-import { AlertController, LoadingController } from '@ionic/angular/standalone';
 import { IError } from '@santashop/models';
 import { AnalyticsWrapper } from './_analytics-wrapper';
 
@@ -33,15 +33,6 @@ export class ErrorHandlerService {
 					? candidate.message
 					: 'An unexpected error occurred. Please try again.';
 
-		const alert = await this.alertController.create({
-			header: title,
-			...(code ? { subHeader: `Code: ${code}` } : {}),
-			message,
-			buttons: ['Ok'],
-		});
-
-		if (showAlert) await alert.present();
-
 		try {
 			this.analyticsWrapper.logErrorEvent(
 				code ?? 'unknown',
@@ -51,7 +42,15 @@ export class ErrorHandlerService {
 			// Do nothing
 		}
 
-		if (showAlert) return alert.onDidDismiss();
+		if (!showAlert) return;
+		const alert = await this.alertController.create({
+			header: title,
+			...(code ? { subHeader: 'Code: ' + code } : {}),
+			message,
+			buttons: ['Ok'],
+		});
+		await alert.present();
+		return alert.onDidDismiss();
 	}
 
 	public async completeRegistrationException(error: IError): Promise<void> {

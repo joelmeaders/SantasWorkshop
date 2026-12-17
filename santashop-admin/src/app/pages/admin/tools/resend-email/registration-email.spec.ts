@@ -1,14 +1,13 @@
 import { AlertController, LoadingController } from '@santashop/core/ui';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
-import { ResendEmailPage } from './resend-email.page';
+import { RegistrationEmail } from './registration-email';
 import { FunctionsWrapper } from '@santashop/core/admin/firestore';
 import { LookupService } from '../../../../shared/services/lookup.service';
-import { of, throwError } from 'rxjs';
 
-describe('ResendEmailPage', () => {
-	let component: ResendEmailPage;
-	const getSearchIndexByEmailAddress$ = vi.fn();
+describe('RegistrationEmail', () => {
+	let delivery: RegistrationEmail;
+	const getSearchIndexByEmailAddress = vi.fn();
 	const callable = vi.fn();
 	const callableWrapper = vi.fn().mockReturnValue(callable);
 	const loading = { present: vi.fn().mockResolvedValue(undefined) };
@@ -29,8 +28,8 @@ describe('ResendEmailPage', () => {
 	});
 
 	beforeEach(() => {
-		getSearchIndexByEmailAddress$.mockReset();
-		getSearchIndexByEmailAddress$.mockReturnValue(of(undefined));
+		getSearchIndexByEmailAddress.mockReset();
+		getSearchIndexByEmailAddress.mockResolvedValue(undefined);
 		callable.mockReset();
 		callable.mockResolvedValue({ data: 1 });
 		callableWrapper.mockClear();
@@ -42,10 +41,10 @@ describe('ResendEmailPage', () => {
 		createAlert.mockClear();
 		TestBed.configureTestingModule({
 			providers: [
-				ResendEmailPage,
+				RegistrationEmail,
 				{
 					provide: LookupService,
-					useValue: { getSearchIndexByEmailAddress$ },
+					useValue: { getSearchIndexByEmailAddress },
 				},
 				{ provide: FunctionsWrapper, useValue: { callableWrapper } },
 				{ provide: AlertController, useValue: { create: createAlert } },
@@ -56,27 +55,27 @@ describe('ResendEmailPage', () => {
 			],
 		});
 
-		component = TestBed.inject(ResendEmailPage);
+		delivery = TestBed.inject(RegistrationEmail);
 	});
 
 	it('queues one request per send gesture even if the form is submitted twice while busy', async () => {
-		getSearchIndexByEmailAddress$.mockReturnValue(of({ customerId: 'customer-1', emailAddress: 'a@example.test' }));
-		component.form.patchValue({ emailAddress: 'a@example.test' });
-		const first = component.searchAndSend();
-		const second = component.searchAndSend();
+		getSearchIndexByEmailAddress.mockResolvedValue({ customerId: 'customer-1', emailAddress: 'a@example.test' });
+		delivery.form.patchValue({ emailAddress: 'a@example.test' });
+		const first = delivery.searchAndSend();
+		const second = delivery.searchAndSend();
 		await Promise.all([first, second]);
 		expect(callable).toHaveBeenCalledExactlyOnceWith({ customerId: 'customer-1' });
-		expect(getSearchIndexByEmailAddress$).toHaveBeenCalledOnce();
+		expect(getSearchIndexByEmailAddress).toHaveBeenCalledOnce();
 	});
 
 	it('shows a not-found alert and does not send an email without a search index', async () => {
-		component.form.controls['emailAddress'].setValue(
+		delivery.form.controls['emailAddress'].setValue(
 			'MISSING@EXAMPLE.TEST',
 		);
 
-		await component.searchAndSend();
+		await delivery.searchAndSend();
 
-		expect(getSearchIndexByEmailAddress$).toHaveBeenCalledWith(
+		expect(getSearchIndexByEmailAddress).toHaveBeenCalledWith(
 			'missing@example.test',
 		);
 		expect(createAlert).toHaveBeenCalledWith(
@@ -87,15 +86,13 @@ describe('ResendEmailPage', () => {
 	});
 
 	it('looks up, sends, clears the form, and confirms a registration email', async () => {
-		component.form.controls['emailAddress'].setValue('FAMILY@EXAMPLE.TEST');
-		getSearchIndexByEmailAddress$.mockReturnValue(
-			of({
+		delivery.form.controls['emailAddress'].setValue('FAMILY@EXAMPLE.TEST');
+		getSearchIndexByEmailAddress.mockResolvedValue({
 				customerId: 'customer-1',
 				emailAddress: 'family@example.test',
-			}),
-		);
+			});
 
-		await component.searchAndSend();
+		await delivery.searchAndSend();
 
 		expect(callableWrapper).toHaveBeenCalledWith(
 			'callableResendRegistrationEmail',
@@ -108,28 +105,24 @@ describe('ResendEmailPage', () => {
 					'The registration email is queued for family@example.test. Delivery has not yet been confirmed.',
 			}),
 		);
-		expect(component.form.controls['emailAddress'].value).toBeNull();
+		expect(delivery.form.controls['emailAddress'].value).toBeNull();
 		expect(dismiss).toHaveBeenCalledTimes(2);
 	});
 
 	it('reports lookup and delivery errors while always dismissing active loaders', async () => {
-		component.form.controls['emailAddress'].setValue('family@example.test');
-		getSearchIndexByEmailAddress$.mockReturnValue(
-			throwError(() => ({ details: 'Lookup unavailable' })),
-		);
+		delivery.form.controls['emailAddress'].setValue('family@example.test');
+		getSearchIndexByEmailAddress.mockRejectedValue({ details: 'Lookup unavailable' });
 
-		await component.searchAndSend();
+		await delivery.searchAndSend();
 		expect(createAlert).toHaveBeenCalledWith(
 			expect.objectContaining({
 				header: 'Error - could not find customer',
 			}),
 		);
 
-		getSearchIndexByEmailAddress$.mockReturnValue(
-			of({ customerId: 'customer-1' }),
-		);
+		getSearchIndexByEmailAddress.mockResolvedValue({ customerId: 'customer-1' });
 		callable.mockRejectedValue({ message: 'Delivery unavailable' });
-		await component.searchAndSend();
+		await delivery.searchAndSend();
 
 		expect(createAlert).toHaveBeenCalledWith(
 			expect.objectContaining({
@@ -140,38 +133,36 @@ describe('ResendEmailPage', () => {
 	});
 
 	it('resets the entry form on demand', () => {
-		component.form.controls['emailAddress'].setValue('family@example.test');
-		component.reset();
-		expect(component.form.controls['emailAddress'].value).toBeNull();
+		delivery.form.controls['emailAddress'].setValue('family@example.test');
+		delivery.reset();
+		expect(delivery.form.controls['emailAddress'].value).toBeNull();
 	});
 	it('recovers a known queue job without an active registration search index', async () => {
-		component.form.patchValue({
+		delivery.form.patchValue({
 			emailAddress: '',
 			recoverQueueId: 'failed-cancellation',
 			acknowledgeUncertainDelivery: true,
 		});
-		await component.searchAndSend();
-		expect(getSearchIndexByEmailAddress$).not.toHaveBeenCalled();
+		await delivery.searchAndSend();
+		expect(getSearchIndexByEmailAddress).not.toHaveBeenCalled();
 		expect(callable).toHaveBeenCalledWith({
 			recoverQueueId: 'failed-cancellation',
 			acknowledgeUncertainDelivery: true,
 		});
 	});
 	it('retains targeted recovery details after an uncertain response and forwards explicit acknowledgement', async () => {
-		component.form.patchValue({
+		delivery.form.patchValue({
 			emailAddress: 'family@example.test',
 			recoverQueueId: 'failed-job-1',
 			acknowledgeUncertainDelivery: true,
 		});
-		getSearchIndexByEmailAddress$.mockReturnValue(
-			of({ customerId: 'customer-1' }),
-		);
+		getSearchIndexByEmailAddress.mockResolvedValue({ customerId: 'customer-1' });
 		callable.mockRejectedValueOnce(new Error('Lost response'));
-		await component.searchAndSend();
-		expect(component.form.controls['recoverQueueId'].value).toBe(
+		await delivery.searchAndSend();
+		expect(delivery.form.controls['recoverQueueId'].value).toBe(
 			'failed-job-1',
 		);
-		await component.searchAndSend();
+		await delivery.searchAndSend();
 		expect(callable).toHaveBeenNthCalledWith(1, {
 			recoverQueueId: 'failed-job-1',
 			acknowledgeUncertainDelivery: true,

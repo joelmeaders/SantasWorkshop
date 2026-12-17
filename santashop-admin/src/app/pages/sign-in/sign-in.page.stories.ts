@@ -9,7 +9,7 @@ const meta = {
 	title: 'Admin/Authentication/Sign In',
 	component: SignInPage,
 	decorators: adminStoryDecorators(),
-	// Release metadata is fixture data here. The page unit test checks real config.
+	// Keep release metadata stable across visual comparisons.
 	render: (): {
 		props: { environmentName: string; environmentVersion: string };
 	} => ({

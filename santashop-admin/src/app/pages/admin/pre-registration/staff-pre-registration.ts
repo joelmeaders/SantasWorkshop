@@ -2,7 +2,6 @@ import { LoadingController } from '@santashop/core/ui';
 import { Injectable, inject } from '@angular/core';
 import { FunctionsWrapper } from '@santashop/core/admin/firestore';
 import { Registration, requiresAppointmentReview } from '@santashop/models';
-import { firstValueFrom } from 'rxjs';
 import { presentAdminAlert, withAdminLoading } from '../../../shared/preferences/admin-overlays';
 import { registrationChildren } from '../../../shared/helpers/registration-children';
 import { LookupService } from '../../../shared/services/lookup.service';
@@ -25,7 +24,7 @@ export class StaffPreRegistration extends StaffRegistration {
 			} as Registration;
 			this.form.disable();
 			try {
-				const matches = await firstValueFrom(this.searchService.searchUsersByEmailAddress(registration.emailAddress!));
+				const matches = await this.searchService.searchUsersByEmailAddress(registration.emailAddress ?? '');
 				if (!current()) return;
 				if (matches.length) {
 					await presentAdminAlert(this.alertController, () => ({

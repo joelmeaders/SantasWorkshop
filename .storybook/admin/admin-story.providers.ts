@@ -1,6 +1,7 @@
+import { StaffNavigation } from '../../santashop-admin/src/app/shared/components/navigation/staff-navigation';
 import { AlertController, LoadingController, ModalController, provideAdminUI } from '@santashop/core/ui';
 import { provideAdminLanguage } from '../../santashop-admin/src/app/shared/preferences/admin-language.providers';
-import {
+import { computed,
 	signal, type WritableSignal, type DebugElement,
 	type EnvironmentProviders,
 	getDebugNode,
@@ -412,7 +413,7 @@ export interface AdminStoryFixtures {
 	readonly checkInReceipt: WritableSignal<
 		{ readonly code: string; readonly count: number } | undefined
 	>;
-	readonly searchResults$: BehaviorSubject<RegistrationSearchIndex[] | null>;
+	readonly searchResults: WritableSignal<RegistrationSearchIndex[] | null>;
 	readonly staffAccounts$: BehaviorSubject<StaffAccount[]>;
 	readonly slots$: BehaviorSubject<DateTimeSlot[]>;
 	readonly riskSummaries$: BehaviorSubject<RegistrationScanRiskSummary[]>;
@@ -485,7 +486,7 @@ const createAdminStoryFixtures = (
 		checkInReceipt: signal(
 			checkIn ? cloneStoryData(checkIn) : undefined,
 		),
-		searchResults$: new BehaviorSubject(
+		searchResults: signal(
 			searchResults === null
 				? null
 				: cloneStoryData([...(searchResults ?? [])]),
@@ -527,8 +528,9 @@ const createLookupService = (
 ): Pick<
 	LookupService,
 	| 'getRegistrationByQrCode$'
-	| 'getSearchIndexByEmailAddress$'
-	| 'state$'
+	| 'getSearchIndexByEmailAddress'
+	| 'criteria'
+	| 'matches'
 	| 'searchByLastNameZip'
 	| 'searchByEmail'
 	| 'searchByCode'
@@ -536,24 +538,16 @@ const createLookupService = (
 	| 'refresh'
 	| 'reset'
 > => ({
-	state$: fixtures.searchResults$.pipe(
-		map((results) =>
-			results === null
-				? { status: 'idle' as const }
-				: {
-						status: 'ready' as const,
-						results: cloneStoryData(results),
-					},
-		),
-	),
+	criteria: computed(() => fixtures.searchResults() === null ? null : []),
+	matches: fn(() => of(fixtures.searchResults() ?? [])),
 	getRegistrationByQrCode$: fn().mockReturnValue(of(fixtures.registration())),
-	getSearchIndexByEmailAddress$: fn(() => of(cloneStoryData(demoSearchResults[0]))),
+	getSearchIndexByEmailAddress: fn(async () => cloneStoryData(demoSearchResults[0])),
 	searchByLastNameZip: fn(),
 	searchByEmail: fn(),
 	searchByCode: fn(),
-	searchUsersByEmailAddress: fn(() => of([])),
+	searchUsersByEmailAddress: fn(async () => []),
 	refresh: fn(),
-	reset: fn(() => fixtures.searchResults$.next(null)),
+	reset: fn(() => fixtures.searchResults.set(null)),
 });
 
 const createProviders = (
@@ -733,6 +727,7 @@ const createProviders = (
 			provide: LookupService,
 			useFactory: () => createLookupService(inject(ADMIN_STORY_FIXTURES)),
 		},
+		StaffNavigation,
 		{
 			provide: StaffSession,
 			useFactory: (): Pick<

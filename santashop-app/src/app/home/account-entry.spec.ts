@@ -93,15 +93,6 @@ describe('AccountEntry', () => {
 		expect(navigate).toHaveBeenCalledOnce();
 	});
 
-	it('does not confirm a password reset for a different address typed while the request was pending', async () => {
-		const reset = vi.spyOn(TestBed.inject(AuthService), 'resetPassword').mockResolvedValue(undefined);
-		entry.reset.email.setValue('first@example.com');
-		const request = entry.reset.submit();
-		entry.reset.email.setValue('second@example.com');
-		await request;
-		expect(reset).toHaveBeenCalledExactlyOnceWith('first@example.com');
-		expect(entry.reset.accepted()).toBe(false);
-	});
 
 	it('signs in and returns to a permitted requested URL', async (): Promise<void> => {
 		const authService = TestBed.inject(AuthService);

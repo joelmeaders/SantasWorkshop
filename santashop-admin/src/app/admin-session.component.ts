@@ -1,3 +1,4 @@
+import { StaffNavigation } from './shared/components/navigation/staff-navigation';
 import { RouterOutlet } from '@angular/router';
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { StaffSession } from './shared/services/staff-session';
@@ -6,7 +7,7 @@ import { AdminNavigationComponent } from './shared/components/navigation/admin-n
 @Component({
 	selector: 'admin-session',
 	imports: [RouterOutlet, AdminNavigationComponent],
-	providers: [StaffSession],
+	providers: [StaffSession, StaffNavigation],
 	template:
 		'@if (session.active()) { <aside><admin-navigation /></aside><div class="workspace"><router-outlet /></div> }',
 	styles: `

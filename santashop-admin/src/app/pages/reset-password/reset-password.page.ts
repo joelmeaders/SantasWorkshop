@@ -6,7 +6,7 @@ import {
 	ElementRef,
 	inject,
 	Injector,
-	ViewChild,
+	viewChild,
 } from '@angular/core';
 import { ReactiveFormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -27,19 +27,16 @@ import { AdminTextPipe } from '../../shared/preferences/admin-text.pipe';
 export class ResetPasswordPage {
 	private readonly auth = inject(AuthService);
 	private readonly injector = inject(Injector);
-	@ViewChild('emailInput') private readonly emailInput?: ElementRef<HTMLInputElement>;
+	private readonly emailInput = viewChild<ElementRef<HTMLInputElement>>('emailInput');
 	public readonly reset = new PasswordResetForm((address) => this.auth.resetPassword(address));
 
 	public changeEmail(): void {
 		this.reset.clear();
-		afterNextRender(() => { void this.emailInput?.nativeElement.focus(); }, { injector: this.injector });
+		afterNextRender(() => { this.emailInput()?.nativeElement.focus(); }, { injector: this.injector });
 	}
 
-	public async requestReset(): Promise<void> {
-		const { email } = this.reset;
-		email.setValue(email.value.trim());
-		email.markAsTouched();
-		if (email.invalid) await this.emailInput?.nativeElement.focus();
-		else await this.reset.submit();
+	public requestReset(): void {
+		void this.reset.submit();
+		if (this.reset.email.invalid) this.emailInput()?.nativeElement.focus();
 	}
 }

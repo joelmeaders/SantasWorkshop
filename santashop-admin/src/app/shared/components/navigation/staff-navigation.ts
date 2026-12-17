@@ -1,4 +1,4 @@
-import { computed, inject, type Signal } from '@angular/core';
+import { Injectable, computed, inject, type Signal } from '@angular/core';
 import { StaffAccess, AppStateService, AuthService } from '@santashop/core/admin/firestore';
 import {
 	REGISTRATION_REVIEW_READER, canReadRegistrationReview,
@@ -36,7 +36,8 @@ const reports: Destination[] = [
 const shoppers = { path: 'stats/user', label: 'Shopper Stats', icon: 'people' };
 
 // Both navigation views derive permissions from the current staff session.
-export abstract class StaffNavigation {
+@Injectable()
+export class StaffNavigation {
 	private readonly auth = inject(AuthService);
 	private readonly settings = inject(AppStateService);
 	private readonly access = inject(StaffAccess);
@@ -59,7 +60,7 @@ export abstract class StaffNavigation {
 		enabled: this.settings.preRegistrationEnabled,
 	};
 
-	protected readonly landing = computed(() => {
+	public readonly landing = computed(() => {
 		const tasks: Destination[] = [this.checkin, this.search, this.onsite];
 		if (this.access.isAdmin()) tasks.push(this.preRegister);
 		const sections = [{ title: 'Daily tasks', style: 'daily-tasks', links: tasks }];
@@ -72,7 +73,7 @@ export abstract class StaffNavigation {
 		return sections;
 	});
 
-	protected readonly sidebar = computed(() => {
+	public readonly sidebar = computed(() => {
 		const links: Destination[] = [
 			{ path: 'landing', label: 'Home', icon: 'storefront' },
 			{ ...this.checkin, path: 'checkin/scan', label: 'Check-in' },

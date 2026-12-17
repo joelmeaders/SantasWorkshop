@@ -53,13 +53,13 @@ describe('LookupService', () => {
 		const service = TestBed.inject(LookupService);
 
 		await expect(
-			firstValueFrom(service.searchIndexByName$('Holly', 'Jol')),
+			service.searchIndexByName('Holly', 'Jol'),
 		).resolves.toEqual([result]);
 		expect(searchReadMany).toHaveBeenCalledWith(expect.any(Array));
 
-		searchReadMany.mockReturnValueOnce(of(undefined));
+		searchReadMany.mockReturnValueOnce(of([]));
 		await expect(
-			firstValueFrom(service.searchIndexByName$('Missing', 'Person')),
+			service.searchIndexByName('Missing', 'Person'),
 		).resolves.toEqual([]);
 	});
 
@@ -69,7 +69,7 @@ describe('LookupService', () => {
 		const service = TestBed.inject(LookupService);
 
 		await expect(
-			firstValueFrom(service.searchIndexByQrCode$('QR-123')),
+			service.searchIndexByQrCode('QR-123'),
 		).resolves.toEqual([result]);
 	});
 
@@ -98,10 +98,10 @@ describe('LookupService', () => {
 		const service = TestBed.inject(LookupService);
 
 		await expect(
-			firstValueFrom(service.getRegistrationByUid$('customer-1')),
+			service.getRegistrationByUid('customer-1'),
 		).resolves.toBe(registration);
 		await expect(
-			firstValueFrom(service.getCheckinByUid$('customer-1')),
+			service.getCheckinByUid('customer-1'),
 		).resolves.toBe(checkin);
 		expect(registrationRead).toHaveBeenCalledWith('customer-1');
 		expect(checkinRead).toHaveBeenCalledWith('customer-1');
@@ -113,9 +113,7 @@ describe('LookupService', () => {
 		const service = TestBed.inject(LookupService);
 
 		await expect(
-			firstValueFrom(
-				service.getSearchIndexByEmailAddress$('holly@example.com'),
-			),
+			service.getSearchIndexByEmailAddress('holly@example.com'),
 		).resolves.toBe(result);
 	});
 });

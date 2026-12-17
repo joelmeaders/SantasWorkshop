@@ -9,7 +9,7 @@ import {
 	provideCallables,
 } from '../../../../test-helpers';
 import { FireRepoLite } from '@santashop/core/admin/firestore';
-import { of, Subject, throwError } from 'rxjs';
+import { of } from 'rxjs';
 import { deferred } from '../../../../../../test-helpers/vitest';
 import { LookupService } from '../../../shared/services/lookup.service';
 
@@ -54,7 +54,7 @@ describe('StaffPreRegistration', () => {
 		readMany.mockReturnValue(
 			of([slot('late', 13), slot('full', 12, 3), slot('early', 12, 2)]),
 		);
-		searchUsersByEmailAddress.mockReturnValue(of([]));
+		searchUsersByEmailAddress.mockResolvedValue([]);
 		callable.mockResolvedValue({ data: 1 });
 		modal.onDidDismiss.mockResolvedValue({});
 		TestBed.configureTestingModule({
@@ -85,21 +85,21 @@ describe('StaffPreRegistration', () => {
 	});
 
 	it('checks and registers one family once even when staff confirm twice during lookup', async () => {
-		const result = new Subject<never[]>();
-		searchUsersByEmailAddress.mockReturnValue(result);
+		const result = deferred<never[]>();
+		searchUsersByEmailAddress.mockReturnValue(result.promise);
 		registration.form.patchValue({ emailAddress: 'family@example.test' });
 		const first = registration.submit();
 		const repeat = registration.submit();
-		result.next([]);
+		result.resolve([]);
 		await Promise.all([first, repeat]);
 		expect(searchUsersByEmailAddress).toHaveBeenCalledOnce();
 		expect(callable).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ emailAddress: 'family@example.test' }));
 	});
 
 	it.each(['lookup', 'write'])('retains a new family after resetting during an earlier %s', async (stage) => {
-		const lookup = new Subject<never[]>();
+		const lookup = deferred<never[]>();
 		const write = deferred();
-		if (stage === 'lookup') searchUsersByEmailAddress.mockReturnValueOnce(lookup);
+		if (stage === 'lookup') searchUsersByEmailAddress.mockReturnValueOnce(lookup.promise);
 		else callable.mockReturnValueOnce(write.promise);
 		registration.form.patchValue({ emailAddress: 'first@example.test' });
 		const pending = registration.submit();
@@ -107,7 +107,7 @@ describe('StaffPreRegistration', () => {
 		registration.reset();
 		registration.form.patchValue({ emailAddress: 'second@example.test' });
 		registration.setChildren([child]);
-		lookup.next([]);
+		lookup.resolve([]);
 		write.resolve();
 		await pending;
 		expect(callable).toHaveBeenCalledTimes(stage === 'lookup' ? 0 : 1);
@@ -117,7 +117,7 @@ describe('StaffPreRegistration', () => {
 	});
 
 	it('keeps the draft open for correction and retry on a failed account lookup', async () => {
-		searchUsersByEmailAddress.mockReturnValueOnce(throwError(() => new Error('Lookup failed')));
+		searchUsersByEmailAddress.mockRejectedValueOnce(new Error('Lookup failed'));
 		registration.form.patchValue({ emailAddress: 'family@example.test' });
 		await registration.submit();
 		expect(createAlert).toHaveBeenCalledWith(expect.objectContaining({ message: 'Lookup failed' }));
@@ -179,9 +179,7 @@ describe('StaffPreRegistration', () => {
 					});
 					const local = new Date(2017, 0, day);
 					registration.setChildren([{ ...child, dateOfBirth: local }]);
-					searchUsersByEmailAddress.mockReturnValueOnce(
-						of([{ emailAddress }]),
-					);
+					searchUsersByEmailAddress.mockResolvedValueOnce([{ emailAddress }]);
 					await registration.submit();
 					expect(searchUsersByEmailAddress).toHaveBeenCalledWith(
 						emailAddress,

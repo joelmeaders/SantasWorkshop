@@ -1,19 +1,17 @@
+import { SignInPage } from './sign-in.page';
+import { config } from '../../../config';
 import { AlertController } from '@santashop/core/ui';
 import * as fc from 'fast-check';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { deferred } from '../../../../../test-helpers/vitest';
-import { config } from '../../../config';
-import { SignInPage } from './sign-in.page';
+import { StaffSignIn } from './staff-sign-in';
 import { provideRouter, Router } from '@angular/router';
 import { AuthService } from '@santashop/core/admin';
-class StaffSignInPage extends SignInPage {
-	public readonly credentials = this.form;
-}
 
-describe('SignInPage', () => {
-	let component: StaffSignInPage;
+describe('StaffSignIn', () => {
+	let account: StaffSignIn;
 	const credentials = {
 		emailAddress: 'staff@example.test',
 		password: 'secret',
@@ -31,6 +29,7 @@ describe('SignInPage', () => {
 		createAlert.mockClear();
 		TestBed.configureTestingModule({
 			providers: [
+				StaffSignIn, SignInPage,
 				{
 					provide: AuthService,
 					useValue: { login, getCurrentUserToken },
@@ -39,28 +38,28 @@ describe('SignInPage', () => {
 				provideRouter([]),
 			],
 		});
-		component = TestBed.runInInjectionContext(() => new StaffSignInPage());
+		account = TestBed.inject(StaffSignIn);
 	});
 
 	it('identifies the configured staff environment and release', () => {
-		expect(component.environmentName).toBe(
-			`${config.name}_${config.label}`,
-		);
-		expect(component.environmentVersion).toBe(config.version);
+		const release = TestBed.inject(SignInPage);
+		expect(release.environmentName).toBe(config.name + '_' + config.label);
+		expect(release.environmentVersion).toBe(config.version);
 	});
+
 	it('does not start authentication with incomplete credentials', async () => {
-		await component.login();
-		component.credentials.setValue({
+		await account.login();
+		account.form.setValue({
 			...credentials,
 			emailAddress: 'invalid',
 		});
-		await component.login();
+		await account.login();
 		expect(login).not.toHaveBeenCalled();
 	});
 
 	it('admits only owners and staff even when token claims are malformed', async () => {
 		login.mockResolvedValue(undefined);
-		component.credentials.setValue(credentials);
+		account.form.setValue(credentials);
 		const navigate = vi
 			.spyOn(TestBed.inject(Router), 'navigate')
 			.mockResolvedValue(true);
@@ -76,7 +75,7 @@ describe('SignInPage', () => {
 			fc.asyncProperty(claims, async (value) => {
 				vi.clearAllMocks();
 				getCurrentUserToken.mockResolvedValue({ claims: value });
-				await component.login();
+				await account.login();
 				expect(login).toHaveBeenCalledExactlyOnceWith(credentials);
 				const allowed =
 					value &&
@@ -114,13 +113,13 @@ describe('SignInPage', () => {
 	it('does not submit again while a sign-in request is pending', async () => {
 		const pending = deferred();
 		login.mockReturnValue(pending.promise);
-		component.credentials.setValue(credentials);
+		account.form.setValue(credentials);
 		const navigate = vi
 			.spyOn(TestBed.inject(Router), 'navigate')
 			.mockResolvedValue(true);
 
-		const firstLogin = component.login();
-		await component.login();
+		const firstLogin = account.login();
+		await account.login();
 
 		expect(login).toHaveBeenCalledOnce();
 
@@ -132,8 +131,8 @@ describe('SignInPage', () => {
 
 	it('uses a structured network failure without displaying provider details', async () => {
 		login.mockRejectedValue({ code: 'auth/network-request-failed', message: 'Private diagnostics' });
-		component.credentials.setValue(credentials);
-		await component.login();
+		account.form.setValue(credentials);
+		await account.login();
 		expect(createAlert).toHaveBeenCalledWith(expect.objectContaining({
 			message: 'Check your internet connection and try again.',
 		}));
@@ -146,9 +145,9 @@ describe('SignInPage', () => {
 		['other', 'Unknown Error'],
 	])('explains %s login errors as %s', async (code, header) => {
 		login.mockRejectedValue(new Error(`Firebase: ${code}`));
-		component.credentials.setValue(credentials);
+		account.form.setValue(credentials);
 
-		await component.login();
+		await account.login();
 
 		expect(createAlert).toHaveBeenCalledWith({
 			header,

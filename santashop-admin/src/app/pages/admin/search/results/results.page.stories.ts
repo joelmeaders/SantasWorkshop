@@ -41,7 +41,7 @@ const meta = {
 			'true',
 		);
 		const fixtures = getAdminStoryFixtures(canvasElement);
-		fixtures.searchResults$.next([demoSearchResults[1]]);
+		fixtures.searchResults.set([demoSearchResults[1]]);
 		await expect(await canvas.findByText('1 Result')).toBeVisible();
 		await waitFor(() =>
 			expect(canvas.queryByText(/Elena Rivera/)).not.toBeInTheDocument(),
@@ -60,7 +60,7 @@ export const NoSearchEntered: Story = {
 		const canvas = within(canvasElement);
 		await expect(canvas.getByText('No search was entered')).toBeVisible();
 		const fixtures = getAdminStoryFixtures(canvasElement);
-		fixtures.searchResults$.next([...demoSearchResults]);
+		fixtures.searchResults.set([...demoSearchResults]);
 		await waitFor(() =>
 			expect(canvas.getByText('Refresh results')).toBeVisible(),
 		);

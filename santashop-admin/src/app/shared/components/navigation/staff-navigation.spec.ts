@@ -1,22 +1,23 @@
-import { signal } from '@angular/core';
+import { isOwnerToken, isAdminToken } from '@santashop/models';
+import { computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { AppStateService, AuthService, StaffAccess } from '@santashop/core/admin/firestore';
 import * as fc from 'fast-check';
 import { expect, it, vi } from 'vitest';
-import { LandingPage } from '../../../pages/admin/landing/landing.page';
 import {
 	REGISTRATION_REVIEW_READER,
 	type ReviewClaims,
 } from '../../../pages/admin/stats/registration-review/registration-review-reader';
-import { AdminNavigationComponent } from './admin-navigation.component';
+import { StaffNavigation } from './staff-navigation';
 
 it('keeps the landing page and sidebar in sync with registration review access as staff claims change', async () => {
 	const claims = signal<ReviewClaims>({});
 	const logout = vi.fn();
+	const isOwner = computed(() => isOwnerToken(claims()));
+	const isAdmin = computed(() => isAdminToken(claims()));
 	TestBed.configureTestingModule({
 		providers: [
-			LandingPage,
-			AdminNavigationComponent,
+			StaffNavigation,
 			{ provide: REGISTRATION_REVIEW_READER, useValue: {} },
 			{
 				provide: AuthService, useValue: { logout },
@@ -24,8 +25,7 @@ it('keeps the landing page and sidebar in sync with registration review access a
 			{
 				provide: StaffAccess,
 				useValue: {
-					isAdmin: signal(false),
-					isOwner: signal(false),
+					isAdmin, isOwner,
 					claims,
 				},
 			},
@@ -39,10 +39,7 @@ it('keeps the landing page and sidebar in sync with registration review access a
 			},
 		],
 	});
-	const pages = [
-		TestBed.inject(LandingPage),
-		TestBed.inject(AdminNavigationComponent),
-	];
+	const navigation = TestBed.inject(StaffNavigation);
 	fc.assert(
 		fc.property(
 			fc.boolean(),
@@ -52,10 +49,14 @@ it('keeps the landing page and sidebar in sync with registration review access a
 				const delegated =
 					roles.includes('admin') &&
 					roles.includes('registration-review');
-				for (const page of pages)
-					expect(page.showRegistrationReview()).toBe(
-						owner || delegated,
-					);
+				for (const sections of [navigation.landing(), navigation.sidebar()]) {
+					const links = sections.flatMap(section => section.links);
+					expect(links.some(link => link.path === 'stats/registration-review')).toBe(owner || delegated);
+					expect(links.some(link => link.path === 'users')).toBe(owner || roles.includes('admin'));
+					expect(links.some(link => link.path === 'app-settings')).toBe(owner);
+					expect(links.find(link => link.path === 'pre-registration')?.enabled?.())
+						.toBe(owner || roles.includes('admin') ? false : undefined);
+				}
 			},
 		),
 		{
@@ -69,6 +70,6 @@ it('keeps the landing page and sidebar in sync with registration review access a
 			],
 		},
 	);
-	for (const page of pages) await page.signOut();
-	expect(logout).toHaveBeenCalledTimes(pages.length);
+	await navigation.signOut();
+	expect(logout).toHaveBeenCalledOnce();
 });

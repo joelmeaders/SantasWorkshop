@@ -1,15 +1,15 @@
 @let direct = directMethod();
-@let active = method();
-<admin-header [title]="direct ? methods[direct].title : 'Search'" [backRoute]="direct ? '/admin/search' : '/admin'" />
+@let active = lookup.method();
+<admin-header [title]="direct ? lookup.methods[direct].title : 'Search'" [backRoute]="direct ? '/admin/search' : '/admin'" />
 <main class="shop-content" [class.shop-padding]="!!direct">
 	<div [class.limited-container]="!direct">
 		@if (!direct) {
 			<h1>{{ 'Find a registration' | adminText }}</h1>
 			<p>{{ 'Choose how to search, then enter the customer’s details.' | adminText }}</p>
 			<div class="search-methods" role="group" [attr.aria-label]="'Search method' | adminText">
-				@for (key of choices; track key) {
-					<button type="button" [attr.aria-pressed]="active === key" (click)="choice.set(key)">
-						{{ methods[key].label | adminText }}
+				@for (key of lookup.choices; track key) {
+					<button type="button" [attr.aria-pressed]="active === key" (click)="lookup.choice.set(key)">
+						{{ lookup.methods[key].label | adminText }}
 					</button>
 				}
 			</div>
@@ -18,9 +18,9 @@
 			<form
 				coreSubmitOnEnter
 				class="limited-container"
-				[formGroup]="form()"
-				(ngSubmit)="submit()"
-				[attr.aria-label]="methods[active].label | adminText">
+				[formGroup]="lookup.form()"
+				(ngSubmit)="lookup.submit()"
+				[attr.aria-label]="lookup.methods[active].label | adminText">
 				<div class="shop-list">
 					@switch (active) {
 						@case ('code') {
@@ -87,13 +87,13 @@
 					}
 				</div>
 				<div class="search-buttons">
-					<a class="shop-button" data-color="danger" (click)="form().reset()" routerLink="/admin/search">
+					<a class="shop-button" data-color="danger" (click)="lookup.form().reset()" routerLink="/admin/search">
 						<svg class="shop-icon" data-slot="start" aria-hidden="true" focusable="false">
 							<use href="assets/icons.svg#backspace-outline" />
 						</svg>
 						<span class="shop-label">{{ 'Reset' | adminText }}</span>
 					</a>
-					<button class="shop-button" type="submit" [disabled]="!form().valid">
+					<button class="shop-button" type="submit" [disabled]="!lookup.form().valid">
 						<svg class="shop-icon" data-slot="start" aria-hidden="true" focusable="false">
 							<use href="assets/icons.svg#search-outline" />
 						</svg>

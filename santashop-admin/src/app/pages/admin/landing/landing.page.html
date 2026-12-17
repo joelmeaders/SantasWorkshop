@@ -18,7 +18,7 @@
 		</div>
 	</div>
 	<div class="home-sections">
-		@for (section of landing(); track section.style) {
+		@for (section of navigation.landing(); track section.style) {
 			<div class="shop-list" [class]="section.style">
 				<div class="shop-list-header">{{ section.title | adminText }}</div>
 				@for (link of section.links; track link.path) {
@@ -40,7 +40,7 @@
 
 		<div class="shop-list other">
 			<div class="shop-list-header">{{ 'Other' | adminText }}</div>
-			<button class="shop-item" type="button" id="adminSignOutButton" (click)="signOut()" data-detail="true">
+			<button class="shop-item" type="button" id="adminSignOutButton" (click)="navigation.signOut()" data-detail="true">
 				<svg class="shop-icon" data-slot="start" aria-hidden="true" focusable="false">
 					<use href="assets/icons.svg#exit-outline" />
 				</svg>

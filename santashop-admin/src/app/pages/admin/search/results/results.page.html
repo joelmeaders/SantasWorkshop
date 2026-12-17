@@ -2,41 +2,41 @@
 
 <main class="shop-content shop-text-center">
 	<div class="limited-container">
-		@if (state().status !== 'idle') {
-			<button class="shop-button" type="button" data-fill="outline" (click)="refresh()">
+		@if (search.status() !== 'idle') {
+			<button class="shop-button" type="button" data-fill="outline" (click)="search.lookup.refresh()">
 				{{ 'Refresh results' | adminText }}
 			</button>
 		}
-		@if (state().status === 'idle') {
+		@if (search.status() === 'idle') {
 			<h1>{{ 'No search was entered' | adminText }}</h1>
 			<a
 				data-color="danger"
 				class="shop-button shop-padding shop-margin"
 				routerLink="/admin/search"
-				(click)="reset()">
+				(click)="search.lookup.reset()">
 				{{ 'Go Back' | adminText }}
 			</a>
 		}
-		@let results = searchResults();
-		@if (state().status === 'loading') {
+		@let results = search.results();
+		@if (search.status() === 'loading') {
 			<div class="center-100 searching">
 				<span
 					class="shop-spinner"
 					aria-label="{{ 'Searching for registrations' | adminText }}"
 					role="status"></span>
 				<p>{{ 'Searching, please wait...' | adminText }}</p>
-				<a data-color="medium" class="shop-button shop-padding shop-margin" routerLink=".." (click)="reset()">
+				<a data-color="medium" class="shop-button shop-padding shop-margin" routerLink=".." (click)="search.lookup.reset()">
 					{{ 'Cancel' | adminText }}
 				</a>
 			</div>
-		} @else if (state().status === 'error') {
+		} @else if (search.status() === 'error') {
 			<p role="alert">
 				{{
 					'Search results could not be loaded. Select Refresh results to try
       again.' | adminText
 				}}
 			</p>
-		} @else if (state().status === 'ready') {
+		} @else if (search.status() === 'resolved') {
 			@if (results && results.length > 0) {
 				<div>
 					<div class="shop-card-header">
@@ -44,14 +44,14 @@
 							{{ results.length | adminText }}
 							{{ (results.length === 1 ? 'Result' : 'Results') | adminText }}
 						</h2>
-						@let sortFn = sortBy();
+						@let sortFn = search.sortBy();
 						<div class="shop-card-subtitle">
 							{{ 'Sort by' | adminText }}
-							@for (option of sorts; track option.label) {
+							@for (option of search.sorts; track option.label) {
 								<button
 									class="shop-chip"
 									type="button"
-									(click)="setSortType(option.compare)"
+									(click)="search.sortBy.set(option.compare)"
 									[attr.aria-pressed]="sortFn === option.compare"
 									[attr.data-color]="sortFn === option.compare ? 'primary' : 'medium'">
 									{{ option.label | adminText }}
@@ -82,7 +82,7 @@
 						}
 					</div>
 					<div class="center-100">
-						<a class="shop-button" data-color="danger" (click)="reset()" routerLink="..">
+						<a class="shop-button" data-color="danger" (click)="search.lookup.reset()" routerLink="..">
 							<svg class="shop-icon" data-slot="start" aria-hidden="true" focusable="false">
 								<use href="assets/icons.svg#backspace-outline" />
 							</svg>
@@ -95,7 +95,7 @@
 			} @else {
 				<div class="center-100 searching">
 					<h2>{{ 'No results found' | adminText }}</h2>
-					<a class="shop-button" data-color="danger" (click)="reset()" routerLink="..">
+					<a class="shop-button" data-color="danger" (click)="search.lookup.reset()" routerLink="..">
 						<svg class="shop-icon" data-slot="start" aria-hidden="true" focusable="false">
 							<use href="assets/icons.svg#backspace-outline" />
 						</svg>

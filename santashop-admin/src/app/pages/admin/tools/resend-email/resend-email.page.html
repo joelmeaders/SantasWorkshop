@@ -14,7 +14,7 @@
 			</p>
 		</div>
 
-		<form [formGroup]="form">
+		<form [formGroup]="delivery.form">
 			<div class="shop-list">
 				<div class="shop-item">
 					<shop-field layout="stacked" coreLabel="{{ 'Email' | adminText }}">
@@ -45,9 +45,9 @@
 			</div>
 			<button
 				type="button"
-				(click)="searchAndSend()"
+				(click)="delivery.searchAndSend()"
 				data-expand="block"
-				[disabled]="!canSend"
+				[disabled]="!delivery.canSend()"
 				class="shop-button shop-padding-horizontal">
 				<svg class="shop-icon" data-slot="start" aria-hidden="true" focusable="false">
 					<use href="assets/icons.svg#mail-outline" />

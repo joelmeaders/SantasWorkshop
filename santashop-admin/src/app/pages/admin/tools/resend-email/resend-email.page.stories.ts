@@ -24,7 +24,7 @@ const meta = {
 		const consent = canvas.getByRole('checkbox', { name: /I reviewed the uncertain delivery/ });
 		await userEvent.click(consent);
 		await waitFor(() => expect(consent).toBeChecked());
-		getAdminStoryComponent<ResendEmailPage>(canvasElement, 'admin-resend-email').reset();
+		getAdminStoryComponent<ResendEmailPage>(canvasElement, 'admin-resend-email').delivery.reset();
 		await waitFor(() => expect(consent).not.toBeChecked());
 	},
 } satisfies Meta<ResendEmailPage>;

@@ -35,9 +35,7 @@ describe('bootstrapCustomerApplication', () => {
 	const dependencies = {
 		...firebase,
 		ReCaptchaEnterpriseProvider: vi.fn(),
-		getStorage: vi.fn().mockReturnValue('storage'),
 		getFirestoreLite: vi.fn().mockReturnValue('firestore'),
-		connectStorageEmulator: vi.fn(),
 		connectFirestoreLiteEmulator: vi.fn(),
 	};
 	async function start(settings: CustomerAppConfig): Promise<ApplicationConfig['providers']> {
@@ -76,13 +74,8 @@ describe('bootstrapCustomerApplication', () => {
 		});
 	});
 
-	it('connects local storage and Firestore Lite and uses Remote Config as the public parameter source', async () => {
+	it('connects local Firestore Lite and uses Remote Config as the public parameter source', async () => {
 		const providers = await start(localConfig);
-		expect(dependencies.connectStorageEmulator).toHaveBeenCalledWith(
-			'storage',
-			'127.0.0.1',
-			9199,
-		);
 		expect(dependencies.connectFirestoreLiteEmulator).toHaveBeenCalledWith(
 			'firestore',
 			'127.0.0.1',

@@ -3,15 +3,13 @@ import { toSignal, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RegistrationSession } from './registration-session';
 import { TranslateService } from '@ngx-translate/core';
 import {
-	BehaviorSubject, Observable, catchError, combineLatest, defer, distinctUntilChanged, exhaustMap, filter,
-	firstValueFrom, map, of, shareReplay, startWith, switchMap, tap,
+	BehaviorSubject, Observable, catchError, combineLatest, defer, exhaustMap, filter, firstValueFrom, map, of, shareReplay, startWith, switchMap, tap,
 } from 'rxjs';
 import { DateTimeSlot, Registration, Child, COLLECTION_SCHEMA, reviewedAppointment } from '@santashop/models';
 import {
 	AnalyticsWrapper, FireRepoLite, FunctionsWrapper,
 	HttpsCallableResult, dateToCalendarString, timestampDateFix,
 } from '@santashop/core';
-import { QrCodeService } from './qrcode.service';
 
 interface RegistrationState {
 	loading: boolean;
@@ -45,7 +43,6 @@ function hasBooking(record: Registration): boolean {
 export class PreRegistrationService {
 	private readonly fireRepo = inject(FireRepoLite);
 	private readonly session = inject(RegistrationSession);
-	private readonly qrCodeService = inject(QrCodeService);
 	private readonly afFunctions = inject(FunctionsWrapper);
 	private readonly analytics = inject(AnalyticsWrapper);
 	private readonly translate = inject(TranslateService);
@@ -115,17 +112,6 @@ export class PreRegistrationService {
 	);
 	public readonly registrationComplete$ = this.userRegistration$.pipe(
 		map((record) => !!record && this.isRegistrationComplete(record)),
-	);
-	public readonly qrCode$ = this.userRegistration$.pipe(
-		map((record) => record?.qrCodeStoragePath),
-		distinctUntilChanged(),
-		switchMap((path) => path
-			? defer(() => this.qrCodeService.registrationQrCodeUrl(path)).pipe(
-				catchError(() => of(undefined)), startWith(undefined),
-			)
-			: of(undefined)),
-		takeUntilDestroyed(this.destroyRef),
-		shareReplay({ bufferSize: 1, refCount: true }),
 	);
 
 	public saveDraftChild(input: { mutationId: string; child: Child }): Promise<HttpsCallableResult<true>> {

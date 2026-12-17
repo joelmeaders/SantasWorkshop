@@ -1,6 +1,6 @@
 import { ModalController } from '@santashop/core/ui';
 import { Injectable, DestroyRef, computed, inject, signal, type Signal } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { ticketImage } from '../../../core/services/ticket-image';
 import { Router } from '@angular/router';
 import { AppointmentSlots, AnalyticsWrapper, trackAnalyticsOperation, ErrorHandlerService, AppStateService } from '@santashop/core';
 import { CustomerDialogs } from '../../../shared/customer-dialogs';
@@ -31,8 +31,8 @@ export class RegistrationTicket {
 	private readonly appStateService = inject(AppStateService);
 	private readonly dateTimeService = inject(AppointmentSlots);
 
-	public readonly qrCode = toSignal(this.viewService.qrCode$);
 	public readonly details = new RegistrationDetails();
+	public readonly qrCode = ticketImage(this.details.record);
 	public readonly allowChangeRegistration = computed(() => this.appStateService.allowChangeRegistration() && this.details.checkedIn() === false);
 	public readonly allowCancelRegistration = computed(() => this.appStateService.allowCancelRegistration() && this.details.checkedIn() === false);
 

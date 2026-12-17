@@ -5,7 +5,7 @@ export const firebase = {
 	initializeApp: vi.fn().mockReturnValue('app'),
 	initializeAppCheck: vi.fn(),
 	getAnalytics: vi.fn().mockReturnValue('analytics'),
-	getAuth: vi.fn().mockReturnValue('auth'),
+	initializeAuth: vi.fn().mockReturnValue('auth'),
 	getFunctions: vi.fn().mockReturnValue('functions'),
 	connectAuthEmulator: vi.fn(),
 	connectFunctionsEmulator: vi.fn(),

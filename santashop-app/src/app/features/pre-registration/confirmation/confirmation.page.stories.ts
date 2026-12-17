@@ -74,12 +74,9 @@ export const ConfirmedRegistration: Story = {
 		);
 		expect(canvas.getByText('Maya Garcia')).toBeVisible();
 		expect(canvas.getByText('Theo Garcia')).toBeVisible();
-		expect(
-			canvasElement.querySelector('#registrationQrCode'),
-		).toHaveAttribute(
-			'src',
-			expect.stringMatching(/^data:image\/svg\+xml/),
-		);
+		await waitFor(() => expect(canvas.getByRole('img', { name: /QR/i })).toHaveAttribute(
+			'src', expect.stringMatching(/^data:image\/svg\+xml/),
+		));
 		for (const name of [/google maps/i, /apple maps/i]) {
 			const link = getAction(canvasElement, name);
 			expect(link).toHaveAttribute('target', '_blank');

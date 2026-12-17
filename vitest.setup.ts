@@ -23,7 +23,10 @@ vi.mock('firebase/remote-config', () => ({
 }));
 
 vi.mock('firebase/auth', () => ({
-	getAuth: vi.fn(),
+	initializeAuth: vi.fn(),
+	browserLocalPersistence: class {},
+	browserSessionPersistence: class {},
+	indexedDBLocalPersistence: class {},
 	connectAuthEmulator: vi.fn(),
 	EmailAuthProvider: { credential: vi.fn() },
 	onAuthStateChanged: vi.fn(),
@@ -40,6 +43,8 @@ vi.mock('firebase/functions', () => ({
 }));
 
 vi.mock('firebase/storage', () => ({
+	getStorage: vi.fn(),
+	connectStorageEmulator: vi.fn(),
 	getDownloadURL: vi.fn(),
 	ref: vi.fn(),
 }));

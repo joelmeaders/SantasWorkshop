@@ -26,7 +26,7 @@ import {
 import {
 	AnalyticsWrapper, AppStateService, AuthService, ErrorHandlerService, FunctionsWrapper, PROGRAM_YEAR,
 } from '@santashop/core/customer';
-import { FireRepoLite } from '@santashop/core';
+import { FireRepoLite, StorageWrapper } from '@santashop/core';
 import type {
 	Child,
 	DateTimeSlot,
@@ -75,7 +75,6 @@ export interface CustomerStoryControls {
 	readonly currentUser$: BehaviorSubject<StoryUser | null>;
 	readonly registration$: BehaviorSubject<Registration>;
 	readonly registrationComplete$: BehaviorSubject<boolean>;
-	readonly qrCode$: BehaviorSubject<string>;
 	readonly slots$: BehaviorSubject<DateTimeSlot[]>;
 	readonly userProfile$: BehaviorSubject<User>;
 	readonly allowCancelRegistration: WritableSignal<boolean>;
@@ -207,7 +206,6 @@ export function createCustomerStoryControls(
 		),
 		registration$: new BehaviorSubject(registration),
 		registrationComplete$: new BehaviorSubject(registrationComplete),
-		qrCode$: new BehaviorSubject(storyQrCodeDataUrl),
 		slots$: new BehaviorSubject(
 			structuredClone(options.slots ?? storySlots),
 		),
@@ -413,6 +411,7 @@ function createCustomerStoryProviders(
 			}),
 			deps: [CUSTOMER_STORY_CONTROLS],
 		},
+		{ provide: StorageWrapper, useValue: { getDownloadUrl: async (): Promise<string> => storyQrCodeDataUrl } },
 		{
 			provide: PreRegistrationService,
 			useFactory: (controls: CustomerStoryControls): object =>
@@ -493,7 +492,6 @@ function createPreRegistrationService(
 	PreRegistrationService,
 	| 'userRegistration$'
 	| 'registrationComplete$'
-	| 'qrCode$'
 	| 'saveDraftChild'
 	| 'deleteDraftChild'
 	| 'setDraftAppointment'
@@ -504,7 +502,6 @@ function createPreRegistrationService(
 	return {
 		userRegistration$: controls.registration$.asObservable(),
 		registrationComplete$: controls.registrationComplete$.asObservable(),
-		qrCode$: controls.qrCode$.asObservable(),
 		saveDraftChild: fn(async () => ({ data: true as const })),
 		deleteDraftChild: fn(async () => ({ data: true as const })),
 		setDraftAppointment: fn(async () => ({ data: true as const })),

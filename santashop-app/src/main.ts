@@ -6,7 +6,6 @@ import {
 	connectFirestoreEmulator,
 	getFirestore,
 } from 'firebase/firestore/lite';
-import { connectStorageEmulator, getStorage } from 'firebase/storage';
 import { AppComponent } from './app/app.component';
 import { routes } from './app/app.routes';
 import {
@@ -20,8 +19,6 @@ import { firebaseConfig } from './firebase.config';
 const firebaseDependencies: FirebaseBootstrapDependencies = {
 	...firebaseApi,
 	ReCaptchaEnterpriseProvider,
-	getStorage,
-	connectStorageEmulator,
 	getFirestoreLite: getFirestore,
 	connectFirestoreLiteEmulator: connectFirestoreEmulator,
 };

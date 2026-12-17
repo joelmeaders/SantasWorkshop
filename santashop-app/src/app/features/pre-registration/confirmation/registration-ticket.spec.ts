@@ -9,7 +9,7 @@ import { provideTranslateService, TranslateService } from '@ngx-translate/core';
 import en from '../../../../assets/i18n/en.json';
 import es from '../../../../assets/i18n/es.json';
 import {
-	AppointmentSlots, AnalyticsWrapper,
+	AppointmentSlots, AnalyticsWrapper, StorageWrapper,
 	AppStateService,
 	ErrorHandlerService,
 } from '@santashop/core';
@@ -61,6 +61,7 @@ describe('RegistrationTicket', () => {
 		TestBed.configureTestingModule({
 			providers: [
 				RegistrationTicket,
+				{ provide: StorageWrapper, useValue: { getDownloadUrl: async (): Promise<string> => 'ticket' } },
 				{
 					provide: PreRegistrationService,
 					useValue: {
@@ -68,7 +69,6 @@ describe('RegistrationTicket', () => {
 						get currentIdentityKey(): string {
 							return identity;
 						},
-						qrCode$: of('ticket'),
 						undoRegistration: cancel,
 						changeRegistrationDateTime: change,
 					},

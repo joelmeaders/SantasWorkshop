@@ -2,6 +2,7 @@ import { AlertController } from '@santashop/core/ui';
 import { deferred } from '../../../../../test-helpers/vitest';
 import * as fc from 'fast-check';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RegistrationCompleteGuard } from '../guards/registration-complete.guard';
@@ -20,7 +21,7 @@ import {
 import {
 	type AnalyticsEventName,
 	AnalyticsWrapper,
-	AuthService, StaffAccess,
+	AuthService, StaffAccess, StorageWrapper,
 	AuthWrapper,
 	FireRepoLite,
 	FunctionsWrapper,
@@ -31,7 +32,7 @@ import { PreRegistrationService, RegistrationDetails } from './pre-registration.
 import { TranslateService, provideTranslateService } from '@ngx-translate/core';
 import en from '../../../assets/i18n/en.json';
 import es from '../../../assets/i18n/es.json';
-import { QrCodeService } from './qrcode.service';
+import { ticketImage } from './ticket-image';
 
 const child = (): Child => ({
 	id: 7,
@@ -67,7 +68,7 @@ describe('PreRegistrationService', () => {
 	let read: ReturnType<
 		typeof vi.fn<IFireRepoCollection<Registration>['read']>
 	>;
-	let getQr: ReturnType<typeof vi.fn<QrCodeService['registrationQrCodeUrl']>>;
+	let getQr: ReturnType<typeof vi.fn<StorageWrapper['getDownloadUrl']>>;
 	const log =
 		vi.fn<(eventName: AnalyticsEventName, eventParams?: object) => void>();
 	const present = vi.fn();
@@ -96,7 +97,7 @@ describe('PreRegistrationService', () => {
 			.fn<IFireRepoCollection<Registration>['read']>()
 			.mockReturnValue(snapshot);
 		getQr = vi
-			.fn<QrCodeService['registrationQrCodeUrl']>()
+			.fn<StorageWrapper['getDownloadUrl']>()
 			.mockResolvedValue('ticket-url');
 		vi.clearAllMocks();
 		functions.resumeAccountSetup.mockRejectedValue(
@@ -126,10 +127,7 @@ describe('PreRegistrationService', () => {
 						collection: (): { read: typeof read } => ({ read }),
 					},
 				},
-				{
-					provide: QrCodeService,
-					useValue: { registrationQrCodeUrl: getQr },
-				},
+				{ provide: StorageWrapper, useValue: { getDownloadUrl: getQr } },
 				{
 					provide: AnalyticsWrapper,
 					useValue: { logEventWithParams: log },
@@ -270,13 +268,16 @@ describe('PreRegistrationService', () => {
 		async (mode) => {
 			const pending = deferred<string>();
 			getQr.mockReturnValueOnce(pending.promise);
-			const urls = observe(service.qrCode$);
-			observe(service.qrCode$);
+			const url = TestBed.runInInjectionContext(() => ticketImage(new RegistrationDetails().record));
 			auth.next(identity('first'));
 			snapshot.next({ ...registration(), qrCodeStoragePath: '' });
+			TestBed.tick();
 			expect(getQr).not.toHaveBeenCalled();
 			snapshot.next(registration());
+			TestBed.tick();
+			expect(url()).toBeUndefined();
 			snapshot.next(registration());
+			TestBed.tick();
 			expect(getQr).toHaveBeenCalledExactlyOnceWith(
 				'registrations/first/ticket.png',
 			);
@@ -284,13 +285,15 @@ describe('PreRegistrationService', () => {
 				auth.next(null);
 				pending.resolve('old-ticket');
 			} else pending.reject(new Error('offline'));
-			await Promise.resolve();
-			await Promise.resolve();
-			expect(urls.at(-1)).toBeUndefined();
-			expect(urls).not.toContain('old-ticket');
+			TestBed.tick();
+			await TestBed.inject(ApplicationRef).whenStable();
+			expect(url()).toBeUndefined();
 			auth.next(identity('second'));
 			snapshot.next(registration('second'));
-			await vi.waitFor(() => expect(urls.at(-1)).toBe('ticket-url'));
+			TestBed.tick();
+			await TestBed.inject(ApplicationRef).whenStable();
+			expect(url()).toBe('ticket-url');
+			expect(getQr).toHaveBeenLastCalledWith('registrations/second/ticket.png');
 		},
 	);
 
@@ -571,11 +574,11 @@ describe('PreRegistrationService', () => {
 		const realAuth = TestBed.inject(AuthService);
 		const access = TestBed.inject(StaffAccess);
 		const details = TestBed.runInInjectionContext(() => new RegistrationDetails());
-		const qrCode = observe(service.qrCode$);
+		const qrCode = TestBed.runInInjectionContext(() => ticketImage(details.record));
 		const complete = observe(service.registrationComplete$);
 		const latest = (): unknown[] => [
 			realAuth.currentUser()?.uid ?? null, access.roles(), access.isAdmin(), access.isOwner(), access.isCheckin(),
-			details.record(), details.children(), details.slot(), qrCode.at(-1), complete.at(-1),
+			details.record(), details.children(), details.slot(), qrCode(), complete.at(-1),
 			details.submitted(), details.checkedIn(),
 		];
 		const neutral = [null, [], false, false, false, undefined, [], undefined, undefined, false, false, undefined];
@@ -587,6 +590,7 @@ describe('PreRegistrationService', () => {
 		} as unknown as FirebaseUser;
 		auth.next(admin);
 		snapshot.next({ ...registration(), hasCheckedIn: true });
+		TestBed.tick();
 		await vi.waitFor(() => expect(latest()[8]).toBe('ticket-url'));
 		expect(latest()[2]).toBe(true);
 		await realAuth.logout(false);
@@ -594,7 +598,7 @@ describe('PreRegistrationService', () => {
 		const reopened = TestBed.runInInjectionContext(() => new RegistrationDetails());
 		expect(reopened.record()).toBeUndefined();
 		expect(reopened.children()).toEqual([]);
-		expect(observe(service.qrCode$).at(-1)).toBeUndefined();
+		expect(TestBed.runInInjectionContext(() => ticketImage(reopened.record))()).toBeUndefined();
 		expect(observe(service.registrationComplete$).at(-1)).toBe(false);
 		auth.next(admin);
 		snapshot.next(registration());
@@ -602,6 +606,7 @@ describe('PreRegistrationService', () => {
 		auth.next(identity('second'));
 		expect(latest()).toEqual(['second', ...neutral.slice(1)]);
 		snapshot.next(registration('second'));
+		TestBed.tick();
 		await vi.waitFor(() => expect(latest()[8]).toBe('ticket-url'));
 		expect(latest()[2]).toBe(false);
 		auth.next(null);

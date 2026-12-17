@@ -7,7 +7,7 @@ import {
 	input,
 } from '@angular/core';
 
-import { reportDate } from '../../helpers/report-export';
+import { isReportOld, reportDate } from '../../helpers/report-export';
 
 @Component({
 	selector: 'admin-report-freshness',
@@ -43,12 +43,5 @@ export class ReportFreshnessComponent {
 	public readonly currentSeason = input(false);
 	public readonly maxAgeHours = input(36);
 	public readonly date = computed(() => reportDate(this.calculatedAt()));
-	public readonly isOld = computed(() => {
-		const date = this.date();
-		return (
-			!!date &&
-			this.currentSeason() &&
-			Date.now() - date.valueOf() > this.maxAgeHours() * 60 * 60 * 1000
-		);
-	});
+	public readonly isOld = computed(() => isReportOld(this.date(), this.currentSeason(), this.maxAgeHours()));
 }

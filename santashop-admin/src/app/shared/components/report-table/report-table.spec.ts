@@ -1,15 +1,21 @@
-import { createComponentWithoutTemplate } from '../../../../../../test-helpers/vitest';
+import { signal } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { TestBed } from '@angular/core/testing';
-import { describe, it, expect } from 'vitest';
-import { ReportTableComponent } from './report-table.component';
+import { beforeEach, describe, it, expect } from 'vitest';
+import { type ReportColumns, ReportTable } from './report-table';
 
-describe('ReportTableComponent', () => {
+describe('ReportTable', () => {
+	const columns = signal<ReportColumns>([]);
+	let table: ReportTable;
+	beforeEach(() => {
+		columns.set([]);
+		table = TestBed.runInInjectionContext(() => new ReportTable({
+			columns, rows: signal([]), filename: signal('report'), totals: signal(undefined), exportContext: signal([]),
+		}));
+	});
+
 	it('keeps zero distinct from missing report values in either language', async () => {
-		const table = TestBed.runInInjectionContext(
-			() => new ReportTableComponent(),
-		);
 		expect(table.displayCell(0, 0)).toBe('0');
 		expect(table.displayCell(undefined, 0)).toBe('Unavailable');
 		await firstValueFrom(TestBed.inject(TranslateService).use('es'));
@@ -17,14 +23,12 @@ describe('ReportTableComponent', () => {
 		expect(table.displayCell(null, 0)).toBe('No disponible');
 	});
 	it('applies calendar, UTC and percentage formats only to matching values', () => {
-		const fixture = createComponentWithoutTemplate(ReportTableComponent);
-		fixture.setInput('columns', [
+		columns.set([
 			'Reference',
 			{ label: 'Day', format: 'calendar-date' },
 			{ label: 'Updated', format: 'utc-date-time' },
 			{ label: 'Rate', format: 'percent' },
 		]);
-		const table = fixture.instance;
 		expect(table.displayCell('2026-12-08', 1)).toBe('Dec 8, 2026');
 		expect(table.displayCell('2026-12-08T00:15:00Z', 2)).toBe(
 			'Dec 8, 2026, 12:15 AM UTC',
@@ -41,7 +45,7 @@ describe('ReportTableComponent', () => {
 		expect(table.description(label)).toBe(label.description);
 		expect(table.description(0)).toBeUndefined();
 
-		fixture.setInput('columns', [{ label: 'Rate', format: 'percent' }, 'Reference']);
+		columns.set([{ label: 'Rate', format: 'percent' }, 'Reference']);
 		expect(table.displayCell('12%', 0)).toBe('12.0%');
 		expect(table.displayCell('2026-12-08', 1)).toBe('2026-12-08');
 	});

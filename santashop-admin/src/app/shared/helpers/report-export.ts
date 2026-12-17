@@ -88,3 +88,7 @@ export function reportDate(value: unknown): Date | undefined {
 		return undefined;
 	}
 }
+
+export function isReportOld(date: Date | undefined, currentSeason: boolean, maxAgeHours: number, now = Date.now()): boolean {
+	return currentSeason && !!date && now - date.valueOf() > maxAgeHours * 3_600_000;
+}

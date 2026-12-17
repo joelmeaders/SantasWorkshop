@@ -1,10 +1,8 @@
-import { AdminLanguageService } from '../../preferences/admin-language.service';
+import { ReportTable, type ReportColumns, type ReportRows } from './report-table';
 import { AdminTextPipe } from '../../preferences/admin-text.pipe';
-import { ChangeDetectionStrategy, Component, computed, input, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
-import { downloadReportCsv, reportCellValue, ReportCell, ReportLabel } from '../../helpers/report-export';
-
-type ReportRows = readonly (readonly ReportCell[])[];
+import { ReportCell } from '../../helpers/report-export';
 
 @Component({
 	selector: 'admin-report-table',
@@ -12,7 +10,7 @@ type ReportRows = readonly (readonly ReportCell[])[];
 	imports: [AdminTextPipe, NgTemplateOutlet],
 	template: `
 		@let title = caption() | adminText;
-		<button class="shop-button" type="button" data-fill="outline" (click)="download()" [disabled]="!rows().length">
+		<button class="shop-button" type="button" data-fill="outline" (click)="table.download()" [disabled]="!rows().length">
 			{{ 'Download {{v0}} CSV' | adminText: { v0: title } }}
 		</button>
 		<ng-template #reportRow let-cells>
@@ -20,13 +18,13 @@ type ReportRows = readonly (readonly ReportCell[])[];
 				@for (cell of cells; track $index) {
 					@if ($first) {
 						<th scope="row">
-							{{ displayCell(cell, $index) }}
-							@if (description(cell); as explanation) {
+							{{ table.displayCell(cell, $index) }}
+							@if (table.description(cell); as explanation) {
 								<small class="label-description">{{ explanation | adminText }}</small>
 							}
 						</th>
 					} @else {
-						<td>{{ displayCell(cell, $index) }}</td>
+						<td>{{ table.displayCell(cell, $index) }}</td>
 					}
 				}
 			</tr>
@@ -38,8 +36,8 @@ type ReportRows = readonly (readonly ReportCell[])[];
 					<tr>
 						@for (column of columns(); track $index) {
 							<th scope="col">
-								{{ cellValue(column) | adminText }}
-								@if (description(column); as explanation) {
+								{{ table.cellValue(column) | adminText }}
+								@if (table.description(column); as explanation) {
 									<small class="label-description">{{ explanation | adminText }}</small>
 								}
 							</th>
@@ -105,59 +103,14 @@ type ReportRows = readonly (readonly ReportCell[])[];
 	`,
 })
 export class ReportTableComponent {
-	private readonly language = inject(AdminLanguageService);
-	private readonly formats = computed(() => {
-		const locale = this.language.locale();
-		return {
-			timestamp: new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC', timeStyle: 'short' }),
-			percent: new Intl.NumberFormat(locale, { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 }),
-		};
-	});
 
 	public readonly caption = input.required<string>();
-	public readonly columns = input.required<readonly (string | ReportLabel)[]>();
+	public readonly columns = input.required<ReportColumns>();
 	public readonly rows = input.required<ReportRows>();
 	public readonly displayRows = input<ReportRows>();
 	public readonly totals = input<readonly ReportCell[]>();
 	public readonly filename = input.required<string>();
 	public readonly emptyText = input('No data in this report.');
 	public readonly exportContext = input<ReportRows>([]);
-	public readonly cellValue = reportCellValue;
-
-	public displayCell(cell: ReportCell, column: number): string {
-		const value = this.cellValue(cell);
-		if (value == null) return this.language.text('Unavailable');
-		if (typeof value === 'number') return this.language.numberFormat().format(value);
-		const header = this.columns()[column];
-		const format = typeof header === 'object' ? header.format : undefined;
-		if (format === 'percent' && /^\d+(\.\d+)?%$/.test(value)) {
-			return this.formats().percent.format(Number.parseFloat(value) / 100);
-		}
-		if (format === 'calendar-date' && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
-			return this.language.calendarDate(value);
-		}
-		if (format === 'utc-date-time' && /^\d{4}-.*Z$/.test(value)) {
-			const date = new Date(value);
-			if (!Number.isFinite(date.valueOf()) || date.toISOString().slice(0, 10) !== value.slice(0, 10)) {
-				return this.language.text('Unavailable');
-			}
-			return this.formats().timestamp.format(date) + ' UTC';
-		}
-		return this.language.text(value);
-	}
-
-	public description(cell: ReportCell): string | undefined {
-		return cell && typeof cell === 'object' ? cell.description : undefined;
-	}
-
-	public download(): void {
-		if (!this.rows().length) return;
-		const total = this.totals();
-		downloadReportCsv(this.filename(), [
-			...this.exportContext(),
-			this.columns(),
-			...this.rows(),
-			...(total ? [total] : []),
-		]);
-	}
+	protected readonly table = new ReportTable(this);
 }

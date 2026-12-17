@@ -4,6 +4,13 @@ All notable changes to the main application will be documented in this file.
 
 ## [Unreleased]
 
+## [2026.12.4] - 2026-12-16
+
+### Changed
+
+- Move account access, family edits, appointment review and ticket actions into services. Keep labels, announcements and ticket details in sync with the selected language.
+- Defer the Firestore and ticket image clients, stop listening on exit and ignore late results from earlier accounts.
+
 ## [2026.12.3] - 2026-12-16
 
 ### Changed

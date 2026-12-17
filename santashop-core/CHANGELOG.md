@@ -2,6 +2,13 @@
 
 All notable changes to the core library will be documented in this file.
 
+## [2026.12.4] - 2026-12-16
+
+### Changed
+
+- Expose current settings, user identity and staff permissions as signals while preserving ordered authentication events for route and session changes.
+- Share child editing, password reset, appointment and date handling between both apps. Initialize password sign-in with the existing persistence options.
+
 ## [2026.12.3] - 2026-12-16
 
 ### Changed

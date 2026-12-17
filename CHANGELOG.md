@@ -7,6 +7,13 @@ and this project adheres to a versioning scheme of `year.minor.patch`.
 
 ## [Unreleased]
 
+## [2026.12.8] - 2026-12-16
+
+### Changed
+
+- Use signals for presentation in registration and admin. Keep workflows, data access and cancellation in shared services and feature-specific state.
+- Load customer data clients and staff report dependencies only where needed. Exercise workflow decisions directly and keep interactions in Storybook and end-to-end tests.
+
 ## [2026.12.7] - 2026-12-16
 
 ### Changed

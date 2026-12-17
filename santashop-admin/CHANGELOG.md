@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [2026.12.8] - 2026-12-16
+
+### Changed
+
+- Separate staff views from search, check-in, registration, settings, email and reporting workflows. Discard outdated results when staff change the active case, year or account.
+- Share one live appointment list across schedule edits, allow retry after a failed read and stop polling when the editor closes. Load only the chart types used in reports.
+
 ## [2026.12.7] - 2026-12-16
 
 ### Changed

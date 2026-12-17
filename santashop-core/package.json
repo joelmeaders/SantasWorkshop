@@ -1,6 +1,6 @@
 {
 	"name": "@santashop/core",
-	"version": "2026.12.3",
+	"version": "2026.12.4",
 	"author": "Joel Meaders",
 	"scripts": {
 		"lint": "ng lint santashop-core --fix --cache",

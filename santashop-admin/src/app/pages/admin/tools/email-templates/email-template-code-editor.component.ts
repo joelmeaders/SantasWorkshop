@@ -6,7 +6,7 @@ import {
 	Component,
 	ElementRef,
 	OnDestroy,
-	ViewChild,
+	viewChild,
 	effect,
 	inject,
 	input,
@@ -31,8 +31,7 @@ export class EmailTemplateCodeEditorComponent
 	public readonly value = input('');
 	public readonly valueChange = output<string>();
 
-	@ViewChild('editorHost', { static: true })
-	private readonly editorHost?: ElementRef<HTMLDivElement>;
+	private readonly editorHost = viewChild.required<ElementRef<HTMLDivElement>>('editorHost');
 
 	private editorView?: EditorView;
 	private readonly appearance = new Compartment();
@@ -132,10 +131,6 @@ export class EmailTemplateCodeEditorComponent
 	});
 
 	public ngAfterViewInit(): void {
-		if (!this.editorHost) {
-			return;
-		}
-
 		this.editorView = new EditorView({
 			state: EditorState.create({
 				doc: this.value(),
@@ -151,7 +146,7 @@ export class EmailTemplateCodeEditorComponent
 					}),
 				],
 			}),
-			parent: this.editorHost.nativeElement,
+			parent: this.editorHost().nativeElement,
 		});
 	}
 

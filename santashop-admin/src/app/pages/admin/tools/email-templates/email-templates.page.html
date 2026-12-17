@@ -11,11 +11,11 @@
 			</p>
 		</div>
 
-		@if (isLoading()) {
+		@if (library.isLoading()) {
 			<span class="shop-note" data-color="medium">
 				{{ 'Loading templates…' | adminText }}
 			</span>
-		} @else if (templates(); as templates) {
+		} @else if (library.templates(); as templates) {
 			@if (templates.length === 0) {
 				<span class="shop-note" data-color="medium">
 					{{
@@ -30,9 +30,9 @@
 					<button
 						class="shop-item"
 						type="button"
-						[class.older-template]="!currentKeys().has(template.key)"
+						[class.older-template]="!library.currentKeys().has(template.key)"
 						data-detail="true"
-						(click)="openTemplate(template.key)">
+						(click)="library.openTemplate(template.key)">
 						<span class="shop-label">
 							<span class="shop-name">
 								{{ template.displayName }} ·
@@ -42,12 +42,12 @@
 							<span class="shop-description">{{ template.awsTemplateName }}</span>
 							<span class="metadata-line">
 								<span class="shop-badge" data-color="secondary">
-									{{ deliveryProfileLabel(template) | adminText }}
+									{{ library.deliveryProfileLabel(template) | adminText }}
 								</span>
 								<span
 									class="shop-badge"
-									[attr.data-color]="currentKeys().has(template.key) ? 'success' : 'medium'">
-									{{ deliveryStateLabel(template) | adminText }}
+									[attr.data-color]="library.currentKeys().has(template.key) ? 'success' : 'medium'">
+									{{ library.deliveryStateLabel(template) | adminText }}
 								</span>
 								<span class="shop-badge" data-color="secondary">
 									{{ 'Saved r{{v0}}' | adminText: { v0: template.currentRevisionNumber ?? 0 } }}
@@ -65,7 +65,7 @@
 		}
 	</div>
 </main>
-<button class="shop-fab-button" type="button" title="{{ 'Create template' | adminText }}" (click)="createTemplate()">
+<button class="shop-fab-button" type="button" title="{{ 'Create template' | adminText }}" (click)="library.createTemplate()">
 	<span class="visually-hidden">{{ 'Create template' | adminText }}</span>
 	<svg class="shop-icon" aria-hidden="true" focusable="false"><use href="assets/icons.svg#add" /></svg>
 </button>

@@ -1,10 +1,11 @@
+@let draft = editor.draft;
 <admin-header [title]="pageTitle" />
 @let ok = 'OK' | adminText;
 @let cancel = 'Cancel' | adminText;
 <main class="shop-content shop-padding-horizontal">
-	@if (editorState() === 'failed') {
-		<button class="shop-button" type="button" (click)="loadEditor()">{{ 'Try Again' | adminText }}</button>
-	} @else if (editorState() === 'ready') {
+	@if (editor.editorState() === 'failed') {
+		<button class="shop-button" type="button" (click)="editor.loadEditor()">{{ 'Try Again' | adminText }}</button>
+	} @else if (editor.editorState() === 'ready') {
 		<div class="editor-layout">
 			<section class="editor-main">
 				<div class="shop-card">
@@ -23,8 +24,8 @@
 							[cancelText]="cancel"
 							[coreLabel]="'2026 starter template' | adminText"
 							[placeholder]="'Choose a design' | adminText"
-							(choice)="loadStarter($event)">
-							@for (starter of starterOptions; track starter.key) {
+							(choice)="editor.loadStarter($event)">
+							@for (starter of editor.starterOptions; track starter.key) {
 								<shop-option [coreValue]="starter.key">{{ starter.label | adminText }}</shop-option>
 							}
 						</shop-select>
@@ -35,14 +36,14 @@
 							[attr.aria-label]="'Import JSON or HTML' | adminText"
 							accept=".json,.html,.htm"
 							hidden
-							(change)="importFile($event)" />
+							(change)="importFile(templateFile)" />
 						<button class="shop-button" type="button" data-fill="outline" (click)="templateFile.click()">
 							{{ 'Import JSON or HTML' | adminText }}
 						</button>
-						<button class="shop-button" type="button" data-fill="outline" (click)="exportTemplate('json')">
+						<button class="shop-button" type="button" data-fill="outline" (click)="editor.exportTemplate('json')">
 							{{ 'Export JSON' | adminText }}
 						</button>
-						<button class="shop-button" type="button" data-fill="outline" (click)="exportTemplate('html')">
+						<button class="shop-button" type="button" data-fill="outline" (click)="editor.exportTemplate('html')">
 							{{ 'Export HTML' | adminText }}
 						</button>
 					</div>
@@ -51,11 +52,11 @@
 				<div class="shop-card">
 					<div class="shop-card-header">
 						<h2 class="shop-card-title">
-							{{ (isCreateMode() ? 'Create Email Template' : 'Edit Email Template') | adminText }}
+							{{ (editor.isCreateMode() ? 'Create Email Template' : 'Edit Email Template') | adminText }}
 						</h2>
 					</div>
 					<div class="shop-card-content">
-						<form [formGroup]="form">
+						<form [formGroup]="draft.form">
 							<div class="shop-item">
 								<shop-select
 									ngDefaultControl
@@ -72,7 +73,7 @@
 									<textarea formControlName="textPart"></textarea>
 								</shop-field>
 							</div>
-							@if (form.controls.seasonalReviewRequired.value) {
+							@if (draft.values().seasonalReviewRequired) {
 								<span data-color="warning" class="shop-note seasonal-review-note">
 									{{
 										'Review the venue, map, and opening details in this revision. Replace all draft notes before publishing. Editing content requires another review.'
@@ -86,7 +87,7 @@
 											type="checkbox"
 											class="shop-checkbox"
 											formControlName="seasonalDetailsReviewed"
-											(change)="confirmSeasonalReview(seasonalReview.checked)" />
+											(change)="draft.confirmSeasonalReview(seasonalReview.checked)" />
 										{{ 'I reviewed the 2026 seasonal details in this revision' | adminText }}
 									</label>
 								</div>
@@ -106,7 +107,7 @@
 										[cancelText]="cancel"
 										[coreLabel]="'Delivery profile' | adminText"
 										formControlName="deliveryProfile">
-										@for (option of deliveryProfileOptions; track option.value) {
+										@for (option of editor.deliveryProfileOptions; track option.value) {
 											<shop-option [coreValue]="option.value">
 												{{ option.label | adminText }}
 											</shop-option>
@@ -149,8 +150,8 @@
 								class="shop-button"
 								type="button"
 								data-color="primary"
-								(click)="saveRevision()"
-								[disabled]="!form.valid">
+								(click)="editor.saveRevision()"
+								[disabled]="!draft.form.valid">
 								<svg class="shop-icon" data-slot="start" aria-hidden="true" focusable="false">
 									<use href="assets/icons.svg#save-outline" />
 								</svg>
@@ -161,8 +162,8 @@
 								type="button"
 								data-color="success"
 								data-fill="outline"
-								(click)="publishTemplate()"
-								[disabled]="!selectedRevisionId() || hasUnsavedContent()">
+								(click)="editor.publishTemplate()"
+								[disabled]="!editor.selectedRevisionId() || draft.hasUnsavedContent()">
 								<svg class="shop-icon" data-slot="start" aria-hidden="true" focusable="false">
 									<use href="assets/icons.svg#cloud-upload-outline" />
 								</svg>
@@ -174,13 +175,13 @@
 								</svg>
 								{{ 'Refresh Preview' | adminText }}
 							</button>
-							@if (!isCreateMode()) {
+							@if (!editor.isCreateMode()) {
 								<button
 									class="shop-button"
 									type="button"
 									data-fill="outline"
 									data-color="danger"
-									(click)="deleteTemplate()">
+									(click)="editor.deleteTemplate()">
 									<svg class="shop-icon" data-slot="start" aria-hidden="true" focusable="false">
 										<use href="assets/icons.svg#trash-outline" />
 									</svg>
@@ -196,7 +197,7 @@
 						<h2 class="shop-card-title">{{ 'Send test email' | adminText }}</h2>
 					</div>
 					<div class="shop-card-content">
-						<form [formGroup]="testEmailForm">
+						<form [formGroup]="editor.testEmailForm">
 							<div class="shop-list">
 								<div class="shop-item">
 									<shop-field layout="stacked" [coreLabel]="'Test recipient email' | adminText">
@@ -219,8 +220,8 @@
 								class="shop-button"
 								type="button"
 								data-color="tertiary"
-								(click)="sendTestEmail()"
-								[disabled]="!testEmailForm.valid">
+								(click)="editor.sendTestEmail()"
+								[disabled]="!editor.testEmailForm.valid">
 								<svg class="shop-icon" data-slot="start" aria-hidden="true" focusable="false">
 									<use href="assets/icons.svg#mail-outline" />
 								</svg>
@@ -235,7 +236,7 @@
 						<h2 class="shop-card-title">{{ 'Template HTML' | adminText }}</h2>
 					</div>
 					<div class="shop-card-content">
-						<admin-email-template-code-editor [value]="html()" (valueChange)="onHtmlChange($event)" />
+						<admin-email-template-code-editor [value]="draft.html()" (valueChange)="draft.onHtmlChange($event)" />
 					</div>
 				</div>
 			</section>
@@ -251,7 +252,7 @@
 						</h2>
 					</div>
 					<div class="shop-card-content">
-						@if (!fieldMappings.length) {
+						@if (!draft.fieldMappings.length) {
 							<span class="shop-note" data-color="medium">
 								{{
 									'Add Handlebars fields like {{v0}} to your HTML and they appear here.'
@@ -265,14 +266,14 @@
 								}}
 							</span>
 						} @else {
-							@let fields = availableRuntimeFields();
+							@let fields = draft.availableRuntimeFields();
 							<div class="runtime-field-list">
 								@for (field of fields; track field) {
 									<span class="shop-badge" data-color="secondary">{{ field }}</span>
 								}
 							</div>
 							<div class="shop-list">
-								@for (group of fieldMappings.controls; track $index) {
+								@for (group of draft.fieldMappings.controls; track $index) {
 									<div [formGroup]="group" class="field-group">
 										<div class="shop-item">
 											<span class="shop-label">
@@ -313,17 +314,17 @@
 						<h2 class="shop-card-title">
 							{{
 								'Live preview · {{v0}}'
-									| adminText: { v0: form.controls.language.value === 'es' ? 'Español' : 'English' }
+									| adminText: { v0: draft.values().language === 'es' ? 'Español' : 'English' }
 							}}
 						</h2>
 					</div>
 					<div class="shop-card-content">
 						<p>
-							<strong>{{ form.controls.subjectPart.value }}</strong>
+							<strong>{{ draft.values().subjectPart }}</strong>
 						</p>
 						<details>
 							<summary>{{ 'Plain-text alternative' | adminText }}</summary>
-							<pre style="white-space: pre-wrap">{{ form.controls.textPart.value }}</pre>
+							<pre style="white-space: pre-wrap">{{ draft.values().textPart }}</pre>
 						</details>
 						<iframe
 							#previewFrame
@@ -338,13 +339,13 @@
 						<h2 class="shop-card-title">{{ 'Revisions' | adminText }}</h2>
 					</div>
 					<div class="shop-card-content">
-						@if (!revisions().length) {
+						@if (!editor.revisions().length) {
 							<span class="shop-note" data-color="medium">
 								{{ 'Save your first revision to start history.' | adminText }}
 							</span>
 						} @else {
 							<div class="shop-list">
-								@for (revision of revisions(); track revision.id) {
+								@for (revision of editor.revisions(); track revision.id) {
 									<div class="shop-item">
 										<div class="shop-label">
 											<h3>
@@ -352,9 +353,9 @@
 											</h3>
 											<p>{{ revision.subjectPart }}</p>
 										</div>
-										<span class="shop-badge" [attr.data-color]="revisionBadgeColor(revision)">
+										<span class="shop-badge" [attr.data-color]="editor.revisionBadgeColor(revision)">
 											{{
-												(revision.id === currentTemplate()?.publishedRevisionId
+												(revision.id === editor.currentTemplate()?.publishedRevisionId
 													? 'Published'
 													: 'Draft'
 												) | adminText
@@ -365,7 +366,7 @@
 											type="button"
 											data-fill="clear"
 											data-slot="end"
-											(click)="loadRevision(revision)">
+											(click)="editor.loadRevision(revision)">
 											{{ 'Load' | adminText }}
 										</button>
 									</div>

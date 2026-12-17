@@ -6,7 +6,7 @@ import { map } from 'rxjs';
 import { Router } from '@angular/router';
 import { type AuthSession, AnalyticsWrapper, trackAnalyticsOperation, ErrorHandlerService, AppStateService } from '@santashop/core';
 import { CustomerDialogs } from '../../../shared/customer-dialogs';
-import { IError, DateTimeSlot, sameAppointment, requiresAppointmentReview } from '@santashop/models';
+import { DateTimeSlot, sameAppointment, requiresAppointmentReview } from '@santashop/models';
 import { TranslateService } from '@ngx-translate/core';
 import { RegistrationDetails, PreRegistrationService } from '../../../core';
 import { ChangeDatetimeModalComponent } from './change-datetime-modal/change-datetime-modal.component';
@@ -74,7 +74,7 @@ export class RegistrationTicket {
 		if (this.mutationPending() || !allowed()) return;
 		const current = this.details.slot();
 		if (!current?.dateTime) {
-			await this.errorHandler.handleError({ message: 'Unable to load registration information' } as IError);
+			await this.errorHandler.handleError({ message: 'Unable to load registration information' });
 			return;
 		}
 
@@ -105,7 +105,7 @@ export class RegistrationTicket {
 			if (!sameAccount()) return;
 			const problem = requiresAppointmentReview(error)
 				? { message: this.translateService.instant('OVERVIEW.APPOINTMENT_REVIEW_REQUIRED') } : error;
-			await this.errorHandler.handleError(problem as IError);
+			await this.errorHandler.handleError(problem);
 		} finally {
 			this.mutationPending.set(false);
 		}

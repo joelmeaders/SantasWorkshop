@@ -8,7 +8,7 @@ import {
 import { DateTimeSlot, Registration, Child, COLLECTION_SCHEMA, reviewedAppointment } from '@santashop/models';
 import {
 	type AuthSession, AnalyticsWrapper, FireRepoLite, FunctionsWrapper,
-	HttpsCallableResult, dateToCalendarString, timestampDateFix,
+	HttpsCallableResult, dateToCalendarString, timestampToDate,
 } from '@santashop/core';
 
 interface RegistrationState {
@@ -23,15 +23,15 @@ interface Ticket {
 
 function submittedTicket(registration?: Registration): Ticket | undefined {
 	if (!registration?.uid || !registration.registrationSubmittedOn) return undefined;
-	return { uid: registration.uid, submittedOn: timestampDateFix(registration.registrationSubmittedOn).getTime() };
+	return { uid: registration.uid, submittedOn: timestampToDate(registration.registrationSubmittedOn).getTime() };
 }
 
 function normalizeRegistration(record: Registration): Registration {
 	const slot = record.dateTimeSlot;
 	return {
 		...record,
-		children: record.children?.map((child) => ({ ...child, dateOfBirth: timestampDateFix(child.dateOfBirth) })),
-		dateTimeSlot: slot && { ...slot, dateTime: slot.dateTime && timestampDateFix(slot.dateTime) },
+		children: record.children?.map((child) => ({ ...child, dateOfBirth: timestampToDate(child.dateOfBirth) })),
+		dateTimeSlot: slot && { ...slot, dateTime: slot.dateTime && timestampToDate(slot.dateTime) },
 	};
 }
 

@@ -8,7 +8,7 @@ import { Router } from '@angular/router';
 import {
 	ErrorHandlerService, AuthService, FireRepoLite, AnalyticsWrapper, trackAnalyticsOperation, FunctionsWrapper, newAuthForm,
 } from '@santashop/core';
-import { COLLECTION_SCHEMA, User, ChangeUserInfo, IError } from '@santashop/models';
+import { COLLECTION_SCHEMA, User, ChangeUserInfo } from '@santashop/models';
 import { of, defer, catchError, startWith, switchMap, tap } from 'rxjs';
 import { CustomerDialogs } from '../../../shared/customer-dialogs';
 import { newChangeInfoForm } from './change-info/change-info.form';
@@ -130,7 +130,7 @@ export class ProfilePageService implements OnDestroy {
 		} catch (error) {
 			// Email recovery can sign out and back in, and checks the restored account itself.
 			const recovered = section === 'email' && await this.emailRecovery.recover(error);
-			if (recovered || current()) await this.errorHandler.handleError(error as IError);
+			if (recovered || current()) await this.errorHandler.handleError(error);
 			if (section !== 'password') return;
 		} finally {
 			if (current()) this.saving.set(false);

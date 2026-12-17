@@ -1,7 +1,7 @@
 import {
 	addDoc, collection, deleteDoc, doc, onSnapshot, query as createQuery, setDoc,
 	type CollectionReference, type Firestore, type FirestoreSettings, type DocumentData, type DocumentReference, type DocumentSnapshot,
-	type Query, type QueryConstraint, type QuerySnapshot, type SetOptions, type Timestamp,
+	type Query, type QueryConstraint, type QuerySnapshot, type SetOptions,
 } from 'firebase/firestore';
 import { map, type Observable } from 'rxjs';
 import { Injectable, NgZone, inject } from '@angular/core';
@@ -28,9 +28,7 @@ export function initializeFullFirestore(
 	return firestore;
 }
 
-// A model Date may be a Firestore timestamp at the wire boundary.
-export const timestampDateFix = (date: Date): Date =>
-	(date as unknown as Timestamp)?.toDate?.() ?? date;
+export { timestampToDate as timestampDateFix } from '../helpers/date-time';
 
 export type idField<T> = keyof T & keyof NonNullable<T>;
 

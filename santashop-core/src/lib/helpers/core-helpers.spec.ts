@@ -57,11 +57,9 @@ describe('core helpers', () => {
 				const stored = dateToTimestamp(date);
 				expect(stored.toDate()).toEqual(date);
 				for (const asDate of [timestampToDate, timestampDateFix]) {
-					expect(asDate(stored as unknown as Date)).toEqual(date);
+					expect(asDate(stored)).toEqual(date);
 					expect(asDate(noon)).toBe(noon);
-					expect(
-						asDate({ toDate: () => date } as unknown as Date),
-					).toBe(date);
+					expect(asDate({ toDate: () => date })).toBe(date);
 				}
 			}),
 			{

@@ -86,11 +86,16 @@ export class AuthService {
 		await this.functionsWrapper.requestPasswordReset(emailAddress);
 	}
 
+	private accountEmail(user: User): string {
+		if (!user.email) throw new Error('Sign in with an email address to change your account.');
+		return user.email;
+	}
+
 	private async verifyPassword(password: string): Promise<User> {
 		const user = this.authWrapper.currentUser();
 		if (!user) throw new Error('User cannot be null');
 		const current = this.requireAccount(user.uid, await this.refreshCurrentUser());
-		const credential = await this.login({ emailAddress: current.email!, password });
+		const credential = await this.login({ emailAddress: this.accountEmail(current), password });
 		this.requireAccount(current.uid);
 		return this.requireAccount(current.uid, credential.user);
 	}
@@ -108,7 +113,7 @@ export class AuthService {
 		if (this.pendingEmailChange?.uid !== current.uid || this.pendingEmailChange.request.emailAddress !== emailAddress) {
 			this.pendingEmailChange = {
 				uid: current.uid,
-				request: { mutationId: crypto.randomUUID(), emailAddress, expectedEmailAddress: current.email! },
+				request: { mutationId: crypto.randomUUID(), emailAddress, expectedEmailAddress: this.accountEmail(current) },
 			};
 		}
 		const change = this.pendingEmailChange;

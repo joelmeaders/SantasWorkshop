@@ -230,6 +230,15 @@ describe('AuthService', () => {
 			{ seed: 20261213, numRuns: 15 },
 		);
 	});
+	it('does not submit a password or change request for an identity without an email address', async () => {
+		auth.reloadCurrentUser.mockResolvedValueOnce({ ...mockUser, email: null } as User);
+		await expect(service.changePassword('old', 'new')).rejects.toThrow('email address');
+		expect(auth.signInWithEmailAndPassword).not.toHaveBeenCalled();
+		auth.signInWithEmailAndPassword.mockResolvedValueOnce(credential({ ...mockUser, email: null } as User));
+		await expect(service.changeEmailAddress('old', 'next@example.test')).rejects.toThrow('email address');
+		expect(functions.updateEmailAddress).not.toHaveBeenCalled();
+	});
+
 	it('signs in at the new address and uses that identity for a subsequent password change', async () => {
 		const signIn = auth.signInWithEmailAndPassword;
 		await fc.assert(

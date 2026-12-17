@@ -8,9 +8,8 @@ import { provideTranslateHttpLoader } from '@ngx-translate/http-loader';
 import { MOBILE_EVENT, initializeShop, type firebaseApi } from '@santashop/core/customer';
 import type { FirebaseOptions } from 'firebase/app';
 import type { ReCaptchaEnterpriseProvider } from 'firebase/app-check';
-import type { connectFirestoreEmulator, getFirestore } from 'firebase/firestore/lite';
 import {
-	CUSTOMER_APP_CONFIG, FIREBASE_FIRESTORE_LITE, type CustomerAppConfig,
+	CUSTOMER_APP_CONFIG, type CustomerAppConfig,
 } from './app/core/tokens/customer-runtime.token';
 import { config } from './config';
 
@@ -19,8 +18,6 @@ export { getServiceWorkerScriptUrl } from '@santashop/core/customer';
 
 export type FirebaseBootstrapDependencies = typeof firebaseApi & {
 	ReCaptchaEnterpriseProvider: typeof ReCaptchaEnterpriseProvider;
-	getFirestoreLite: typeof getFirestore;
-	connectFirestoreLiteEmulator: typeof connectFirestoreEmulator;
 };
 
 export type BootstrapApplication = (
@@ -40,7 +37,7 @@ export function bootstrapCustomerApplication(
 	bootstrap: BootstrapApplication,
 	activateProdMode: () => void = enableProdMode,
 ): Promise<ApplicationRef> {
-	const { app, providers } = initializeShop({
+	const { providers } = initializeShop({
 		config: appConfig,
 		firebaseConfig,
 		api: firebase,
@@ -49,12 +46,7 @@ export function bootstrapCustomerApplication(
 		version: config.version,
 		origin: location.origin,
 	});
-	const firestore = firebase.getFirestoreLite(app);
-	if (appConfig.production) {
-		activateProdMode();
-	} else {
-		firebase.connectFirestoreLiteEmulator(firestore, '127.0.0.1', appConfig.emulatorPorts.firestore);
-	}
+	if (appConfig.production) activateProdMode();
 
 	return bootstrap(application.rootComponent, {
 		providers: [
@@ -67,7 +59,6 @@ export function bootstrapCustomerApplication(
 				fallbackLang: 'en',
 				loader: provideTranslateHttpLoader({ prefix: './assets/i18n/', suffix: '.json' }),
 			}),
-			{ provide: FIREBASE_FIRESTORE_LITE, useValue: firestore },
 			{ provide: CUSTOMER_APP_CONFIG, useValue: appConfig },
 			{ provide: MOBILE_EVENT, useValue: true },
 		],

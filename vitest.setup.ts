@@ -74,6 +74,7 @@ vi.mock('firebase/firestore', () => ({
 	deleteDoc: vi.fn(),
 	doc: vi.fn(),
 	getDoc: vi.fn(),
+	getDocFromServer: vi.fn(),
 	getDocs: vi.fn(),
 	limit: vi.fn(),
 	onSnapshot: vi.fn(),

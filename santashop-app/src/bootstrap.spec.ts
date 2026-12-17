@@ -10,7 +10,6 @@ import {
 	PUBLIC_PARAMETERS_RUNTIME,
 	RemoteConfigPublicParametersSource,
 } from '@santashop/core/customer';
-import { FIREBASE_FIRESTORE_LITE } from './app/core/tokens/customer-runtime.token';
 import {
 	bootstrapCustomerApplication,
 	BootstrapApplication,
@@ -35,8 +34,6 @@ describe('bootstrapCustomerApplication', () => {
 	const dependencies = {
 		...firebase,
 		ReCaptchaEnterpriseProvider: vi.fn(),
-		getFirestoreLite: vi.fn().mockReturnValue('firestore'),
-		connectFirestoreLiteEmulator: vi.fn(),
 	};
 	async function start(settings: CustomerAppConfig): Promise<ApplicationConfig['providers']> {
 		bootstrap.mockClear();
@@ -74,13 +71,8 @@ describe('bootstrapCustomerApplication', () => {
 		});
 	});
 
-	it('connects local Firestore Lite and uses Remote Config as the public parameter source', async () => {
+	it('defers Firestore while initializing the application and public parameter source', async () => {
 		const providers = await start(localConfig);
-		expect(dependencies.connectFirestoreLiteEmulator).toHaveBeenCalledWith(
-			'firestore',
-			'127.0.0.1',
-			8080,
-		);
 		const initialize = vi.fn().mockResolvedValue(undefined);
 		const startApplication = vi.fn();
 		TestBed.configureTestingModule({ providers: [
@@ -88,7 +80,6 @@ describe('bootstrapCustomerApplication', () => {
 			{ provide: ApplicationService, useValue: { initialize: startApplication } },
 			{ provide: PUBLIC_PARAMETERS_RUNTIME, useValue: { local: true, initialize, listen: vi.fn() } },
 		] });
-		expect(TestBed.inject(FIREBASE_FIRESTORE_LITE)).toBe('firestore');
 		expect(TestBed.inject(FIREBASE_FIRESTORE, null)).toBeNull();
 		const source = TestBed.inject(PUBLIC_PARAMETERS_SOURCE);
 		expect(source).toBeInstanceOf(RemoteConfigPublicParametersSource);

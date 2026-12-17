@@ -1,8 +1,8 @@
 import { inject, Provider } from '@angular/core';
 import {
-	FIREBASE_APP, FIREBASE_FIRESTORE, FIREBASE_STORAGE, StorageWrapper, FireRepoLite, FirestoreWrapper, initializeFullFirestore,
+	FIREBASE_APP, FIREBASE_FIRESTORE, FIREBASE_STORAGE, StorageWrapper, FireRepoLite, FirestoreWrapper,
 } from '@santashop/core';
-import { connectFirestoreEmulator, getFirestore } from 'firebase/firestore';
+import { CustomerDatabase } from '../../core/services/customer-database';
 import { CheckedInGuard } from '../../core/guards/checked-in.guard';
 import { RegistrationCompleteGuard } from '../../core/guards/registration-complete.guard';
 import { RegistrationIncompleteGuard } from '../../core/guards/registration-incomplete.guard';
@@ -17,12 +17,7 @@ import { provideShopperAccessWatch } from './shopper-access-watch';
 export const FULL_FIRESTORE_ROUTE_PROVIDERS: Provider[] = [
 	{
 		provide: FIREBASE_FIRESTORE,
-		useFactory: () =>
-			initializeFullFirestore(
-				inject(FIREBASE_APP),
-				inject(CUSTOMER_APP_CONFIG),
-				{ connectFirestoreEmulator, getFirestore },
-			),
+		useFactory: () => inject(CustomerDatabase).client,
 	},
 	provideShopperAccessWatch(),
 	FirestoreWrapper,

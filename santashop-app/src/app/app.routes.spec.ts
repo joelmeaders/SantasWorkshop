@@ -14,13 +14,13 @@ describe('customer routes', () => {
 	const verify = vi.fn();
 	const handleError = vi.fn();
 	const createUrlTree = vi.fn().mockName('Router.createUrlTree');
-	const getCurrentNavigation = vi.fn();
+	const currentNavigation = vi.fn();
 
 	beforeEach((): void => {
 		user = null;
 		vi.resetAllMocks();
 		createUrlTree.mockReset().mockReturnValue({ redirected: true });
-		getCurrentNavigation.mockReset().mockReturnValue(null);
+		currentNavigation.mockReset().mockReturnValue(null);
 		TestBed.configureTestingModule({
 			providers: [
 				{
@@ -39,7 +39,7 @@ describe('customer routes', () => {
 				},
 				{
 					provide: Router,
-					useValue: { createUrlTree, getCurrentNavigation },
+					useValue: { createUrlTree, currentNavigation },
 				},
 			],
 		});
@@ -55,7 +55,7 @@ describe('customer routes', () => {
 	});
 
 	it('redirects anonymous visitors to sign-in with their requested return URL', async (): Promise<void> => {
-		getCurrentNavigation.mockReturnValue({
+		currentNavigation.mockReturnValue({
 			extractedUrl: { toString: () => '/pre-registration/profile?tab=contact' },
 		});
 		const guard = routes.find((route) => route.path === 'pre-registration')?.canMatch?.[0] as CanMatchFn;

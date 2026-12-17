@@ -46,7 +46,7 @@ export class TemplateEditor implements OnDestroy {
 	});
 
 	public async loadEditor(): Promise<void> {
-		const incoming = this.router.getCurrentNavigation()?.extras.state?.['emailTemplateDraft'] ??
+		const incoming = this.router.currentNavigation()?.extras.state?.['emailTemplateDraft'] ??
 			window.history.state?.['emailTemplateDraft'];
 		if (incoming) {
 			const draft = parseTemplatePackage(serializeTemplatePackage(incoming));

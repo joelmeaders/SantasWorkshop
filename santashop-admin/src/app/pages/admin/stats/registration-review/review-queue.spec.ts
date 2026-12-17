@@ -13,7 +13,7 @@ import {
 	type ReviewClaims,
 	REGISTRATION_REVIEW_READER,
 	type RegistrationReviewReader,
-	type ReviewCaseDetail,
+	type ReviewCaseDetail, type ReviewCaseRegistration,
 } from './registration-review-reader';
 
 const entry: ReviewCaseDetail = {
@@ -192,38 +192,32 @@ describe('ReviewQueue', () => {
 	});
 	it('pairs each registration with its own details in chronological order, putting missing times last', async () => {
 		await enable();
-		const record = (id: string, submitted: string) => ({
-			id,
-			name: id,
-			email: '',
-			appointment: '',
-			submitted,
-			children: [],
+		const record = (id: string, submitted: string): ReviewCaseRegistration => ({
+			id, submitted, name: id, email: '', appointment: '', children: [],
 		});
 		const [a, b] = entry.registrations;
 		const early = '2026-11-15T16:12:00.000Z';
 		const late = '2026-11-16T19:47:00.000Z';
-		for (const [first, second, order] of [
-			[late, early, [b, a]],
-			['', early, [b, a]],
-			[late, late, [a, b]],
-			[early, late, [a, b]],
+		for (const [first, second, order, blockOperationPhase, restriction] of [
+			[late, early, [b, a], 'applying', ['Sign-in restriction pending']],
+			['', early, [b, a], 'failed', ['Sign-in restriction needs review']],
+			[late, late, [a, b], 'cleared', ['Verify sign-in separately']],
+			[early, late, [a, b], 'confirmed', []],
 		] as const) {
-			detail.mockReturnValueOnce(
-				of({
-					...entry,
-					records: [record(a, first), record(b, second)],
-				}),
-			);
+			const records: ReviewCaseDetail['records'] = [
+				{ ...record(a, first), checkedIn: true, accessDisabled: true },
+				{ ...record(b, second), canceled: true, blacklisted: true, blockOperationPhase },
+			];
+			detail.mockReturnValueOnce(of({ ...entry, records }));
 			queue.open(entry.id);
 			queue.retryDetail();
 			await settle();
 			const result = queue.detail();
 			if (result.state !== 'ready') throw Error('Expected the selected case');
-			expect(
-				compareRegistrations(result.value)
-					.map(({ id, record }) => [id, record?.id]),
-			).toEqual(order.map((id) => [id, id]));
+			const comparison = compareRegistrations(result.value);
+			expect(comparison.map(({ id, record }) => [id, record?.id])).toEqual(order.map(id => [id, id]));
+			expect(comparison.find(row => row.id === a)?.states).toEqual(['Checked in', 'Shopper access disabled']);
+			expect(comparison.find(row => row.id === b)?.states).toEqual(['Canceled', 'Email blocked', ...restriction]);
 		}
 		const language = TestBed.inject(AdminLanguageService);
 		expect(language.eventTime(early, 'appointment')).toBe(

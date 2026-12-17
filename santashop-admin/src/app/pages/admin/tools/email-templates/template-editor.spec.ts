@@ -9,6 +9,7 @@ import {
 	provideRouter,
 	Router,
 } from '@angular/router';
+import { MAX_TEMPLATE_FILE_BYTES } from './email-template-transfer';
 import { TemplateEditor } from './template-editor';
 import {
 	createActivatedRouteMock,
@@ -59,11 +60,11 @@ describe('TemplateEditor', () => {
 	const detail = { template, revisions: [revision], currentHtml: html };
 
 	function reply(role: string): void {
-		alerts.create.mockResolvedValueOnce({
-			present: vi.fn(),
-			onDidDismiss: vi.fn().mockResolvedValue({ role }),
-		} as never);
+		vi.mocked(alerts.create, { partial: true }).mockResolvedValueOnce({
+			present: vi.fn(), onDidDismiss: vi.fn().mockResolvedValue({ role }),
+		});
 	}
+
 	beforeEach(() => {
 		api = createMock<EmailTemplateService>([
 			'getEmailTemplate',
@@ -101,6 +102,47 @@ describe('TemplateEditor', () => {
 		});
 		alerts = vi.mocked(TestBed.inject(AlertController));
 		editor = TestBed.inject(TemplateEditor);
+	});
+
+	it('can retry an unavailable template and retains local edits when a save fails', async () => {
+		api.getEmailTemplate.mockRejectedValueOnce({ details: 'Access denied' });
+		await editor.loadEditor();
+		expect(editor.editorState()).toBe('failed');
+		expect(alerts.create).toHaveBeenCalledWith(expect.objectContaining({ message: 'Access denied' }));
+		await editor.loadEditor();
+		editor.draft.onHtmlChange('<p>Pending</p>');
+		api.saveEmailTemplateRevision.mockRejectedValueOnce(new Error('Offline'));
+		await editor.saveRevision();
+		expect(editor.editorState()).toBe('ready');
+		expect(editor.draft.html()).toBe('<p>Pending</p>');
+		expect(editor.draft.hasUnsavedContent()).toBe(true);
+		expect(editor.revisions()).toEqual([revision]);
+	});
+
+	it('imports HTML only on approval and opens a validated JSON copy under a new key', async () => {
+		await editor.loadEditor();
+		const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+		for (const file of [
+			new File(['bad'], 'image.png'), new File(['{}'], 'bad.json'),
+			new File(['x'.repeat(MAX_TEMPLATE_FILE_BYTES + 1)], 'large.html'),
+		]) {
+			await editor.importFile(file);
+			expect(editor.draft.html()).toBe(html);
+			expect(alerts.create).toHaveBeenLastCalledWith(expect.objectContaining({ header: 'Something went wrong' }));
+		}
+		const replacement = '<p>Ready</p>';
+		for (const role of ['cancel', 'confirm']) {
+			reply(role);
+			await editor.importFile(new File([replacement], 'new.HTML'));
+			expect(editor.draft.html()).toBe(role === 'confirm' ? replacement : html);
+		}
+		expect(navigate).not.toHaveBeenCalled();
+		reply('confirm');
+		await editor.importFile(new File([JSON.stringify(starter)], 'copy.json'));
+		expect(navigate).toHaveBeenCalledExactlyOnceWith(['/admin/email-templates/create'], {
+			state: { emailTemplateDraft: expect.objectContaining({ key: starter.template.key, html: starter.template.html }) },
+		});
+		expect(api.saveEmailTemplateRevision).not.toHaveBeenCalled();
 	});
 
 	it('sends one preview when the same request is submitted twice', async () => {

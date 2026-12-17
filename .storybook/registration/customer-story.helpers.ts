@@ -304,6 +304,7 @@ function createCustomerStoryProviders(
 			useFactory: (controls: CustomerStoryControls): object => ({
 				currentUser$: controls.currentUser$.asObservable(),
 				currentUser: toSignal(controls.currentUser$, { requireSync: true }),
+				session: toSignal(controls.currentUser$.pipe(map(user => ({ uid: user?.uid ?? null })))),
 				uid$: controls.currentUser$.pipe(map((user) => user?.uid)),
 				login: fn(async (): Promise<void> => {
 					if (options.signInResult === 'pending')
@@ -447,7 +448,7 @@ function createPreRegistrationService(
 	| 'changeRegistrationDateTime'
 > {
 	return {
-		identity: toSignal(controls.currentUser$.pipe(map(user => ({ uid: user?.uid ?? null })))),
+		identity: inject(AuthService).session,
 		userRegistration$: controls.registration$.asObservable(),
 		registrationComplete$: controls.registration$.pipe(map(value =>
 			!!(value.children?.length && value.dateTimeSlot?.dateTime && value.registrationSubmittedOn),

@@ -33,7 +33,7 @@ describe('Waiting-list membership', () => {
 		settings.set({ joiningEnabled: true });
 		TestBed.configureTestingModule({
 			providers: [
-				{ provide: AuthService, useValue: { currentUser: user } },
+				{ provide: AuthService, useValue: { session: user } },
 				{
 					provide: AppStateService,
 					useValue: { waitingListSettings: settings },
@@ -65,7 +65,7 @@ describe('Waiting-list membership', () => {
 		expect(list.state()).toEqual({ reason: 'eligible', active: false, canJoin: true });
 		dataError.set(true);
 		expect(list.state()).toBeUndefined();
-		expect(list.showDataError()).toBe(true);
+		expect(list.error()).toBe(true);
 	});
 
 	it('replaces a pending remote read when the registration overview supplies its own availability', async () => {
@@ -175,7 +175,7 @@ describe('Waiting-list membership', () => {
 		registration.set(draft);
 		dataError.set(true);
 		expect(list.pending()).toBe(false);
-		expect(list.showDataError()).toBe(true);
+		expect(list.error()).toBe(true);
 		list.reload();
 		expect(retry).toHaveBeenCalledOnce();
 		expect(read).not.toHaveBeenCalled();
@@ -186,8 +186,12 @@ describe('Waiting-list membership', () => {
 		slots.set([]);
 		TestBed.tick();
 		await list.change(true);
+		expect(list.visible()).toBe(true);
+		expect(list.canChange()).toBe(false);
+		await list.change(false);
 		expect(set).not.toHaveBeenCalled();
 		list.consent.set(true);
+		expect(list.canChange()).toBe(true);
 		set.mockRejectedValueOnce(new Error('response lost'));
 		await Promise.all([list.change(true), list.change(true)]);
 		expect(set).toHaveBeenCalledOnce();
@@ -202,6 +206,9 @@ describe('Waiting-list membership', () => {
 		expect(set).toHaveBeenNthCalledWith(2, request);
 		expect(list.state()?.active).toBe(true);
 		expect(list.consent()).toBe(false);
+		expect(list.canChange()).toBe(true);
+		await list.change(true);
+		expect(set).toHaveBeenCalledTimes(2);
 		registration.set({ ...draft, dateTimeSlot: { id: 'new' } });
 		TestBed.tick();
 		registration.set(draft);

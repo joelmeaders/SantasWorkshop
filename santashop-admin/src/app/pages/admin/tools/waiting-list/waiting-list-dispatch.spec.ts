@@ -69,6 +69,7 @@ describe('Waiting list campaigns', () => {
 					await dispatch.reload();
 					expect(dispatch.confirmed()).toBe(false);
 					dispatch.confirmed.set(confirmed);
+					expect(dispatch.canSend()).toBe(canSend && confirmed && versions.length === 2);
 					await dispatch.send();
 					if (canSend && confirmed && versions.length === 2) {
 						expect(start).toHaveBeenCalledExactlyOnceWith({
@@ -91,6 +92,17 @@ describe('Waiting list campaigns', () => {
 				],
 			},
 		);
+	});
+
+	it('requires a new successful preview after a refresh fails', async () => {
+		await dispatch.reload();
+		dispatch.confirmed.set(true);
+		preview.mockRejectedValueOnce(new Error('offline'));
+		await dispatch.reload();
+		dispatch.confirmed.set(true);
+		expect(dispatch.canSend()).toBe(false);
+		await dispatch.send();
+		expect(start).not.toHaveBeenCalled();
 	});
 
 	it('retains the request identity across a lost receipt and ignores overlapping sends', async () => {

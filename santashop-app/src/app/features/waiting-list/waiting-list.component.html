@@ -1,6 +1,6 @@
 @let active = list.state()?.active;
 @let canJoin = list.state()?.canJoin;
-@if (list.user() && (active || canJoin || list.pending() || list.error() || list.showDataError() || list.saved())) {
+@if (list.visible()) {
 	<section class="waiting-list" aria-labelledby="waiting-list-heading">
 		<h2 id="waiting-list-heading">{{ 'WAITING_LIST.TITLE' | translate }}</h2>
 		@if (list.pending()) {
@@ -9,7 +9,7 @@
 				{{ 'WAITING_LIST.LOADING' | translate }}
 			</p>
 		}
-		@if (list.error() || list.showDataError()) {
+		@if (list.error()) {
 			<p role="alert">{{ 'WAITING_LIST.ERROR' | translate }}</p>
 			@if (!list.state()) {
 				<button class="shop-button" type="button" data-fill="outline" (click)="list.reload()">
@@ -41,7 +41,7 @@
 				[id]="active ? 'leaveWaitingListButton' : 'joinWaitingListButton'"
 				[attr.data-fill]="active ? 'outline' : 'solid'"
 				[attr.data-color]="active ? undefined : 'xmasred'"
-				[disabled]="list.busy() || (!active && !list.consent())"
+				[disabled]="!list.canChange()"
 				(click)="list.change(!active)">
 				{{ (list.busy() ? 'WAITING_LIST.SAVING' : action) | translate }}
 			</button>

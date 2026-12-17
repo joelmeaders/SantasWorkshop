@@ -21,7 +21,7 @@
 			class="shop-button"
 			type="button"
 			data-fill="outline"
-			[disabled]="dispatch.loading() || dispatch.busy()"
+			[disabled]="dispatch.locked()"
 			(click)="dispatch.reload()">
 			{{ 'Refresh preview and campaigns' | adminText }}
 		</button>
@@ -62,7 +62,7 @@
 					}}
 				</p>
 				@if (dispatch.canResume(campaign)) {
-					<button class="shop-button" type="button" [disabled]="dispatch.loading() || dispatch.busy()" (click)="dispatch.resume()">
+					<button class="shop-button" type="button" [disabled]="dispatch.locked()" (click)="dispatch.resume()">
 						{{ 'Resume campaign' | adminText }}
 					</button>
 				}
@@ -104,11 +104,11 @@
 							#confirm
 							type="checkbox"
 							[checked]="dispatch.confirmed()"
-							[disabled]="dispatch.loading() || dispatch.busy()"
+							[disabled]="dispatch.locked()"
 							(change)="dispatch.confirmed.set(confirm.checked)" />
 						{{ 'I reviewed both emails and want to notify the waiting list.' | adminText }}
 					</label>
-					<button class="shop-button" type="button" [disabled]="dispatch.loading() || dispatch.busy() || !dispatch.confirmed()" (click)="dispatch.send()">
+					<button class="shop-button" type="button" [disabled]="!dispatch.canSend()" (click)="dispatch.send()">
 						{{ (dispatch.busy() ? 'Starting campaign…' : 'Send capacity emails') | adminText }}
 					</button>
 				}

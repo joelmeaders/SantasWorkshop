@@ -1,4 +1,4 @@
-import { inject, signal } from '@angular/core';
+import { computed, inject, signal } from '@angular/core';
 import type { StartWaitingListCampaignRequest, WaitingListCampaign, WaitingListCampaignPreview } from '@santashop/models';
 import { StatusPoller } from '../../../../shared/helpers/status-poller';
 import { WaitingListCampaignService } from './waiting-list-campaign.service';
@@ -17,6 +17,18 @@ export class WaitingListDispatch {
 	public readonly busy = signal(false);
 	public readonly error = signal('');
 	public readonly confirmed = signal(false);
+	public readonly locked = computed(() => this.loading() || this.busy());
+	private readonly revisions = computed(() => {
+		const preview = this.preview();
+		if (!preview?.canSend) return undefined;
+		const en = preview.emails.find(email => email.language === 'en');
+		const es = preview.emails.find(email => email.language === 'es');
+		return en && es && {
+			en: { templateKey: en.templateKey, revisionId: en.revisionId },
+			es: { templateKey: es.templateKey, revisionId: es.revisionId },
+		};
+	});
+	public readonly canSend = computed(() => !this.locked() && this.confirmed() && !!this.revisions());
 	private readonly poller = new StatusPoller<WaitingListCampaign>(
 		5000, (id) => this.service.read(id),
 		(campaign) => {
@@ -27,8 +39,9 @@ export class WaitingListDispatch {
 	);
 
 	public async reload(): Promise<void> {
-		if (this.loading() || this.busy()) return;
+		if (this.locked()) return;
 		this.loading.set(true);
+		this.preview.set(undefined);
 		this.error.set('');
 		this.confirmed.set(false);
 		this.startRequest = undefined;
@@ -47,19 +60,9 @@ export class WaitingListDispatch {
 	}
 
 	public async send(): Promise<void> {
-		const preview = this.preview();
-		if (!preview?.canSend || !this.confirmed() || this.loading() || this.busy()) return;
-		const en = preview.emails.find((email) => email.language === 'en');
-		const es = preview.emails.find((email) => email.language === 'es');
-		if (!en || !es) return;
-		const request = this.startRequest ?? {
-			mutationId: crypto.randomUUID(),
-			revisions: {
-				en: { templateKey: en.templateKey, revisionId: en.revisionId },
-				es: { templateKey: es.templateKey, revisionId: es.revisionId },
-			},
-		};
-		this.startRequest = request;
+		const revisions = this.revisions();
+		if (!revisions || !this.canSend()) return;
+		const request = this.startRequest ??= { mutationId: crypto.randomUUID(), revisions };
 		await this.run(async () => {
 			const campaign = await this.service.start(request);
 			this.confirmed.set(false);
@@ -69,7 +72,7 @@ export class WaitingListDispatch {
 
 	public async resume(): Promise<void> {
 		const campaign = this.selected();
-		if (!campaign || this.loading() || this.busy() || !this.canResume(campaign)) return;
+		if (!campaign || this.locked() || !this.canResume(campaign)) return;
 		await this.run(() => this.service.resume(campaign.id),
 			'The campaign could not resume. Check email settings and try again.');
 	}

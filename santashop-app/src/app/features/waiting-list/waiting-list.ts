@@ -16,11 +16,11 @@ interface WaitingListInputs {
 export class WaitingList {
 	private readonly service = inject(WaitingListService);
 	private readonly settings = inject(AppStateService).waitingListSettings;
-	public readonly user = inject(AuthService).currentUser;
+	private readonly identity = inject(AuthService).session;
 	private readonly openings = availableAppointments(this.inputs.slots).slots;
 	private readonly local = computed(() => this.inputs.source() === 'overview');
 	private readonly session = computed(() => ({
-		uid: this.user()?.uid, source: this.inputs.source(), settings: this.settings(),
+		uid: this.identity()?.uid, source: this.inputs.source(), settings: this.settings(),
 	}));
 	private readonly remote = resource({
 		params: () => !this.local() && this.session().uid ? this.session() : undefined,
@@ -41,9 +41,8 @@ export class WaitingList {
 	public readonly consent = linkedSignal({ source: this.session, computation: () => false });
 	public readonly busy = computed(() => this.result() === 'busy');
 	public readonly saved = computed(() => this.result() === 'saved');
-	public readonly error = computed(() => this.result() === 'failed' || !!this.remote.error());
 	public readonly state = computed<WaitingListState | undefined>(() => {
-		if (!this.user()) return undefined;
+		if (!this.session().uid) return undefined;
 		if (!this.local()) return this.remote.hasValue() ? this.remote.value() : undefined;
 		const registration = this.inputs.registration();
 		if (!registration) return undefined;
@@ -53,8 +52,19 @@ export class WaitingList {
 		return state.canJoin && !loaded ? undefined : state;
 	});
 	private readonly awaitingData = computed(() => this.local() && this.settings().joiningEnabled && !this.state());
-	public readonly showDataError = computed(() => this.awaitingData() && this.inputs.dataError());
+	public readonly error = computed(() =>
+		this.result() === 'failed' || !!this.remote.error() || (this.awaitingData() && this.inputs.dataError()),
+	);
 	public readonly pending = computed(() => this.remote.isLoading() || (this.awaitingData() && !this.inputs.dataError()));
+
+	public readonly visible = computed(() => {
+		const state = this.state();
+		return !!this.session().uid && !!(state?.active || state?.canJoin || this.pending() || this.error() || this.saved());
+	});
+	public readonly canChange = computed(() => {
+		const state = this.state();
+		return !this.busy() && !!(state?.active || (state?.canJoin && this.consent()));
+	});
 
 	constructor(private readonly inputs: WaitingListInputs, private readonly retry: () => void) {
 		effect(() => {
@@ -73,7 +83,7 @@ export class WaitingList {
 
 	public async change(active: boolean): Promise<void> {
 		const session = this.session();
-		if (this.busy() || !session.uid || (active && (!this.consent() || !this.state()?.canJoin))) return;
+		if (!this.canChange() || active === this.state()?.active) return;
 		this.result.set('busy');
 		const prior = this.request();
 		const request = prior?.active === active ? prior : { active, mutationId: crypto.randomUUID() };

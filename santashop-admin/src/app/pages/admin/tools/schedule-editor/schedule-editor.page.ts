@@ -3,7 +3,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormsModule, NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { AuthService, PROGRAM_YEAR, shopSchedule } from '@santashop/core/admin/firestore';
+import { StaffAccess, AuthService, PROGRAM_YEAR, shopSchedule } from '@santashop/core/admin/firestore';
 import {
 	appointmentDays, DateTimeSlot, EVENT_TIME_ZONE, createZonedDate, getZonedDateKey, getZonedDateParts, isClockHour,
 } from '@santashop/models';
@@ -52,7 +52,7 @@ export class ScheduleEditorPage {
 	private readonly authService = inject(AuthService);
 
 	public readonly availableYears = this.buildYearOptions();
-	public readonly isOwner = toSignal(this.authService.isOwner$, { initialValue: false });
+	public readonly isOwner = inject(StaffAccess).isOwner;
 	public readonly hourOptions = Array.from({ length: 24 }, (_, hour) => hour);
 
 	public year = this.defaultProgramYear;

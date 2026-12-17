@@ -1,5 +1,6 @@
+import { toSignal } from '@angular/core/rxjs-interop';
 import { AlertController, LoadingController, ModalController, PopoverController, provideCustomerUI } from '@santashop/core/ui';
-import {
+import { type WritableSignal,
 	InjectionToken,
 	inject,
 	importProvidersFrom,
@@ -95,17 +96,14 @@ export interface CustomerStoryControls {
 	readonly qrCode$: BehaviorSubject<string>;
 	readonly slots$: BehaviorSubject<DateTimeSlot[]>;
 	readonly userProfile$: BehaviorSubject<User>;
-	readonly allowCancelRegistration$: BehaviorSubject<boolean>;
-	readonly allowChangeRegistration$: BehaviorSubject<boolean>;
-	readonly createAccountEnabled$: BehaviorSubject<boolean | undefined>;
-	readonly globalAlert$: BehaviorSubject<{ displayAlert: boolean }>;
-	readonly isMaintenanceModeEnabled$: BehaviorSubject<boolean>;
-	readonly isRegistrationEnabled$: BehaviorSubject<boolean>;
-	readonly messageDoc$: BehaviorSubject<{
+	readonly allowCancelRegistration: WritableSignal<boolean>;
+	readonly allowChangeRegistration: WritableSignal<boolean>;
+	readonly createAccountEnabled: WritableSignal<boolean | undefined>;
+	readonly globalAlert: WritableSignal<{ displayAlert: boolean }>;
+	readonly messageDoc: WritableSignal<{
 		messageEn: string;
 		messageEs: string;
 	}>;
-	readonly shopClosedWeather$: BehaviorSubject<boolean>;
 	readonly updateRegistration: (registration: Registration) => void;
 }
 
@@ -242,25 +240,22 @@ export function createCustomerStoryControls(
 		userProfile$: new BehaviorSubject(
 			structuredClone(options.userProfile ?? storyProfile),
 		),
-		allowCancelRegistration$: new BehaviorSubject(
+		allowCancelRegistration: signal(
 			options.allowCancelRegistration ?? true,
 		),
-		allowChangeRegistration$: new BehaviorSubject(
+		allowChangeRegistration: signal(
 			options.allowChangeRegistration ?? true,
 		),
-		createAccountEnabled$: new BehaviorSubject<boolean | undefined>(
+		createAccountEnabled: signal<boolean | undefined>(
 			options.createAccountEnabled ?? true,
 		),
-		globalAlert$: new BehaviorSubject<{ displayAlert: boolean }>({
+		globalAlert: signal<{ displayAlert: boolean }>({
 			displayAlert: false,
 		}),
-		isMaintenanceModeEnabled$: new BehaviorSubject(false),
-		isRegistrationEnabled$: new BehaviorSubject(true),
-		messageDoc$: new BehaviorSubject({
+		messageDoc: signal({
 			messageEn: options.messageEn ?? '',
 			messageEs: options.messageEs ?? '',
 		}),
-		shopClosedWeather$: new BehaviorSubject(false),
 		updateRegistration: (nextRegistration): void => {
 			const registration = structuredClone(nextRegistration);
 			const nextChildren = registration.children ?? [];
@@ -397,6 +392,7 @@ function createCustomerStoryProviders(
 			provide: AuthService,
 			useFactory: (controls: CustomerStoryControls): object => ({
 				currentUser$: controls.currentUser$.asObservable(),
+				currentUser: toSignal(controls.currentUser$, { requireSync: true }),
 				uid$: controls.currentUser$.pipe(map((user) => user?.uid)),
 				login: fn(async (): Promise<void> => {
 					if (options.signInResult === 'pending')
@@ -421,11 +417,11 @@ function createCustomerStoryProviders(
 		{
 			provide: CustomerLanguageService,
 			useFactory: (translate: TranslateService): object => {
-				const language$ = new BehaviorSubject<'en' | 'es'>(
+				const languageChoice = signal<'en' | 'es'>(
 					options.language ?? 'en',
 				);
 				return {
-					language$: language$.asObservable(),
+					language: languageChoice,
 					initialize: fn(),
 					setLanguage: fn(
 						async (language: 'en' | 'es'): Promise<void> => {
@@ -434,7 +430,7 @@ function createCustomerStoryProviders(
 								'santashop-language',
 								language,
 							);
-							language$.next(language);
+							languageChoice.set(language);
 						},
 					),
 				};
@@ -444,25 +440,20 @@ function createCustomerStoryProviders(
 		{
 			provide: AppStateService,
 			useFactory: (controls: CustomerStoryControls): object => ({
-				waitingListSettings$: of(
+				waitingListSettings: signal(
 					options.waitingListSettings ?? {
 						joiningEnabled: false,
 						emailSendingEnabled: false,
 					},
 				),
-				allowCancelRegistration$:
-					controls.allowCancelRegistration$.asObservable(),
-				allowChangeRegistration$:
-					controls.allowChangeRegistration$.asObservable(),
-				createAccountEnabled$:
-					controls.createAccountEnabled$.asObservable(),
-				globalAlert$: controls.globalAlert$.asObservable(),
-				isMaintenanceModeEnabled$:
-					controls.isMaintenanceModeEnabled$.asObservable(),
-				isRegistrationEnabled$:
-					controls.isRegistrationEnabled$.asObservable(),
-				messageDoc$: controls.messageDoc$.asObservable(),
-				shopClosedWeather$: controls.shopClosedWeather$.asObservable(),
+				allowCancelRegistration:
+					controls.allowCancelRegistration,
+				allowChangeRegistration:
+					controls.allowChangeRegistration,
+				createAccountEnabled:
+					controls.createAccountEnabled,
+				globalAlert: controls.globalAlert,
+				messageDoc: controls.messageDoc,
 			}),
 			deps: [CUSTOMER_STORY_CONTROLS],
 		},

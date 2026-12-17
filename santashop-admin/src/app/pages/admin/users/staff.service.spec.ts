@@ -1,13 +1,14 @@
+import { signal } from '@angular/core';
 import { AlertController, ModalController } from '@santashop/core/ui';
 import { TestBed } from '@angular/core/testing';
-import { AuthService } from '@santashop/core/admin/firestore';
+import { StaffAccess } from '@santashop/core/admin/firestore';
 import type {
 	CreateStaffUser,
 	StaffAccount,
 	StaffRole,
 } from '@santashop/models';
 import * as fc from 'fast-check';
-import { BehaviorSubject, of, throwError } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
 	provideCallables,
@@ -27,7 +28,7 @@ describe('Staff accounts', () => {
 		createdOn: new Date(0),
 		updatedOn: new Date(0),
 	};
-	const isOwner$ = new BehaviorSubject(false);
+	const isOwner = signal(false);
 	const readMany = vi.fn(),
 		collection = vi.fn().mockReturnValue({ readMany });
 	const create = vi.fn().mockResolvedValue({ data: 'staff-2' }),
@@ -38,7 +39,7 @@ describe('Staff accounts', () => {
 	let page: UsersPage;
 	beforeEach(() => {
 		vi.clearAllMocks();
-		isOwner$.next(false);
+		isOwner.set(false);
 		readMany.mockReturnValue(of([staff]));
 		const cancel = {
 			present: vi.fn(),
@@ -50,7 +51,7 @@ describe('Staff accounts', () => {
 			providers: [
 				UsersPage,
 				provideLoadingControllerMock(),
-				{ provide: AuthService, useValue: { isOwner$ } },
+				{ provide: StaffAccess, useValue: { isOwner } },
 				{ provide: AdminReadRepository, useValue: { collection } },
 				{ provide: AlertController, useValue: { create: alert } },
 				{ provide: ModalController, useValue: { create: editor } },
@@ -90,7 +91,7 @@ describe('Staff accounts', () => {
 		]);
 		await fc.assert(
 			fc.asyncProperty(roles, fc.boolean(), async (roles, owner) => {
-				isOwner$.next(owner);
+				isOwner.set(owner);
 				editor.mockClear();
 				await page.editUser({ ...staff, roles });
 				const allowed =
@@ -114,11 +115,11 @@ describe('Staff accounts', () => {
 		const other = { ...staff, uid: 'other' };
 		const opened = { ...staff, roles: ['admin' as const] };
 		for (const reply of [other, opened]) {
-			isOwner$.next(true);
+			isOwner.set(true);
 			editor.mockResolvedValueOnce({
 				present: vi.fn(),
 				onDidDismiss: async () => {
-					if (reply === opened) isOwner$.next(false);
+					if (reply === opened) isOwner.set(false);
 					return { role: 'update', data: reply };
 				},
 			});

@@ -1,6 +1,6 @@
 import { inject } from '@angular/core';
 import { type CanActivateFn, Router } from '@angular/router';
-import { AuthService } from '@santashop/core/admin';
+import { StaffAccess } from '@santashop/core/admin';
 import { map, take } from 'rxjs';
 import {
 	REGISTRATION_REVIEW_READER,
@@ -12,7 +12,7 @@ export const registrationReviewGuard: CanActivateFn = () => {
 	const landing = router.createUrlTree(['/admin/landing']);
 	if (!inject(REGISTRATION_REVIEW_READER, { optional: true })) return landing;
 
-	return inject(AuthService).claimsResolved$.pipe(
+	return inject(StaffAccess).claimsResolved$.pipe(
 		take(1),
 		map((claims) =>
 			canReadRegistrationReview(claims ?? undefined) ? true : landing,

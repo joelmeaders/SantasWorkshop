@@ -11,3 +11,4 @@ export * from './fire-repo-lite.service';
 export * from './appointment-slots';
 
 export * from './remote-config-public-parameters.service';
+export * from './staff-access';

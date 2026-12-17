@@ -11,7 +11,7 @@ import {
 	type Child, type DateTimeSlot, type Registration, type ResolveRegistrationScanResult,
 } from '@santashop/models';
 import { catchError, EMPTY, from, Subject, switchMap } from 'rxjs';
-import { AppStateService, AuthService, createMutationId, FunctionsWrapper } from '@santashop/core/admin/firestore';
+import { StaffAccess, AppStateService, createMutationId, FunctionsWrapper } from '@santashop/core/admin/firestore';
 import { CheckInContextService, isBlockedScan } from '../../../../shared/services/check-in-context.service';
 import { CheckInService } from '../../../../shared/services/check-in.service';
 import { LookupService } from '../../../../shared/services/lookup.service';
@@ -31,9 +31,7 @@ import { FamilyEditor } from '../../family-editor';
 	],
 })
 export class ReviewPage extends FamilyEditor implements OnInit, OnDestroy {
-	public readonly isAdmin = toSignal(inject(AuthService).isAdmin$, {
-		initialValue: false,
-	});
+	public readonly isAdmin = inject(StaffAccess).isAdmin;
 	public readonly language = inject(AdminLanguageService);
 	private readonly checkinContext = inject(CheckInContextService);
 	private readonly lookupService = inject(LookupService);
@@ -45,8 +43,8 @@ export class ReviewPage extends FamilyEditor implements OnInit, OnDestroy {
 	private readonly router = inject(Router);
 	private readonly route = inject(ActivatedRoute);
 
-	public readonly checkinEnabled = toSignal(this.appStateService.checkinEnabled$);
-	public readonly allowCancelRegistration = toSignal(this.appStateService.allowCancelRegistration$);
+	public readonly checkinEnabled = this.appStateService.checkinEnabled;
+	public readonly allowCancelRegistration = this.appStateService.allowCancelRegistration;
 	public readonly registration = toSignal(this.checkinContext.currentRegistration$);
 	private readonly inputMethod = toSignal(this.checkinContext.inputMethod$, { requireSync: true });
 	private readonly lookupCode = new Subject<string | undefined>();

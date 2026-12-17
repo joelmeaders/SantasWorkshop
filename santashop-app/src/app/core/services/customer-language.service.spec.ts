@@ -105,7 +105,7 @@ describe('CustomerLanguageService', () => {
 		const storage = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('Blocked'); });
 		try {
 			await service.setLanguage('es');
-			expect(await firstValueFrom(service.language$)).toBe('es');
+			expect(service.language()).toBe('es');
 			expect(createAlert).not.toHaveBeenCalled();
 		} finally {
 			storage.mockRestore();

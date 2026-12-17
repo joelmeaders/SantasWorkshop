@@ -1,8 +1,8 @@
+import { signal } from '@angular/core';
 import { ModalController, PopoverController } from '@santashop/core/ui';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { AuthService } from '@santashop/core/customer';
-import { of } from 'rxjs';
 import { expect, it, vi } from 'vitest';
 import { CustomerLanguageService } from '../../../core/services/customer-language.service';
 import { PublicMenuComponent } from './public-menu.component';
@@ -16,7 +16,7 @@ it('routes account actions, opens help, and delegates language changes before cl
 	TestBed.configureTestingModule({
 		providers: [
 			PublicMenuComponent,
-			{ provide: AuthService, useValue: { currentUser$: of(null), logout } },
+			{ provide: AuthService, useValue: { currentUser: signal(null), logout } },
 			{ provide: CustomerLanguageService, useValue: { setLanguage } },
 			{ provide: PopoverController, useValue: { dismiss } },
 			{

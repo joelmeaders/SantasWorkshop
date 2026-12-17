@@ -1,7 +1,7 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { AppStateService, AuthService } from '@santashop/core/admin/firestore';
+import { AppStateService, AuthService, StaffAccess } from '@santashop/core/admin/firestore';
 import * as fc from 'fast-check';
-import { BehaviorSubject, of } from 'rxjs';
 import { expect, it, vi } from 'vitest';
 import { LandingPage } from '../../../pages/admin/landing/landing.page';
 import {
@@ -11,7 +11,7 @@ import {
 import { AdminNavigationComponent } from './admin-navigation.component';
 
 it('keeps the landing page and sidebar in sync with registration review access as staff claims change', async () => {
-	const claimsResolved$ = new BehaviorSubject<ReviewClaims>({});
+	const claims = signal<ReviewClaims>({});
 	const logout = vi.fn();
 	TestBed.configureTestingModule({
 		providers: [
@@ -19,20 +19,22 @@ it('keeps the landing page and sidebar in sync with registration review access a
 			AdminNavigationComponent,
 			{ provide: REGISTRATION_REVIEW_READER, useValue: {} },
 			{
-				provide: AuthService,
+				provide: AuthService, useValue: { logout },
+			},
+			{
+				provide: StaffAccess,
 				useValue: {
-					isAdmin$: of(false),
-					isOwner$: of(false),
-					claimsResolved$,
-					logout,
+					isAdmin: signal(false),
+					isOwner: signal(false),
+					claims,
 				},
 			},
 			{
 				provide: AppStateService,
 				useValue: {
-					checkinEnabled$: of(true),
-					onsiteRegistrationEnabled$: of(true),
-					preRegistrationEnabled$: of(false),
+					checkinEnabled: signal(true),
+					onsiteRegistrationEnabled: signal(true),
+					preRegistrationEnabled: signal(false),
 				},
 			},
 		],
@@ -46,7 +48,7 @@ it('keeps the landing page and sidebar in sync with registration review access a
 			fc.boolean(),
 			fc.subarray(['admin', 'registration-review', 'checkin']),
 			(owner, roles) => {
-				claimsResolved$.next({ owner, roles });
+				claims.set({ owner, roles });
 				const delegated =
 					roles.includes('admin') &&
 					roles.includes('registration-review');

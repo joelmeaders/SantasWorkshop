@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import { AlertController } from '@santashop/core/ui';
 import fc from 'fast-check';
 import { beforeEach, describe, expect, it, type Mocked, vi } from 'vitest';
@@ -5,7 +6,7 @@ import { TestBed } from '@angular/core/testing';
 
 import { BehaviorSubject } from 'rxjs';
 import { DateTimeSlot } from '@santashop/models';
-import { AuthService } from '@santashop/core/admin/firestore';
+import { StaffAccess, AuthService } from '@santashop/core/admin/firestore';
 import {
 	provideProgramYearMock,
 	requireDefined,
@@ -60,10 +61,10 @@ describe('ScheduleEditorPage', () => {
 				provideProgramYearMock(2025),
 				{ provide: ScheduleEditorService, useValue: editor },
 				{ provide: AlertController, useValue: alerts },
+				{ provide: StaffAccess, useValue: { isOwner: signal(true) } },
 				{
 					provide: AuthService,
 					useValue: {
-						isOwner$: new BehaviorSubject(true),
 						reauthenticate: vi.fn(),
 					},
 				},

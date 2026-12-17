@@ -1,7 +1,5 @@
 import { computed, inject, type Signal } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
-import { AppStateService, AuthService } from '@santashop/core/admin/firestore';
-import { map, of } from 'rxjs';
+import { StaffAccess, AppStateService, AuthService } from '@santashop/core/admin/firestore';
 import {
 	REGISTRATION_REVIEW_READER, canReadRegistrationReview,
 } from '../../../pages/admin/stats/registration-review/registration-review-reader';
@@ -41,35 +39,32 @@ const shoppers = { path: 'stats/user', label: 'Shopper Stats', icon: 'people' };
 export abstract class StaffNavigation {
 	private readonly auth = inject(AuthService);
 	private readonly settings = inject(AppStateService);
-	private readonly isAdmin = toSignal(this.auth.isAdmin$, { initialValue: false });
-	private readonly isOwner = toSignal(this.auth.isOwner$, { initialValue: false });
-	public readonly showRegistrationReview = toSignal(
-		inject(REGISTRATION_REVIEW_READER, { optional: true })
-			? this.auth.claimsResolved$.pipe(map((claims) => canReadRegistrationReview(claims ?? undefined)))
-			: of(false),
-		{ initialValue: false },
+	private readonly access = inject(StaffAccess);
+	private readonly review = inject(REGISTRATION_REVIEW_READER, { optional: true });
+	public readonly showRegistrationReview = computed(() =>
+		!!this.review && canReadRegistrationReview(this.access.claims() ?? undefined),
 	);
 
 	private readonly checkin: Destination = {
 		path: 'checkin', label: 'Check in customers', icon: 'bag-check', id: 'checkInNav',
-		enabled: toSignal(this.settings.checkinEnabled$, { initialValue: false }),
+		enabled: this.settings.checkinEnabled,
 	};
 	private readonly search = { path: 'search', label: 'Search for customers', icon: 'search', id: 'searchNav' };
 	private readonly onsite: Destination = {
 		path: 'registration', label: 'On-Site Registration', icon: 'storefront', id: 'onSiteRegistrationNav',
-		enabled: toSignal(this.settings.onsiteRegistrationEnabled$, { initialValue: false }),
+		enabled: this.settings.onsiteRegistrationEnabled,
 	};
 	private readonly preRegister: Destination = {
 		path: 'pre-registration', label: 'Pre-Register Customers', icon: 'person-add', id: 'preRegistrationNav',
-		enabled: toSignal(this.settings.preRegistrationEnabled$, { initialValue: false }),
+		enabled: this.settings.preRegistrationEnabled,
 	};
 
 	protected readonly landing = computed(() => {
 		const tasks: Destination[] = [this.checkin, this.search, this.onsite];
-		if (this.isAdmin()) tasks.push(this.preRegister);
+		if (this.access.isAdmin()) tasks.push(this.preRegister);
 		const sections = [{ title: 'Daily tasks', style: 'daily-tasks', links: tasks }];
-		if (this.isAdmin()) {
-			const links = this.isOwner() ? [...tools, waitingList, ...ownerTools] : tools;
+		if (this.access.isAdmin()) {
+			const links = this.access.isOwner() ? [...tools, waitingList, ...ownerTools] : tools;
 			const stats = [scanRisk, ...reports, shoppers];
 			if (this.showRegistrationReview()) stats.unshift(review);
 			sections.push({ title: 'Tools', style: 'tools', links }, { title: 'Reports', style: 'reports', links: stats });
@@ -83,13 +78,13 @@ export abstract class StaffNavigation {
 			{ ...this.checkin, path: 'checkin/scan', label: 'Check-in' },
 			{ ...this.search, label: 'Search' },
 		];
-		const registration = this.isAdmin() ? [this.onsite, this.preRegister] : [this.onsite];
+		const registration = this.access.isAdmin() ? [this.onsite, this.preRegister] : [this.onsite];
 		const sections = [{ title: '', links }, { title: 'Registration', links: registration }];
-		if (this.isAdmin()) {
+		if (this.access.isAdmin()) {
 			const stats = [...reports, { ...shoppers, label: 'User Stats' }, scanRisk];
 			if (this.showRegistrationReview()) stats.push(review);
 			sections.push({ title: 'Reports', links: stats }, { title: 'Tools', links: tools });
-			if (this.isOwner()) sections.push({ title: 'Owner', links: ownerTools });
+			if (this.access.isOwner()) sections.push({ title: 'Owner', links: ownerTools });
 		}
 		return sections;
 	});

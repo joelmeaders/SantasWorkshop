@@ -1,9 +1,7 @@
 import { ChangeDetectionStrategy, Component, Injector, Input, computed, inject, signal } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
 import { ReactiveFormsModule } from '@angular/forms';
 import { TranslateModule } from '@ngx-translate/core';
 import { AppStateService, AuthService, newAuthForm, SubmitOnEnterDirective } from '@santashop/core/customer';
-import { defaultWaitingListSettings } from '@santashop/models';
 import { CustomerLanguageService } from '../../core/services/customer-language.service';
 import { ShopperAccessService } from '../../core/services/shopper-access.service';
 import { CredentialFieldsComponent } from '../../shared/credential-fields.component';
@@ -32,16 +30,14 @@ export class OperationalNoticeComponent {
 	private readonly appState = inject(AppStateService);
 	private readonly auth = inject(AuthService);
 	private readonly injector = inject(Injector);
-	private readonly language = toSignal(inject(CustomerLanguageService).language$);
-	private readonly messages = toSignal(this.appState.messageDoc$);
+	private readonly language = inject(CustomerLanguageService).language;
+	private readonly messages = this.appState.messageDoc;
 	public readonly message = computed(() => {
 		const doc = this.messages();
 		return (this.language() === 'es' ? doc?.messageEs : doc?.messageEn) || null;
 	});
-	public readonly user = toSignal(this.auth.currentUser$, { initialValue: null });
-	public readonly waitingListSettings = toSignal(this.appState.waitingListSettings$, {
-		initialValue: defaultWaitingListSettings(),
-	});
+	public readonly user = this.auth.currentUser;
+	public readonly waitingListSettings = this.appState.waitingListSettings;
 	public readonly manageMembership = new URLSearchParams(globalThis.location?.search).get('waitingList') === 'manage';
 	public readonly signInForm = newAuthForm();
 	public readonly showSignIn = signal(false);

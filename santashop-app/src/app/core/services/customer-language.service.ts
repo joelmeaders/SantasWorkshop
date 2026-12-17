@@ -1,8 +1,8 @@
 import { AlertController } from '@santashop/core/ui';
-import { DestroyRef, Injectable, inject } from '@angular/core';
+import { DestroyRef, Injectable, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslateService } from '@ngx-translate/core';
-import { BehaviorSubject, distinctUntilChanged, firstValueFrom, map } from 'rxjs';
+import { distinctUntilChanged, firstValueFrom, map } from 'rxjs';
 import { AuthService, FunctionsWrapper, readPreference, savePreference } from '@santashop/core/customer';
 import {
 	COLLECTION_SCHEMA, customerLanguageOrEnglish, isCustomerLanguage,
@@ -26,8 +26,8 @@ export class CustomerLanguageService {
 	private readonly translate = inject(TranslateService);
 	private readonly alerts = inject(AlertController);
 	private readonly destroyRef = inject(DestroyRef);
-	private readonly languageSubject = new BehaviorSubject<CustomerLanguage>('en');
-	public readonly language$ = this.languageSubject.asObservable();
+	private readonly selection = signal<CustomerLanguage>('en');
+	public readonly language = this.selection.asReadonly();
 	private uid?: string;
 	private started = false;
 	private sequence = 0;
@@ -54,7 +54,7 @@ export class CustomerLanguageService {
 
 	private display(language: CustomerLanguage): void {
 		document.documentElement.lang = language;
-		this.languageSubject.next(language);
+		this.selection.set(language);
 	}
 
 	private async apply(language: CustomerLanguage, sequence: number): Promise<void> {
@@ -70,9 +70,9 @@ export class CustomerLanguageService {
 			if (sequence !== this.sequence) return;
 			const profile = snapshot.data() as User | undefined;
 			if (isCustomerLanguage(profile?.preferredLanguage)) await this.apply(profile.preferredLanguage, sequence);
-			else await this.save(this.languageSubject.value, sequence);
+			else await this.save(this.language(), sequence);
 		} catch {
-			await this.showSaveError(this.languageSubject.value, sequence);
+			await this.showSaveError(this.language(), sequence);
 		}
 	}
 

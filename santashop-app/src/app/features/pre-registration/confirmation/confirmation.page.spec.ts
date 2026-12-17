@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import { AlertController, LoadingController, ModalController } from '@santashop/core/ui';
 import * as fc from 'fast-check';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -22,8 +23,8 @@ describe('ConfirmationPage', () => {
 	let component: ConfirmationPage;
 
 	const checkedIn$ = new BehaviorSubject<boolean | undefined>(false);
-	const allowChange = new BehaviorSubject(true);
-	const allowCancel = new BehaviorSubject(true);
+	const allowChange = signal(true);
+	const allowCancel = signal(true);
 	const change = vi.fn();
 	const cancel = vi.fn();
 	const errors = vi.fn();
@@ -44,8 +45,8 @@ describe('ConfirmationPage', () => {
 	beforeEach(() => {
 		vi.resetAllMocks();
 		identity = 'account-A';
-		allowChange.next(true);
-		allowCancel.next(true);
+		allowChange.set(true);
+		allowCancel.set(true);
 		loader.dismiss.mockResolvedValue(true);
 		dialog.onDidDismiss.mockResolvedValue({
 			role: 'confirm',
@@ -79,8 +80,8 @@ describe('ConfirmationPage', () => {
 				{
 					provide: AppStateService,
 					useValue: {
-						allowChangeRegistration$: allowChange,
-						allowCancelRegistration$: allowCancel,
+						allowChangeRegistration: allowChange,
+						allowCancelRegistration: allowCancel,
 					},
 				},
 				{
@@ -127,8 +128,8 @@ describe('ConfirmationPage', () => {
 	it('only offers the enabled ticket actions before check-in is confirmed', () => {
 		fc.assert(
 			fc.property(fc.boolean(), fc.boolean(), (reschedule, undo) => {
-				allowChange.next(reschedule);
-				allowCancel.next(undo);
+				allowChange.set(reschedule);
+				allowCancel.set(undo);
 				for (const checkedIn of [undefined, true, false]) {
 					checkedIn$.next(checkedIn);
 					expect(component.allowChangeRegistration()).toBe(
@@ -279,8 +280,8 @@ describe('ConfirmationPage', () => {
 			const invalidate = (): void => {
 				if (reason === 'check-in') checkedIn$.next(true);
 				if (reason === 'permission') {
-					allowChange.next(false);
-					allowCancel.next(false);
+					allowChange.set(false);
+					allowCancel.set(false);
 				}
 				if (reason === 'appointment') slot$.next({ ...initial, id: 'another-booking' });
 			};
@@ -292,7 +293,7 @@ describe('ConfirmationPage', () => {
 			expect(cancel).not.toHaveBeenCalled();
 
 			checkedIn$.next(false);
-			allowChange.next(true);
+			allowChange.set(true);
 			slot$.next(initial);
 			await component.changeRegistration();
 			expect(modals.create).toHaveBeenCalledOnce();

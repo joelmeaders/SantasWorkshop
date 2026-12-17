@@ -1,5 +1,5 @@
 import { ModalController, PopoverController } from '@santashop/core/ui';
-import { Provider } from '@angular/core';
+import { signal, Provider } from '@angular/core';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
 import { BehaviorSubject, of } from 'rxjs';
@@ -107,11 +107,7 @@ export function createAnalyticsMock(): object {
 }
 
 export function createAppStateServiceMock(): object {
-	return {
-		globalAlert$: of({ enabled: false }), message$: of(null), operationalNotice$: of(undefined), isMaintenanceModeEnabled$: of(false),
-		isRegistrationEnabled$: of(true), shopClosedWeather$: of(false), createAccountEnabled$: of(true),
-		setModal: vi.fn(), openModal: vi.fn().mockResolvedValue(undefined), closeExistingModals: vi.fn().mockResolvedValue(undefined),
-	};
+	return { globalAlert: signal(undefined), operationalNotice: signal(undefined), createAccountEnabled: signal(true) };
 }
 
 export function provideAuthMock(): Provider { return { provide: FIREBASE_AUTH, useFactory: createAuthMock }; }

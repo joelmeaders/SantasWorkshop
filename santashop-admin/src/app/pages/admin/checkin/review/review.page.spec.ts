@@ -1,10 +1,11 @@
+import { signal } from '@angular/core';
 import { AlertController, ModalController } from '@santashop/core/ui';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { deferred } from '../../../../../../../test-helpers/vitest';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router } from '@angular/router';
-import { BehaviorSubject, firstValueFrom, of, Subject, throwError } from 'rxjs';
-import { AppStateService, AuthService } from '@santashop/core/admin/firestore';
+import { firstValueFrom, of, Subject, throwError } from 'rxjs';
+import { AppStateService, AuthService, StaffAccess } from '@santashop/core/admin/firestore';
 import type { Registration } from '@santashop/models';
 import { provideCallables } from '../../../../../test-helpers';
 import { CheckInContextService } from '../../../../shared/services/check-in-context.service';
@@ -32,9 +33,9 @@ describe('ReviewPage', () => {
 			dateTime: new Date('2026-12-10T10:00:00Z'),
 		},
 	};
-	const checkinEnabled$ = new BehaviorSubject(true);
-	const isAdmin$ = new BehaviorSubject(true),
-		allowCancelRegistration$ = new BehaviorSubject(true);
+	const checkinEnabled = signal(true);
+	const isAdmin = signal(true),
+		allowCancelRegistration = signal(true);
 	const navigate = vi.fn(),
 		checkIn = vi.fn(),
 		lookup = vi.fn(),
@@ -51,9 +52,9 @@ describe('ReviewPage', () => {
 	let page: ReviewPage, context: CheckInContextService;
 	beforeEach(() => {
 		vi.clearAllMocks();
-		checkinEnabled$.next(true);
-		isAdmin$.next(true);
-		allowCancelRegistration$.next(true);
+		checkinEnabled.set(true);
+		isAdmin.set(true);
+		allowCancelRegistration.set(true);
 		decision.mockResolvedValue({ role: 'cancel' });
 		selection.mockResolvedValue({});
 		TestBed.configureTestingModule({
@@ -65,13 +66,16 @@ describe('ReviewPage', () => {
 				}),
 				{
 					provide: AuthService,
-					useValue: { isAdmin$, currentUser$: of({ uid: 'staff' }) },
+					useValue: { currentUser$: of({ uid: 'staff' }) },
+				},
+				{
+					provide: StaffAccess, useValue: { isAdmin },
 				},
 				{
 					provide: AppStateService,
 					useValue: {
-						checkinEnabled$,
-						allowCancelRegistration$,
+						checkinEnabled,
+						allowCancelRegistration,
 					},
 				},
 				{
@@ -98,10 +102,10 @@ describe('ReviewPage', () => {
 	});
 
 	it('cannot confirm while disabled or create two check-ins while a request is pending', async () => {
-		checkinEnabled$.next(false);
+		checkinEnabled.set(false);
 		await page.checkIn();
 		expect(checkIn).not.toHaveBeenCalled();
-		checkinEnabled$.next(true);
+		checkinEnabled.set(true);
 		const response = deferred<number>();
 		checkIn.mockReturnValueOnce(response.promise);
 		const saving = page.checkIn();
@@ -146,15 +150,15 @@ describe('ReviewPage', () => {
 	});
 
 	it('revokes reservation changes immediately and only cancels a confirmed, identified registration', async () => {
-		isAdmin$.next(false);
+		isAdmin.set(false);
 		await page.cancelReservation();
 		await page.editDateTime();
 		expect(modal).not.toHaveBeenCalled();
-		isAdmin$.next(true);
-		allowCancelRegistration$.next(false);
+		isAdmin.set(true);
+		allowCancelRegistration.set(false);
 		await page.cancelReservation();
 		expect(alert).not.toHaveBeenCalled();
-		allowCancelRegistration$.next(true);
+		allowCancelRegistration.set(true);
 		await page.cancelReservation();
 		expect(cancel).not.toHaveBeenCalled();
 		decision.mockResolvedValue({ role: 'confirm' });
@@ -282,7 +286,7 @@ describe('ReviewPage', () => {
 		decision.mockResolvedValueOnce({ role: 'backdrop' });
 		await page.cancelReservation();
 		decision.mockImplementationOnce(async () => {
-			allowCancelRegistration$.next(false);
+			allowCancelRegistration.set(false);
 			return { role: 'confirm' };
 		});
 		await page.cancelReservation();

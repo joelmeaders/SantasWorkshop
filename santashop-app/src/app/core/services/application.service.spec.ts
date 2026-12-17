@@ -1,165 +1,149 @@
-import { ModalController } from '@santashop/core/ui';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { of } from 'rxjs';
-import { AppStateService } from '@santashop/core/customer';
-import {
-	createModalControllerMock,
-	createAppStateServiceMock,
-	provideFirestoreMock,
-} from '../../../test-helpers';
-import { OperationalNoticeComponent } from '../../features/operational-notice/operational-notice.component';
+import { TranslateService } from '@ngx-translate/core';
+import { AlertController, ModalController } from '@santashop/core/ui';
+import { AnalyticsWrapper, AppStateService } from '@santashop/core/customer';
+import { createDefaultPublicParameters } from '@santashop/models';
+import * as fc from 'fast-check';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createTranslateServiceMock } from '../../../test-helpers';
+import { OperationalNoticeComponent, type OperationalNoticeMode } from '../../features/operational-notice/operational-notice.component';
+import { CustomerLanguageService } from './customer-language.service';
 import { ApplicationService } from './application.service';
 
-describe('ApplicationService', () => {
-	let service: ApplicationService;
-	let modalController: {
-		create: ReturnType<typeof vi.fn>;
-		getTop: ReturnType<typeof vi.fn>;
-	};
+describe('Customer application startup and notices', () => {
+	const globalAlert = signal(createDefaultPublicParameters().globalAlert);
+	const operationalNotice = signal<OperationalNoticeMode | undefined>(undefined);
+	const alerts = { create: vi.fn() };
+	const modals = { create: vi.fn(), getTop: vi.fn() };
+	const notice = { dismiss: vi.fn(), present: vi.fn() };
 
 	beforeEach(() => {
-		modalController = createModalControllerMock() as unknown as {
-			create: ReturnType<typeof vi.fn>;
-			getTop: ReturnType<typeof vi.fn>;
-		};
-		TestBed.configureTestingModule({
-			providers: [
-				provideFirestoreMock(),
-				{
-					provide: ModalController,
-					useValue: modalController,
-				},
-				{
-					provide: AppStateService,
-					useFactory: createAppStateServiceMock,
-				},
-			],
-		});
-		service = TestBed.inject(ApplicationService);
+		vi.resetAllMocks();
+		operationalNotice.set(undefined);
+		globalAlert.set(createDefaultPublicParameters().globalAlert);
+		modals.create.mockResolvedValue(notice);
+		TestBed.configureTestingModule({ providers: [
+			{ provide: CustomerLanguageService, useValue: { initialize: vi.fn() } },
+			{ provide: TranslateService, useFactory: createTranslateServiceMock },
+			{ provide: AppStateService, useValue: { globalAlert, operationalNotice } },
+			{ provide: AnalyticsWrapper, useValue: { logEventWithParams: vi.fn() } },
+			{ provide: ModalController, useValue: modals },
+			{ provide: AlertController, useValue: alerts },
+		] });
 	});
 
-	it('displays a resolved closure modal', async (): Promise<void> => {
-		TestBed.resetTestingModule();
-		const present = vi.fn().mockResolvedValue(undefined);
-		modalController.getTop.mockResolvedValue(undefined);
-		modalController.create.mockResolvedValue({ present });
-		TestBed.configureTestingModule({
-			providers: [
-				provideFirestoreMock(),
-				{ provide: ModalController, useValue: modalController },
-				{
-					provide: AppStateService,
-					useValue: {
-						operationalNotice$: of('maintenance'),
-					},
-				},
-			],
-		});
-		const initialService = TestBed.inject(ApplicationService);
-		for (let index = 0; index < 8; index++) await Promise.resolve();
-
-		expect(modalController.create).toHaveBeenCalledWith(
-			expect.objectContaining({ componentProps: { mode: 'maintenance' } }),
-		);
-		expect(present).toHaveBeenCalledOnce();
-		initialService.ngOnDestroy();
-	});
-
-	it('opens a notice once and replaces an existing notice modal', async (): Promise<void> => {
-		const present = vi.fn().mockResolvedValue(undefined);
-		const dismiss = vi.fn().mockResolvedValue(undefined);
-		modalController.create.mockResolvedValue({ present });
-		modalController.getTop.mockResolvedValue({
-			component: OperationalNoticeComponent, dismiss,
-		});
-
-		await service.openModal('maintenance');
-		await service.openModal('maintenance');
-
-		expect(dismiss).toHaveBeenCalledOnce();
-		expect(modalController.create).toHaveBeenCalledOnce();
-		expect(present).toHaveBeenCalledOnce();
-	});
-
-	it('closes the notice by component reference when the constructor name is minified', async (): Promise<void> => {
-		const dismiss = vi.fn().mockResolvedValue(undefined);
-		const originalName = OperationalNoticeComponent.name;
-		Object.defineProperty(OperationalNoticeComponent, 'name', { value: 'e', configurable: true });
-		modalController.getTop.mockResolvedValue({ component: OperationalNoticeComponent, dismiss });
-
+	it('uses the saved language when supported, otherwise the browser language or English', async () => {
+		const translate = TestBed.inject(TranslateService);
+		const analytics = TestBed.inject(AnalyticsWrapper);
+		const storage = vi.spyOn(Storage.prototype, 'getItem');
+		const language = fc.oneof(fc.constantFrom('en', 'es'), fc.string());
 		try {
-			await service.closeExistingModals();
+			await fc.assert(
+				fc.asyncProperty(
+					fc.option(language),
+					fc.option(language, { nil: undefined }),
+					async (saved, browser) => {
+						vi.clearAllMocks();
+						storage.mockReturnValue(saved);
+						vi.mocked(translate.getBrowserLang).mockReturnValue(
+							browser,
+						);
+						await TestBed.inject(ApplicationService).initialize();
+						const value = [saved, browser, 'en'].find(
+							(lang) => lang === 'en' || lang === 'es',
+						);
+						expect(translate.use).toHaveBeenCalledWith(value);
+						expect(
+							analytics.logEventWithParams,
+						).toHaveBeenCalledWith('default_language', { value });
+					},
+				),
+				{
+					seed: 20261213,
+					numRuns: 16,
+					examples: [
+						['es', 'en'],
+						['en', 'es'],
+						[null, 'es'],
+						['invalid', 'fr'],
+						[null, undefined],
+					],
+				},
+			);
 		} finally {
-			Object.defineProperty(OperationalNoticeComponent, 'name', { value: originalName, configurable: true });
+			storage.mockRestore();
 		}
-
-		expect(dismiss).toHaveBeenCalledOnce();
 	});
 
-	it('serializes rapid notice transitions so a stale async open cannot survive closure', async (): Promise<void> => {
-		let activeModal: { component: typeof OperationalNoticeComponent; present: ReturnType<typeof vi.fn>; dismiss: ReturnType<typeof vi.fn> } | undefined;
-		const present = vi.fn().mockImplementation(async (): Promise<void> => undefined);
-		const dismiss = vi.fn().mockImplementation(async (): Promise<void> => { activeModal = undefined; });
-		modalController.getTop.mockImplementation(async () => activeModal);
-		modalController.create.mockImplementation(async () => {
-			activeModal = { component: OperationalNoticeComponent, present, dismiss };
-			return activeModal;
-		});
-
-		service.setModal('weather');
-		service.setModal(undefined);
-		for (let index = 0; index < 8; index++) await Promise.resolve();
-
-		expect(modalController.create).toHaveBeenCalledOnce();
-		expect(present).toHaveBeenCalledOnce();
-		expect(dismiss).toHaveBeenCalledOnce();
-		expect(activeModal).toBeUndefined();
+	it('uses the browser language even when the device blocks preference storage', async () => {
+		const storage = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new DOMException('Blocked'); });
+		try {
+			const translate = TestBed.inject(TranslateService);
+			vi.mocked(translate.getBrowserLang).mockReturnValue('es');
+			await TestBed.inject(ApplicationService).initialize();
+			expect(translate.use).toHaveBeenCalledWith('es');
+		} finally {
+			storage.mockRestore();
+		}
 	});
 
-	it('removes a cleared closure notice under an unrelated dialog without dismissing that dialog', async () => {
-		const dismissNotice = vi.fn();
-		const dismissOther = vi.fn();
-		modalController.getTop.mockResolvedValueOnce(undefined);
-		modalController.create.mockResolvedValueOnce({ present: vi.fn(), dismiss: dismissNotice });
-		await service.openModal('weather');
-		modalController.getTop.mockResolvedValue({ component: { name: 'OtherModal' }, dismiss: dismissOther });
-		await service.openModal();
-		expect(dismissOther).not.toHaveBeenCalled();
-		expect(dismissNotice).toHaveBeenCalledOnce();
+	it('replaces a localized alert and dismisses it when disabled', async () => {
+		const first = { present: vi.fn(), dismiss: vi.fn() };
+		const second = { present: vi.fn(), dismiss: vi.fn() };
+		alerts.create.mockResolvedValueOnce(first).mockResolvedValueOnce(second);
+		await TestBed.inject(ApplicationService).initialize();
+		globalAlert.update(value => ({ ...value, displayAlert: true, titleEn: 'One', messageEn: 'First' }));
+		TestBed.tick();
+		await vi.waitFor(() => expect(first.present).toHaveBeenCalledOnce());
+		expect(alerts.create).toHaveBeenCalledWith(expect.objectContaining({ header: 'One', message: 'First' }));
+		globalAlert.update(value => ({ ...value, messageEn: 'Next' }));
+		TestBed.tick();
+		await vi.waitFor(() => expect(second.present).toHaveBeenCalledOnce());
+		expect(first.dismiss).toHaveBeenCalledOnce();
+		globalAlert.update(value => ({ ...value, displayAlert: false }));
+		TestBed.tick();
+		await vi.waitFor(() => expect(second.dismiss).toHaveBeenCalledOnce());
+		expect(alerts.create).toHaveBeenCalledTimes(2);
 	});
 
-	it('does not dismiss a non-notice modal and tears down subscriptions', async (): Promise<void> => {
-		const dismiss = vi.fn().mockResolvedValue(undefined);
-		modalController.getTop.mockResolvedValue({ component: { name: 'OtherModal' }, dismiss });
-
-		await service.closeExistingModals();
-		service.ngOnDestroy();
-
-		expect(dismiss).not.toHaveBeenCalled();
+	it.each(['maintenance', 'weather'] as const)('replaces an inherited notice once for %s even after minification', async mode => {
+		const dismiss = vi.fn();
+		const original = OperationalNoticeComponent.name;
+		modals.getTop.mockResolvedValue({ component: OperationalNoticeComponent, dismiss });
+		try {
+			Object.defineProperty(OperationalNoticeComponent, 'name', { value: 'e', configurable: true });
+			operationalNotice.set(mode);
+			TestBed.inject(ApplicationService);
+			TestBed.tick();
+			await vi.waitFor(() => expect(notice.present).toHaveBeenCalledOnce());
+			operationalNotice.set(mode);
+			TestBed.tick();
+			expect(dismiss).toHaveBeenCalledOnce();
+			expect(modals.create).toHaveBeenCalledOnce();
+			expect(modals.create).toHaveBeenCalledWith(expect.objectContaining({
+				componentProps: { mode }, backdropDismiss: false, keepOnSignOut: true,
+			}));
+		} finally {
+			Object.defineProperty(OperationalNoticeComponent, 'name', { value: original, configurable: true });
+		}
 	});
 
-	it('closes the tracked notice when no mode is requested', async (): Promise<void> => {
-		modalController.getTop.mockResolvedValue(undefined);
-
-		await service.openModal();
-
-		expect(modalController.create).not.toHaveBeenCalled();
-	});
-
-	it('opens a weather notice with the non-dismissible workspace settings', async (): Promise<void> => {
-		const present = vi.fn().mockResolvedValue(undefined);
-		modalController.getTop.mockResolvedValue(undefined);
-		modalController.create.mockResolvedValue({ present });
-
-		await service.openModal('weather');
-
-		expect(modalController.create).toHaveBeenCalledWith(
-			expect.objectContaining({
-				componentProps: { mode: 'weather' },
-				backdropDismiss: false,
-			}),
-		);
-		expect(present).toHaveBeenCalledOnce();
+	it('serializes closure during an async open and leaves other dialogs alone', async () => {
+		const other = { component: class Other {}, dismiss: vi.fn() };
+		modals.getTop.mockResolvedValue(other);
+		TestBed.inject(ApplicationService);
+		TestBed.tick();
+		expect(modals.create).not.toHaveBeenCalled();
+		operationalNotice.set('weather');
+		TestBed.tick();
+		operationalNotice.set(undefined);
+		TestBed.tick();
+		await vi.waitFor(() => expect(notice.dismiss).toHaveBeenCalledOnce());
+		expect(notice.present).toHaveBeenCalledBefore(notice.dismiss);
+		expect(other.dismiss).not.toHaveBeenCalled();
+		TestBed.resetTestingModule();
+		operationalNotice.set('maintenance');
+		expect(modals.create).toHaveBeenCalledOnce();
 	});
 });

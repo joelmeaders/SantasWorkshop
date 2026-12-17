@@ -1,7 +1,6 @@
 import { PopoverController, ModalController } from '@santashop/core/ui';
 import { CustomerLanguageService } from '../../../core/services/customer-language.service';
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
 import { AuthService } from '@santashop/core/customer';
@@ -22,9 +21,7 @@ export class PublicMenuComponent {
 	private readonly modalController = inject(ModalController);
 	private readonly language = inject(CustomerLanguageService);
 
-	public readonly isLoggedIn = toSignal(this.authService.currentUser$, {
-		initialValue: null,
-	});
+	public readonly isLoggedIn = this.authService.currentUser;
 
 	public async closeMenu(): Promise<void> {
 		await this.popoverController.dismiss();

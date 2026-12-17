@@ -1,7 +1,7 @@
+import { StaffAccess } from '@santashop/core/admin/firestore';
 import { AlertController, LoadingController, ModalController } from '@santashop/core/ui';
 import { ChangeDetectionStrategy, Component, inject, OnInit } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { AuthService } from '@santashop/core/admin/firestore';
 import { STAFF_PASSWORD_MIN_LENGTH, type CreateStaffUser, type StaffAccount, type StaffRole, type UpdateStaffUser } from '@santashop/models';
 import { HeaderComponent } from '../../../shared/components/header/header.component';
 import { AdminLanguageService } from '../../../shared/preferences/admin-language.service';
@@ -25,7 +25,7 @@ export class UsersPage implements OnInit {
 	private readonly modal = inject(ModalController);
 	private readonly alerts = inject(AlertController);
 	private readonly loading = inject(LoadingController);
-	public readonly isOwner = toSignal(inject(AuthService).isOwner$, { initialValue: false });
+	public readonly isOwner = inject(StaffAccess).isOwner;
 	public readonly staffAccounts = toSignal(this.staff.staffAccounts$, { initialValue: [] });
 	public readonly staffState = toSignal(this.staff.state$, {
 		initialValue: { status: 'loading' as const, accounts: [] },

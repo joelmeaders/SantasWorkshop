@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import {
 	createComponentWithoutTemplate,
 	type ComponentInputs,
@@ -10,14 +11,13 @@ import {
 	FunctionsWrapper,
 } from '@santashop/core/customer';
 import * as fc from 'fast-check';
-import { BehaviorSubject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { WaitingListComponent } from './waiting-list.component';
 
 describe('Waiting-list membership', () => {
-	const user = new BehaviorSubject({ uid: 'shopper' });
-	const settings = new BehaviorSubject({ joiningEnabled: true });
+	const user = signal({ uid: 'shopper' });
+	const settings = signal({ joiningEnabled: true });
 	const read = vi.fn();
 	const set = vi.fn();
 	const calls = { getWaitingListState: read, setWaitingListMembership: set };
@@ -27,14 +27,14 @@ describe('Waiting-list membership', () => {
 	beforeEach(() => {
 		vi.resetAllMocks();
 		vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
-		user.next({ uid: 'shopper' });
-		settings.next({ joiningEnabled: true });
+		user.set({ uid: 'shopper' });
+		settings.set({ joiningEnabled: true });
 		TestBed.configureTestingModule({
 			providers: [
-				{ provide: AuthService, useValue: { currentUser$: user } },
+				{ provide: AuthService, useValue: { currentUser: user } },
 				{
 					provide: AppStateService,
-					useValue: { waitingListSettings$: settings },
+					useValue: { waitingListSettings: settings },
 				},
 				{
 					provide: FunctionsWrapper,
@@ -89,7 +89,7 @@ describe('Waiting-list membership', () => {
 		TestBed.tick();
 		list.consent.set(true);
 		const first = list.change(true);
-		user.next({ uid: 'another' });
+		user.set({ uid: 'another' });
 		TestBed.tick();
 		expect(list.busy()).toBe(false);
 		expect(list.consent()).toBe(false);
@@ -121,7 +121,7 @@ describe('Waiting-list membership', () => {
 				fc.boolean(),
 				slot,
 				(state, joiningEnabled, availability) => {
-					settings.next({ joiningEnabled });
+					settings.set({ joiningEnabled });
 					fixture.setInput('registration', {
 						hasCheckedIn: state === 'checked-in',
 						registrationSubmittedOn:
@@ -217,7 +217,7 @@ describe('Waiting-list membership', () => {
 		fixture.setInput('useLoadedData', false);
 		TestBed.tick();
 		expect(list.pending()).toBe(true);
-		user.next({ uid: 'another' });
+		user.set({ uid: 'another' });
 		TestBed.tick();
 		await vi.waitFor(() => expect(list.pending()).toBe(false));
 		late.resolve({ data: { active: false } });

@@ -174,7 +174,7 @@ export const PermissionUpdates: Story = {
 			).toBeInTheDocument(),
 		);
 
-		renderedPermissionControls.allowChangeRegistration$.next(false);
+		renderedPermissionControls.allowChangeRegistration.set(false);
 		await waitFor(() =>
 			expect(
 				canvasElement.querySelector('#changeRegistrationButton'),

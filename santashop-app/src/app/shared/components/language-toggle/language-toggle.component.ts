@@ -4,7 +4,6 @@ import {
 	Component,
 	inject,
 } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
 import { TranslatePipe } from '@ngx-translate/core';
 
 @Component({
@@ -17,9 +16,7 @@ import { TranslatePipe } from '@ngx-translate/core';
 export class LanguageToggleComponent {
 	private readonly language = inject(CustomerLanguageService);
 
-	public readonly currentLanguage = toSignal(this.language.language$, {
-		initialValue: 'en' as const,
-	});
+	public readonly currentLanguage = this.language.language;
 
 	public toggleLanguage(english: boolean): void {
 		const next = english ? 'en' : 'es';

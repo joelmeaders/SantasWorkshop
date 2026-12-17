@@ -1,12 +1,11 @@
 import { DOCUMENT } from '@angular/common';
-import { inject, Injectable, InjectionToken, OnDestroy, Provider } from '@angular/core';
+import { inject, Injectable, InjectionToken, OnDestroy, Provider, signal } from '@angular/core';
 import {
 	createDefaultPublicParameters, defaultWaitingListSettings, parsePublicParameters, parsePublicParametersJson,
 	parseWaitingListSettings, PUBLIC_PARAMETERS_REMOTE_CONFIG_KEY, publicParametersRetryDelay,
 	WAITING_LIST_REMOTE_CONFIG_KEY, type PublicParameters, type PublicParametersStatus, type WaitingListSettings,
 } from '@santashop/models';
 import type { RemoteConfig } from 'firebase/remote-config';
-import { BehaviorSubject, distinctUntilChanged, ReplaySubject } from 'rxjs';
 import { FIREBASE_APP, PUBLIC_PARAMETERS_SOURCE, type PublicParametersSource } from '../tokens';
 
 export interface RemoteConfigPublicParametersOptions {
@@ -127,18 +126,18 @@ export const provideRemoteConfigPublicParameters = (options: RemoteConfigPublicP
 export class RemoteConfigPublicParametersSource implements PublicParametersSource, OnDestroy {
 	private readonly runtime = inject(PUBLIC_PARAMETERS_RUNTIME);
 	private readonly document = inject(DOCUMENT);
-	private readonly settings = new BehaviorSubject(createDefaultPublicParameters());
-	private readonly waitingList = new BehaviorSubject(defaultWaitingListSettings());
-	private readonly status = new BehaviorSubject<PublicParametersStatus>({ source: 'defaults', refreshing: true });
-	private readonly startup = new ReplaySubject<void>(1);
-	public readonly status$ = this.status.asObservable();
-	public readonly startupSettled$ = this.startup.asObservable();
-	public readonly publicParameters$ = this.settings.asObservable().pipe(
-		distinctUntilChanged((a, b) => JSON.stringify(a) === JSON.stringify(b)),
-	);
-	public readonly waitingListSettings$ = this.waitingList.asObservable().pipe(
-		distinctUntilChanged((a, b) => a.joiningEnabled === b.joiningEnabled && a.emailSendingEnabled === b.emailSendingEnabled),
-	);
+	private readonly settings = signal(createDefaultPublicParameters(), {
+		equal: (before, after) => JSON.stringify(before) === JSON.stringify(after),
+	});
+	private readonly waitingList = signal(defaultWaitingListSettings(), {
+		equal: (a, b) => a.joiningEnabled === b.joiningEnabled && a.emailSendingEnabled === b.emailSendingEnabled,
+	});
+	private readonly refreshStatus = signal<PublicParametersStatus>({ source: 'defaults', refreshing: true });
+	private readonly startup = signal(false);
+	public readonly status = this.refreshStatus.asReadonly();
+	public readonly startupSettled = this.startup.asReadonly();
+	public readonly publicParameters = this.settings.asReadonly();
+	public readonly waitingListSettings = this.waitingList.asReadonly();
 
 	private pending?: Promise<void>;
 	private retryTimer?: ReturnType<typeof setTimeout>;
@@ -191,7 +190,7 @@ export class RemoteConfigPublicParametersSource implements PublicParametersSourc
 
 	private beginAttempt(): void {
 		this.lastAttempt = Date.now();
-		this.status.next({ ...this.status.value, refreshing: true });
+		this.refreshStatus.set({ ...this.status(), refreshing: true });
 	}
 
 	private async start(): Promise<void> {
@@ -221,8 +220,7 @@ export class RemoteConfigPublicParametersSource implements PublicParametersSourc
 		} catch (error) {
 			this.fail(error);
 		} finally {
-			if (!this.destroyed) this.startup.next();
-			this.startup.complete();
+			if (!this.destroyed) this.startup.set(true);
 		}
 	}
 
@@ -260,16 +258,16 @@ export class RemoteConfigPublicParametersSource implements PublicParametersSourc
 
 	private accept(value: unknown, fromStream = false): void {
 		try {
-			this.waitingList.next(parseWaitingListSettings(this.runtime.readWaitingList?.()));
+			this.waitingList.set(parseWaitingListSettings(this.runtime.readWaitingList?.()));
 		} catch {
-			this.waitingList.next(defaultWaitingListSettings());
+			this.waitingList.set(defaultWaitingListSettings());
 		}
 		const settings = parsePublicParameters(value);
 		if (fromStream) this.streamError = undefined;
-		this.settings.next(settings);
+		this.settings.set(settings);
 		this.failures = 0;
 		clearTimeout(this.retryTimer);
-		this.status.next({
+		this.refreshStatus.set({
 			source: this.runtime.local ? 'local' : 'remote', refreshing: false, lastUpdatedAt: Date.now(),
 			...(this.streamError ? { error: this.streamError } : {}),
 		});
@@ -282,7 +280,7 @@ export class RemoteConfigPublicParametersSource implements PublicParametersSourc
 		this.failures++;
 		const message = error instanceof Error ? error.message : 'Settings refresh failed.';
 		if (fromStream) this.streamError = message;
-		this.status.next({ ...this.status.value, refreshing: false, error: message });
+		this.refreshStatus.set({ ...this.status(), refreshing: false, error: message });
 		if (schedule) this.scheduleRetry();
 	}
 
@@ -315,8 +313,5 @@ export class RemoteConfigPublicParametersSource implements PublicParametersSourc
 		this.document.removeEventListener('visibilitychange', this.lifecycle);
 		this.document.defaultView?.removeEventListener('online', this.lifecycle);
 		this.document.defaultView?.removeEventListener('focus', this.lifecycle);
-		this.settings.complete();
-		this.waitingList.complete();
-		this.status.complete();
 	}
 }

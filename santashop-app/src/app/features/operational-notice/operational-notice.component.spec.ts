@@ -1,6 +1,6 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { AppStateService, AuthService } from '@santashop/core/customer';
-import { BehaviorSubject, of } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { deferred } from '../../../../../test-helpers/vitest';
 import { ShopperAccessService } from '../../core/services/shopper-access.service';
@@ -8,22 +8,22 @@ import { CustomerLanguageService } from '../../core/services/customer-language.s
 import { OperationalNoticeComponent } from './operational-notice.component';
 
 describe('OperationalNoticeComponent', () => {
-	const messageDoc$ = new BehaviorSubject({
+	const messageDoc = signal({
 		messageEn: 'Registration is paused.',
 		messageEs: 'El registro está en pausa.',
 	});
-	const language$ = new BehaviorSubject('en');
-	const currentUser$ = new BehaviorSubject<{ uid: string } | null>(null);
+	const language = signal('en');
+	const currentUser = signal<{ uid: string } | null>(null);
 	const verify = vi.fn();
 	const login = vi.fn();
 	const logout = vi.fn();
 	const resetPassword = vi.fn();
 
 	beforeEach(() => {
-		language$.next('en');
-		currentUser$.next(null);
+		language.set('en');
+		currentUser.set(null);
 		vi.clearAllMocks();
-		messageDoc$.next({
+		messageDoc.set({
 			messageEn: 'Registration is paused.',
 			messageEs: 'El registro está en pausa.',
 		});
@@ -32,11 +32,11 @@ describe('OperationalNoticeComponent', () => {
 				OperationalNoticeComponent,
 				{
 					provide: AuthService,
-					useValue: { currentUser$, login, logout, resetPassword },
+					useValue: { currentUser, login, logout, resetPassword },
 				},
 				{ provide: ShopperAccessService, useValue: { verify } },
-				{ provide: CustomerLanguageService, useValue: { language$ } },
-				{ provide: AppStateService, useValue: { messageDoc$, waitingListSettings$: of({ joiningEnabled: false, emailSendingEnabled: false }) } },
+				{ provide: CustomerLanguageService, useValue: { language } },
+				{ provide: AppStateService, useValue: { messageDoc, waitingListSettings: signal({ joiningEnabled: false, emailSendingEnabled: false }) } },
 			],
 		});
 	});
@@ -47,10 +47,10 @@ describe('OperationalNoticeComponent', () => {
 		verify.mockReturnValueOnce(access.promise);
 		login.mockResolvedValueOnce({ user: { uid: 'first' } });
 		component.signInForm.setValue({ emailAddress: 'parent@example.com', password: crypto.randomUUID().slice(0, 12) });
-		currentUser$.next({ uid: 'first' });
+		currentUser.set({ uid: 'first' });
 		const pending = component.signIn();
 		await vi.waitFor(() => expect(verify).toHaveBeenCalledWith('first'));
-		currentUser$.next({ uid });
+		currentUser.set({ uid });
 		access.reject(new Error('Verification unavailable'));
 		await pending;
 		if (uid === 'first') expect(logout).toHaveBeenCalledExactlyOnceWith(false);
@@ -106,9 +106,9 @@ describe('OperationalNoticeComponent', () => {
 		const component = TestBed.inject(OperationalNoticeComponent);
 
 		expect(component.message()).toBe('Registration is paused.');
-		language$.next('es');
+		language.set('es');
 		expect(component.message()).toBe('El registro está en pausa.');
-		messageDoc$.next({
+		messageDoc.set({
 			messageEn: 'Registration is paused.',
 			messageEs: 'El registro está en pausa.',
 		});
@@ -116,7 +116,7 @@ describe('OperationalNoticeComponent', () => {
 	});
 
 	it('suppresses an empty message', async () => {
-		messageDoc$.next({ messageEn: '', messageEs: '' });
+		messageDoc.set({ messageEn: '', messageEs: '' });
 		const component = TestBed.inject(OperationalNoticeComponent);
 
 		expect(component.message()).toBeNull();

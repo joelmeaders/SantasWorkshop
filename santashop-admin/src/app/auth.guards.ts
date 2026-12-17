@@ -1,6 +1,6 @@
 import { inject } from '@angular/core';
 import { CanActivateFn, CanMatchFn, Router, UrlTree } from '@angular/router';
-import { AuthService } from '@santashop/core/admin';
+import { StaffAccess } from '@santashop/core/admin';
 import { canCheckInToken, isAdminToken, isOwnerToken } from '@santashop/models';
 import { Observable, map, take } from 'rxjs';
 
@@ -8,7 +8,7 @@ const grants = { owner: isOwnerToken, admin: isAdminToken, elevated: canCheckInT
 
 function accessGuard(role: keyof typeof grants, redirectSignedIn = false): Observable<boolean | UrlTree> {
 	const router = inject(Router);
-	return inject(AuthService).claimsResolved$.pipe(
+	return inject(StaffAccess).claimsResolved$.pipe(
 		take(1),
 		map((claims) => {
 			const allowed = grants[role](claims);

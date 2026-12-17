@@ -1,12 +1,10 @@
-import { Injectable, inject } from '@angular/core';
+import { computed, Injectable, inject } from '@angular/core';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import type { IdTokenResult, User, UserCredential } from 'firebase/auth';
+import { distinctUntilChanged, map, merge, type Observable, shareReplay, Subject, tap } from 'rxjs';
 import {
-	catchError, defer, distinctUntilChanged, filter, map, merge, Observable, of, shareReplay,
-	startWith, Subject, switchMap, tap,
-} from 'rxjs';
-import {
-	canCheckInToken, emailRecoveryMessage, isAdminToken, isOwnerToken, type Auth,
-	type EmailChangeRecoveryDetails, type EmailChangeRequest, type StaffRole, type UserEmailUid,
+	emailRecoveryMessage, type Auth,
+	type EmailChangeRecoveryDetails, type EmailChangeRequest, type UserEmailUid,
 } from '@santashop/models';
 import { AuthWrapper } from './_auth-wrapper';
 import { FunctionsWrapper } from './_functions-wrapper';
@@ -34,8 +32,15 @@ export class AuthService {
 		tap((user) => {
 			if (user?.uid !== this.recoveredEmail?.uid) this.recoveredEmail = undefined;
 		}),
+		takeUntilDestroyed(),
 		shareReplay(1),
 	);
+	// Firebase can refresh a User in place. Keep identity events for consumers that must see every sign-out.
+	public readonly currentUser = toSignal(this.currentUser$, { equal: () => false });
+	public readonly emailAndUid = computed((): UserEmailUid | null => {
+		const user = this.currentUser();
+		return user ? { emailAddress: user.email, uid: user.uid } : null;
+	});
 
 	public async refreshCurrentUser(): Promise<User | null> {
 		const user = await this.authWrapper.reloadCurrentUser();
@@ -45,45 +50,11 @@ export class AuthService {
 
 	public readonly getCurrentUserToken = (): Promise<IdTokenResult | null> => this.authWrapper.getCurrentUserToken();
 
-	public readonly emailAndUid$: Observable<UserEmailUid | null> = this.currentUser$.pipe(
-		map((user) => user ? { emailAddress: user.email, uid: user.uid } : null),
-		distinctUntilChanged(),
-		shareReplay(1),
-	);
 
 	/** No identity is emitted until the SDK has finished initializing. */
 	public readonly uid$: Observable<string | null> = this.currentUser$.pipe(
 		map((user) => user?.uid ?? null), distinctUntilChanged(), shareReplay(1),
 	);
-
-	/** Pending claims clear visible privileges. Guards wait for claimsResolved$. */
-	private readonly claimsState$ = this.currentUser$.pipe(
-		switchMap((user) => {
-			const signedOut = { loading: false, claims: null };
-			if (!user) return of(signedOut);
-			return defer(() => user.getIdTokenResult(false)).pipe(
-				map(({ claims }) => ({ loading: false, claims })),
-				catchError(() => of(signedOut)),
-				startWith({ loading: true, claims: null }),
-			);
-		}),
-		shareReplay(1),
-	);
-	public readonly claimsResolved$ = this.claimsState$.pipe(filter((state) => !state.loading), map((state) => state.claims));
-	private readonly claims$ = this.claimsState$.pipe(map((state) => state.claims));
-	public readonly roles$: Observable<StaffRole[]> = this.claims$.pipe(
-		map((claims) => Array.isArray(claims?.['roles']) ? claims['roles'] as StaffRole[] : []),
-	);
-	public readonly isOwner$ = this.claims$.pipe(map(isOwnerToken));
-	public readonly isAdmin$ = this.claims$.pipe(map(isAdminToken));
-	public readonly isCheckin$ = this.claims$.pipe(map(canCheckInToken));
-	public readonly isElevated$ = this.isCheckin$;
-
-	public hasRole(role: StaffRole): Observable<boolean> {
-		return this.claims$.pipe(map((claims) =>
-			isAdminToken(claims) || (Array.isArray(claims?.['roles']) && claims['roles'].includes(role)),
-		));
-	}
 
 	public async reauthenticate(password: string): Promise<void> {
 		const user = this.authWrapper.currentUser();

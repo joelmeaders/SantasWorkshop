@@ -1,5 +1,5 @@
 import { AlertController, LoadingController, ModalController, PopoverController } from '@santashop/core/ui';
-import { Provider, type Type } from '@angular/core';
+import { signal, Provider, type Type } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute } from '@angular/router';
 import { AdminReadRepository, type AdminReadCollection } from './app/shared/services/admin-read-repository.service';
@@ -150,7 +150,7 @@ export function provideProgramYearMock(programYear = 2025): Provider { return { 
 export function providePublicParametersSourceMock(): Provider {
 	return {
 		provide: PUBLIC_PARAMETERS_SOURCE,
-		useValue: { publicParameters$: of(undefined) },
+		useValue: { publicParameters: signal(undefined), startupSettled: signal(true), waitingListSettings: signal({ joiningEnabled: false, emailSendingEnabled: false }) },
 	};
 }
 

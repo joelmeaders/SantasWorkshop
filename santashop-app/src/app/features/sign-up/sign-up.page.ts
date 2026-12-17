@@ -1,6 +1,5 @@
 import { ModalController } from '@santashop/core/ui';
 import { ChangeDetectorRef, ChangeDetectionStrategy, Component, inject, signal, OnInit } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
 import { TranslateService, TranslateModule } from '@ngx-translate/core';
 import {
 	AnalyticsWrapper,
@@ -43,10 +42,7 @@ export class SignUpPage implements OnInit {
 	public readonly form = this.viewService.form;
 	protected readonly submitting = signal(false);
 
-	public readonly createAccountEnabled = toSignal(
-		this.appStateService.createAccountEnabled$,
-		{ initialValue: undefined },
-	);
+	public readonly createAccountEnabled = this.appStateService.createAccountEnabled;
 
 	public ngOnInit(): void {
 		this.analytics.logEvent('sign_up_started');

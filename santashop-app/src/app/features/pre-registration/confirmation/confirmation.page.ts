@@ -51,8 +51,8 @@ export class ConfirmationPage {
 	public readonly dateTimeSlot = toSignal(this.viewService.dateTimeSlot$);
 	public readonly children = toSignal(this.viewService.children$, { initialValue: [] });
 	private readonly hasCheckedIn = toSignal(this.viewService.hasCheckedIn$);
-	private readonly allowChange = toSignal(this.appStateService.allowChangeRegistration$, { initialValue: false });
-	private readonly allowCancel = toSignal(this.appStateService.allowCancelRegistration$, { initialValue: false });
+	private readonly allowChange = this.appStateService.allowChangeRegistration;
+	private readonly allowCancel = this.appStateService.allowCancelRegistration;
 	public readonly allowChangeRegistration = computed(() => this.allowChange() && this.hasCheckedIn() === false);
 	public readonly allowCancelRegistration = computed(() => this.allowCancel() && this.hasCheckedIn() === false);
 

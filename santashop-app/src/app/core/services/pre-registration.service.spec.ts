@@ -20,7 +20,7 @@ import {
 import {
 	type AnalyticsEventName,
 	AnalyticsWrapper,
-	AuthService,
+	AuthService, StaffAccess,
 	AuthWrapper,
 	FireRepoLite,
 	FunctionsWrapper,
@@ -575,13 +575,8 @@ describe('PreRegistrationService', () => {
 
 	it('resets cooperating auth and registration services on logout(false), external sign-out, and direct switches', async () => {
 		const realAuth = TestBed.inject(AuthService);
+		const access = TestBed.inject(StaffAccess);
 		const streams: Observable<unknown>[] = [
-			realAuth.uid$,
-			realAuth.roles$,
-			realAuth.isAdmin$,
-			realAuth.isOwner$,
-			realAuth.isElevated$,
-			realAuth.isCheckin$,
 			service.userRegistration$,
 			service.children$,
 			service.dateTimeSlot$,
@@ -591,22 +586,11 @@ describe('PreRegistrationService', () => {
 			service.hasCheckedIn$,
 		];
 		const values = streams.map((stream) => observe(stream));
-		const latest = (): unknown[] => values.map((items) => items.at(-1));
-		const neutral = [
-			null,
-			[],
-			false,
-			false,
-			false,
-			false,
-			undefined,
-			[],
-			undefined,
-			undefined,
-			false,
-			false,
-			false,
+		const latest = (): unknown[] => [
+			realAuth.currentUser()?.uid ?? null, access.roles(), access.isAdmin(), access.isOwner(), access.isCheckin(),
+			...values.map(items => items.at(-1)),
 		];
+		const neutral = [null, [], false, false, false, undefined, [], undefined, undefined, false, false, false];
 		const admin = {
 			...identity('first'),
 			getIdTokenResult: async () => ({
@@ -615,20 +599,18 @@ describe('PreRegistrationService', () => {
 		} as unknown as FirebaseUser;
 		auth.next(admin);
 		snapshot.next({ ...registration(), hasCheckedIn: true });
-		await vi.waitFor(() => expect(latest()[9]).toBe('ticket-url'));
+		await vi.waitFor(() => expect(latest()[8]).toBe('ticket-url'));
 		expect(latest()[2]).toBe(true);
 		await realAuth.logout(false);
 		expect(latest()).toEqual(neutral);
-		expect(streams.map((stream) => observe(stream).at(-1))).toEqual(
-			neutral,
-		);
+		expect(streams.map(stream => observe(stream).at(-1))).toEqual(neutral.slice(5));
 		auth.next(admin);
 		snapshot.next(registration());
 		await vi.waitFor(() => expect(latest()[2]).toBe(true));
 		auth.next(identity('second'));
 		expect(latest()).toEqual(['second', ...neutral.slice(1)]);
 		snapshot.next(registration('second'));
-		await vi.waitFor(() => expect(latest()[9]).toBe('ticket-url'));
+		await vi.waitFor(() => expect(latest()[8]).toBe('ticket-url'));
 		expect(latest()[2]).toBe(false);
 		auth.next(null);
 		expect(latest()).toEqual(neutral);

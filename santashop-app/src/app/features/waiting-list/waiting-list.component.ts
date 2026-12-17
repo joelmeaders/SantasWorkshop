@@ -10,14 +10,9 @@ import {
 	signal,
 	untracked,
 } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
 import { AppStateService, AuthService } from '@santashop/core/customer';
 import {
-	defaultWaitingListSettings, waitingListState,
-	type DateTimeSlot,
-	type Registration,
-	type WaitingListSource,
-	type WaitingListState,
+	waitingListState, type DateTimeSlot, type Registration, type WaitingListSource, type WaitingListState,
 } from '@santashop/models';
 import { TranslateModule } from '@ngx-translate/core';
 import { availableAppointments } from '../pre-registration/appointment-availability';
@@ -55,13 +50,8 @@ export class WaitingListComponent {
 				(!this.registration() || !this.slots())),
 	);
 	public readonly slots = input<DateTimeSlot[] | undefined>();
-	public readonly user = toSignal(this.auth.currentUser$, {
-		initialValue: null,
-	});
-	public readonly settings = toSignal(
-		this.appState.waitingListSettings$,
-		{ initialValue: defaultWaitingListSettings() },
-	);
+	public readonly user = this.auth.currentUser;
+	public readonly settings = this.appState.waitingListSettings;
 	public readonly loading = signal(false);
 	public readonly busy = signal(false);
 	public readonly consent = signal(false);

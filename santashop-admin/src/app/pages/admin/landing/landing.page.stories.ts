@@ -91,13 +91,13 @@ const meta = {
 		await expect(document.body).not.toHaveClass('dark');
 		await userEvent.click(within(document.body).getByRole('button', { name: 'OK' }));
 		const fixtures = getAdminStoryFixtures(canvasElement);
-		fixtures.featureEnabled$.next(false);
+		fixtures.featureEnabled.set(false);
 		await waitFor(() =>
 			expect(canvas.getByText('Check in customers')).toHaveAttribute(
 				'disabled',
 			),
 		);
-		fixtures.featureEnabled$.next(true);
+		fixtures.featureEnabled.set(true);
 		await waitFor(() =>
 			expect(canvas.getByText('Check in customers')).not.toHaveAttribute(
 				'disabled',
@@ -117,13 +117,13 @@ export const CheckInStaffNavigation: Story = {
 		await expectActions(canvasElement, staffActions);
 		const fixtures = getAdminStoryFixtures(canvasElement);
 		try {
-			fixtures.isAdmin$.next(true);
-			fixtures.isOwner$.next(true);
+			fixtures.isAdmin.set(true);
+			fixtures.isOwner.set(true);
 			await expectActions(canvasElement, ownerActions);
 		} finally {
 			// Leave the preview in its named role after testing live role changes.
-			fixtures.isOwner$.next(false);
-			fixtures.isAdmin$.next(false);
+			fixtures.isOwner.set(false);
+			fixtures.isAdmin.set(false);
 		}
 		await expectActions(canvasElement, staffActions);
 	},

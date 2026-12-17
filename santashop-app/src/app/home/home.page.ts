@@ -38,10 +38,7 @@ export class HomePage {
 	public readonly environmentName = `${config.name}_${config.label}`;
 	public readonly environmentVersion = config.version;
 
-	public readonly createAccountEnabled = toSignal(
-		this.appState.createAccountEnabled$,
-		{ initialValue: undefined },
-	);
+	public readonly createAccountEnabled = this.appState.createAccountEnabled;
 	public readonly signInForm = newAuthForm();
 	protected readonly signingIn = signal(false);
 	public readonly reset = new PasswordResetForm(

@@ -1,5 +1,6 @@
 import { StaffAccountEditor } from './staff-account-editor';
-import { FieldDirective, SelectDirective, OptionDirective } from '@santashop/core/ui';
+import { FieldDirective } from '@santashop/core/ui';
+import { SelectDirective, OptionDirective } from '@santashop/core/ui/staff';
 import { input, ChangeDetectionStrategy, Component } from '@angular/core';
 import { ReactiveFormsModule } from '@angular/forms';
 import { type StaffAccount } from '@santashop/models';

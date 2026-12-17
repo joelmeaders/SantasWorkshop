@@ -1,5 +1,5 @@
 import { CheckInScan } from './check-in-scan';
-import { SelectDirective, OptionDirective } from '@santashop/core/ui';
+import { SelectDirective, OptionDirective } from '@santashop/core/ui/staff';
 import { AdminTextPipe } from '../../../../shared/preferences/admin-text.pipe';
 import { ChangeDetectionStrategy, Component, effect, inject, viewChild } from '@angular/core';
 import { ScannerService } from './scanner.service';

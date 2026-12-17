@@ -1,4 +1,5 @@
-import { FieldDirective, SelectDirective, OptionDirective } from '@santashop/core/ui';
+import { FieldDirective } from '@santashop/core/ui';
+import { SelectDirective, OptionDirective } from '@santashop/core/ui/staff';
 import { NgTemplateOutlet } from '@angular/common';
 import { DestroyRef, computed, inject, signal, type Signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';

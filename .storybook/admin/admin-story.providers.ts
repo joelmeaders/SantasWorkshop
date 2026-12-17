@@ -1,5 +1,6 @@
 import { StaffNavigation } from '../../santashop-admin/src/app/shared/components/navigation/staff-navigation';
 import { AlertController, LoadingController, ModalController, provideAdminUI } from '@santashop/core/ui';
+import { provideStaffControls } from '@santashop/core/ui/staff';
 import { provideAdminLanguage } from '../../santashop-admin/src/app/shared/preferences/admin-language.providers';
 import { computed,
 	signal, type WritableSignal, type DebugElement,
@@ -582,6 +583,7 @@ const createProviders = (
 			useFactory: () => createAdminStoryFixtures(options),
 		},
 		provideAdminUI(),
+		provideStaffControls(),
 		provideRouter(
 			[
 				{ path: '', pathMatch: 'full', redirectTo: 'admin/landing' },

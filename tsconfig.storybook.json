@@ -5,6 +5,7 @@
 		"outDir": "./out-tsc/storybook",
 		"paths": {
 			"@santashop/core/ui": ["./santashop-core/ui/index.ts"],
+			"@santashop/core/ui/staff": ["./santashop-core/ui/staff/index.ts"],
 			"@santashop/core": ["./santashop-core/src/index.ts"],
 			"@santashop/core/admin": ["./santashop-core/src/admin.ts"],
 			"@santashop/core/admin/firestore": [

@@ -8,7 +8,6 @@ import { firebaseApi, initializeShop, type ShopConfig } from '@santashop/core/ad
 import { AppComponent } from './app/app.component';
 import { AdminTitleStrategy } from './app/shared/preferences/admin-title.strategy';
 import { provideAdminLanguage } from './app/shared/preferences/admin-language.providers';
-import { provideRegistrationReview } from './app/pages/admin/stats/registration-review/registration-review-callables';
 import { routes } from './app/app.routes';
 import { config } from './config';
 import { firebaseConfig } from './firebase.config';
@@ -63,7 +62,6 @@ export function bootstrapAdminApplication(overrides: Partial<AdminBootstrapOptio
 			dependencies.provideHttpClient(dependencies.withXhr(), dependencies.withInterceptorsFromDi()),
 			dependencies.provideAdminUI(),
 			provideAdminLanguage(),
-			provideRegistrationReview(),
 		],
 	}).then(() => undefined).catch(options.logger);
 }

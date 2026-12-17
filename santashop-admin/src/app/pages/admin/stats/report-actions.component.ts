@@ -1,4 +1,4 @@
-import { SelectDirective, OptionDirective } from '@santashop/core/ui';
+import { SelectDirective, OptionDirective } from '@santashop/core/ui/staff';
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import { ReportChartComponent } from './report-chart.component';
 import { HeaderComponent } from '../../../shared/components/header/header.component';

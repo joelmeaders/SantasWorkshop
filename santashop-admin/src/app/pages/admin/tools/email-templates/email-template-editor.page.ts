@@ -1,5 +1,6 @@
 import { TemplateEditor } from './template-editor';
-import { FieldDirective, SelectDirective, OptionDirective } from '@santashop/core/ui';
+import { FieldDirective } from '@santashop/core/ui';
+import { SelectDirective, OptionDirective } from '@santashop/core/ui/staff';
 import { ChangeDetectionStrategy, Component, ElementRef, effect, inject, viewChild } from '@angular/core';
 import { ReactiveFormsModule } from '@angular/forms';
 import { HeaderComponent } from '../../../../shared/components/header/header.component';

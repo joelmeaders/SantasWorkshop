@@ -1,5 +1,6 @@
 import { OwnerOperationRunner } from './owner-operation-runner';
-import { FieldDirective, SelectDirective, OptionDirective } from '@santashop/core/ui';
+import { FieldDirective } from '@santashop/core/ui';
+import { SelectDirective, OptionDirective } from '@santashop/core/ui/staff';
 import { KeyValuePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { ReactiveFormsModule } from '@angular/forms';

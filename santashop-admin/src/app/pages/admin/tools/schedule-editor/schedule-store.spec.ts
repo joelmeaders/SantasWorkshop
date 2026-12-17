@@ -6,16 +6,16 @@ import {
 	IFireRepoCollection,
 } from '@santashop/core/admin/firestore';
 import { COLLECTION_SCHEMA, DateTimeSlot } from '@santashop/models';
-import { of, firstValueFrom } from 'rxjs';
+import { Subject, of } from 'rxjs';
 import {
 	createFireRepoLiteMock,
 	provideProgramYearMock,
 } from '../../../../../test-helpers';
-import { ScheduleEditorService } from './schedule-editor.service';
+import { ScheduleStore } from './schedule-store';
 import { OwnerOperationsService } from '../owner-operations/owner-operations.service';
 
-describe('ScheduleEditorService', () => {
-	let service: ScheduleEditorService;
+describe('ScheduleStore', () => {
+	let service: ScheduleStore;
 	let fireRepo: Mocked<FireRepoLite>;
 	let collection: Mocked<IFireRepoCollection<DateTimeSlot>>;
 	let ownerOperations: Mocked<OwnerOperationsService>;
@@ -27,9 +27,8 @@ describe('ScheduleEditorService', () => {
 			get: vi.fn().mockName('OwnerOperationsService.get'),
 		} as unknown as Mocked<OwnerOperationsService>;
 		TestBed.configureTestingModule({
-			teardown: { destroyAfterEach: false },
 			providers: [
-				ScheduleEditorService,
+				ScheduleStore,
 				provideProgramYearMock(2025),
 				{ provide: OwnerOperationsService, useValue: ownerOperations },
 				{
@@ -39,15 +38,14 @@ describe('ScheduleEditorService', () => {
 			],
 		});
 
-		service = TestBed.inject(ScheduleEditorService);
+		service = TestBed.inject(ScheduleStore);
 		fireRepo = TestBed.inject(FireRepoLite) as Mocked<FireRepoLite>;
 		collection = fireRepo.collection(
 			COLLECTION_SCHEMA.dateTimeSlots,
 		) as Mocked<IFireRepoCollection<DateTimeSlot>>;
 	});
 
-	it('slots$ should convert timestamp-like values to dates and sort them', async () => {
-		// Arrange
+	it('converts timestamp-like values and sorts the year in event order', () => {
 		const laterDate = new Date(2025, 11, 12, 11);
 		const earlierDate = new Date(2025, 11, 12, 10);
 		collection.readMany.mockReturnValue(
@@ -72,18 +70,34 @@ describe('ScheduleEditorService', () => {
 			]),
 		);
 
-		// Act
-		const result = await firstValueFrom(service.slots$);
+		TestBed.tick();
+		const result = service.slots();
 
-		// Assert
 		expect(result.map((slot) => slot.id)).toEqual(['earlier', 'later']);
 		expect(result[0].dateTime instanceof Date).toBe(true);
 		expect(result[1].dateTime).toEqual(laterDate);
 		expect(result[1].slotsReserved).toBe(0);
 	});
 
+	it('shares a live snapshot for date checks and drops a previous year before the next one loads', async () => {
+		const previous = new Subject<DateTimeSlot[]>();
+		const current = new Subject<DateTimeSlot[]>();
+		collection.readMany.mockReturnValueOnce(previous).mockReturnValueOnce(current);
+		TestBed.tick();
+		const dateTime = new Date('2025-12-01T19:00:00Z');
+		previous.next([{ id: 'a', programYear: 2025, enabled: true, dateTime, maxSlots: 3 }]);
+		await expect(service.updateSlotDateTime('b', dateTime)).rejects.toThrow('already exists');
+		expect(collection.readMany).toHaveBeenCalledOnce();
+		expect(service.slots()).toHaveLength(1);
+		service.setYear(2026);
+		expect(service.slots()).toEqual([]);
+		TestBed.tick();
+		expect(previous.observed).toBe(false);
+		current.next([{ id: 'b', programYear: 2026, enabled: true, dateTime, maxSlots: 5 }]);
+		expect(service.slots()).toMatchObject([{ id: 'b' }]);
+	});
+
 	it('previewCreateSlots() should send normalized slots to the owner callable', async () => {
-		// Arrange
 		const existingDate = new Date(2025, 11, 12, 10);
 		ownerOperations.preview.mockResolvedValue({
 			previewId: 'preview-1',
@@ -96,7 +110,6 @@ describe('ScheduleEditorService', () => {
 			seasonRestricted: false,
 		});
 
-		// Act
 		const result = await service.previewCreateSlots([
 			{
 				programYear: 2025,
@@ -107,7 +120,6 @@ describe('ScheduleEditorService', () => {
 			},
 		]);
 
-		// Assert
 		expect(result.previewId).toBe('preview-1');
 		expect(ownerOperations.preview).toHaveBeenCalledTimes(1);
 		expect(ownerOperations.preview).toHaveBeenCalledWith({
@@ -230,7 +242,6 @@ describe('ScheduleEditorService', () => {
 	});
 
 	it('updateSlot() should reject duplicate date/time values', async () => {
-		// Arrange
 		const duplicateDate = new Date(2025, 11, 12, 10);
 		collection.readMany.mockReturnValue(
 			of([
@@ -251,7 +262,6 @@ describe('ScheduleEditorService', () => {
 			]),
 		);
 
-		// Act
 		const action = service.updateSlot({
 			id: 'first',
 			programYear: 2025,
@@ -260,7 +270,6 @@ describe('ScheduleEditorService', () => {
 			enabled: true,
 		});
 
-		// Assert
 		await expect(action).rejects.toThrowError(
 			'A schedule already exists for that date and time.',
 		);
@@ -268,16 +277,12 @@ describe('ScheduleEditorService', () => {
 	});
 
 	it('deleteSlot() should delete the requested slot', async () => {
-		// Arrange
 		const slotId = 'slot-1';
 
-		// Act
 		await service.deleteSlot(slotId);
 
-		// Assert
 		expect(collection.delete).toHaveBeenCalledTimes(1);
 
-		// Assert
 		expect(collection.delete).toHaveBeenCalledWith(slotId);
 	});
 

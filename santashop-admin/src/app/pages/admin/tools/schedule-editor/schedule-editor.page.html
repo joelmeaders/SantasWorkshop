@@ -1,27 +1,26 @@
 <admin-header title="{{ 'Schedule Editor' | adminText }}" />
 <ng-template #hours>
 	@for (hour of hourOptions; track hour) {
-		<shop-option [coreValue]="hour">{{ formatHour(hour) }}</shop-option>
+		<shop-option [coreValue]="hour">{{ editor.formatHour(hour) }}</shop-option>
 	}
 </ng-template>
 <main class="shop-content schedule-editor-content">
 	<div class="limited-container schedule-editor">
-		@if (statusMessage) {
-			<p id="scheduleEditorStatus" class="status-message" role="status">{{ statusMessage }}</p>
+		@if (editor.statusMessage()) {
+			<p id="scheduleEditorStatus" class="status-message" role="status">{{ editor.statusMessage() }}</p>
 		}
 		<section class="editor-shell">
 			<div class="editor-shell__intro">
 				<h2>{{ 'Schedule and capacity' | adminText }}</h2>
 				<div class="shop-item editor-shell__year" data-lines="none">
 					<shop-select
-						ngDefaultControl
 						id="scheduleEditorYear"
 						[coreLabel]="'Program year' | adminText"
 						[okText]="'OK' | adminText"
 						[cancelText]="'Cancel' | adminText"
-						[(ngModel)]="year"
-						(choice)="onYearChange()">
-						@for (availableYear of availableYears; track availableYear) {
+						[value]="editor.year()"
+						(choice)="editor.changeYear($event)">
+						@for (availableYear of editor.availableYears; track availableYear) {
 							<shop-option [coreValue]="availableYear">{{ availableYear }}</shop-option>
 						}
 					</shop-select>
@@ -29,7 +28,7 @@
 			</div>
 			<div class="editor-panels">
 				<div class="shop-card editor-panel editor-panel--generator">
-					@if (isOwner()) {
+					@if (editor.isOwner()) {
 						<details class="generator-tools">
 							<summary>{{ 'Generate hourly schedules' | adminText }}</summary>
 							<div class="shop-card-content">
@@ -39,7 +38,7 @@
 											| adminText
 									}}
 								</p>
-								<form [formGroup]="generatorForm" class="editor-grid">
+								<form [formGroup]="editor.generatorForm" class="editor-grid">
 									@for (bound of boundaries; track bound.date) {
 										<div class="shop-item">
 											<shop-field layout="stacked" [coreLabel]="bound.dateLabel | adminText">
@@ -80,14 +79,14 @@
 									<span class="shop-note">
 										{{
 											'Creates one slot every hour for program year {{v0 }}.'
-												| adminText: { v0: year }
+												| adminText: { v0: editor.year() }
 										}}
 									</span>
 									<button
 										class="shop-button"
 										type="button"
 										id="generateSchedulesButton"
-										(click)="generateSlots()">
+										(click)="editor.generateSlots()">
 										<svg class="shop-icon" data-slot="start" aria-hidden="true" focusable="false">
 											<use href="assets/icons.svg#add-circle-outline" />
 										</svg>
@@ -119,7 +118,7 @@
 						<p class="panel-description">
 							{{ 'Use this when several slots need the same capacity or enabled state.' | adminText }}
 						</p>
-						<form [formGroup]="bulkEditForm" class="bulk-edit-grid">
+						<form [formGroup]="editor.bulkEditForm" class="bulk-edit-grid">
 							<div class="shop-item">
 								<shop-field [coreLabel]="'Capacity' | adminText" layout="stacked">
 									<input
@@ -148,12 +147,12 @@
 									class="shop-button"
 									type="button"
 									id="applyBulkEditButton"
-									(click)="applyBulkEdit()"
-									[disabled]="!hasSelections">
+									(click)="editor.applyBulkEdit()"
+									[disabled]="!editor.hasSelections()">
 									<svg class="shop-icon" data-slot="start" aria-hidden="true" focusable="false">
 										<use href="assets/icons.svg#create-outline" />
 									</svg>
-									{{ 'Apply to {{v0}} selected' | adminText: { v0: selectedCount } }}
+									{{ 'Apply to {{v0}} selected' | adminText: { v0: editor.selectedCount() } }}
 								</button>
 								<button
 									class="shop-button"
@@ -161,8 +160,8 @@
 									id="clearSelectionButton"
 									data-fill="outline"
 									data-color="medium"
-									[disabled]="!hasSelections"
-									(click)="clearSelection()">
+									[disabled]="!editor.hasSelections()"
+									(click)="editor.clearSelection()">
 									<svg class="shop-icon" data-slot="start" aria-hidden="true" focusable="false">
 										<use href="assets/icons.svg#remove-circle-outline" />
 									</svg>
@@ -170,9 +169,9 @@
 								</button>
 							</div>
 						</form>
-						<div class="selection-summary" [class.selection-summary--active]="hasSelections">
+						<div class="selection-summary" [class.selection-summary--active]="editor.hasSelections()">
 							<span class="shop-badge" data-color="primary">
-								{{ '{{v0}} selected' | adminText: { v0: selectedCount } }}
+								{{ '{{v0}} selected' | adminText: { v0: editor.selectedCount() } }}
 							</span>
 							<span class="shop-note" data-color="medium">
 								{{
@@ -200,9 +199,9 @@
 						</span>
 					</div>
 					<div class="schedule-surface__controls">
-						@if (hasSelections) {
+						@if (editor.hasSelections()) {
 							<span class="shop-badge" data-color="primary">
-								{{ '{{v0}} selected' | adminText: { v0: selectedCount } }}
+								{{ '{{v0}} selected' | adminText: { v0: editor.selectedCount() } }}
 							</span>
 						}
 						<button
@@ -211,20 +210,20 @@
 							id="selectAllSchedulesButton"
 							data-fill="outline"
 							data-size="small"
-							(click)="toggleAllLoadedSlots()">
+							(click)="editor.toggleAllLoadedSlots()">
 							<svg class="shop-icon" data-slot="start" aria-hidden="true" focusable="false">
 								<use href="assets/icons.svg#calendar-outline" />
 							</svg>
-							{{ (allLoadedSlotsSelected ? 'Clear all' : 'Select all') | adminText }}
+							{{ (editor.allLoadedSlotsSelected() ? 'Clear all' : 'Select all') | adminText }}
 						</button>
 					</div>
 				</div>
 			</div>
 			<div class="shop-card-content">
-				@let groups = groupedSlots();
+				@let groups = editor.groupedSlots();
 				@if (!groups.length) {
 					<p class="empty-state shop-text-center">
-						{{ 'No schedules found for {{v0}} yet.' | adminText: { v0: year } }}
+						{{ 'No schedules found for {{v0}} yet.' | adminText: { v0: editor.year() } }}
 					</p>
 				} @else {
 					<div class="day-groups">
@@ -236,7 +235,7 @@
 										<p>
 											{{ group.slots.length }}
 											{{ (group.slots.length === 1 ? 'slot' : 'slots') | adminText }}
-											@if (countSelectedSlots(group.slots); as selected) {
+											@if (editor.countSelectedSlots(group.slots); as selected) {
 												{{ '· {{v0}} selected' | adminText: { v0: selected } }}
 											}
 										</p>
@@ -257,8 +256,8 @@
 													[attr.aria-label]="
 														'Select schedule {{id}}' | adminText: { id: slot.id }
 													"
-													[checked]="isSelected(slot.id)"
-													(change)="toggleSelection(slot.id, selectSlot.checked)" />
+													[checked]="editor.isSelected(slot.id)"
+													(change)="editor.toggleSelection(slot.id, selectSlot.checked)" />
 												<div class="slot-card__heading">
 													<div>
 														<h4>{{ slot.dateTime | adminTimeSlot }}</h4>
@@ -308,8 +307,8 @@
 																#slotDate
 																[attr.id]="'slotDate-' + slot.id"
 																type="date"
-																[value]="getSlotDraftDate(slot)"
-																(change)="setSlotDateDraft(slot.id, slotDate.value)" />
+																[value]="editor.getSlotDraftDate(slot)"
+																(change)="editor.setSlotDateDraft(slot.id, slotDate.value)" />
 														</shop-field>
 													</div>
 													<div class="shop-item" data-lines="none">
@@ -318,8 +317,8 @@
 															[coreLabel]="'Hour' | adminText"
 															[okText]="'OK' | adminText"
 															[cancelText]="'Cancel' | adminText"
-															[value]="getSlotDraftHour(slot)"
-															(choice)="setSlotHourDraft(slot.id, $event)">
+															[value]="editor.getSlotDraftHour(slot)"
+															(choice)="editor.setSlotHourDraft(slot.id, $event)">
 															<ng-container *ngTemplateOutlet="hours" />
 														</shop-select>
 													</div>
@@ -334,7 +333,7 @@
 																min="0"
 																step="1"
 																[value]="slot.maxSlots"
-																(change)="updateCapacity(slot, capacity.value)" />
+																(change)="editor.updateCapacity(slot, capacity.value)" />
 														</shop-field>
 													</div>
 													<div class="slot-card__toggle">
@@ -346,7 +345,7 @@
 																class="shop-toggle"
 																[attr.id]="'slotEnabled-' + slot.id"
 																[checked]="slot.enabled"
-																(change)="updateEnabled(slot, enabled.checked)" />
+																(change)="editor.updateEnabled(slot, enabled.checked)" />
 															{{ 'Enabled' | adminText }}
 														</label>
 													</div>
@@ -358,7 +357,7 @@
 														[attr.id]="'saveTimeSlot-' + slot.id"
 														data-fill="solid"
 														data-color="primary"
-														(click)="saveSlotDateTime(slot)">
+														(click)="editor.saveSlotDateTime(slot)">
 														<svg
 															class="shop-icon"
 															data-slot="start"
@@ -374,7 +373,7 @@
 														[attr.id]="'deleteSchedule-' + slot.id"
 														data-fill="outline"
 														data-color="danger"
-														(click)="confirmDelete(slot)">
+														(click)="editor.confirmDelete(slot)">
 														<svg
 															class="shop-icon"
 															data-slot="start"

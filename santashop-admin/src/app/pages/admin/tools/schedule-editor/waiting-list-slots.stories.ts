@@ -88,7 +88,7 @@ export const BulkOpen: Story = {
 			canvasElement,
 			'admin-schedule-editor',
 		);
-		component.bulkEditForm.controls['enabled'].setValue('enabled');
+		component.editor.bulkEditForm.controls['enabled'].setValue('enabled');
 		const button = canvasElement.querySelector('#applyBulkEditButton')!;
 		await waitFor(() =>
 			expect(getComputedStyle(button).pointerEvents).not.toBe('none'),
@@ -110,7 +110,7 @@ export const BulkClose: Story = {
 			canvasElement,
 			'admin-schedule-editor',
 		);
-		component.bulkEditForm.controls['enabled'].setValue('disabled');
+		component.editor.bulkEditForm.controls['enabled'].setValue('disabled');
 		const button = canvasElement.querySelector('#applyBulkEditButton')!;
 		await waitFor(() =>
 			expect(getComputedStyle(button).pointerEvents).not.toBe('none'),

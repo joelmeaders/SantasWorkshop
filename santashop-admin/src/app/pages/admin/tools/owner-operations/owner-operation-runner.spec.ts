@@ -3,11 +3,11 @@ import { deferred } from '../../../../../../../test-helpers/vitest';
 import { TestBed } from '@angular/core/testing';
 import { AuthService, PROGRAM_YEAR } from '@santashop/core/admin/firestore';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { OwnerOperationsPage } from './owner-operations.page';
+import { OwnerOperationRunner } from './owner-operation-runner';
 import { OwnerOperationsService } from './owner-operations.service';
 
-describe('OwnerOperationsPage', () => {
-	let component: OwnerOperationsPage;
+describe('OwnerOperationRunner', () => {
+	let runner: OwnerOperationRunner;
 	const preview = vi.fn();
 	const start = vi.fn();
 	const get = vi.fn();
@@ -18,7 +18,7 @@ describe('OwnerOperationsPage', () => {
 		vi.resetAllMocks();
 		TestBed.configureTestingModule({
 			providers: [
-				OwnerOperationsPage,
+				OwnerOperationRunner,
 				{ provide: PROGRAM_YEAR, useValue: 2026 },
 				{ provide: AuthService, useValue: { reauthenticate } },
 				{
@@ -27,20 +27,20 @@ describe('OwnerOperationsPage', () => {
 				},
 			],
 		});
-		component = TestBed.inject(OwnerOperationsPage);
+		runner = TestBed.inject(OwnerOperationRunner);
 	});
 
 	it('switches the year when a yearly reset is selected and clears prior state', () => {
-		component.preview.set({ previewId: 'old' } as never);
-		component.operation.set({ id: 'old' } as never);
-		component.errorMessage.set('old error');
-		component.form.controls.operation.setValue('yearly-reset');
+		runner.preview.set({ previewId: 'old' } as never);
+		runner.operation.set({ id: 'old' } as never);
+		runner.errorMessage.set('old error');
+		runner.form.controls.operation.setValue('yearly-reset');
 
-		component.onOperationChange();
+		runner.onOperationChange();
 
-		expect(component.preview()).toBeUndefined();
-		expect(component.operation()).toBeUndefined();
-		expect(component.form.controls.programYear.value).toBe(
+		expect(runner.preview()).toBeUndefined();
+		expect(runner.operation()).toBeUndefined();
+		expect(runner.form.controls.programYear.value).toBe(
 			new Date().getFullYear() - 1,
 		);
 	});
@@ -51,59 +51,60 @@ describe('OwnerOperationsPage', () => {
 			operation: 'queue-reminder-emails',
 			confirmationPhrase: 'CONFIRM',
 		});
-		component.form.controls.confirmationPhrase.setValue('stale');
+		runner.form.controls.confirmationPhrase.setValue('stale');
 
-		await component.createPreview();
+		await runner.createPreview();
 
 		expect(preview).toHaveBeenCalledWith({
 			operation: 'queue-reminder-emails',
 			programYear: 2026,
 		});
-		expect(component.preview()).toMatchObject({ previewId: 'preview-1' });
-		expect(component.form.controls.confirmationPhrase.value).toBe('');
-		expect(component.statusMessage()).toContain('Preview ready');
-		expect(component.busy()).toBe(false);
+		expect(runner.preview()).toMatchObject({ previewId: 'preview-1' });
+		expect(runner.form.controls.confirmationPhrase.value).toBe('');
+		expect(runner.statusMessage()).toContain('Preview ready');
+		expect(runner.busy()).toBe(false);
 	});
 
 	it('ignores previews returned after choosing another operation', async () => {
 		const pending = deferred<{ previewId: string }>();
 		preview.mockReturnValueOnce(pending.promise);
-		const request = component.createPreview();
-		component.form.controls.operation.setValue('yearly-reset');
-		component.onOperationChange();
+		const request = runner.createPreview();
+		runner.form.controls.operation.setValue('yearly-reset');
+		runner.onOperationChange();
 		pending.resolve({ previewId: 'old' });
 		await request;
-		expect(component.preview()).toBeUndefined();
-		expect(component.busy()).toBe(false);
-		expect(component.statusMessage()).toBe('');
+		expect(runner.preview()).toBeUndefined();
+		expect(runner.busy()).toBe(false);
+		expect(runner.statusMessage()).toBe('');
 	});
 
-	it.each(['operation', 'year'])('requires a fresh preview if the %s changes during sign-in', async (field) => {
+	it.each(['operation', 'year', 'session'])('requires a fresh preview if the %s changes during sign-in', async (field) => {
 		preview.mockResolvedValueOnce({ previewId: 'prior' });
-		await component.createPreview();
-		component.form.patchValue({ password: 'pass', confirmationPhrase: 'CONFIRM' });
+		await runner.createPreview();
+		runner.form.patchValue({ password: 'pass', confirmationPhrase: 'CONFIRM' });
 		const auth = deferred();
 		reauthenticate.mockReturnValueOnce(auth.promise);
-		const request = component.start();
+		const request = runner.start();
 		expect(reauthenticate).toHaveBeenCalledOnce();
-		if (field === 'year') component.form.controls.programYear.setValue(2025);
+		if (field === 'session') TestBed.resetTestingModule();
+		else if (field === 'year') runner.form.controls.programYear.setValue(2025);
 		else {
-			component.form.controls.operation.setValue('yearly-reset');
-			component.onOperationChange();
+			runner.form.controls.operation.setValue('yearly-reset');
+			runner.onOperationChange();
 		}
 		auth.resolve();
 		await request;
 		expect(start).not.toHaveBeenCalled();
-		expect(component.preview()).toBeUndefined();
-		expect(component.busy()).toBe(false);
-		expect(component.statusMessage()).toBe('');
+		expect(runner.preview()).toBeUndefined();
+		expect(runner.busy()).toBe(false);
+		expect(runner.statusMessage()).toBe('');
 	});
 
 	it('marks invalid forms touched instead of starting a privileged operation', async () => {
-		await component.start();
+		await runner.start();
 
 		expect(start).not.toHaveBeenCalled();
-		expect(component.form.touched).toBe(true);
+		expect(runner.form.touched).toBe(true);
 	});
 
 	it('starts once, reauthenticates and resumes the same job across failed status reads', async () => {
@@ -113,9 +114,9 @@ describe('OwnerOperationsPage', () => {
 				fc.integer({ min: 0, max: 4 }),
 				async (operationId, failures) => {
 					vi.clearAllMocks();
-					component.onOperationChange();
-					component.preview.set({ previewId: 'preview-1' } as never);
-					component.form.patchValue({
+					runner.onOperationChange();
+					runner.preview.set({ previewId: 'preview-1' } as never);
+					runner.form.patchValue({
 						password: 'password',
 						confirmationPhrase: 'CONFIRM',
 					});
@@ -126,20 +127,20 @@ describe('OwnerOperationsPage', () => {
 					});
 					for (let i = 0; i < failures; i++)
 						get.mockRejectedValueOnce(new Error('Connection lost'));
-					await component.start();
+					await runner.start();
 					expect(reauthenticate).toHaveBeenCalledExactlyOnceWith(
 						'password',
 					);
-					expect(component.form.controls.password.value).toBe('');
+					expect(runner.form.controls.password.value).toBe('');
 					for (let i = 0; i < failures; i++) {
-						expect(component.operationId()).toBe(operationId);
-						expect(component.errorMessage()).toBe(
+						expect(runner.operationId()).toBe(operationId);
+						expect(runner.errorMessage()).toBe(
 							'Connection lost',
 						);
-						expect(component.busy()).toBe(false);
-						await component.refreshStatus();
+						expect(runner.busy()).toBe(false);
+						await runner.refreshStatus();
 					}
-					await component.start();
+					await runner.start();
 					expect(start).toHaveBeenCalledExactlyOnceWith({
 						previewId: 'preview-1',
 						confirmationPhrase: 'CONFIRM',
@@ -147,9 +148,9 @@ describe('OwnerOperationsPage', () => {
 					expect(get.mock.calls).toEqual(
 						Array(failures + 1).fill([operationId]),
 					);
-					expect(component.operation()?.status).toBe('succeeded');
-					expect(component.errorMessage()).toBe('');
-					expect(component.busy()).toBe(false);
+					expect(runner.operation()?.status).toBe('succeeded');
+					expect(runner.errorMessage()).toBe('');
+					expect(runner.busy()).toBe(false);
 				},
 			),
 			{
@@ -167,16 +168,16 @@ describe('OwnerOperationsPage', () => {
 		async (failed) => {
 			const status = deferred<unknown>();
 			get.mockReturnValue(status.promise);
-			component.operationId.set('old-operation');
-			const pending = component.refreshStatus();
-			component.onOperationChange();
+			runner.operationId.set('old-operation');
+			const pending = runner.refreshStatus();
+			runner.onOperationChange();
 			if (failed) status.reject(new Error('Old request failed'));
 			else status.resolve({ id: 'old-operation', status: 'succeeded' });
 			await pending;
-			expect(component.operation()).toBeUndefined();
-			expect(component.operationId()).toBeUndefined();
-			expect(component.errorMessage()).toBe('');
-			expect(component.busy()).toBe(false);
+			expect(runner.operation()).toBeUndefined();
+			expect(runner.operationId()).toBeUndefined();
+			expect(runner.errorMessage()).toBe('');
+			expect(runner.busy()).toBe(false);
 		},
 	);
 
@@ -188,39 +189,39 @@ describe('OwnerOperationsPage', () => {
 			errorMessage: 'Denied',
 		});
 
-		component.operationId.set('operation-1');
-		await component.refreshStatus();
-		expect(component.errorMessage()).toBe('Denied');
+		runner.operationId.set('operation-1');
+		await runner.refreshStatus();
+		expect(runner.errorMessage()).toBe('Denied');
 		get.mockRejectedValueOnce({ details: 'Use owner access' });
-		await component.refreshStatus();
-		expect(component.errorMessage()).toBe('Use owner access');
-		expect(component.busy()).toBe(false);
-		expect(component.statusMessage()).toBe('');
+		await runner.refreshStatus();
+		expect(runner.errorMessage()).toBe('Use owner access');
+		expect(runner.busy()).toBe(false);
+		expect(runner.statusMessage()).toBe('');
 	});
 
 	it('stops before polling or exporting an unconfirmed operation', async () => {
-		await component.refreshStatus();
-		await component.downloadExport();
+		await runner.refreshStatus();
+		await runner.downloadExport();
 		expect(getExportUrl).not.toHaveBeenCalled();
 		preview
 			.mockRejectedValueOnce({})
 			.mockResolvedValue({ previewId: 'preview' });
-		await component.createPreview();
-		expect(component.errorMessage()).toBe('An unexpected error occurred.');
-		await component.createPreview();
-		component.form.patchValue({
+		await runner.createPreview();
+		expect(runner.errorMessage()).toBe('An unexpected error occurred.');
+		await runner.createPreview();
+		runner.form.patchValue({
 			password: 'invalid',
 			confirmationPhrase: 'CONFIRM',
 		});
 		reauthenticate.mockRejectedValueOnce(new Error('Reauthenticate'));
-		await component.start();
-		expect(component.errorMessage()).toBe('Reauthenticate');
-		expect(component.busy()).toBe(false);
+		await runner.start();
+		expect(runner.errorMessage()).toBe('Reauthenticate');
+		expect(runner.busy()).toBe(false);
 		expect(start).not.toHaveBeenCalled();
 		expect(get).not.toHaveBeenCalled();
 	});
 	it('reports completed work with the correct metric and stage, including zero totals', async () => {
-		component.operationId.set('run');
+		runner.operationId.set('run');
 		const cases = [
 			[{ rows: 0 }, 'Created an export with 0 rows.'],
 			[{ records: 5 }, 'Rebuilt check-in statistics from 5 records.'],
@@ -240,11 +241,11 @@ describe('OwnerOperationsPage', () => {
 				stage: 'purged-registrations',
 				result,
 			});
-			await component.refreshStatus();
-			const job = component.operation();
+			await runner.refreshStatus();
+			const job = runner.operation();
 			if (!job) throw new Error('Missing operation receipt');
-			expect(component.resultMessage(job)).toBe(expected);
-			expect(component.statusMessage()).toContain(
+			expect(runner.resultMessage(job)).toBe(expected);
+			expect(runner.statusMessage()).toContain(
 				'Removed registrations',
 			);
 		}
@@ -253,19 +254,19 @@ describe('OwnerOperationsPage', () => {
 	it('stops automatic polling after failure and resumes the same job on refresh', async () => {
 		vi.useFakeTimers();
 		try {
-			component.operationId.set('job-1');
+			runner.operationId.set('job-1');
 			get.mockResolvedValueOnce({ id: 'job-1', status: 'running' });
 			get.mockRejectedValueOnce(new Error('Polling interrupted'));
-			await component.refreshStatus();
+			await runner.refreshStatus();
 			await vi.advanceTimersByTimeAsync(2000);
-			expect(component.errorMessage()).toBe('Polling interrupted');
-			expect(component.busy()).toBe(false);
+			expect(runner.errorMessage()).toBe('Polling interrupted');
+			expect(runner.busy()).toBe(false);
 			await vi.advanceTimersByTimeAsync(4000);
 			expect(get).toHaveBeenCalledTimes(2);
 			get.mockResolvedValue({ id: 'job-1', status: 'succeeded' });
-			await component.refreshStatus();
+			await runner.refreshStatus();
 			expect(get).toHaveBeenLastCalledWith('job-1');
-			expect(component.operation()?.status).toBe('succeeded');
+			expect(runner.operation()?.status).toBe('succeeded');
 			expect(start).not.toHaveBeenCalled();
 		} finally {
 			vi.useRealTimers();

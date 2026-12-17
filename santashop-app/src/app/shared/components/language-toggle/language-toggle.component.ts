@@ -14,12 +14,5 @@ import { TranslatePipe } from '@ngx-translate/core';
 	imports: [TranslatePipe],
 })
 export class LanguageToggleComponent {
-	private readonly language = inject(CustomerLanguageService);
-
-	public readonly currentLanguage = this.language.language;
-
-	public toggleLanguage(english: boolean): void {
-		const next = english ? 'en' : 'es';
-		if (next !== this.currentLanguage()) void this.language.setLanguage(next);
-	}
+	protected readonly language = inject(CustomerLanguageService);
 }

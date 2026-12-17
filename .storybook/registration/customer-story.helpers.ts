@@ -370,25 +370,14 @@ function createCustomerStoryProviders(
 		},
 		{
 			provide: CustomerLanguageService,
-			useFactory: (translate: TranslateService): object => {
-				const languageChoice = signal<'en' | 'es'>(
-					options.language ?? 'en',
-				);
-				return {
-					language: languageChoice,
-					initialize: fn(),
-					setLanguage: fn(
-						async (language: 'en' | 'es'): Promise<void> => {
-							translate.use(language).subscribe();
-							window.localStorage.setItem(
-								'santashop-language',
-								language,
-							);
-							languageChoice.set(language);
-						},
-					),
-				};
-			},
+			useFactory: (translate: TranslateService): object => ({
+				language: toSignal(translate.onLangChange.pipe(map(event => event.lang)), { initialValue: options.language ?? 'en' }),
+				initialize: fn(),
+				setLanguage: fn(async (language: 'en' | 'es'): Promise<void> => {
+					await firstValueFrom(translate.use(language));
+					window.localStorage.setItem('santashop-language', language);
+				}),
+			}),
 			deps: [TranslateService],
 		},
 		{

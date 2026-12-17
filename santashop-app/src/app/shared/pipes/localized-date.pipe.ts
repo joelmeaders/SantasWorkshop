@@ -1,9 +1,7 @@
-import { map } from 'rxjs';
 import { Pipe, PipeTransform, inject } from '@angular/core';
 import { DatePipe, registerLocaleData } from '@angular/common';
 import localeEsUs from '@angular/common/locales/es-US';
-import { toSignal } from '@angular/core/rxjs-interop';
-import { TranslateService } from '@ngx-translate/core';
+import { CustomerLanguageService } from '../../core/services/customer-language.service';
 import { getDateTimezoneOffset } from '@santashop/models';
 
 registerLocaleData(localeEsUs);
@@ -14,10 +12,7 @@ registerLocaleData(localeEsUs);
 	pure: false,
 })
 export class LocalizedDatePipe implements PipeTransform {
-	private readonly translate = inject(TranslateService);
-	private readonly language = toSignal(this.translate.onLangChange.pipe(map(event => event.lang)), {
-		initialValue: this.translate.getCurrentLang(),
-	});
+	private readonly language = inject(CustomerLanguageService).language;
 	private readonly englishDatePipe = new DatePipe('en-US');
 	private readonly spanishDatePipe = new DatePipe('es-US');
 
@@ -26,10 +21,7 @@ export class LocalizedDatePipe implements PipeTransform {
 		format = 'mediumDate',
 		timezone?: string,
 	): string | null {
-		const datePipe =
-			this.language() === 'es'
-				? this.spanishDatePipe
-				: this.englishDatePipe;
+		const datePipe = this.language() === 'es' ? this.spanishDatePipe : this.englishDatePipe;
 
 		const offset =
 			value != null && value !== '' && timezone?.includes('/')

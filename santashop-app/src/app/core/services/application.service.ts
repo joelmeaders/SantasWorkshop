@@ -8,6 +8,8 @@ import {
 	OperationalNoticeComponent, type OperationalNoticeMode,
 } from '../../features/operational-notice/operational-notice.component';
 
+type GlobalAlert = ReturnType<AppStateService['globalAlert']>;
+
 @Injectable({ providedIn: 'root' })
 export class ApplicationService {
 	private readonly modals = inject(ModalController);
@@ -19,7 +21,7 @@ export class ApplicationService {
 	private readonly destroyRef = inject(DestroyRef);
 	private readonly ready = signal(false);
 	private active?: { mode: OperationalNoticeMode; modal: ShopModal };
-	private alert?: ShopAlert;
+	private alert?: { source: GlobalAlert; element: ShopAlert };
 
 	constructor() {
 		// Each dialog must finish opening before a newer setting can dismiss it.
@@ -33,12 +35,8 @@ export class ApplicationService {
 		effect(() => {
 			if (!this.ready()) return;
 			const alert = this.settings.globalAlert();
-			const english = this.translate.getCurrentLang() === 'en';
-			const message = alert?.displayAlert ? {
-				title: english ? alert.titleEn : alert.titleEs,
-				message: english ? alert.messageEn : alert.messageEs,
-			} : undefined;
-			messages = messages.then(() => this.showGlobalMessage(message))
+			const english = this.language.language() === 'en';
+			messages = messages.then(() => this.showGlobalMessage(alert, english))
 				.catch((error: unknown) => console.error('Global alert could not update.', error));
 		});
 	}
@@ -54,15 +52,23 @@ export class ApplicationService {
 		this.ready.set(true);
 	}
 
-	private async showGlobalMessage(message?: { title: string; message: string }): Promise<void> {
-		await this.alert?.dismiss();
-		this.alert = undefined;
-		if (!message || this.destroyRef.destroyed) return;
-		this.alert = await this.alerts.create({
-			header: message.title, keepOnSignOut: true, message: message.message,
+	private async showGlobalMessage(source: GlobalAlert, english: boolean): Promise<void> {
+		const copy = {
+			header: english ? source?.titleEn : source?.titleEs,
+			message: english ? source?.messageEn : source?.messageEs,
 			buttons: [this.translate.instant('LANGUAGE.DISMISS')],
-		});
-		await this.alert.present();
+		};
+		if (this.alert && source === this.alert.source) {
+			// Preserve focus and never reopen a dismissed announcement on a language change.
+			Object.assign(this.alert.element, copy);
+			return;
+		}
+		await this.alert?.element.dismiss();
+		this.alert = undefined;
+		if (!source?.displayAlert || this.destroyRef.destroyed) return;
+		const element = await this.alerts.create({ ...copy, keepOnSignOut: true });
+		this.alert = { source, element };
+		await element.present();
 	}
 
 	private async openModal(mode?: OperationalNoticeMode): Promise<void> {

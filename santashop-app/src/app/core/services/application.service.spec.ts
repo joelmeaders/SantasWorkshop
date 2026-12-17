@@ -12,6 +12,7 @@ import { CustomerLanguageService } from './customer-language.service';
 import { ApplicationService } from './application.service';
 
 describe('Customer application startup and notices', () => {
+	const activeLanguage = signal('en');
 	const globalAlert = signal(createDefaultPublicParameters().globalAlert);
 	const operationalNotice = signal<OperationalNoticeMode | undefined>(undefined);
 	const alerts = { create: vi.fn() };
@@ -20,15 +21,16 @@ describe('Customer application startup and notices', () => {
 
 	beforeEach(() => {
 		vi.resetAllMocks();
+		activeLanguage.set('en');
 		operationalNotice.set(undefined);
 		globalAlert.set(createDefaultPublicParameters().globalAlert);
 		modals.create.mockResolvedValue(notice);
 		TestBed.configureTestingModule({ providers: [
-			{ provide: CustomerLanguageService, useValue: { initialize: vi.fn() } },
+			{ provide: CustomerLanguageService, useValue: { initialize: vi.fn(), language: activeLanguage } },
 			{
 				provide: TranslateService,
 				useValue: {
-					getBrowserLang: vi.fn(), getCurrentLang: (): string => 'en', addLangs: vi.fn(), setFallbackLang: vi.fn(),
+					getBrowserLang: vi.fn(), addLangs: vi.fn(), setFallbackLang: vi.fn(),
 					use: vi.fn().mockReturnValue(of({})), instant: (): string => 'translated',
 				},
 			},
@@ -99,11 +101,16 @@ describe('Customer application startup and notices', () => {
 		const second = { present: vi.fn(), dismiss: vi.fn() };
 		alerts.create.mockResolvedValueOnce(first).mockResolvedValueOnce(second);
 		await TestBed.inject(ApplicationService).initialize();
-		globalAlert.update(value => ({ ...value, displayAlert: true, titleEn: 'One', messageEn: 'First' }));
+		globalAlert.update(value => ({ ...value, displayAlert: true, titleEn: 'One', messageEn: 'First', titleEs: 'Uno', messageEs: 'Primero' }));
 		TestBed.tick();
 		await vi.waitFor(() => expect(first.present).toHaveBeenCalledOnce());
 		expect(alerts.create).toHaveBeenCalledWith(expect.objectContaining({ header: 'One', message: 'First' }));
-		globalAlert.update(value => ({ ...value, messageEn: 'Next' }));
+		activeLanguage.set('es');
+		TestBed.tick();
+		await vi.waitFor(() => expect(first).toMatchObject({ header: 'Uno', message: 'Primero' }));
+		expect(first.dismiss).not.toHaveBeenCalled();
+		expect(first.present).toHaveBeenCalledOnce();
+		globalAlert.update(value => ({ ...value, messageEs: 'Otro' }));
 		TestBed.tick();
 		await vi.waitFor(() => expect(second.present).toHaveBeenCalledOnce());
 		expect(first.dismiss).toHaveBeenCalledOnce();

@@ -116,7 +116,7 @@ describe('RegistrationTicket', () => {
 		'encodes both address lines as a single map destination in %s',
 		(lang, catalog) => {
 			TestBed.inject(TranslateService).use(lang);
-			expect(decodeURIComponent(ticket.encodedEventAddress)).toBe(
+			expect(decodeURIComponent(ticket.encodedEventAddress())).toBe(
 				[
 					catalog.EVENT_INFO.EVENT_ADDRESS1,
 					catalog.EVENT_INFO.EVENT_ADDRESS2,

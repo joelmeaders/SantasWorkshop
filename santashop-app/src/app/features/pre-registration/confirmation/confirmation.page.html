@@ -119,7 +119,7 @@
 									<em>{{ 'CONFIRMATION.PARKING_DIRECTIONS' | translate }}</em>
 								</p>
 								<div class="map-actions">
-									@let address = ticket.encodedEventAddress;
+									@let address = ticket.encodedEventAddress();
 									@for (map of maps; track map.name) {
 										<a
 											class="shop-button"

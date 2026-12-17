@@ -1,6 +1,8 @@
 import { ModalController } from '@santashop/core/ui';
 import { Injectable, DestroyRef, computed, inject, signal, type Signal } from '@angular/core';
 import { ticketImage } from '../../../core/services/ticket-image';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { map } from 'rxjs';
 import { Router } from '@angular/router';
 import { AppointmentSlots, AnalyticsWrapper, trackAnalyticsOperation, ErrorHandlerService, AppStateService } from '@santashop/core';
 import { CustomerDialogs } from '../../../shared/customer-dialogs';
@@ -36,14 +38,10 @@ export class RegistrationTicket {
 	public readonly allowChangeRegistration = computed(() => this.appStateService.allowChangeRegistration() && this.details.checkedIn() === false);
 	public readonly allowCancelRegistration = computed(() => this.appStateService.allowCancelRegistration() && this.details.checkedIn() === false);
 
-	public get encodedEventAddress(): string {
-		return encodeURIComponent(
-			[
-				this.translateService.instant('EVENT_INFO.EVENT_ADDRESS1'),
-				this.translateService.instant('EVENT_INFO.EVENT_ADDRESS2'),
-			].join(', '),
-		);
-	}
+	private readonly addressKeys = ['EVENT_INFO.EVENT_ADDRESS1', 'EVENT_INFO.EVENT_ADDRESS2'];
+	public readonly encodedEventAddress = toSignal(this.translateService.stream(this.addressKeys).pipe(
+		map((text) => encodeURIComponent(this.addressKeys.map((key) => text[key]).join(', '))),
+	), { initialValue: '' });
 
 	public async undoRegistration(): Promise<void> {
 		await this.updateTicket(this.allowCancelRegistration, async () => {

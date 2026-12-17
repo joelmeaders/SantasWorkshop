@@ -132,11 +132,6 @@ describe('RegistrationEmail', () => {
 		expect(dismiss).toHaveBeenCalledTimes(3);
 	});
 
-	it('resets the entry form on demand', () => {
-		delivery.form.controls['emailAddress'].setValue('family@example.test');
-		delivery.reset();
-		expect(delivery.form.controls['emailAddress'].value).toBeNull();
-	});
 	it('recovers a known queue job without an active registration search index', async () => {
 		delivery.form.patchValue({
 			emailAddress: '',
@@ -145,6 +140,9 @@ describe('RegistrationEmail', () => {
 		});
 		await delivery.searchAndSend();
 		expect(getSearchIndexByEmailAddress).not.toHaveBeenCalled();
+		expect(delivery.form.getRawValue()).toEqual({
+			emailAddress: null, recoverQueueId: null, acknowledgeUncertainDelivery: false,
+		});
 		expect(callable).toHaveBeenCalledWith({
 			recoverQueueId: 'failed-cancellation',
 			acknowledgeUncertainDelivery: true,

@@ -76,16 +76,12 @@ export class RegistrationEmail {
 			{ v0: recoverQueueId || address },
 		));
 		await alert.onDidDismiss();
-		this.reset();
+		this.form.reset();
 	}
 
 	private async showError(header: string, error: unknown): Promise<void> {
 		const err = error as { details?: string; message?: string };
 		await adminMessage(this.alerts, header, () =>
 			this.language.text('An error occurred: {{v0}}', { v0: err.details ?? err.message }));
-	}
-
-	public reset(): void {
-		this.form.reset();
 	}
 }

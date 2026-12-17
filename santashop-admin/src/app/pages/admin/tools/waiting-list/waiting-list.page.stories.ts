@@ -104,10 +104,8 @@ const start: NonNullable<Story['play']> = async ({
 }): Promise<void> => {
 	const canvas = within(canvasElement);
 	const consent = await canvas.findByRole('checkbox');
-	const button = canvas
-		.getByText('Send capacity emails')
-		.closest('button')!;
-	await expect(button.disabled).toBe(true);
+	const button = canvas.getByRole('button', { name: 'Send capacity emails' });
+	await expect(button).toBeDisabled();
 	await userEvent.click(consent);
 	await waitFor(() =>
 		expect(getComputedStyle(button).pointerEvents).not.toBe('none'),

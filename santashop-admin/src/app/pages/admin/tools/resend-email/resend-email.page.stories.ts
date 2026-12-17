@@ -1,6 +1,6 @@
 import { type Meta, type StoryObj } from '@storybook/angular-vite';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
-import { adminStoryDecorators, getAdminStoryComponent } from '../../../../../../../.storybook/admin/admin-story.providers';
+import { adminStoryDecorators } from '../../../../../../../.storybook/admin/admin-story.providers';
 import { ResendEmailPage } from './resend-email.page';
 
 const meta = {
@@ -18,14 +18,17 @@ const meta = {
 	play: async ({ canvasElement }): Promise<void> => {
 		const canvas = within(canvasElement);
 		await expect(canvas.getByText(/Enter the customer's email address/)).toBeVisible();
-		await expect(canvas.getByText('Send Email').closest('button')).toHaveAttribute(
-			'disabled',
-		);
+		const send = canvas.getByRole('button', { name: 'Send Email' });
+		await expect(send).toBeDisabled();
+		const queue = canvas.getByRole('textbox', { name: /Failed email queue ID/ });
+		await userEvent.type(queue, 'story-failed-receipt');
 		const consent = canvas.getByRole('checkbox', { name: /I reviewed the uncertain delivery/ });
 		await userEvent.click(consent);
 		await waitFor(() => expect(consent).toBeChecked());
-		getAdminStoryComponent<ResendEmailPage>(canvasElement, 'admin-resend-email').delivery.reset();
+		await userEvent.click(send);
 		await waitFor(() => expect(consent).not.toBeChecked());
+		await expect(queue).toHaveValue('');
+		await expect(send).toBeDisabled();
 	},
 } satisfies Meta<ResendEmailPage>;
 

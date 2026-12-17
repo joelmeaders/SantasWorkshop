@@ -77,9 +77,7 @@ const edit: NonNullable<Story['play']> = async ({
 };
 const publish: NonNullable<Story['play']> = async (context): Promise<void> => {
 	await edit(context);
-	const button = within(context.canvasElement)
-		.getByText('Publish waiting list settings')
-		.closest('button')!;
+	const button = within(context.canvasElement).getByRole('button', { name: 'Publish waiting list settings' });
 	await waitFor(() =>
 		expect(getComputedStyle(button).pointerEvents).not.toBe('none'),
 	);

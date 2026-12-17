@@ -1,18 +1,9 @@
-import { FieldDirective, SelectDirective, OptionDirective, ModalController } from '@santashop/core/ui';
-import { ChangeDetectionStrategy, Component, Input, OnInit, inject } from '@angular/core';
-import { NonNullableFormBuilder, ReactiveFormsModule, Validators, type ValidationErrors } from '@angular/forms';
-import {
-	STAFF_PASSWORD_MIN_LENGTH, effectiveStaffRoles, reviewNeedsAdmin, validStaffDisplayName,
-	type CreateStaffUser, type StaffAccount, type StaffRole, type UpdateStaffUser,
-} from '@santashop/models';
+import { StaffAccountEditor } from './staff-account-editor';
+import { FieldDirective, SelectDirective, OptionDirective } from '@santashop/core/ui';
+import { input, ChangeDetectionStrategy, Component } from '@angular/core';
+import { ReactiveFormsModule } from '@angular/forms';
+import { type StaffAccount } from '@santashop/models';
 import { AdminTextPipe } from '../../../shared/preferences/admin-text.pipe';
-import { REGISTRATION_REVIEW_READER } from '../stats/registration-review/registration-review-reader';
-
-export const staffRoleLabels: Record<StaffRole, string> = {
-	admin: 'Administrator',
-	'registration-review': 'Registration review',
-	checkin: 'Check-In',
-};
 
 @Component({
 	selector: 'admin-user-editor',
@@ -23,79 +14,8 @@ export const staffRoleLabels: Record<StaffRole, string> = {
 		FieldDirective, SelectDirective, OptionDirective,
 	],
 })
-export class UserEditorComponent implements OnInit {
-	private readonly modal = inject(ModalController);
-	private readonly reviewConfigured = inject(REGISTRATION_REVIEW_READER, { optional: true }) !== null;
-	private readonly builder = inject(NonNullableFormBuilder);
-
-	@Input() public account?: StaffAccount;
-	@Input() public isOwner = false;
-
-	public readonly form = this.builder.group({
-		emailAddress: ['', [Validators.required, Validators.email]],
-		displayName: this.builder.control<string>('', [
-			Validators.required,
-			(field): ValidationErrors | null => validStaffDisplayName(field.value) ? null : { name: true },
-		]),
-		roles: this.builder.control<StaffRole[]>([], [
-			Validators.required,
-			(field): ValidationErrors | null => Array.isArray(field.value) && reviewNeedsAdmin(field.value)
-				? { reviewRequiresAdmin: true } : null,
-		]),
-		password: ['', Validators.minLength(STAFF_PASSWORD_MIN_LENGTH)],
-		disabled: false,
-	});
-
-	public get isEdit(): boolean {
-		return !!this.account;
-	}
-
-	public get roleOptions(): { value: StaffRole; label: string }[] {
-		const roles: StaffRole[] = [];
-		if (this.isOwner) {
-			roles.push('admin');
-			if (this.reviewConfigured || this.account?.roles.includes('registration-review')) roles.push('registration-review');
-		}
-		roles.push('checkin');
-		return roles.map((value) => ({ value, label: staffRoleLabels[value] }));
-	}
-
-	public ngOnInit(): void {
-		const { password, emailAddress } = this.form.controls;
-		if (this.account) {
-			password.removeValidators(Validators.required);
-			emailAddress.disable();
-		} else {
-			password.addValidators(Validators.required);
-			emailAddress.enable();
-		}
-		this.form.reset({
-			emailAddress: this.account?.emailAddress ?? '',
-			displayName: this.account?.displayName ?? '',
-			roles: effectiveStaffRoles(this.account?.roles ?? []),
-			disabled: this.account?.disabled ?? false,
-		});
-	}
-
-	public async save(): Promise<void> {
-		if (this.form.invalid) {
-			this.form.markAllAsTouched();
-			return;
-		}
-		const { emailAddress, displayName, password, disabled, roles } = this.form.getRawValue();
-		const profile = { displayName: displayName.trim(), roles: effectiveStaffRoles(roles) };
-		if (this.account) {
-			const data: UpdateStaffUser = {
-				uid: this.account.uid, ...profile, disabled, ...(password && { newPassword: password }),
-			};
-			await this.modal.dismiss(data, 'update');
-		} else {
-			const data: CreateStaffUser = { emailAddress, password, ...profile };
-			await this.modal.dismiss(data, 'create');
-		}
-	}
-
-	public async dismiss(): Promise<void> {
-		await this.modal.dismiss(undefined, 'cancelled');
-	}
+export class UserEditorComponent {
+	public readonly account = input<StaffAccount>();
+	public readonly isOwner = input(false);
+	protected readonly editor = new StaffAccountEditor(this.account, this.isOwner);
 }

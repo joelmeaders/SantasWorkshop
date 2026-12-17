@@ -13,7 +13,6 @@ import {
 	initializeFirestore,
 } from 'firebase/firestore';
 import { config } from '../config';
-import { StaffService } from './pages/admin/users/staff.service';
 import { LookupService } from './shared/services/lookup.service';
 import { ScanRiskService } from './shared/services/scan-risk.service';
 import {
@@ -58,7 +57,6 @@ export const ADMIN_FIRESTORE_ROUTE_PROVIDERS: Provider[] = [
 	FireRepoLite,
 	AppStateService,
 	AppointmentSlots,
-	StaffService,
 	LookupService,
 	ScanRiskService,
 ];

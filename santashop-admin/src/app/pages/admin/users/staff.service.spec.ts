@@ -1,4 +1,4 @@
-import { signal } from '@angular/core';
+import { ApplicationRef, signal } from '@angular/core';
 import { AlertController, ModalController } from '@santashop/core/ui';
 import { TestBed } from '@angular/core/testing';
 import { StaffAccess } from '@santashop/core/admin/firestore';
@@ -16,7 +16,6 @@ import {
 } from '../../../../test-helpers';
 import { AdminReadRepository } from '../../../shared/services/admin-read-repository.service';
 import { StaffService } from './staff.service';
-import { UsersPage } from './users.page';
 
 describe('Staff accounts', () => {
 	const staff: StaffAccount = {
@@ -36,8 +35,13 @@ describe('Staff accounts', () => {
 		remove = vi.fn().mockResolvedValue({ data: undefined });
 	const editor = vi.fn(),
 		alert = vi.fn();
-	let page: UsersPage;
-	beforeEach(() => {
+	let service: StaffService;
+	async function settle(): Promise<void> {
+		TestBed.tick();
+		await TestBed.inject(ApplicationRef).whenStable();
+	}
+
+	beforeEach(async () => {
 		vi.clearAllMocks();
 		isOwner.set(false);
 		readMany.mockReturnValue(of([staff]));
@@ -49,7 +53,7 @@ describe('Staff accounts', () => {
 		alert.mockResolvedValue(cancel);
 		TestBed.configureTestingModule({
 			providers: [
-				UsersPage,
+				StaffService,
 				provideLoadingControllerMock(),
 				{ provide: StaffAccess, useValue: { isOwner } },
 				{ provide: AdminReadRepository, useValue: { collection } },
@@ -62,24 +66,29 @@ describe('Staff accounts', () => {
 				}),
 			],
 		});
-		page = TestBed.inject(UsersPage);
+		service = TestBed.inject(StaffService);
+		await settle();
 	});
 
-	it('shares the protected account read and recovers on re-entry', () => {
-		expect(page.staffAccounts()).toEqual([staff]);
+	it('shares the account read and retains a successful roster until refresh succeeds', async () => {
+		expect(service.accounts()).toEqual([staff]);
 		expect(collection).toHaveBeenCalledWith('staff');
 		expect(readMany).toHaveBeenCalledExactlyOnceWith(
 			expect.any(Array),
 			'uid',
 		);
 		readMany.mockReturnValueOnce(throwError(() => new Error('offline')));
-		page.refresh();
-		expect(page.staffState().status).toBe('error');
-		page.ngOnInit();
-		expect(page.staffState()).toEqual({
-			status: 'ready',
-			accounts: [staff],
-		});
+		service.refresh();
+		expect(service.loadingRoster()).toBe(true);
+		expect(service.accounts()).toEqual([staff]);
+		await settle();
+		expect(service.error()).toBeDefined();
+		expect(service.accounts()).toEqual([staff]);
+		readMany.mockReturnValueOnce(of([]));
+		service.refresh();
+		await settle();
+		expect(service.error()).toBeUndefined();
+		expect(service.accounts()).toEqual([]);
 		expect(readMany).toHaveBeenCalledTimes(3);
 	});
 
@@ -93,7 +102,7 @@ describe('Staff accounts', () => {
 			fc.asyncProperty(roles, fc.boolean(), async (roles, owner) => {
 				isOwner.set(owner);
 				editor.mockClear();
-				await page.editUser({ ...staff, roles });
+				await service.editUser({ ...staff, roles });
 				const allowed =
 					owner || roles.every((role) => role === 'checkin');
 				expect(editor).toHaveBeenCalledTimes(allowed ? 1 : 0);
@@ -123,7 +132,7 @@ describe('Staff accounts', () => {
 					return { role: 'update', data: reply };
 				},
 			});
-			await page.editUser(opened);
+			await service.editUser(opened);
 		}
 		expect(update).not.toHaveBeenCalled();
 	});
@@ -136,8 +145,9 @@ describe('Staff accounts', () => {
 			password: 'Password123!',
 		};
 		await expect(
-			TestBed.inject(StaffService).createStaffUser(data),
+			service.createStaffUser(data),
 		).resolves.toBe('staff-2');
+		await settle();
 		const edit = { uid: staff.uid, disabled: true };
 		const reply = (role: string, data?: unknown): object => ({
 			present: vi.fn(),
@@ -146,20 +156,25 @@ describe('Staff accounts', () => {
 		editor
 			.mockResolvedValueOnce(reply('create', data))
 			.mockResolvedValueOnce(reply('update', edit));
-		await page.addUser();
-		await page.editUser(staff);
+		await service.addUser();
+		await settle();
+		await service.editUser(staff);
+		await settle();
 		expect(create).toHaveBeenCalledTimes(2);
 		expect(create).toHaveBeenCalledWith(data);
 		expect(update).toHaveBeenCalledExactlyOnceWith(edit);
-		await page.deleteUser(staff);
+		await service.deleteUser(staff);
+		await settle();
 		expect(remove).not.toHaveBeenCalled();
 		alert.mockResolvedValueOnce(reply('destructive'));
-		await page.deleteUser(staff);
+		await service.deleteUser(staff);
+		await settle();
 		expect(remove).toHaveBeenCalledExactlyOnceWith({ uid: staff.uid });
 		expect(readMany).toHaveBeenCalledTimes(5);
 		remove.mockRejectedValueOnce({ details: 'Access revoked' });
 		alert.mockResolvedValueOnce(reply('destructive'));
-		await page.deleteUser(staff);
+		await service.deleteUser(staff);
+		await settle();
 		expect(alert).toHaveBeenLastCalledWith(
 			expect.objectContaining({ message: 'Access revoked' }),
 		);
@@ -186,7 +201,7 @@ describe('Staff accounts', () => {
 							return { role: confirmed ? 'confirm' : 'cancel' };
 						}),
 					}));
-					await page.resetPassword(staff);
+					await service.resetPassword(staff);
 					if (confirmed && password.length >= 8)
 						expect(update).toHaveBeenCalledExactlyOnceWith({
 							uid: staff.uid,

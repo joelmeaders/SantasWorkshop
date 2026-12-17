@@ -3,8 +3,7 @@ import { createDefaultPublicParameters } from '@santashop/models';
 import * as fc from 'fast-check';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { provideCallables } from '../../../../../test-helpers';
-import { AppSettingsPage } from './app-settings.page';
-import { WaitingListSettingsComponent } from './waiting-list-settings.component';
+import { WaitingListControls, PublicSettings } from './settings-editor';
 
 describe('Owner settings', () => {
 	const read = vi.fn(),
@@ -18,8 +17,8 @@ describe('Owner settings', () => {
 		read.mockResolvedValue({ data: current });
 		TestBed.configureTestingModule({
 			providers: [
-				AppSettingsPage,
-				WaitingListSettingsComponent,
+				PublicSettings,
+				WaitingListControls,
 				provideCallables({
 					readPublicParametersSettings: read,
 					publishPublicParametersSettings: publish,
@@ -31,14 +30,14 @@ describe('Owner settings', () => {
 	});
 
 	it('publishes the entire draft with the latest acknowledged version, once per edit', async () => {
-		const page = TestBed.inject(AppSettingsPage);
-		await page.publish();
-		const pending = page.reload();
-		expect(page.form.disabled).toBe(true);
-		await Promise.all([page.reload(), page.publish(), pending]);
+		const editor = TestBed.inject(PublicSettings);
+		await editor.publish();
+		const pending = editor.reload();
+		expect(editor.form.disabled).toBe(true);
+		await Promise.all([editor.reload(), editor.publish(), pending]);
 		expect(read).toHaveBeenCalledExactlyOnceWith({});
-		expect(page.form.enabled).toBe(true);
-		await page.publish();
+		expect(editor.form.enabled).toBe(true);
+		await editor.publish();
 		expect(publish).not.toHaveBeenCalled();
 		let etag = current.etag;
 		await fc.assert(
@@ -47,20 +46,20 @@ describe('Owner settings', () => {
 				fc.uuid(),
 				async (messageEs, next) => {
 					const settings = { ...defaults, messageEs };
-					page.form.controls.messageEs.setValue(messageEs);
-					page.form.markAsDirty();
+					editor.form.controls.messageEs.setValue(messageEs);
+					editor.form.markAsDirty();
 					publish
 						.mockClear()
 						.mockResolvedValue({
 							data: { settings, etag: next, version: '2' },
 						});
-					await Promise.all([page.publish(), page.publish()]);
+					await Promise.all([editor.publish(), editor.publish()]);
 					expect(publish).toHaveBeenCalledExactlyOnceWith({
 						settings,
 						expectedEtag: etag,
 					});
-					expect(page.form.pristine).toBe(true);
-					expect(page.status()).toBe('Published version 2.');
+					expect(editor.form.pristine).toBe(true);
+					expect(editor.status()).toBe('Published version 2.');
 					etag = next;
 				},
 			),
@@ -71,41 +70,41 @@ describe('Owner settings', () => {
 	it.each(['functions/aborted', 'functions/unavailable'])(
 		'preserves pending changes after %s and a malformed read until a successful reload',
 		async (code) => {
-			const page = TestBed.inject(AppSettingsPage);
-			await page.reload();
-			page.form.patchValue({
+			const editor = TestBed.inject(PublicSettings);
+			await editor.reload();
+			editor.form.patchValue({
 				messageEn: 'Unsaved',
 				admin: { checkinEnabled: false },
 			});
-			page.form.markAsDirty();
-			const draft = page.form.getRawValue();
+			editor.form.markAsDirty();
+			const draft = editor.form.getRawValue();
 			publish.mockRejectedValue(
 				Object.assign(new Error('Unavailable'), { code }),
 			);
 			read.mockResolvedValueOnce({
 				data: { settings: {}, etag: 'invalid', version: 'bad' },
 			});
-			for (const request of [() => page.publish(), () => page.reload()]) {
+			for (const request of [() => editor.publish(), () => editor.reload()]) {
 				await request();
-				expect(page.form.getRawValue()).toEqual(draft);
-				expect(page.version()).toBe('1');
-				expect(page.form.dirty).toBe(true);
-				expect(page.error()).not.toBe('');
-				expect(page.busy()).toBe(false);
+				expect(editor.form.getRawValue()).toEqual(draft);
+				expect(editor.version()).toBe('1');
+				expect(editor.form.dirty).toBe(true);
+				expect(editor.error()).not.toBe('');
+				expect(editor.busy()).toBe(false);
 			}
-			await page.reload();
-			expect(page.form.pristine).toBe(true);
-			expect(page.form.getRawValue()).toEqual(defaults);
+			await editor.reload();
+			expect(editor.form.pristine).toBe(true);
+			expect(editor.form.getRawValue()).toEqual(defaults);
 		},
 	);
 
 	it('publishes waiting-list membership and email consent independently, preserving unconfirmed changes', async () => {
-		const page = TestBed.inject(WaitingListSettingsComponent);
+		const editor = TestBed.inject(WaitingListControls);
 		readWaiting.mockRejectedValueOnce(new Error('offline'));
-		await page.reload();
-		expect(page.loaded()).toBe(false);
-		expect(page.error()).toContain('could not be loaded');
-		await page.publish();
+		await editor.reload();
+		expect(editor.loaded()).toBe(false);
+		expect(editor.error()).toContain('could not be loaded');
+		await editor.publish();
 		expect(publishWaiting).not.toHaveBeenCalled();
 		const flags = fc.record({
 			joiningEnabled: fc.boolean(),
@@ -124,29 +123,29 @@ describe('Owner settings', () => {
 					.mockClear()
 					.mockRejectedValueOnce(new Error('conflict'))
 					.mockResolvedValue({ data: { settings, etag: 'next' } });
-				await page.reload();
-				expect(page.form.getRawValue()).toEqual(initial);
-				await page.publish();
+				await editor.reload();
+				expect(editor.form.getRawValue()).toEqual(initial);
+				await editor.publish();
 				expect(publishWaiting).not.toHaveBeenCalled();
-				page.form.setValue(settings);
-				page.form.markAsDirty();
+				editor.form.setValue(settings);
+				editor.form.markAsDirty();
 				await Promise.all([
-					page.publish(),
-					page.publish(),
-					page.reload(),
+					editor.publish(),
+					editor.publish(),
+					editor.reload(),
 				]);
 				expect(publishWaiting).toHaveBeenCalledExactlyOnceWith({
 					settings,
 					expectedEtag: etag,
 				});
-				expect(page.form.getRawValue()).toEqual(settings);
-				expect(page.form.enabled && page.form.dirty).toBe(true);
-				expect(page.saved()).toBe(false);
-				expect(page.error()).toContain('not confirmed');
-				await page.publish();
-				expect(page.saved()).toBe(true);
-				expect(page.form.pristine).toBe(true);
-				expect(page.error()).toBe('');
+				expect(editor.form.getRawValue()).toEqual(settings);
+				expect(editor.form.enabled && editor.form.dirty).toBe(true);
+				expect(editor.saved()).toBe(false);
+				expect(editor.error()).toContain('not confirmed');
+				await editor.publish();
+				expect(editor.saved()).toBe(true);
+				expect(editor.form.pristine).toBe(true);
+				expect(editor.error()).toBe('');
 			}),
 			{ seed: 20261213, numRuns: 12 },
 		);

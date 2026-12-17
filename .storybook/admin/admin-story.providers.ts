@@ -52,11 +52,10 @@ import {
 	type StoryObj,
 } from '@storybook/angular-vite';
 import { expect, fn, within } from 'storybook/test';
-import { BehaviorSubject, map, of } from 'rxjs';
+import { BehaviorSubject, of } from 'rxjs';
 import { EmailTemplateService } from '../../santashop-admin/src/app/pages/admin/tools/email-templates/email-template.service';
 import { LandingPage } from '../../santashop-admin/src/app/pages/admin/landing/landing.page';
 import { OwnerOperationsService } from '../../santashop-admin/src/app/pages/admin/tools/owner-operations/owner-operations.service';
-import { StaffService } from '../../santashop-admin/src/app/pages/admin/users/staff.service';
 import { AdminReadRepository } from '../../santashop-admin/src/app/shared/services/admin-read-repository.service';
 import { StaffSession } from '../../santashop-admin/src/app/shared/services/staff-session';
 import { CheckInService } from '../../santashop-admin/src/app/shared/services/check-in.service';
@@ -414,7 +413,7 @@ export interface AdminStoryFixtures {
 		{ readonly code: string; readonly count: number } | undefined
 	>;
 	readonly searchResults: WritableSignal<RegistrationSearchIndex[] | null>;
-	readonly staffAccounts$: BehaviorSubject<StaffAccount[]>;
+	readonly staffAccounts: WritableSignal<StaffAccount[]>;
 	readonly slots$: BehaviorSubject<DateTimeSlot[]>;
 	readonly riskSummaries$: BehaviorSubject<RegistrationScanRiskSummary[]>;
 	readonly riskAttempts$: BehaviorSubject<RegistrationScanAttempt[]>;
@@ -453,6 +452,7 @@ const createAdminReadRepository = (fixtures: AdminStoryFixtures): object => ({
 			return of(undefined);
 		}),
 		readMany: fn(() => {
+			if (path === COLLECTION_SCHEMA.staff) return of(cloneStoryData(fixtures.staffAccounts()));
 			if (path === COLLECTION_SCHEMA.dateTimeSlots)
 				return of(cloneStoryData(fixtures.slots$.value));
 			return of([]);
@@ -491,7 +491,7 @@ const createAdminStoryFixtures = (
 				? null
 				: cloneStoryData([...(searchResults ?? [])]),
 		),
-		staffAccounts$: new BehaviorSubject(
+		staffAccounts: signal(
 			cloneStoryData([...(options.staffAccounts ?? demoStaffAccounts)]),
 		),
 		slots$: new BehaviorSubject(
@@ -801,33 +801,6 @@ const createProviders = (
 					summaries: fn(() => fixtures.riskSummaries$.asObservable()),
 					attempts: fn(() => fixtures.riskAttempts$.asObservable()),
 					checkIn: fn(() => of(cloneStoryData(demoCheckIn))),
-				};
-			},
-		},
-		{
-			provide: StaffService,
-			useFactory: (): Pick<
-				StaffService,
-				| 'staffAccounts$'
-				| 'state$'
-				| 'refresh'
-				| 'createStaffUser'
-				| 'updateStaffUser'
-				| 'deleteStaffUser'
-			> => {
-				const fixtures = inject(ADMIN_STORY_FIXTURES);
-				return {
-					staffAccounts$: fixtures.staffAccounts$.asObservable(),
-					state$: fixtures.staffAccounts$.pipe(
-						map((accounts) => ({
-							status: 'ready' as const,
-							accounts,
-						})),
-					),
-					refresh: fn(),
-					createStaffUser: fn(async () => 'staff-created'),
-					updateStaffUser: fn(async (): Promise<void> => undefined),
-					deleteStaffUser: fn(async (): Promise<void> => undefined),
 				};
 			},
 		},

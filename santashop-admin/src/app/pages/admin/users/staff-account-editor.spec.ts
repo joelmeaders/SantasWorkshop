@@ -1,19 +1,23 @@
+import { signal } from '@angular/core';
 import { ModalController } from '@santashop/core/ui';
 import * as fc from 'fast-check';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { provideModalControllerMock } from '../../../../test-helpers';
 import type { StaffAccount } from '@santashop/models';
-import { UserEditorComponent } from './user-editor.component';
+import { StaffAccountEditor } from './staff-account-editor';
 
-describe('UserEditorComponent', () => {
-	let component: UserEditorComponent;
+describe('StaffAccountEditor', () => {
+	let editor: StaffAccountEditor;
+	const account = signal<StaffAccount | undefined>(undefined);
+	const owner = signal(false);
 	beforeEach(() => {
 		TestBed.configureTestingModule({
-			providers: [UserEditorComponent, provideModalControllerMock()],
+			providers: [provideModalControllerMock()],
 		});
-		component = TestBed.inject(UserEditorComponent);
-		component.ngOnInit();
+		account.set(undefined);
+		owner.set(false);
+		editor = TestBed.runInInjectionContext(() => new StaffAccountEditor(account, owner));
 	});
 
 	const staff: StaffAccount = {
@@ -35,25 +39,22 @@ describe('UserEditorComponent', () => {
 			fc.asyncProperty(roles, async (extra) => {
 				const selected = ['admin' as const, ...extra];
 				vi.mocked(modal.dismiss).mockClear();
-				component.form.patchValue({
+				editor.form().patchValue({
 					...staff,
 					roles: selected,
 					password: 'Password123!',
 				});
-				await component.save();
+				await editor.save();
 				expect(modal.dismiss).toHaveBeenCalledExactlyOnceWith(
 					expect.objectContaining({ roles: ['admin', 'checkin'] }),
 					'create',
 				);
-				const edit = TestBed.runInInjectionContext(
-					() => new UserEditorComponent(),
-				);
-				edit.account = { ...staff, roles: selected };
-				edit.ngOnInit();
-				expect(edit.form.controls['roles'].value).toEqual([
+				account.set({ ...staff, roles: selected });
+				expect(editor.form().controls['roles'].value).toEqual([
 					'admin',
 					'checkin',
 				]);
+				account.set(undefined);
 			}),
 			{ seed: 20261213, numRuns: 10, examples: [[[]]] },
 		);
@@ -61,19 +62,18 @@ describe('UserEditorComponent', () => {
 
 	it('rejects a short optional password or a blank trimmed name before closing the editor', async () => {
 		const modal = TestBed.inject(ModalController);
-		component.account = staff;
-		component.ngOnInit();
+		account.set(staff);
 		for (const change of [
 			{ displayName: staff.displayName, password: 'short' },
 			{ displayName: '   ', password: '' },
 			{ displayName: ' s ', password: 'long enough' },
 		]) {
-			component.form.patchValue(change);
-			await component.save();
+			editor.form().patchValue(change);
+			await editor.save();
 			expect(modal.dismiss).not.toHaveBeenCalled();
 		}
-		component.form.patchValue({ displayName: '  Valid Name  ', password: '' });
-		await component.save();
+		editor.form().patchValue({ displayName: '  Valid Name  ', password: '' });
+		await editor.save();
 		expect(modal.dismiss).toHaveBeenCalledExactlyOnceWith(
 			{ uid: staff.uid, displayName: 'Valid Name', roles: staff.roles, disabled: false }, 'update',
 		);
@@ -81,21 +81,20 @@ describe('UserEditorComponent', () => {
 
 	it('only includes a replacement password when supplied and can cancel an edit', async () => {
 		const modal = TestBed.inject(ModalController);
-		component.account = staff;
-		component.isOwner = true;
-		component.ngOnInit();
-		expect(component.roleOptions.map((option) => option.value)).toEqual([
+		account.set(staff);
+		owner.set(true);
+		expect(editor.roleOptions().map((option) => option.value)).toEqual([
 			'admin',
 			'checkin',
 		]);
 		const displayName = 'Updated Staff';
 		for (const password of ['', 'NewPassword!']) {
-			component.form.patchValue({
+			editor.form().patchValue({
 				displayName,
 				roles: ['admin'],
 				password,
 			});
-			await component.save();
+			await editor.save();
 			expect(modal.dismiss).toHaveBeenLastCalledWith(
 				{
 					uid: staff.uid,
@@ -107,51 +106,50 @@ describe('UserEditorComponent', () => {
 				'update',
 			);
 		}
-		await component.dismiss();
+		await editor.dismiss();
 		expect(modal.dismiss).toHaveBeenCalledTimes(3);
 		expect(modal.dismiss).toHaveBeenLastCalledWith(undefined, 'cancelled');
 	});
 	it('preserves a delegated review permission on an existing account and requires Admin', async () => {
 		const modalController = TestBed.inject(ModalController);
-		component.isOwner = true;
-		component.account = {
+		owner.set(true);
+		account.set({
 			...staff,
 			roles: ['admin', 'registration-review'],
-		};
-		component.ngOnInit();
-		expect(component.roleOptions.map((option) => option.value)).toContain(
+		});
+		expect(editor.roleOptions().map((option) => option.value)).toContain(
 			'registration-review',
 		);
-		component.form.controls['roles'].setValue([
+		editor.form().controls['roles'].setValue([
 			'checkin',
 			'registration-review',
 		]);
 		expect(
-			component.form.controls['roles'].hasError('reviewRequiresAdmin'),
+			editor.form().controls['roles'].hasError('reviewRequiresAdmin'),
 		).toBe(true);
-		await component.save();
+		await editor.save();
 		expect(modalController.dismiss).not.toHaveBeenCalled();
-		component.form.controls['roles'].setValue([
+		editor.form().controls['roles'].setValue([
 			'admin',
 			'registration-review',
 		]);
-		await component.save();
+		await editor.save();
 		expect(modalController.dismiss).toHaveBeenCalledWith(
 			expect.objectContaining({
 				roles: ['admin', 'registration-review', 'checkin'],
 			}),
 			'update',
 		);
-		component.isOwner = false;
+		owner.set(false);
 		expect(
-			component.roleOptions.map((option) => option.value),
+			editor.roleOptions().map((option) => option.value),
 		).not.toContain('registration-review');
 	});
 
 	it('marks invalid create forms as touched without dismissing', async () => {
 		const modalController = TestBed.inject(ModalController);
-		await component.save();
-		expect(component.form.touched).toBe(true);
+		await editor.save();
+		expect(editor.form().touched).toBe(true);
 		expect(modalController.dismiss).not.toHaveBeenCalled();
 	});
 });

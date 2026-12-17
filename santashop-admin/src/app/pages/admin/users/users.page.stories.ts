@@ -22,17 +22,19 @@ const meta = {
 	},
 	play: async ({ canvasElement }): Promise<void> => {
 		const canvas = within(canvasElement);
-		await expect(canvas.getByText('Morgan Admin')).toBeVisible();
+		await expect(await canvas.findByText('Morgan Admin')).toBeVisible();
 		await expect(canvas.getByText('Casey Check-In')).toBeVisible();
 		const fixtures = getAdminStoryFixtures(canvasElement);
-		const loadedAccounts = fixtures.staffAccounts$.value;
-		fixtures.staffAccounts$.next([loadedAccounts[0]]);
+		const loadedAccounts = fixtures.staffAccounts();
+		fixtures.staffAccounts.set([loadedAccounts[0]]);
+		await userEvent.click(canvas.getByText('Refresh users'));
 		await waitFor(() =>
 			expect(
 				canvas.queryByText('Casey Check-In'),
 			).not.toBeInTheDocument(),
 		);
-		fixtures.staffAccounts$.next(loadedAccounts);
+		fixtures.staffAccounts.set(loadedAccounts);
+		await userEvent.click(canvas.getByText('Refresh users'));
 		await expect(await canvas.findByText('Casey Check-In')).toBeVisible();
 		await userEvent.click(canvas.getByText('Refresh users'));
 		await userEvent.click(canvas.getByTitle('Add user'));
@@ -48,7 +50,7 @@ export const AdministratorView: Story = {
 	decorators: adminStoryDecorators({ isOwner: false }),
 	play: async ({ canvasElement }): Promise<void> => {
 		const canvas = within(canvasElement);
-		const editButtons = canvas.getAllByTitle('Edit user');
+		const editButtons = await canvas.findAllByTitle('Edit user');
 		await expect(editButtons).toHaveLength(1);
 		for (const label of ['Edit user', 'Delete user', 'Reset password']) {
 			const button = canvas.getByTitle(label);

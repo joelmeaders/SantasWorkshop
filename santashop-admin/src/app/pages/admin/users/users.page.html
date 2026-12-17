@@ -2,22 +2,16 @@
 
 <main class="shop-content shop-padding-horizontal">
 	<div class="limited-container">
-		<button class="shop-button" type="button" data-fill="outline" (click)="refresh()">
+		<button class="shop-button" type="button" data-fill="outline" (click)="staff.refresh()">
 			{{ 'Refresh users' | adminText }}
 		</button>
-		@if (staffState(); as state) {
-			@if (state.status === 'loading') {
-				<p role="status">{{ 'Loading users…' | adminText }}</p>
-			}
-			@if (state.status === 'error') {
-				<p role="alert">
-					{{ 'Users could not be loaded. Try Refresh users again.' | adminText }}
-				</p>
-			}
+		@if (staff.loadingRoster()) {
+			<p role="status">{{ 'Loading users…' | adminText }}</p>
+		} @else if (staff.error()) {
+			<p role="alert">{{ 'Users could not be loaded. Try Refresh users again.' | adminText }}</p>
 		}
-		@let owner = isOwner();
-		@if (staffAccounts(); as accounts) {
-			@if (accounts.length === 0 && staffState().status === 'ready') {
+		@if (staff.accounts(); as accounts) {
+			@if (accounts.length === 0 && !staff.loadingRoster() && !staff.error()) {
 				<span class="shop-note empty-note" data-color="medium">
 					{{ 'No staff accounts yet. Select Add user to create one.' | adminText }}
 				</span>
@@ -32,7 +26,7 @@
 							<p class="roles">
 								@for (role of account.roles; track role) {
 									<span class="shop-badge" data-color="primary">
-										{{ roleLabel(role) | adminText }}
+										{{ staff.roleLabel(role) | adminText }}
 									</span>
 								}
 								@if (account.disabled) {
@@ -42,9 +36,9 @@
 								}
 							</p>
 						</div>
-						@if (canManage(account, owner)) {
+						@if (staff.canManage(account)) {
 							<div class="shop-buttons" data-slot="end">
-								@for (action of actions; track action.icon) {
+								@for (action of staff.actions; track action.icon) {
 									@let label = action.label | adminText;
 									<button
 										class="shop-button"
@@ -71,7 +65,7 @@
 		}
 	</div>
 </main>
-<button class="shop-fab-button" type="button" title="{{ 'Add user' | adminText }}" (click)="addUser()">
+<button class="shop-fab-button" type="button" title="{{ 'Add user' | adminText }}" (click)="staff.addUser()">
 	<span class="visually-hidden">{{ 'Add user' | adminText }}</span>
 	<svg class="shop-icon" aria-hidden="true" focusable="false"><use href="assets/icons.svg#add" /></svg>
 </button>

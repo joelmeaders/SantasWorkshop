@@ -1,5 +1,5 @@
 import { ReviewActions, reviewActionLabels } from './review-actions';
-import { ChangeDetectionStrategy, Component, ElementRef, effect, input, output, viewChild } from '@angular/core';
+import { afterRenderEffect, ChangeDetectionStrategy, Component, ElementRef, input, output, viewChild } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { REGISTRATION_REVIEW_REASON_CODES } from '@santashop/models';
 import { reasonLabels } from '../../../../shared/helpers/review-reasons';
@@ -27,9 +27,10 @@ export class RegistrationReviewToolsComponent {
 	);
 
 	constructor() {
-		effect(() => {
+		afterRenderEffect(() => {
+			// Escape followed immediately by Enter can reuse the same closed element.
 			const dialog = this.dialog()?.nativeElement;
-			if (dialog && !dialog.open) dialog.showModal();
+			if (this.review.prompt() && dialog && !dialog.open) dialog.showModal();
 		});
 	}
 

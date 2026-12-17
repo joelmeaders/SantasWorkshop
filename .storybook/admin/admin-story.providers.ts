@@ -628,14 +628,14 @@ const createProviders = (
 		},
 		{
 			provide: StaffAccess,
-			useFactory: () => {
+			useFactory: (): Pick<StaffAccess, 'isAdmin' | 'isOwner' | 'claims'> => {
 				const { isAdmin, isOwner } = inject(ADMIN_STORY_FIXTURES);
 				return { isAdmin, isOwner, claims: signal(null) };
 			},
 		},
 		{
 			provide: AppStateService,
-			useFactory: () => {
+			useFactory: (): Partial<AppStateService> => {
 				const { featureEnabled } = inject(ADMIN_STORY_FIXTURES);
 				return {
 					preRegistrationEnabled: featureEnabled,

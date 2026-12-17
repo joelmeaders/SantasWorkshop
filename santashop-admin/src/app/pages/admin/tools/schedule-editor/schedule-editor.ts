@@ -6,7 +6,7 @@ import {
 	appointmentDays, DateTimeSlot, EVENT_TIME_ZONE, createZonedDate, getZonedDateKey, getZonedDateParts, isClockHour,
 } from '@santashop/models';
 import { AdminLanguageService } from '../../../../shared/preferences/admin-language.service';
-import { presentAdminAlert } from '../../../../shared/preferences/admin-overlays';
+import { confirmAdminAction, presentAdminAlert } from '../../../../shared/preferences/admin-overlays';
 import { buildDateRange, createHourlyScheduleSlots, parseLocalDateInput } from './schedule-generator';
 import { BulkSlotUpdate, checkedCapacity, ScheduleStore } from './schedule-store';
 
@@ -39,7 +39,9 @@ export class ScheduleEditor {
 	public readonly availableYears = this.buildYearOptions();
 	public readonly isOwner = inject(StaffAccess).isOwner;
 
-	public readonly year = this.schedule.year;
+	public readonly year = this.schedule.year.asReadonly();
+	public readonly appointments = this.schedule.appointments;
+	public readonly generating = signal(false);
 	private readonly status = signal<string | (() => string)>('');
 	public readonly statusMessage = computed(() => {
 		const text = this.status();
@@ -77,14 +79,19 @@ export class ScheduleEditor {
 		this.slots().length > 0 && this.slots().every(slot => this.isSelected(slot.id)),
 	);
 
+	private isCurrent(year: number): boolean {
+		return !this.destroyRef.destroyed && year === this.year();
+	}
+
 	public async generateSlots(): Promise<void> {
 		const year = this.year();
-		const current = (): boolean => !this.destroyRef.destroyed && this.isOwner() && year === this.year();
-		if (!current()) return;
+		const current = (): boolean => this.isOwner() && this.isCurrent(year);
+		if (this.generating() || !current()) return;
 		if (this.generatorForm.invalid) {
 			this.generatorForm.markAllAsTouched();
 			return;
 		}
+		this.generating.set(true);
 		const { startDate, endDate, capacity, startHour, endHour } = this.generatorForm.getRawValue();
 		try {
 			const dates = buildDateRange(parseLocalDateInput(startDate), parseLocalDateInput(endDate));
@@ -98,13 +105,16 @@ export class ScheduleEditor {
 			if (!confirmation || !current()) return;
 			await this.authService.reauthenticate(confirmation.password);
 			if (!current()) return;
-			const { created, skipped } = await this.schedule.startCreateSlots(preview.previewId, confirmation.phrase);
-			if (!current()) return;
+			const result = await this.schedule.startCreateSlots(preview.previewId, confirmation.phrase);
+			if (!current() || !result) return;
+			const { created, skipped } = result;
 			this.status.set(() => skipped
 				? this.language.text('Created {{created}} schedules and skipped {{skipped}} duplicates.', { created, skipped })
 				: this.language.text('Created {{created}} schedules.', { created }));
 		} catch (error) {
 			if (current()) await this.showError('Unable to generate schedules', this.errorMessage(error));
+		} finally {
+			this.generating.set(false);
 		}
 	}
 
@@ -138,9 +148,9 @@ export class ScheduleEditor {
 			],
 		}));
 		const { data, role } = await alert.onDidDismiss<{ values?: Partial<Confirmation> }>();
-		const password = data?.values?.password?.trim();
+		const password = data?.values?.password;
 		const phrase = data?.values?.phrase?.trim();
-		if (role !== 'confirm' || !password || phrase !== confirmationPhrase) return undefined;
+		if (role !== 'confirm' || !password?.trim() || phrase !== confirmationPhrase) return undefined;
 		return { password, phrase };
 	}
 
@@ -172,7 +182,7 @@ export class ScheduleEditor {
 		this.clearSelection();
 		this.drafts.set(new Map());
 		this.status.set('');
-		this.schedule.setYear(year);
+		this.schedule.year.set(year);
 	}
 
 	public isSelected(slotId?: string): boolean {
@@ -223,11 +233,11 @@ export class ScheduleEditor {
 		const year = this.year();
 		try {
 			await this.schedule.bulkUpdate(slots, changes);
-			if (year !== this.year()) return false;
+			if (!this.isCurrent(year)) return false;
 			this.status.set(status);
 			return true;
 		} catch (error) {
-			await this.showError('Unable to update schedules', this.errorMessage(error));
+			if (this.isCurrent(year)) await this.showError('Unable to update schedules', this.errorMessage(error));
 			return false;
 		}
 	}
@@ -265,11 +275,11 @@ export class ScheduleEditor {
 		try {
 			const dateTime = createZonedDate(this.getSlotDraftDate(slot), this.getSlotDraftHour(slot));
 			await this.schedule.updateSlotDateTime(slot.id, dateTime);
-			if (year !== this.year()) return;
+			if (!this.isCurrent(year)) return;
 			if (this.drafts().get(slot.id) === draft) this.setDraft(slot.id);
 			this.status.set('Updated schedule time slot.');
 		} catch (error) {
-			await this.showError('Unable to update schedule time slot', this.errorMessage(error));
+			if (this.isCurrent(year)) await this.showError('Unable to update schedule time slot', this.errorMessage(error));
 		}
 	}
 
@@ -277,7 +287,7 @@ export class ScheduleEditor {
 		const { id, dateTime, slotsReserved = 0 } = slot;
 		if (!id) return;
 		const year = this.year();
-		await presentAdminAlert(this.alerts, () => ({
+		const confirmed = await confirmAdminAction(this.alerts, () => ({
 			header: 'Delete schedule?',
 			subHeader: this.language.text('{{v0}} {{v1}}', {
 				v0: dateTime.toLocaleDateString(this.language.locale(), { timeZone: EVENT_TIME_ZONE }),
@@ -286,25 +296,17 @@ export class ScheduleEditor {
 			message: slotsReserved > 0
 				? this.language.text('This slot already has {{count}} reservations. Deleting it cannot be undone.', { count: slotsReserved })
 				: this.language.text('Deleting this schedule cannot be undone.'),
-			buttons: [
-				{ text: 'Cancel', role: 'cancel' },
-				{
-					text: 'Delete', role: 'destructive',
-					handler: async (): Promise<void> => {
-						try {
-							if (year !== this.year()) return;
-							await this.schedule.deleteSlot(id);
-							if (year !== this.year()) return;
-							this.setDraft(id);
-							this.toggleSelection(id, false);
-							this.status.set('Schedule deleted.');
-						} catch (error) {
-							await this.showError('Unable to delete schedule', this.errorMessage(error));
-						}
-					},
-				},
-			],
-		}));
+		}), 'Delete', 'destructive');
+		if (!confirmed || !this.isCurrent(year)) return;
+		try {
+			await this.schedule.deleteSlot(id);
+			if (!this.isCurrent(year)) return;
+			this.setDraft(id);
+			this.toggleSelection(id, false);
+			this.status.set('Schedule deleted.');
+		} catch (error) {
+			if (this.isCurrent(year)) await this.showError('Unable to delete schedule', this.errorMessage(error));
+		}
 	}
 
 	private buildYearOptions(): number[] {

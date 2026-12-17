@@ -86,6 +86,7 @@
 										class="shop-button"
 										type="button"
 										id="generateSchedulesButton"
+										[disabled]="editor.generating()"
 										(click)="editor.generateSlots()">
 										<svg class="shop-icon" data-slot="start" aria-hidden="true" focusable="false">
 											<use href="assets/icons.svg#add-circle-outline" />
@@ -221,7 +222,14 @@
 			</div>
 			<div class="shop-card-content">
 				@let groups = editor.groupedSlots();
-				@if (!groups.length) {
+				@if (editor.appointments.error()) {
+					<p role="alert">{{ 'Schedules are unavailable.' | adminText }}</p>
+					<button class="shop-button" type="button" (click)="editor.appointments.reload()">
+						{{ 'Refresh results' | adminText }}
+					</button>
+				} @else if (editor.appointments.isLoading()) {
+					<p class="empty-state shop-text-center" role="status">{{ 'Loading schedules…' | adminText }}</p>
+				} @else if (!groups.length) {
 					<p class="empty-state shop-text-center">
 						{{ 'No schedules found for {{v0}} yet.' | adminText: { v0: editor.year() } }}
 					</p>

@@ -6,10 +6,7 @@ import { TestBed } from '@angular/core/testing';
 
 import { DateTimeSlot } from '@santashop/models';
 import { StaffAccess, AuthService } from '@santashop/core/admin/firestore';
-import {
-	provideProgramYearMock,
-	requireDefined,
-} from '../../../../../test-helpers';
+import { provideProgramYearMock } from '../../../../../test-helpers';
 import { ScheduleEditor } from './schedule-editor';
 import { ScheduleStore } from './schedule-store';
 
@@ -33,12 +30,9 @@ describe('ScheduleEditor', () => {
 			'bulkUpdate',
 			'updateSlotDateTime',
 			'deleteSlot',
-			'setYear',
-			'refresh',
 		]);
 		const year = signal(2025);
 		Object.assign(editor, { slots, year });
-		editor.setYear.mockImplementation(value => year.set(value));
 
 		editor.previewCreateSlots.mockResolvedValue({
 			previewId: 'preview-1',
@@ -197,7 +191,7 @@ describe('ScheduleEditor', () => {
 
 	it('previews the requested schedule but starts it only after valid owner confirmation', async () => {
 		const phrase = 'INITIALIZE SCHEDULE test-project 2025';
-		const corrected = { password: 'secret', phrase };
+		const corrected = { password: ' secret ', phrase };
 		const dismissal = deferred<{
 			role: string;
 			data: { values: typeof corrected };
@@ -220,6 +214,8 @@ describe('ScheduleEditor', () => {
 			endHour: 11,
 		});
 		const generate = schedule.generateSlots();
+		await schedule.generateSlots();
+		expect(editor.previewCreateSlots).toHaveBeenCalledOnce();
 		await vi.waitFor(() => expect(alert.onDidDismiss).toHaveBeenCalled());
 		expect(editor.previewCreateSlots).toHaveBeenCalledWith(
 			expect.arrayContaining([
@@ -257,7 +253,7 @@ describe('ScheduleEditor', () => {
 		expect(await submit(corrected)).toBe(true);
 		dismissal.resolve({ role: 'confirm', data: { values: corrected } });
 		await generate;
-		expect(auth.reauthenticate).toHaveBeenCalledExactlyOnceWith('secret');
+		expect(auth.reauthenticate).toHaveBeenCalledExactlyOnceWith(corrected.password);
 		expect(start).toHaveBeenCalledExactlyOnceWith('preview-1', phrase);
 		expect(schedule.statusMessage()).toBe(
 			'Created 2 schedules and skipped 1 duplicates.',
@@ -302,7 +298,8 @@ describe('ScheduleEditor', () => {
 
 	it('applies only the requested bulk edits and rejects empty or invalid selections', async () => {
 		const ids = ['slot-1', 'slot-2', 'slot-3'];
-		slots.set(ids.map((id) => createSlot({ id })));
+		slots.set(ids.map((id) => createSlot({ id, slotsReserved: undefined })));
+		expect(schedule.slots().every(slot => slot.slotsReserved === 0)).toBe(true);
 		const write = editor.bulkUpdate;
 		const capacity = fc.option(fc.integer({ min: -2, max: 40 }));
 		const state = fc.constantFrom('', 'enabled', 'disabled');
@@ -462,8 +459,17 @@ describe('ScheduleEditor', () => {
 		schedule.changeYear(2026);
 		expect(schedule.getSlotDraftDate(previous)).toBe('2025-12-12');
 		expect(schedule.hasSelections()).toBe(false);
-		expect(editor.setYear).toHaveBeenCalledWith(2026);
+		expect(schedule.year()).toBe(2026);
 	});
+	it('ignores a failed update after switching years', async () => {
+		editor.bulkUpdate.mockRejectedValueOnce(new Error('Stale error'));
+		const write = schedule.updateEnabled(createRow({}), true);
+		schedule.changeYear(2026);
+		await write;
+		expect(schedule.statusMessage()).toBe('');
+		expect(alerts.create).not.toHaveBeenCalled();
+	});
+
 	it('does not select, move or delete an unidentified slot', async () => {
 		const slot = createRow({ id: undefined });
 		schedule.toggleSelection(slot.id, true);
@@ -513,25 +519,20 @@ describe('ScheduleEditor', () => {
 		expect(schedule.getSlotDraftDate(slot)).toBe('2025-12-15');
 	});
 
-	it('deletes a confirmed schedule and removes it from the selection', async () => {
-		schedule.clearSelection();
-		for (const id of ['slot-1']) schedule.toggleSelection(id, true);
-
-		await schedule.confirmDelete(
-			createRow({ id: 'slot-1', slotsReserved: 1 }),
-		);
-		const options = requireDefined(alerts.create.mock.calls[0])[0] as {
-			message: string;
-			buttons: { role?: string; handler?: () => Promise<void> }[];
-		};
-		expect(options.message).toContain('1 reservation');
-		await requireDefined(
-			requireDefined(
-				options.buttons.find((button) => button.role === 'destructive'),
-			).handler,
-		)();
-
-		expect(editor.deleteSlot).toHaveBeenCalledWith('slot-1');
+	it.each(['destructive', 'cancel', 'year', 'exit'])('requires a current confirmation to delete a reserved slot (%s)', async action => {
+		schedule.toggleSelection('slot-1', true);
+		vi.mocked(alerts.create, { partial: true }).mockResolvedValueOnce({
+			present: vi.fn(),
+			onDidDismiss: async () => {
+				if (action === 'year') schedule.changeYear(2026);
+				if (action === 'exit') TestBed.resetTestingModule();
+				return { role: action === 'cancel' ? 'cancel' : 'destructive' };
+			},
+		});
+		await schedule.confirmDelete(createRow({ id: 'slot-1', slotsReserved: 1 }));
+		expect(alerts.create).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('1 reservation') }));
+		if (action !== 'destructive') return expect(editor.deleteSlot).not.toHaveBeenCalled();
+		expect(editor.deleteSlot).toHaveBeenCalledExactlyOnceWith('slot-1');
 		expect(schedule.isSelected('slot-1')).toBe(false);
 	});
 });

@@ -6,9 +6,10 @@ import {
 	IFireRepoCollection,
 } from '@santashop/core/admin/firestore';
 import { COLLECTION_SCHEMA, DateTimeSlot } from '@santashop/models';
-import { Subject, of } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import {
 	createFireRepoLiteMock,
+	settle,
 	provideProgramYearMock,
 } from '../../../../../test-helpers';
 import { ScheduleStore } from './schedule-store';
@@ -76,7 +77,7 @@ describe('ScheduleStore', () => {
 		expect(result.map((slot) => slot.id)).toEqual(['earlier', 'later']);
 		expect(result[0].dateTime instanceof Date).toBe(true);
 		expect(result[1].dateTime).toEqual(laterDate);
-		expect(result[1].slotsReserved).toBe(0);
+		expect(result[0].slotsReserved).toBe(2);
 	});
 
 	it('shares a live snapshot for date checks and drops a previous year before the next one loads', async () => {
@@ -86,15 +87,37 @@ describe('ScheduleStore', () => {
 		TestBed.tick();
 		const dateTime = new Date('2025-12-01T19:00:00Z');
 		previous.next([{ id: 'a', programYear: 2025, enabled: true, dateTime, maxSlots: 3 }]);
+		await settle();
 		await expect(service.updateSlotDateTime('b', dateTime)).rejects.toThrow('already exists');
 		expect(collection.readMany).toHaveBeenCalledOnce();
 		expect(service.slots()).toHaveLength(1);
-		service.setYear(2026);
+		service.year.set(2026);
 		expect(service.slots()).toEqual([]);
 		TestBed.tick();
 		expect(previous.observed).toBe(false);
 		current.next([{ id: 'b', programYear: 2026, enabled: true, dateTime, maxSlots: 5 }]);
+		await settle();
 		expect(service.slots()).toMatchObject([{ id: 'b' }]);
+	});
+
+	it('keeps updates on the same live feed and rejects unchecked time edits until a retry succeeds', async () => {
+		const active = new Subject<DateTimeSlot[]>();
+		collection.readMany.mockReturnValueOnce(throwError(() => new Error('offline'))).mockReturnValue(active);
+		TestBed.tick();
+		expect(service.appointments.error()).toBeTruthy();
+		const slot = { id: 'a', dateTime: new Date(2025, 11, 10), programYear: 2025, maxSlots: 3, enabled: true };
+		await expect(service.updateSlotDateTime('a', slot.dateTime)).rejects.toThrow('Schedules are unavailable.');
+		expect(collection.update).not.toHaveBeenCalled();
+		service.appointments.reload();
+		TestBed.tick();
+		active.next([slot]);
+		await settle();
+		await service.bulkUpdate([slot], { maxSlots: 4 });
+		TestBed.tick();
+		active.next([{ ...slot, maxSlots: 4 }]);
+		await settle();
+		expect(service.slots()[0].maxSlots).toBe(4);
+		expect(collection.readMany).toHaveBeenCalledTimes(2);
 	});
 
 	it('previewCreateSlots() should send normalized slots to the owner callable', async () => {
@@ -191,6 +214,7 @@ describe('ScheduleStore', () => {
 		};
 		const nextDateTime = new Date(2025, 11, 13, 14);
 		collection.readMany.mockReturnValue(of([current]));
+		TestBed.tick();
 
 		await service.updateSlotDateTime('slot-1', nextDateTime);
 
@@ -245,6 +269,7 @@ describe('ScheduleStore', () => {
 		const dateTime = new Date(2025, 11, 12, 10);
 		const slot = { dateTime, programYear: 2025, maxSlots: 20, enabled: true };
 		collection.readMany.mockReturnValue(of([{ ...slot, id: 'first' }, { ...slot, id: 'second' }]));
+		TestBed.tick();
 
 		await expect(service.updateSlotDateTime('first', dateTime)).rejects.toThrow(
 			'A schedule already exists for that date and time.',
@@ -262,7 +287,7 @@ describe('ScheduleStore', () => {
 		expect(collection.delete).toHaveBeenCalledWith(slotId);
 	});
 
-	it('startCreateSlots() polls the owner operation, refreshes, and returns its result counts', async () => {
+	it('startCreateSlots() polls the owner operation and returns its result counts', async () => {
 		vi.useFakeTimers();
 		ownerOperations.start.mockResolvedValue({
 			operationId: 'operation-1',
@@ -273,7 +298,6 @@ describe('ScheduleStore', () => {
 			status: 'succeeded',
 			result: { created: 4, skipped: 2 },
 		} as never);
-		const refresh = vi.spyOn(service, 'refresh');
 
 		const action = service.startCreateSlots('preview-1', 'CONFIRM');
 		await vi.advanceTimersByTimeAsync(500);
@@ -284,8 +308,21 @@ describe('ScheduleStore', () => {
 			confirmationPhrase: 'CONFIRM',
 		});
 		expect(ownerOperations.get).toHaveBeenCalledWith('operation-1');
-		expect(refresh).toHaveBeenCalledOnce();
 		vi.useRealTimers();
+	});
+
+	it('stops checking schedule creation when the editor closes', async () => {
+		vi.useFakeTimers();
+		try {
+			ownerOperations.start.mockResolvedValue({ operationId: 'queued', status: 'queued' });
+			const pending = service.startCreateSlots('preview-1', 'CONFIRM');
+			TestBed.resetTestingModule();
+			await vi.advanceTimersByTimeAsync(500);
+			await expect(pending).resolves.toBeUndefined();
+			expect(ownerOperations.get).not.toHaveBeenCalled();
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it('startCreateSlots() rejects a failed owner operation with its diagnostic message', async () => {
@@ -312,6 +349,7 @@ describe('ScheduleStore', () => {
 		collection.readMany.mockReturnValue(of([
 			{ id: 'slot-1', programYear: 2025, dateTime, maxSlots: 10, enabled: true },
 		]));
+		TestBed.tick();
 		await expect(service.updateSlotDateTime('', dateTime)).rejects.toThrow('Slot id is required.');
 		await expect(service.updateSlotDateTime('slot-1', new Date(NaN))).rejects.toThrow(TypeError);
 		expect(collection.update).not.toHaveBeenCalled();

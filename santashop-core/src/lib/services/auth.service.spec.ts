@@ -103,17 +103,21 @@ describe('AuthService', () => {
 						uid: '12345',
 						emailAddress: 'test@test.com',
 					});
+					const previous = service.session();
 					const values: (string | null)[] = [];
 					const sub = service.uid$.subscribe((uid) =>
 						values.push(uid),
 					);
 					try {
 						await service.refreshCurrentUser();
+						expect(service.session()).toBe(previous);
 						for (const uid of ids)
 							authState$.next(
 								uid === null ? null : { ...mockUser, uid },
 							);
 						const sequence = ['12345', ...ids];
+						expect(service.session()?.uid).toBe(sequence.at(-1));
+						expect(service.session() === previous).toBe(ids.every(uid => uid === '12345'));
 						expect(values).toEqual(
 							sequence.filter(
 								(uid, i) => uid !== sequence[i - 1],

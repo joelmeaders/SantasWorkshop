@@ -4,7 +4,7 @@ import { ticketImage } from '../../../core/services/ticket-image';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
 import { Router } from '@angular/router';
-import { AnalyticsWrapper, trackAnalyticsOperation, ErrorHandlerService, AppStateService } from '@santashop/core';
+import { type AuthSession, AnalyticsWrapper, trackAnalyticsOperation, ErrorHandlerService, AppStateService } from '@santashop/core';
 import { CustomerDialogs } from '../../../shared/customer-dialogs';
 import { IError, DateTimeSlot, sameAppointment, requiresAppointmentReview } from '@santashop/models';
 import { TranslateService } from '@ngx-translate/core';
@@ -18,7 +18,7 @@ type TicketChange =
 @Injectable()
 export class RegistrationTicket {
 	public readonly mutationPending = signal(false);
-	private intentUid?: string;
+	private intentSession?: AuthSession;
 	private cancellationId?: string;
 	private appointmentIntent?: { mutationId: string; slot: DateTimeSlot };
 
@@ -78,14 +78,14 @@ export class RegistrationTicket {
 			return;
 		}
 
-		const uid = this.viewService.currentIdentityKey;
-		const sameAccount = (): boolean => !this.destroyRef.destroyed && uid === this.viewService.currentIdentityKey;
+		const session = this.viewService.identity();
+		const sameAccount = (): boolean => !this.destroyRef.destroyed && session === this.viewService.identity();
 		const canSave = (): boolean => {
 			const latest = this.details.slot();
 			return sameAccount() && allowed() && !!latest?.dateTime && sameAppointment(latest, current);
 		};
-		if (uid !== this.intentUid) {
-			this.intentUid = uid;
+		if (session !== this.intentSession) {
+			this.intentSession = session;
 			this.cancellationId = undefined;
 			this.appointmentIntent = undefined;
 		}

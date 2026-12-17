@@ -51,7 +51,7 @@ describe('RegistrationWorkspace', () => {
 		id, firstName: 'Taylor', lastName: 'Snow', dateOfBirth: new Date(2020, 0, 1), enabled: true,
 	}));
 	const draft = {
-		get currentIdentityKey(): string | undefined { return userRegistration.value?.uid; },
+		identity: (): string | undefined => userRegistration.value?.uid,
 		userRegistration$: userRegistration,
 		registrationComplete$: registrationComplete,
 		saveDraftChild: save,

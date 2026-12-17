@@ -9,6 +9,11 @@ import {
 import { AuthWrapper } from './_auth-wrapper';
 import { FunctionsWrapper } from './_functions-wrapper';
 
+/** A new object for every sign-in boundary, even when the same shopper or staff member returns. */
+export interface AuthSession {
+	readonly uid: string | null;
+}
+
 interface PendingChange {
 	uid: string;
 	request: EmailChangeRequest;
@@ -50,11 +55,15 @@ export class AuthService {
 
 	public readonly getCurrentUserToken = (): Promise<IdTokenResult | null> => this.authWrapper.getCurrentUserToken();
 
-
 	/** No identity is emitted until the SDK has finished initializing. */
-	public readonly uid$: Observable<string | null> = this.currentUser$.pipe(
-		map((user) => user?.uid ?? null), distinctUntilChanged(), shareReplay(1),
+	public readonly session$: Observable<AuthSession> = this.currentUser$.pipe(
+		map(user => user?.uid ?? null),
+		distinctUntilChanged(),
+		map(uid => ({ uid })),
+		shareReplay(1),
 	);
+	public readonly session = toSignal(this.session$);
+	public readonly uid$ = this.session$.pipe(map(({ uid }) => uid));
 
 	public async reauthenticate(password: string): Promise<void> {
 		const user = this.authWrapper.currentUser();

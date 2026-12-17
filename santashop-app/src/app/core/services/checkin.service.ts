@@ -26,7 +26,7 @@ export class CheckinService {
 	), { initialValue: false });
 
 	private async displayAlert(): Promise<void> {
-		const key = this.session.key;
+		const key = this.session.identity();
 		await this.session.showNotice(key, {
 			header: this.translate.instant('CHECKIN.COMPLETE_TITLE'),
 			subHeader: this.translate.instant('CHECKIN.COMPLETE_SUBTITLE'),

@@ -45,24 +45,15 @@ import esTranslations from '../../santashop-app/src/assets/i18n/es.json';
 import { CustomerLanguageService } from '../../santashop-app/src/app/core/services/customer-language.service';
 import { PreRegistrationService } from '../../santashop-app/src/app/core/services/pre-registration.service';
 
-export interface CustomerStoryOptions {
+export interface CustomerStoryOptions extends CustomerStoryControlOptions {
 	language?: 'en' | 'es';
 	waitingListSettings?: WaitingListSettings;
 	signInResult?: 'success' | 'pending' | 'error';
 	scheduleState?: 'loading' | 'error';
-	allowCancelRegistration?: boolean;
-	allowChangeRegistration?: boolean;
 	controls?: CustomerStoryControls | CustomerStoryControlsFactory;
-	createAccountEnabled?: boolean | undefined;
-	currentUser?: StoryUser | null;
 	hasCheckedIn?: boolean;
-	messageEn?: string;
-	messageEs?: string;
 	mode?: 'choose' | 'reset' | 'sign-in';
-	registration?: Registration;
 	routes?: Routes;
-	slots?: DateTimeSlot[];
-	userProfile?: User;
 }
 
 export interface StoryUser {
@@ -74,7 +65,6 @@ export interface StoryUser {
 export interface CustomerStoryControls {
 	readonly currentUser$: BehaviorSubject<StoryUser | null>;
 	readonly registration$: BehaviorSubject<Registration>;
-	readonly registrationComplete$: BehaviorSubject<boolean>;
 	readonly slots$: BehaviorSubject<DateTimeSlot[]>;
 	readonly userProfile$: BehaviorSubject<User>;
 	readonly allowCancelRegistration: WritableSignal<boolean>;
@@ -189,11 +179,6 @@ export function createCustomerStoryControls(
 	const registration = structuredClone(
 		options.registration ?? storyRegistration,
 	);
-	const children = registration.children ?? [];
-	const dateTimeSlot = registration.dateTimeSlot as DateTimeSlot | undefined;
-	const registrationSubmitted = !!registration.registrationSubmittedOn;
-	const registrationComplete =
-		children.length > 0 && !!dateTimeSlot?.dateTime && registrationSubmitted;
 	const controls: CustomerStoryControls = {
 		currentUser$: new BehaviorSubject<StoryUser | null>(
 			options.currentUser === undefined
@@ -205,7 +190,6 @@ export function createCustomerStoryControls(
 				: structuredClone(options.currentUser),
 		),
 		registration$: new BehaviorSubject(registration),
-		registrationComplete$: new BehaviorSubject(registrationComplete),
 		slots$: new BehaviorSubject(
 			structuredClone(options.slots ?? storySlots),
 		),
@@ -230,7 +214,6 @@ export function createCustomerStoryControls(
 		}),
 		updateRegistration: (value): void => {
 			controls.registration$.next(structuredClone(value));
-			controls.registrationComplete$.next(!!(value.children?.length && value.dateTimeSlot?.dateTime && value.registrationSubmittedOn));
 		},
 	};
 	return controls;
@@ -280,36 +263,9 @@ export function getAction(
 function createCustomerStoryProviders(
 	options: CustomerStoryOptions,
 ): (Provider | EnvironmentProviders)[] {
-	const currentUser =
-		options.currentUser === undefined
-			? {
-					displayName: 'Jordan Garcia',
-					email: 'jordan.garcia@example.com',
-					uid: 'storybook-parent',
-				}
-			: options.currentUser;
-	const registration = options.registration ?? storyRegistration;
-	const slots = options.slots ?? storySlots;
-	const profile = options.userProfile ?? storyProfile;
-	let controlsFactory: CustomerStoryControlsFactory;
-	if (typeof options.controls === 'function') {
-		controlsFactory = options.controls;
-	} else {
-		const staticControls = options.controls;
-		controlsFactory = (): CustomerStoryControls =>
-			staticControls ??
-			createCustomerStoryControls({
-				currentUser,
-				registration,
-				slots,
-				userProfile: profile,
-				allowCancelRegistration: options.allowCancelRegistration,
-				allowChangeRegistration: options.allowChangeRegistration,
-				createAccountEnabled: options.createAccountEnabled,
-				messageEn: options.messageEn,
-				messageEs: options.messageEs,
-			});
-	}
+	const { controls } = options;
+	const controlsFactory = typeof controls === 'function'
+		? controls : (): CustomerStoryControls => controls ?? createCustomerStoryControls(options);
 
 	return [
 		...provideLocationMocks(),
@@ -480,6 +436,7 @@ function createPreRegistrationService(
 	controls: CustomerStoryControls,
 ): Pick<
 	PreRegistrationService,
+	| 'identity'
 	| 'userRegistration$'
 	| 'registrationComplete$'
 	| 'saveDraftChild'
@@ -490,8 +447,11 @@ function createPreRegistrationService(
 	| 'changeRegistrationDateTime'
 > {
 	return {
+		identity: toSignal(controls.currentUser$.pipe(map(user => ({ uid: user?.uid ?? null })))),
 		userRegistration$: controls.registration$.asObservable(),
-		registrationComplete$: controls.registrationComplete$.asObservable(),
+		registrationComplete$: controls.registration$.pipe(map(value =>
+			!!(value.children?.length && value.dateTimeSlot?.dateTime && value.registrationSubmittedOn),
+		)),
 		saveDraftChild: fn(async () => ({ data: true as const })),
 		deleteDraftChild: fn(async () => ({ data: true as const })),
 		setDraftAppointment: fn(async () => ({ data: true as const })),

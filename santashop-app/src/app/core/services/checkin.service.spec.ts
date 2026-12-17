@@ -1,9 +1,9 @@
 import { AlertController } from '@santashop/core/ui';
 import { deferred } from '../../../../../test-helpers/vitest';
 import { TestBed } from '@angular/core/testing';
-import { AuthService, FireRepoLite } from '@santashop/core';
+import { AuthService, AuthWrapper, FunctionsWrapper, FireRepoLite } from '@santashop/core';
 import type { CheckIn } from '@santashop/models';
-import { BehaviorSubject, finalize, map } from 'rxjs';
+import { BehaviorSubject, finalize } from 'rxjs';
 import { TranslateService } from '@ngx-translate/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CheckinService } from './checkin.service';
@@ -38,13 +38,15 @@ describe('CheckinService', () => {
 			providers: [
 				{ provide: TranslateService, useValue: { instant } },
 				{ provide: FireRepoLite, useValue: { collection } },
-				{ provide: AuthService, useValue: { uid$: currentUser$.pipe(map(user => user?.uid ?? null)), logout } },
+				{ provide: AuthWrapper, useValue: { authState: (): typeof currentUser$ => currentUser$ } },
+				{ provide: FunctionsWrapper, useValue: {} },
 				{
 					provide: AlertController,
 					useValue: { create: createAlert },
 				},
 			],
 		});
+		vi.spyOn(TestBed.inject(AuthService), 'logout').mockImplementation(logout);
 	});
 
 	it('reports whether the authenticated customer has a check-in record', () => {

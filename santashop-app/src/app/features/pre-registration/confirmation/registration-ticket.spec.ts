@@ -30,7 +30,7 @@ describe('RegistrationTicket', () => {
 		id: 'slot-B',
 		dateTime: new Date('2026-12-12T18:00:00Z'),
 	};
-	let identity: string;
+	const identity = signal({ uid: 'account-A' });
 	const original = {
 		id: 'slot-1',
 		dateTime: new Date('2026-12-20T10:00:00'),
@@ -39,11 +39,11 @@ describe('RegistrationTicket', () => {
 	const registration = new BehaviorSubject<Registration | undefined>(undefined);
 	const showTicket = (hasCheckedIn: boolean | undefined, dateTimeSlot = original): void =>
 		registration.next(hasCheckedIn === undefined ? undefined : {
-			uid: identity, qrCodeStoragePath: 'ticket', hasCheckedIn, dateTimeSlot,
+			uid: identity().uid, qrCodeStoragePath: 'ticket', hasCheckedIn, dateTimeSlot,
 		});
 	beforeEach(() => {
 		vi.resetAllMocks();
-		identity = 'account-A';
+		identity.set({ uid: 'account-A' });
 		allowChange.set(true);
 		allowCancel.set(true);
 		loader.dismiss.mockResolvedValue(true);
@@ -62,9 +62,7 @@ describe('RegistrationTicket', () => {
 					provide: PreRegistrationService,
 					useValue: {
 						userRegistration$: registration,
-						get currentIdentityKey(): string {
-							return identity;
-						},
+						identity,
 						undoRegistration: cancel,
 						changeRegistrationDateTime: change,
 					},
@@ -248,7 +246,7 @@ describe('RegistrationTicket', () => {
 		'never mutates another account when identity changes during the %s',
 		async (stage) => {
 			const switchAccount = (): void => {
-				identity = 'account-B';
+				identity.set({ uid: 'account-B' });
 			};
 			if (stage === 'loader')
 				loader.present.mockImplementation(switchAccount);
@@ -259,7 +257,7 @@ describe('RegistrationTicket', () => {
 				});
 			await ticket.undoRegistration();
 			expect(cancel).not.toHaveBeenCalled();
-			identity = 'account-A';
+			identity.set({ uid: 'account-A' });
 			await ticket.changeRegistration();
 			expect(change).not.toHaveBeenCalled();
 		},
@@ -305,7 +303,7 @@ describe('RegistrationTicket', () => {
 
 	it('does not show a previous account’s failed change after sign-out', async () => {
 		change.mockImplementation(() => {
-			identity = 'account-B';
+			identity.set({ uid: 'account-B' });
 			throw new Error('Request failed');
 		});
 		await ticket.changeRegistration();
@@ -351,7 +349,7 @@ describe('RegistrationTicket', () => {
 					};
 					const third = await request(moved);
 					expect(third).not.toBe(second);
-					identity = 'session-' + id;
+					identity.set({ uid: 'session-' + id });
 					expect(await request(moved)).not.toBe(third);
 				},
 			),

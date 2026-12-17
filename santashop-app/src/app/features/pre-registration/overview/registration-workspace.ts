@@ -2,7 +2,8 @@ import { ToastController } from '@santashop/core/ui';
 import { Injectable, DestroyRef, computed, effect, inject, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
-import { type ChildSaveRequest,
+import {
+	type AuthSession, type ChildSaveRequest,
 	AnalyticsWrapper, trackAnalyticsOperation, AuthService, createMutationId, FireRepoLite, PROGRAM_YEAR, watchAppointmentSlots, validateChild,
 } from '@santashop/core';
 import { type Auth, Child, DateTimeSlot, requiresAppointmentReview, reviewedAppointment } from '@santashop/models';
@@ -42,7 +43,7 @@ export class RegistrationWorkspace {
 	public readonly isSaving = signal(false);
 	public readonly reviewing = signal(false);
 	private readonly slotRefresh = signal(0);
-	private pendingCompletion?: { identity: string | undefined; mutationId: string };
+	private pendingCompletion?: { identity: AuthSession | undefined; mutationId: string };
 	private reviewVersion = 0;
 
 	constructor() {
@@ -63,7 +64,7 @@ export class RegistrationWorkspace {
 	}
 
 	public async saveChild({ child, isNew }: ChildSaveRequest): Promise<'another' | 'close' | undefined> {
-		const identity = this.registration.currentIdentityKey;
+		const identity = this.registration.identity();
 		const saved = await this.runWorkspaceAction('child_save', () => {
 			const validated = validateChild({ programYearAdded: this.programYear, ...child }, this.programYear);
 			delete validated.error;
@@ -109,7 +110,7 @@ export class RegistrationWorkspace {
 		if (!this.details.canSubmit()) return;
 		await this.runWorkspaceAction('registration_submit', async () => {
 			this.retrySchedule();
-			const identity = this.registration.currentIdentityKey;
+			const identity = this.registration.identity();
 			if (!this.pendingCompletion || this.pendingCompletion.identity !== identity) {
 				this.pendingCompletion = { identity, mutationId: createMutationId() };
 			}
@@ -170,8 +171,8 @@ export class RegistrationWorkspace {
 		void this.startReview();
 	}
 
-	private isCurrent(identity: string | undefined): boolean {
-		return !this.destroyRef.destroyed && this.registration.currentIdentityKey === identity;
+	private isCurrent(identity: AuthSession | undefined): boolean {
+		return !this.destroyRef.destroyed && this.registration.identity() === identity;
 	}
 
 	private async runWorkspaceAction(
@@ -179,7 +180,7 @@ export class RegistrationWorkspace {
 		request: () => Promise<unknown>,
 	): Promise<boolean> {
 		if (this.isSaving()) return false;
-		const identity = this.registration.currentIdentityKey;
+		const identity = this.registration.identity();
 		const key = savedMessages[operation];
 		const message = key && this.translateService.instant(key);
 		this.isSaving.set(true);

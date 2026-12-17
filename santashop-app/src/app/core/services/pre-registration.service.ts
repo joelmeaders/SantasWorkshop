@@ -7,7 +7,7 @@ import {
 } from 'rxjs';
 import { DateTimeSlot, Registration, Child, COLLECTION_SCHEMA, reviewedAppointment } from '@santashop/models';
 import {
-	AnalyticsWrapper, FireRepoLite, FunctionsWrapper,
+	type AuthSession, AnalyticsWrapper, FireRepoLite, FunctionsWrapper,
 	HttpsCallableResult, dateToCalendarString, timestampDateFix,
 } from '@santashop/core';
 
@@ -47,8 +47,8 @@ export class PreRegistrationService {
 	private readonly analytics = inject(AnalyticsWrapper);
 	private readonly translate = inject(TranslateService);
 	private readonly destroyRef = inject(DestroyRef);
-	private unavailableNoticeKey?: string;
-	private cancellationIntent?: { mutationId: string; key: string; ticket: Ticket };
+	private unavailableNoticeKey?: AuthSession;
+	private cancellationIntent?: { mutationId: string; key: AuthSession | undefined; ticket: Ticket };
 	private readonly acknowledgedCancellation$ = new BehaviorSubject<Ticket | undefined>(undefined);
 
 	private readonly serverState$ = this.session.uid$.pipe(
@@ -133,7 +133,7 @@ export class PreRegistrationService {
 	public async undoRegistration(mutationId: string, recovering = false): Promise<HttpsCallableResult<true>> {
 		// Subscribing may synchronously establish the initial identity.
 		const state = firstValueFrom(this.resolved$);
-		const key = this.session.key;
+		const key = this.identity();
 		const { registration } = await state;
 		if (!this.session.isCurrent(key)) throw new Error('Account changed before cancellation.');
 		if (!recovering) {
@@ -156,12 +156,10 @@ export class PreRegistrationService {
 		return hasBooking(registration) && !!registration.registrationSubmittedOn;
 	}
 
-	public get currentIdentityKey(): string {
-		return this.session.key;
-	}
+	public readonly identity = this.session.identity;
 
 	private async reportUnavailableRegistration(reason: 'missing' | 'unreadable'): Promise<void> {
-		const key = this.session.key;
+		const key = this.identity();
 		if (this.unavailableNoticeKey === key) return;
 		this.unavailableNoticeKey = key;
 		this.analytics.logEventWithParams('registration_record_unavailable', { reason });

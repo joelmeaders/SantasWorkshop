@@ -1,4 +1,4 @@
-import { AuthService } from '@santashop/core/admin';
+import { AuthWrapper } from '@santashop/core/admin';
 import { BehaviorSubject, of } from 'rxjs';
 import { TestBed } from '@angular/core/testing';
 import { FunctionsWrapper } from '@santashop/core/admin/firestore';
@@ -33,7 +33,7 @@ describe('RegistrationScanService', () => {
 		TestBed.configureTestingModule({
 			providers: [
 				RegistrationScanService,
-				{ provide: AuthService, useValue: { uid$: of('staff-1') } },
+				{ provide: AuthWrapper, useValue: { authState: vi.fn().mockReturnValue(of({ uid: 'staff-1' })) } },
 				{
 					provide: FunctionsWrapper,
 					useValue: {
@@ -62,7 +62,7 @@ describe('RegistrationScanService', () => {
 	});
 
 	it('rejects a late scan result even if the same account signs back in', async () => {
-		const uid$ = new BehaviorSubject<string | null>('staff-a');
+		const user = new BehaviorSubject<{ uid: string } | null>({ uid: 'staff-a' });
 		let resolve!: (value: unknown) => void;
 		const callable = vi.fn().mockReturnValue(
 			new Promise((done) => {
@@ -71,7 +71,7 @@ describe('RegistrationScanService', () => {
 		);
 		TestBed.configureTestingModule({
 			providers: [
-				{ provide: AuthService, useValue: { uid$ } },
+				{ provide: AuthWrapper, useValue: { authState: (): typeof user => user } },
 				{
 					provide: FunctionsWrapper,
 					useValue: {
@@ -89,11 +89,11 @@ describe('RegistrationScanService', () => {
 			'signed-in account changed',
 		);
 		await vi.waitFor(() => expect(callable).toHaveBeenCalledOnce());
-		uid$.next(null);
-		uid$.next('staff-a');
+		user.next(null);
+		user.next({ uid: 'staff-a' });
 		resolve({ data: { disposition: 'not-found' } });
 		await rejected;
-		uid$.next(null);
+		user.next(null);
 		await expect(
 			service.resolve({ code: 'ABCDEFGH', inputMethod: 'manual' }),
 		).rejects.toThrow('Sign in');

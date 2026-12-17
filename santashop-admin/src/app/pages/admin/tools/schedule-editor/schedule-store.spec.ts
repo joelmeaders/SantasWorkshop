@@ -1,11 +1,11 @@
 import * as fc from 'fast-check';
-import { beforeEach, describe, expect, it, type Mocked, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, type Mocked, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import {
 	FireRepoLite,
 	IFireRepoCollection,
 } from '@santashop/core/admin/firestore';
-import { COLLECTION_SCHEMA, DateTimeSlot } from '@santashop/models';
+import { COLLECTION_SCHEMA, DateTimeSlot, type OwnerOperation } from '@santashop/models';
 import { Subject, of, throwError } from 'rxjs';
 import {
 	createFireRepoLiteMock,
@@ -287,61 +287,44 @@ describe('ScheduleStore', () => {
 		expect(collection.delete).toHaveBeenCalledWith(slotId);
 	});
 
-	it('startCreateSlots() polls the owner operation and returns its result counts', async () => {
-		vi.useFakeTimers();
-		ownerOperations.start.mockResolvedValue({
-			operationId: 'operation-1',
-			status: 'queued',
+	describe('schedule creation', () => {
+		const operation: OwnerOperation = {
+			id: 'operation-1', operation: 'initialize-schedule', status: 'running',
+			projectId: 'demo-santashop', actorUid: 'owner', counts: {}, progress: {},
+			createdAt: '2026-10-01T00:00:00Z', updatedAt: '2026-10-01T00:00:00Z',
+		};
+
+		beforeEach(() => {
+			vi.useFakeTimers();
+			ownerOperations.start.mockResolvedValue({ operationId: operation.id, status: 'queued' });
 		});
-		ownerOperations.get.mockResolvedValue({
-			id: 'operation-1',
-			status: 'succeeded',
-			result: { created: 4, skipped: 2 },
-		} as never);
 
-		const action = service.startCreateSlots('preview-1', 'CONFIRM');
-		await vi.advanceTimersByTimeAsync(500);
+		afterEach(() => { vi.useRealTimers(); });
 
-		await expect(action).resolves.toEqual({ created: 4, skipped: 2 });
-		expect(ownerOperations.start).toHaveBeenCalledWith({
-			previewId: 'preview-1',
-			confirmationPhrase: 'CONFIRM',
+		it('waits for the approved operation to finish and returns its counts', async () => {
+			const result = { created: 4, skipped: 2 };
+			ownerOperations.get.mockResolvedValueOnce(operation).mockResolvedValue({ ...operation, status: 'succeeded', result });
+			const pending = service.startCreateSlots('preview-1', 'CONFIRM');
+			await vi.runAllTimersAsync();
+			await expect(pending).resolves.toEqual(result);
+			expect(ownerOperations.start).toHaveBeenCalledWith({ previewId: 'preview-1', confirmationPhrase: 'CONFIRM' });
+			expect(ownerOperations.get).toHaveBeenLastCalledWith(operation.id);
 		});
-		expect(ownerOperations.get).toHaveBeenCalledWith('operation-1');
-		vi.useRealTimers();
-	});
 
-	it('stops checking schedule creation when the editor closes', async () => {
-		vi.useFakeTimers();
-		try {
-			ownerOperations.start.mockResolvedValue({ operationId: 'queued', status: 'queued' });
+		it('stops polling when the editor closes', async () => {
 			const pending = service.startCreateSlots('preview-1', 'CONFIRM');
 			TestBed.resetTestingModule();
-			await vi.advanceTimersByTimeAsync(500);
+			await vi.runAllTimersAsync();
 			await expect(pending).resolves.toBeUndefined();
 			expect(ownerOperations.get).not.toHaveBeenCalled();
-		} finally {
-			vi.useRealTimers();
-		}
-	});
-
-	it('startCreateSlots() rejects a failed owner operation with its diagnostic message', async () => {
-		vi.useFakeTimers();
-		ownerOperations.start.mockResolvedValue({
-			operationId: 'operation-1',
-			status: 'queued',
 		});
-		ownerOperations.get.mockResolvedValue({
-			id: 'operation-1',
-			status: 'failed',
-			errorMessage: 'Season is closed',
-		} as never);
 
-		const action = service.startCreateSlots('preview-1', 'CONFIRM');
-		await vi.advanceTimersByTimeAsync(500);
-
-		await expect(action).rejects.toThrow('Season is closed');
-		vi.useRealTimers();
+		it('reports the reason a schedule could not be created', async () => {
+			ownerOperations.get.mockResolvedValue({ ...operation, status: 'failed', errorMessage: 'Season is closed' });
+			const failure = expect(service.startCreateSlots('preview-1', 'CONFIRM')).rejects.toThrow('Season is closed');
+			await vi.runAllTimersAsync();
+			await failure;
+		});
 	});
 
 	it('allows the same time on its own row and rejects missing IDs and invalid dates', async () => {

@@ -30,7 +30,7 @@ function normalizeRegistration(record: Registration): Registration {
 	const slot = record.dateTimeSlot;
 	return {
 		...record,
-		children: record.children?.map((child) => ({ ...child, dateOfBirth: timestampToDate(child.dateOfBirth) })),
+		children: record.children?.map((child) => ({ ...child, dateOfBirth: child.dateOfBirth && timestampToDate(child.dateOfBirth) })),
 		dateTimeSlot: slot && { ...slot, dateTime: slot.dateTime && timestampToDate(slot.dateTime) },
 	};
 }

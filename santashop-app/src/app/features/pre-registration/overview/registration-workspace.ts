@@ -1,6 +1,6 @@
 import { ToastController } from '@santashop/core/ui';
 import { Injectable, DestroyRef, computed, effect, inject, signal } from '@angular/core';
-import { rxResource } from '@angular/core/rxjs-interop';
+import { rxResource, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import {
 	type AuthSession, type ChildSaveRequest,
@@ -191,7 +191,7 @@ export class RegistrationWorkspace {
 				this.analytics.logEvent('submit_registration');
 				if (this.pendingCompletion) {
 					await firstValueFrom(this.registration.registrationComplete$.pipe(
-						filter((ready) => ready || !this.isCurrent(identity)), timeout(15000),
+						filter((ready) => ready || !this.isCurrent(identity)), timeout(15000), takeUntilDestroyed(this.destroyRef),
 					));
 					await this.showConfirmation();
 				}

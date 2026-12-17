@@ -201,6 +201,21 @@ describe('PreRegistrationService', () => {
 		expect(read).toHaveBeenCalledOnce();
 	});
 
+	it('keeps an incomplete child editable while receiving the corrected birthday', () => {
+		const details = TestBed.runInInjectionContext(() => new RegistrationDetails());
+		auth.next(identity('first'));
+		const record = registration();
+		const incomplete = { ...child(), error: 'Missing birthday' };
+		Reflect.deleteProperty(incomplete, 'dateOfBirth');
+		snapshot.next({ ...record, children: [incomplete] });
+		expect(details.children()[0]).toMatchObject({ id: incomplete.id, firstName: 'Taylor' });
+		expect(details.canSchedule()).toBe(false);
+		snapshot.next(record);
+		expect(details.children()[0].dateOfBirth).toEqual(child().dateOfBirth);
+		expect(details.canSchedule()).toBe(true);
+		expect(createAlert).not.toHaveBeenCalled();
+	});
+
 	it('distinguishes draft, submitted and checked-in states independently of child errors', () => {
 		const complete = observe(service.registrationComplete$);
 		const details = TestBed.runInInjectionContext(() => new RegistrationDetails());

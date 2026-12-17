@@ -13,7 +13,7 @@ import {
 	FireRepoLite,
 	PROGRAM_YEAR,
 } from '@santashop/core';
-import { DateTimeSlot, Registration, ToyType } from '@santashop/models';
+import { type Child, DateTimeSlot, Registration, ToyType } from '@santashop/models';
 import { BehaviorSubject, Observable, of, throwError } from 'rxjs';
 import { RegistrationWorkspace } from './registration-workspace';
 
@@ -47,7 +47,7 @@ describe('RegistrationWorkspace', () => {
 	function updateDraft(change: Partial<Registration>): void {
 		userRegistration.next({ uid: 'parent', qrCodeStoragePath: '', ...userRegistration.value, ...change });
 	}
-	const family = (count: number): Registration['children'] => Array.from({ length: count }, (_, id) => ({
+	const family = (count: number): Child[] => Array.from({ length: count }, (_, id) => ({
 		id, firstName: 'Taylor', lastName: 'Snow', dateOfBirth: new Date(2020, 0, 1), enabled: true,
 	}));
 	const draft = {
@@ -185,6 +185,19 @@ describe('RegistrationWorkspace', () => {
 		expect(navigate).not.toHaveBeenCalled();
 		expect(toasts.create).not.toHaveBeenCalled();
 		expect(workspace.isSaving()).toBe(false);
+	});
+
+	it('stops waiting for a receipt when the shopper leaves the page', async () => {
+		const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+		updateDraft({ children: family(1), dateTimeSlot: slot });
+		complete.mockResolvedValue({ data: true });
+		const pending = workspace.submitRegistration();
+		await vi.waitFor(() => expect(analytics.logEvent).toHaveBeenCalledWith('submit_registration'));
+		TestBed.resetTestingModule();
+		await pending;
+		registrationComplete.next(true);
+		expect(navigate).not.toHaveBeenCalled();
+		expect(toasts.create).not.toHaveBeenCalled();
 	});
 
 	it('keeps a late review from opening the next shopper’s workspace', async () => {
@@ -377,6 +390,17 @@ describe('RegistrationWorkspace', () => {
 		}
 	});
 
+	it('does not reopen the editor for another shopper who arrives during the add-another prompt', async () => {
+		updateDraft({ uid: 'first' });
+		alert.onDidDismiss.mockImplementationOnce(async () => {
+			updateDraft({ uid: 'second' });
+			return { role: 'confirm' };
+		});
+		const child = { ...family(1)[0], toyType: ToyType.girl };
+		await expect(workspace.saveChild({ child, isNew: true })).resolves.toBeUndefined();
+		expect(alert.present).toHaveBeenCalledOnce();
+	});
+
 	it('only requests deletion for a child with an ID', async () => {
 		const child = {
 			firstName: 'Taylor',
@@ -433,6 +457,7 @@ describe('RegistrationWorkspace', () => {
 			{ dateTimeSlot: slot, children: family(1), registrationSubmittedOn: new Date() },
 		]) {
 			updateDraft(draft);
+			workspace.reviewAndSubmit();
 			await workspace.startReview();
 			await workspace.submitRegistration();
 			expect(workspace.reviewExpanded()).toBe(false);
@@ -507,6 +532,17 @@ describe('RegistrationWorkspace', () => {
 		expect(analytics.logEvent).toHaveBeenCalledWith(
 			'workspace_email_updated',
 		);
+	});
+
+	it('opens the ticket if a draft edit loses a race with submission elsewhere', async () => {
+		const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+		updateDraft({ children: family(1), dateTimeSlot: slot });
+		choose.mockRejectedValueOnce(new Error('Already submitted'));
+		const pending = workspace.chooseDateTime(slot);
+		updateDraft({ registrationSubmittedOn: new Date() });
+		await pending;
+		expect(navigate).toHaveBeenCalledExactlyOnceWith(['/pre-registration/confirmation']);
+		expect(toasts.create).not.toHaveBeenCalled();
 	});
 
 	it('writes only an enabled appointment with an ID and the reviewed instant', async () => {

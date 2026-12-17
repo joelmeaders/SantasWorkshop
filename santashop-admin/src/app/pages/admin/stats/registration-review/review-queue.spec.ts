@@ -1,17 +1,16 @@
+import { settle } from '../../../../../test-helpers';
+import { signal } from '@angular/core';
 import { AdminLanguageService } from '../../../../shared/preferences/admin-language.service';
 import * as fc from 'fast-check';
-import {
-	createComponentWithoutTemplate,
-	type ComponentInputs,
-} from '../../../../../../../test-helpers/vitest';
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { of, Subject, throwError } from 'rxjs';
 import {
 	compareRegistrations, includedChildCount,
-} from './registration-review-comparison.component';
-import { RegistrationReviewPageComponent } from './registration-review-page.component';
+} from './review-comparison';
+import { ReviewQueue } from './review-queue';
 import {
+	type ReviewClaims,
 	REGISTRATION_REVIEW_READER,
 	type RegistrationReviewReader,
 	type ReviewCaseDetail,
@@ -38,18 +37,17 @@ const entry: ReviewCaseDetail = {
 	status: 'new',
 };
 
-describe('RegistrationReviewPageComponent', () => {
-	let fixture: ComponentInputs<RegistrationReviewPageComponent>;
-	let component: RegistrationReviewPageComponent;
+describe('ReviewQueue', () => {
+	const enabled = signal(false);
+	const claims = signal<ReviewClaims | undefined>(undefined);
+	const returnToQueue = vi.fn();
+	let queue: ReviewQueue;
 	const list = vi.fn<RegistrationReviewReader['list']>();
 	const detail = vi.fn<RegistrationReviewReader['detail']>();
 	const appendNote =
 		vi.fn<NonNullable<RegistrationReviewReader['appendNote']>>();
 	const setStatus =
 		vi.fn<NonNullable<RegistrationReviewReader['setStatus']>>();
-
-	const performAction =
-		vi.fn<NonNullable<RegistrationReviewReader['performAction']>>();
 
 	beforeEach(() => {
 		list.mockReset().mockReturnValue(
@@ -59,109 +57,115 @@ describe('RegistrationReviewPageComponent', () => {
 		appendNote.mockReset();
 		setStatus.mockReset();
 		TestBed.configureTestingModule({
-			imports: [RegistrationReviewPageComponent],
-			providers: [
-				{
-					provide: REGISTRATION_REVIEW_READER,
-					useValue: {
-						list,
-						detail,
-						appendNote,
-						setStatus,
-						performAction,
-					},
-				},
-			],
+			providers: [{ provide: REGISTRATION_REVIEW_READER, useValue: { list, detail, appendNote, setStatus } }],
 		});
-		fixture = createComponentWithoutTemplate(
-			RegistrationReviewPageComponent,
-		);
-		component = fixture.instance;
-		TestBed.tick();
+		enabled.set(false);
+		claims.set(undefined);
+		returnToQueue.mockClear();
+		queue = TestBed.runInInjectionContext(() => new ReviewQueue(enabled, claims, returnToQueue));
 	});
 
-	function enable(): void {
-		fixture.setInput('claims', { owner: true });
-		fixture.setInput('enabled', true);
-		TestBed.tick();
+	async function enable(): Promise<void> {
+		claims.set({ owner: true });
+		enabled.set(true);
+		await settle();
 	}
 
-	it('makes no disabled requests and starts fresh pagination when the scoped search changes', () => {
-		component.next();
-		expect(component.detail().state).toBe('idle');
+	it('makes no disabled requests and starts fresh pagination when the scoped search changes', async () => {
+		queue.next();
+		expect(queue.detail().state).toBe('idle');
 		expect(detail).not.toHaveBeenCalled();
 		expect(list).not.toHaveBeenCalled();
-		enable();
-		component.previous();
-		component.changeScope('open');
-		TestBed.tick();
+		await enable();
+		queue.previous();
+		queue.changeScope('open');
+		await settle();
 		expect(list).toHaveBeenCalledOnce();
 		expect(list).toHaveBeenLastCalledWith({ scope: 'open', limit: 25 });
-		component.next();
-		TestBed.tick();
-		expect(component.pageNumber()).toBe(2);
+		queue.next();
+		await settle();
+		expect(queue.pageNumber()).toBe(2);
 		expect(list).toHaveBeenLastCalledWith({
 			scope: 'open',
 			limit: 25,
 			after: 'cursor-2',
 		});
-		component.next();
-		TestBed.tick();
-		expect(component.pageNumber()).toBe(2);
-		component.previous();
-		TestBed.tick();
-		expect(component.pageNumber()).toBe(1);
-		component.next();
-		TestBed.tick();
-		component.updateSearchMode('email-prefix');
-		component.updateSearch('xy');
-		component.submitSearch(new Event('submit'));
-		expect(component.searchError()).toBe(true);
-		expect(component.pageNumber()).toBe(2);
-		component.updateSearch('  DEMO@  ');
-		component.submitSearch(new Event('submit'));
-		TestBed.tick();
-		expect(component.pageNumber()).toBe(1);
+		queue.next();
+		await settle();
+		expect(queue.pageNumber()).toBe(2);
+		queue.previous();
+		await settle();
+		expect(queue.pageNumber()).toBe(1);
+		queue.next();
+		await settle();
+		queue.updateSearchMode('email-prefix');
+		queue.updateSearch('xy');
+		queue.submitSearch();
+		expect(queue.searchError()).toBe(true);
+		expect(queue.pageNumber()).toBe(2);
+		queue.updateSearch('  DEMO@  ');
+		queue.submitSearch();
+		await settle();
+		expect(queue.pageNumber()).toBe(1);
 		expect(list).toHaveBeenLastCalledWith({
 			scope: 'open',
 			limit: 25,
 			search: 'demo@',
 			searchMode: 'email-prefix',
 		});
-		component.changeScope('resolved');
-		TestBed.tick();
+		queue.changeScope('resolved');
+		await settle();
 		expect(list).toHaveBeenLastCalledWith({
 			scope: 'resolved',
 			limit: 25,
 			search: 'demo@',
 			searchMode: 'email-prefix',
 		});
-		component.updateSearchMode('exact');
-		component.updateSearch('   ');
-		component.submitSearch(new Event('submit'));
-		component.clearSearch();
-		TestBed.tick();
+		queue.updateSearchMode('exact');
+		queue.updateSearch('   ');
+		queue.submitSearch();
+		queue.clearSearch();
+		await settle();
 		expect(list).toHaveBeenLastCalledWith({ scope: 'resolved', limit: 25 });
 	});
 
-	it('surfaces refinement feedback for bounded searches and retries the current case', () => {
+	it('drops the previous case immediately and ignores late details after access is revoked', async () => {
+		await enable();
+		queue.open(entry.id);
+		await settle();
+		expect(queue.detail().state).toBe('ready');
+		const pending = new Subject<ReviewCaseDetail>();
+		detail.mockReturnValueOnce(pending);
+		queue.open('NEXT');
+		expect(queue.detail().state).toBe('loading');
+		TestBed.tick();
+		claims.set({ roles: ['admin'] });
+		expect(queue.listing().state).toBe('unavailable');
+		expect(queue.detail().state).toBe('idle');
+		pending.next({ ...entry, id: 'NEXT' });
+		await settle();
+		expect(queue.detail().state).toBe('idle');
+		expect(queue.notesWritable()).toBe(false);
+	});
+
+	it('surfaces refinement feedback for bounded searches and retries the current case', async () => {
 		list.mockReturnValueOnce(
 			throwError(() => ({ code: 'functions/resource-exhausted' })),
 		);
-		enable();
-		expect(component.listing().state).toBe('refine');
-		component.retryList();
-		TestBed.tick();
-		expect(component.listing().state).toBe('ready');
+		await enable();
+		expect(queue.listing().state).toBe('refine');
+		queue.retryList();
+		await settle();
+		expect(queue.listing().state).toBe('ready');
 		detail.mockReturnValueOnce(
 			throwError(() => new Error('Synthetic case failure')),
 		);
-		component.open(entry.id);
-		TestBed.tick();
-		expect(component.detail().state).toBe('error');
-		component.retryDetail();
-		TestBed.tick();
-		expect(component.detail().state).toBe('ready');
+		queue.open(entry.id);
+		await settle();
+		expect(queue.detail().state).toBe('error');
+		queue.retryDetail();
+		await settle();
+		expect(queue.detail().state).toBe('ready');
 	});
 
 	it('counts only included children, including legacy records without flags', () => {
@@ -186,8 +190,8 @@ describe('RegistrationReviewPageComponent', () => {
 			{ seed: 20261213, numRuns: 20 },
 		);
 	});
-	it('pairs each registration with its own details in chronological order, putting missing times last', () => {
-		enable();
+	it('pairs each registration with its own details in chronological order, putting missing times last', async () => {
+		await enable();
 		const record = (id: string, submitted: string) => ({
 			id,
 			name: id,
@@ -211,10 +215,10 @@ describe('RegistrationReviewPageComponent', () => {
 					records: [record(a, first), record(b, second)],
 				}),
 			);
-			component.open(entry.id);
-			component.retryDetail();
-			TestBed.tick();
-			const result = component.detail();
+			queue.open(entry.id);
+			queue.retryDetail();
+			await settle();
+			const result = queue.detail();
 			if (result.state !== 'ready') throw Error('Expected the selected case');
 			expect(
 				compareRegistrations(result.value)
@@ -232,71 +236,71 @@ describe('RegistrationReviewPageComponent', () => {
 		expect(language.eventTime('bad')).toBe('Not available');
 	});
 
-	it('rejects invalid status changes and ignores late replies for a different case', () => {
-		enable();
-		component.open(entry.id);
-		TestBed.tick();
-		const result = component.detail();
+	it('rejects invalid status changes and ignores late replies for a different case', async () => {
+		await enable();
+		queue.open(entry.id);
+		await settle();
+		const result = queue.detail();
 		if (result.state !== 'ready') throw Error('Expected the selected case');
 		expect(compareRegistrations(result.value).map((r) => r.id)).toEqual(
 			entry.registrations,
 		);
 		for (const status of ['unknown', 'new']) {
-			component.updateStatusDraft(status);
-			component.saveStatus();
+			queue.updateStatusDraft(status);
+			queue.saveStatus();
 		}
 		expect(setStatus).not.toHaveBeenCalled();
 		const response = new Subject<ReviewCaseDetail>();
 		setStatus.mockReturnValue(response);
-		component.updateStatusDraft('hold');
-		component.saveStatus();
-		component.open('NEXT');
+		queue.updateStatusDraft('hold');
+		queue.saveStatus();
+		queue.open('NEXT');
 		response.next({ ...entry, status: 'hold' });
-		expect(component.selectedId()).toBe('NEXT');
-		expect(component.feedback()).toBe('');
+		expect(queue.selectedId()).toBe('NEXT');
+		expect(queue.feedback()).toBe('');
 	});
-	it('keeps the next note draft when the previous receipt arrives', () => {
-		enable();
-		component.open(entry.id);
-		TestBed.tick();
+	it('keeps the next note draft when the previous receipt arrives', async () => {
+		await enable();
+		queue.open(entry.id);
+		await settle();
 		const response = new Subject<NonNullable<ReviewCaseDetail['notes']>[number]>();
 		appendNote.mockReturnValue(response);
-		component.note.set('First note');
-		component.appendNote();
-		component.note.set('Next draft');
+		queue.note.set('First note');
+		queue.appendNote();
+		queue.note.set('Next draft');
 		response.next({ id: 'n1', author: 'Reviewer', at: entry.lastActionAt, text: 'First note' });
-		TestBed.tick();
-		expect(component.note()).toBe('Next draft');
-		expect(component.noteSaving()).toBe(false);
-		component.appendNote();
+		await settle();
+		expect(queue.note()).toBe('Next draft');
+		expect(queue.noteSaving()).toBe(false);
+		queue.appendNote();
 		expect(appendNote.mock.calls[1][0].text).toBe('Next draft');
 		expect(appendNote.mock.calls[1][0].noteId).not.toBe(appendNote.mock.calls[0][0].noteId);
 	});
 
-	it('ignores an old resolution after the reviewer leaves and reopens a case', () => {
-		enable();
-		component.open(entry.id);
-		TestBed.tick();
+	it('ignores an old resolution after the reviewer leaves and reopens a case', async () => {
+		await enable();
+		queue.open(entry.id);
+		await settle();
 		const response = new Subject<ReviewCaseDetail>();
 		setStatus.mockReturnValue(response);
-		component.updateStatusDraft('resolved');
-		component.saveStatus();
-		component.open('NEXT');
-		TestBed.tick();
-		component.open(entry.id);
-		TestBed.tick();
-		component.note.set('A fresh draft');
+		queue.updateStatusDraft('resolved');
+		queue.saveStatus();
+		queue.open('NEXT');
+		await settle();
+		queue.open(entry.id);
+		await settle();
+		queue.note.set('A fresh draft');
 		response.next({ ...entry, status: 'resolved' });
-		expect(component.selectedId()).toBe(entry.id);
-		expect(component.note()).toBe('A fresh draft');
-		expect(component.statusSaving()).toBe(false);
-		expect(component.feedback()).toBe('');
+		expect(queue.selectedId()).toBe(entry.id);
+		expect(queue.note()).toBe('A fresh draft');
+		expect(queue.statusSaving()).toBe(false);
+		expect(queue.feedback()).toBe('');
 	});
 
-	it('keeps a stable note ID on a lost receipt and clears detail after resolving from the open queue', () => {
-		enable();
-		component.open(entry.id);
-		TestBed.tick();
+	it('keeps a stable note ID on a lost receipt and clears detail after resolving from the open queue', async () => {
+		await enable();
+		queue.open(entry.id);
+		await settle();
 		const response = new Subject<
 			NonNullable<ReviewCaseDetail['notes']>[number]
 		>();
@@ -308,18 +312,18 @@ describe('RegistrationReviewPageComponent', () => {
 			)
 			.mockReturnValueOnce(response);
 		for (const text of ['   ', '...', 'test\u0000note', 'a'.repeat(1_001)]) {
-			component.note.set(text);
-			expect(component.noteValid()).toBe(false);
-			component.appendNote();
+			queue.note.set(text);
+			expect(queue.noteValid()).toBe(false);
+			queue.appendNote();
 		}
 		expect(appendNote).not.toHaveBeenCalled();
-		component.note.set('  Synthetic retry note  ');
-		expect(component.noteValid()).toBe(true);
-		component.appendNote();
-		expect(component.noteError()).toBe(true);
-		component.appendNote();
-		expect(component.noteSaving()).toBe(true);
-		component.appendNote();
+		queue.note.set('  Synthetic retry note  ');
+		expect(queue.noteValid()).toBe(true);
+		queue.appendNote();
+		expect(queue.noteError()).toBe(true);
+		queue.appendNote();
+		expect(queue.noteSaving()).toBe(true);
+		queue.appendNote();
 		expect(appendNote).toHaveBeenCalledTimes(2);
 		expect(appendNote.mock.calls[0][0]).toEqual(
 			appendNote.mock.calls[1][0],
@@ -331,29 +335,30 @@ describe('RegistrationReviewPageComponent', () => {
 			author: 'DEMO-OWNER',
 			at: entry.lastActionAt,
 		});
-		expect(component.note()).toBe('');
-		TestBed.tick();
+		expect(queue.note()).toBe('');
+		await settle();
 		setStatus
 			.mockReturnValueOnce(throwError(() => new Error('offline')))
 			.mockReturnValueOnce(of({ ...entry, status: 'resolved' }));
-		component.updateStatusDraft('resolved');
+		queue.updateStatusDraft('resolved');
 		expect(setStatus).not.toHaveBeenCalled();
-		component.note.set('Unsaved handoff');
-		component.saveStatus();
+		queue.note.set('Unsaved handoff');
+		queue.saveStatus();
 		expect(setStatus).not.toHaveBeenCalled();
-		component.note.set('');
-		component.saveStatus();
-		expect(component.statusError()).toBe(true);
-		expect(component.selectedId()).toBe(entry.id);
-		component.saveStatus();
-		expect(component.statusError()).toBe(false);
-		TestBed.tick();
+		queue.note.set('');
+		queue.saveStatus();
+		expect(queue.statusError()).toBe(true);
+		expect(queue.selectedId()).toBe(entry.id);
+		queue.saveStatus();
+		expect(queue.statusError()).toBe(false);
+		await settle();
 		expect(setStatus).toHaveBeenCalledWith({
 			id: entry.id,
 			status: 'resolved',
 		});
-		expect(component.selectedId()).toBeUndefined();
-		expect(component.feedback()).toBe(
+		expect(queue.selectedId()).toBeUndefined();
+		expect(returnToQueue).toHaveBeenCalledOnce();
+		expect(queue.feedback()).toBe(
 			'Review resolved. Find this case under Resolved or All.',
 		);
 	});

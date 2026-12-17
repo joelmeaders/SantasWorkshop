@@ -1,19 +1,19 @@
 @let target = record().name + ' (' + record().id + ')';
-@if (steps().length || recovery().length) {
+@if (review.steps().length || review.recovery().length) {
 	<section class="tool-panel" [attr.aria-label]="('Registration actions' | adminText) + ' ' + target">
 		<h4>{{ 'Registration actions' | adminText }}</h4>
 		<p class="tool-help">
 			{{ 'These tools affect only this shopper or registration. Choose an action to review it before saving.' | adminText }}
 		</p>
-		<ng-container *ngTemplateOutlet="actions; context: { $implicit: registrationSteps() }" />
-		@if (registrationRecovery().length) {
+		<ng-container *ngTemplateOutlet="actions; context: { $implicit: review.registrationSteps() }" />
+		@if (review.registrationRecovery().length) {
 			<h5>{{ 'Undo a previous change' | adminText }}</h5>
-			<ng-container *ngTemplateOutlet="actions; context: { $implicit: registrationRecovery() }" />
+			<ng-container *ngTemplateOutlet="actions; context: { $implicit: review.registrationRecovery() }" />
 		}
-		@if (childActions().length) {
+		@if (review.childActions().length) {
 			<h5>{{ 'Update children on this registration' | adminText }}</h5>
 			<ul class="child-actions">
-				@for (group of childActions(); track group.child) {
+				@for (group of review.childActions(); track group.child) {
 					<li>
 						<strong>{{ group.child.name }}</strong>
 						<small>{{ group.child.birthDate }}</small>
@@ -30,20 +30,20 @@
 			@let label = actionLabel(option) | adminText;
 			@let child = option.child ? ' ' + option.child.name + ' ' + option.child.birthDate : '';
 			<button type="button" [class.contact-action]="option.action === 'contact'"
-				(click)="open(option)" [attr.aria-label]="label + ' ' + target + child">
+				(click)="review.open(option)" [attr.aria-label]="label + ' ' + target + child">
 				{{ label }}
 			</button>
 		}
 	</div>
 </ng-template>
 
-@if (prompt(); as option) {
+@if (review.prompt(); as option) {
 	@let action = option.action;
 	@let id = record().id;
 	<dialog #actionDialog [attr.aria-labelledby]="'review-action-title-' + id"
 		[attr.aria-describedby]="'review-action-target-' + id + ' review-action-help-' + id"
-		(cancel)="close($event)">
-		<form (submit)="confirm($event)">
+		(cancel)="$event.preventDefault(); review.close()">
+		<form (submit)="$event.preventDefault(); review.confirm()">
 			<h3 [id]="'review-action-title-' + id">{{ labels[action] | adminText }}</h3>
 			<p [id]="'review-action-target-' + id">
 				{{ option.record.name }} ({{ option.record.id }})
@@ -73,39 +73,39 @@
 			} @else {
 				<label>
 					{{ 'Reason (internal only)' | adminText }}
-					<select [value]="reason()" (change)="reason.set($any($event.target).value)" required>
-						<option value="" disabled [selected]="!reason()">{{ 'Select a reason' | adminText }}</option>
+					<select [value]="review.reason()" (change)="review.reason.set($any($event.target).value)" required>
+						<option value="" disabled [selected]="!review.reason()">{{ 'Select a reason' | adminText }}</option>
 						@for (choice of reasonChoices[action]; track choice) {
 							<option [value]="choice">{{ reasonLabels[choice] | adminText }}</option>
 						}
 					</select>
 				</label>
 			}
-			@if (option.record.email && !isChildAction(action)) {
+			@if (option.record.email && !review.isChildAction(action)) {
 				@if (action !== 'contact') {
 					<label class="choice">
-						<input type="checkbox" [checked]="notify()" (change)="notify.set($any($event.target).checked)" />
+						<input type="checkbox" [checked]="review.notify()" (change)="review.notify.set($any($event.target).checked)" />
 						{{ 'Also send a shopper email' | adminText }}
 					</label>
 				}
-				@if (notify()) {
+				@if (review.notify()) {
 					<p>{{ 'Recipient' | adminText }}: <strong>{{ option.record.email }}</strong></p>
 					<p>{{ 'Reply-to' | adminText }}: <strong>{{ replyTo }}</strong></p>
 					<label>
 						{{ 'Custom message (optional)' | adminText }}
-						<textarea rows="3" maxlength="1000" [value]="message()" (input)="message.set($any($event.target).value)"></textarea>
+						<textarea rows="3" maxlength="1000" [value]="review.message()" (input)="review.message.set($any($event.target).value)"></textarea>
 					</label>
 					<small>{{ 'Do not include details from the other registration or internal notes.' | adminText }}</small>
 				}
 			}
-			@if (error()) {
-				<p role="alert">{{ error() | adminText }}</p>
+			@if (review.error()) {
+				<p role="alert">{{ review.error() | adminText }}</p>
 			}
 			<div class="dialog-footer">
-				<button type="button" (click)="close()" [disabled]="pending()">{{ 'Go back without saving' | adminText }}</button>
-				<button type="submit" class="confirm" [disabled]="!canConfirm()">
+				<button type="button" (click)="review.close()" [disabled]="review.pending()">{{ 'Go back without saving' | adminText }}</button>
+				<button type="submit" class="confirm" [disabled]="!review.canConfirm()">
 					{{ confirmLabels[action] | adminText }}
-					@if (notify() && action !== 'contact' && !isChildAction(action)) {
+					@if (review.notify() && action !== 'contact' && !review.isChildAction(action)) {
 						{{ 'and queue email' | adminText }}
 					}
 				</button>

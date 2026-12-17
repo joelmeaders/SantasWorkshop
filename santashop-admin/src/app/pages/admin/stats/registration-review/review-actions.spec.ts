@@ -1,17 +1,15 @@
-import {
-	createComponentWithoutTemplate,
-	type ComponentInputs,
-} from '../../../../../../../test-helpers/vitest';
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { of, Subject, throwError } from 'rxjs';
 import {
+	type ReviewClaims,
 	REGISTRATION_REVIEW_READER,
 	type RegistrationReviewReader,
 	type ReviewCaseRegistration,
 	type ReviewMutationResult,
 } from './registration-review-reader';
-import { RegistrationReviewToolsComponent } from './registration-review-tools.component';
+import { ReviewActions } from './review-actions';
 
 const record: ReviewCaseRegistration = {
 	id: 'DEMO-R1',
@@ -48,42 +46,36 @@ const record: ReviewCaseRegistration = {
 	],
 };
 
-describe('RegistrationReviewToolsComponent', () => {
+describe('ReviewActions', () => {
 	const performAction =
 		vi.fn<NonNullable<RegistrationReviewReader['performAction']>>();
-	let fixture: ComponentInputs<RegistrationReviewToolsComponent>;
-	let component: RegistrationReviewToolsComponent;
+	const caseId = signal('DEMO-CASE');
+	const selection = signal(record);
+	const claims = signal<ReviewClaims>({ owner: true });
+	const updated = vi.fn();
+	let review: ReviewActions;
 
 	beforeEach(() => {
 		performAction.mockReset();
 		TestBed.configureTestingModule({
-			imports: [RegistrationReviewToolsComponent],
-			providers: [
-				{
-					provide: REGISTRATION_REVIEW_READER,
-					useValue: { performAction },
-				},
-			],
+			providers: [{ provide: REGISTRATION_REVIEW_READER, useValue: { performAction } }],
 		});
-		fixture = createComponentWithoutTemplate(
-			RegistrationReviewToolsComponent,
-		);
-		fixture.setInput('caseId', 'DEMO-CASE');
-		fixture.setInput('record', record);
-		fixture.setInput('claims', { owner: true });
-
-		component = fixture.instance;
+		caseId.set('DEMO-CASE');
+		selection.set(record);
+		claims.set({ owner: true });
+		updated.mockClear();
+		review = TestBed.runInInjectionContext(() => new ReviewActions(caseId, selection, claims, vi.fn(), updated));
 	});
 
 	it('only lists server-authorized and revision-bound options in escalation order', () => {
 		expect(
-			component.registrationSteps().map(({ action }) => action),
+			review.registrationSteps().map(({ action }) => action),
 		).toEqual(['contact', 'cancel', 'blacklist']);
 		expect(
-			component.registrationRecovery().map(({ action }) => action),
+			review.registrationRecovery().map(({ action }) => action),
 		).toEqual(['reinstate', 'unblacklist']);
 		expect(
-			component
+			review
 				.childActions()
 				.map(({ child, options }) => [
 					child.name,
@@ -93,52 +85,50 @@ describe('RegistrationReviewToolsComponent', () => {
 			['Ari Fixture', ['editChild', 'removeChild']],
 			['Ren Fixture', ['restoreChild']],
 		]);
-		fixture.setInput('record', { ...record, email: '' });
+		selection.set({ ...record, email: '' });
 		expect(
-			component.steps().some(({ action }) => action === 'contact'),
+			review.steps().some(({ action }) => action === 'contact'),
 		).toBe(false);
-		fixture.setInput('record', { ...record, expectedRevision: undefined });
-		expect(component.steps()).toEqual([]);
-		fixture.setInput('record', record);
-		fixture.setInput('claims', {
+		selection.set({ ...record, expectedRevision: undefined });
+		expect(review.steps()).toEqual([]);
+		selection.set(record);
+		claims.set({
 			roles: ['admin', 'registration-review'],
 		});
-		expect(component.steps().map(({ action }) => action)).toEqual(
+		expect(review.steps().map(({ action }) => action)).toEqual(
 			expect.arrayContaining(['cancel', 'blacklist']),
 		);
 		expect(
-			component.recovery().some(({ action }) => action === 'unblacklist'),
+			review.recovery().some(({ action }) => action === 'unblacklist'),
 		).toBe(true);
-		fixture.setInput('claims', { roles: ['admin'] });
-		expect(component.steps()).toEqual([]);
-		expect(component.recovery()).toEqual([]);
+		claims.set({ roles: ['admin'] });
+		expect(review.steps()).toEqual([]);
+		expect(review.recovery()).toEqual([]);
 	});
 
 	it('holds submission for a valid child edit, sends no email by default, and never submits twice in flight', () => {
 		const response = new Subject<ReviewMutationResult>();
 		performAction.mockReturnValue(response);
-		const messages: string[] = [];
-		component.updated.subscribe((message) => messages.push(message));
-		const option = component
+		const option = review
 			.steps()
 			.find(({ action }) => action === 'editChild');
 		if (!option) throw new Error('Missing synthetic child option.');
-		component.open(option);
-		expect(component.notify()).toBe(false);
-		expect(component.canConfirm()).toBe(false);
-		component.reason.set('correct-child-information');
-		component.notify.set(true);
-		component.birthDate.set('malformed');
-		component.confirm(new Event('submit'));
+		review.open(option);
+		expect(review.notify()).toBe(false);
+		expect(review.canConfirm()).toBe(false);
+		review.reason.set('correct-child-information');
+		review.notify.set(true);
+		review.birthDate.set('malformed');
+		review.confirm();
 		expect(performAction).not.toHaveBeenCalled();
-		component.birthDate.set('2018-02-29');
-		component.confirm(new Event('submit'));
+		review.birthDate.set('2018-02-29');
+		review.confirm();
 		expect(performAction).not.toHaveBeenCalled();
-		component.birthDate.set('2018-08-22');
-		component.firstName.set('  Ariella  ');
-		component.confirm(new Event('submit'));
-		component.confirm(new Event('submit'));
-		component.close(new Event('cancel', { cancelable: true }));
+		review.birthDate.set('2018-08-22');
+		review.firstName.set('  Ariella  ');
+		review.confirm();
+		review.confirm();
+		review.close();
 		expect(performAction).toHaveBeenCalledTimes(1);
 		expect(performAction).toHaveBeenCalledWith({
 			action: 'editChild',
@@ -159,36 +149,32 @@ describe('RegistrationReviewToolsComponent', () => {
 			registrationId: 'DEMO-R1',
 			notification: 'not-requested',
 		});
-		expect(component.prompt()).toBeNull();
-		expect(messages).toEqual([
-			'Action recorded. No shopper email was requested.',
-		]);
+		expect(review.prompt()).toBeNull();
+		expect(updated).toHaveBeenCalledExactlyOnceWith('Action recorded. No shopper email was requested.');
 	});
 
 	it('does not carry an authorization across cases containing the same registration', () => {
-		component.open(component.steps()[0]);
-		component.reason.set('verify-registration');
-		fixture.setInput('caseId', 'ANOTHER-CASE');
-		component.confirm(new Event('submit'));
+		review.open(review.steps()[0]);
+		review.reason.set('verify-registration');
+		caseId.set('ANOTHER-CASE');
+		review.confirm();
 		expect(performAction).not.toHaveBeenCalled();
-		expect(component.error()).toContain('reload the case');
+		expect(review.error()).toContain('reload the case');
 	});
 
 	it.each(['case', 'shopper', 'access'])('discards late action feedback after changing %s', (change) => {
 		const response = new Subject<ReviewMutationResult>();
 		performAction.mockReturnValue(response);
-		const updated = vi.fn();
-		component.updated.subscribe(updated);
-		component.open(component.steps()[0]);
-		component.reason.set('verify-registration');
-		component.confirm(new Event('submit'));
+		review.open(review.steps()[0]);
+		review.reason.set('verify-registration');
+		review.confirm();
 		expect(performAction).toHaveBeenCalledOnce();
-		if (change === 'case') fixture.setInput('caseId', 'NEXT');
-		if (change === 'shopper') fixture.setInput('record', { ...record, id: 'NEXT' });
-		if (change === 'access') fixture.setInput('claims', { roles: ['admin'] });
+		if (change === 'case') caseId.set('NEXT');
+		if (change === 'shopper') selection.set({ ...record, id: 'NEXT' });
+		if (change === 'access') claims.set({ roles: ['admin'] });
 		response.next({ action: 'contact', registrationId: record.id, notification: 'queued' });
-		expect(component.pending()).toBe(false);
-		expect(component.prompt()).toBeNull();
+		expect(review.pending()).toBe(false);
+		expect(review.prompt()).toBeNull();
 		expect(updated).not.toHaveBeenCalled();
 	});
 
@@ -204,21 +190,21 @@ describe('RegistrationReviewToolsComponent', () => {
 					notification: 'queued',
 				}),
 			);
-		const option = component.steps()[0];
-		component.open(option);
-		component.reason.set('verify-registration');
-		component.message.set('  Selected shopper only  ');
-		fixture.setInput('record', {
+		const option = review.steps()[0];
+		review.open(option);
+		review.reason.set('verify-registration');
+		review.message.set('  Selected shopper only  ');
+		selection.set({
 			...record,
 			expectedRevision: '11:0',
 		});
-		component.confirm(new Event('submit'));
-		expect(component.error()).toContain('Registration changed');
+		review.confirm();
+		expect(review.error()).toContain('Registration changed');
 		expect(performAction).not.toHaveBeenCalled();
-		fixture.setInput('record', record);
-		component.confirm(new Event('submit'));
-		expect(component.error()).toContain('not confirmed');
-		component.confirm(new Event('submit'));
+		selection.set(record);
+		review.confirm();
+		expect(review.error()).toContain('not confirmed');
+		review.confirm();
 		expect(performAction.mock.calls[0][0]).toEqual(
 			performAction.mock.calls[1][0],
 		);
@@ -229,15 +215,13 @@ describe('RegistrationReviewToolsComponent', () => {
 	});
 
 	it('lets a reviewer distinguish unverified sign-in from a completed unblock', () => {
-		fixture.setInput('claims', {
+		claims.set({
 			roles: ['admin', 'registration-review'],
 		});
-		const updated = vi.fn();
-		component.updated.subscribe(updated);
-		const block = component
+		const block = review
 			.steps()
 			.find(({ action }) => action === 'blacklist');
-		const unblock = component
+		const unblock = review
 			.recovery()
 			.find(({ action }) => action === 'unblacklist');
 		if (!block || !unblock)
@@ -258,16 +242,16 @@ describe('RegistrationReviewToolsComponent', () => {
 					authAccess: 'requires-manual-review',
 				}),
 			);
-		component.open(block);
-		component.reason.set('both-parents-registered-same-children');
-		component.confirm(new Event('submit'));
-		expect(component.error()).toContain(
+		review.open(block);
+		review.reason.set('both-parents-registered-same-children');
+		review.confirm();
+		expect(review.error()).toContain(
 			'block is active, but sign-in restriction could not be verified',
 		);
-		component.close();
-		component.open(unblock);
-		component.reason.set('reviewed-and-cleared');
-		component.confirm(new Event('submit'));
+		review.close();
+		review.open(unblock);
+		review.reason.set('reviewed-and-cleared');
+		review.confirm();
 		expect(updated).toHaveBeenCalledWith(
 			'Email block removed. Verify sign-in separately.',
 		);

@@ -3,7 +3,7 @@ import type { DateTimeSlot } from '@santashop/models';
 import * as fc from 'fast-check';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
-import { PreRegistrationPage } from './pre-registration.page';
+import { StaffPreRegistration } from './staff-pre-registration';
 import {
 	provideProgramYearMock,
 	provideCallables,
@@ -13,8 +13,8 @@ import { of, Subject, throwError } from 'rxjs';
 import { deferred } from '../../../../../../test-helpers/vitest';
 import { LookupService } from '../../../shared/services/lookup.service';
 
-describe('PreRegistrationPage', () => {
-	let component: PreRegistrationPage;
+describe('StaffPreRegistration', () => {
+	let registration: StaffPreRegistration;
 	const readMany = vi.fn();
 	const slot = (
 		id: string,
@@ -59,7 +59,7 @@ describe('PreRegistrationPage', () => {
 		modal.onDidDismiss.mockResolvedValue({});
 		TestBed.configureTestingModule({
 			providers: [
-				PreRegistrationPage,
+				StaffPreRegistration,
 				{
 					provide: FireRepoLite,
 					useValue: {
@@ -81,94 +81,88 @@ describe('PreRegistrationPage', () => {
 			],
 		});
 
-		component = TestBed.inject(PreRegistrationPage);
+		registration = TestBed.inject(StaffPreRegistration);
 	});
 
 	it('checks and registers one family once even when staff confirm twice during lookup', async () => {
 		const result = new Subject<never[]>();
 		searchUsersByEmailAddress.mockReturnValue(result);
-		component.form.patchValue({ emailAddress: 'family@example.test' });
-		const first = component.register();
-		const repeat = component.register();
+		registration.form.patchValue({ emailAddress: 'family@example.test' });
+		const first = registration.submit();
+		const repeat = registration.submit();
 		result.next([]);
 		await Promise.all([first, repeat]);
 		expect(searchUsersByEmailAddress).toHaveBeenCalledOnce();
 		expect(callable).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ emailAddress: 'family@example.test' }));
 	});
 
-	it.each(['lookup', 'write'])('retains a new family after leaving during an earlier %s', async (stage) => {
+	it.each(['lookup', 'write'])('retains a new family after resetting during an earlier %s', async (stage) => {
 		const lookup = new Subject<never[]>();
 		const write = deferred();
 		if (stage === 'lookup') searchUsersByEmailAddress.mockReturnValueOnce(lookup);
 		else callable.mockReturnValueOnce(write.promise);
-		component.form.patchValue({ emailAddress: 'first@example.test' });
-		const pending = component.register();
+		registration.form.patchValue({ emailAddress: 'first@example.test' });
+		const pending = registration.submit();
 		if (stage === 'write') await vi.waitFor(() => expect(callable).toHaveBeenCalledOnce());
-		component.ngOnDestroy();
-		component.form.patchValue({ emailAddress: 'second@example.test' });
-		await component.addChild(child);
+		registration.reset();
+		registration.form.patchValue({ emailAddress: 'second@example.test' });
+		registration.setChildren([child]);
 		lookup.next([]);
 		write.resolve();
 		await pending;
 		expect(callable).toHaveBeenCalledTimes(stage === 'lookup' ? 0 : 1);
-		expect(component.form.value.emailAddress).toBe('second@example.test');
-		expect(component.children()).toEqual([child]);
+		expect(registration.form.value.emailAddress).toBe('second@example.test');
+		expect(registration.children()).toEqual([child]);
 		expect(createAlert).not.toHaveBeenCalled();
 	});
 
 	it('keeps the draft open for correction and retry on a failed account lookup', async () => {
 		searchUsersByEmailAddress.mockReturnValueOnce(throwError(() => new Error('Lookup failed')));
-		component.form.patchValue({ emailAddress: 'family@example.test' });
-		await component.register();
+		registration.form.patchValue({ emailAddress: 'family@example.test' });
+		await registration.submit();
 		expect(createAlert).toHaveBeenCalledWith(expect.objectContaining({ message: 'Lookup failed' }));
-		expect(component.form.enabled).toBe(true);
+		expect(registration.form.enabled).toBe(true);
 		expect(callable).not.toHaveBeenCalled();
-		await component.register();
+		await registration.submit();
 		expect(callable).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ emailAddress: 'family@example.test' }));
 	});
 
 	it('keeps the family but requires a fresh choice when the reviewed time has moved', async () => {
 		const emailAddress = 'family@example.test';
-		component.form.patchValue({ emailAddress, dateTimeSlot: slot('early', 12) });
-		await component.addChild(child);
+		registration.form.patchValue({ emailAddress, dateTimeSlot: slot('early', 12) });
+		registration.setChildren([child]);
 		callable.mockRejectedValueOnce({ details: { reason: 'appointment-review-required' } });
-		await component.register();
-		expect(component.form.value).toMatchObject({ emailAddress, dateTimeSlot: null });
-		expect(component.children()).toEqual([child]);
+		await registration.submit();
+		expect(registration.form.value).toMatchObject({ emailAddress, dateTimeSlot: null });
+		expect(registration.children()).toEqual([child]);
 		expect(createAlert).toHaveBeenCalledWith(expect.objectContaining({ message: 'Pick a date and time' }));
 		const choice = slot('early', 14);
-		component.form.patchValue({ dateTimeSlot: choice });
-		await component.register();
+		registration.form.patchValue({ dateTimeSlot: choice });
+		await registration.submit();
 		expect(callable).toHaveBeenLastCalledWith(expect.objectContaining({ dateTimeSlot: choice }));
 	});
 
 	it('sorts available slots, excludes full slots and keeps stable identifiers', () => {
-		expect(component.availableSlots()).toMatchObject([
+		expect(registration.availableSlots()).toMatchObject([
 			{ id: 'early' },
 			{ id: 'late' },
 		]);
-		const early = slot('early', 12);
-		expect(component.slotIndex(0, early)).toBe('early');
-		expect(component.slotIndex(0, { ...early, id: undefined })).toBe('');
 	});
 
 	it('manages children and uses a selected referral from the modal', async () => {
-		await component.addChild(child);
-		await component.editChild({ ...child, firstName: 'Ada' });
-		await component.addChild({ ...child, id: 2, firstName: 'Noah' });
-		await component.removeChild(1);
+		registration.setChildren([{ ...child, id: 2, firstName: 'Noah' }]);
 		modal.onDidDismiss.mockResolvedValue({ data: 'School flyer' });
 
-		await component.chooseReferral();
+		await registration.chooseReferral();
 
-		expect(component.children()).toMatchObject([
+		expect(registration.children()).toMatchObject([
 			{ id: 2, firstName: 'Noah' },
 		]);
 
-		expect(component.form.controls['referredBy'].value).toBe(
+		expect(registration.form.controls['referredBy'].value).toBe(
 			'School flyer',
 		);
-		expect(component.chosenReferrer()).toBe('School flyer');
+		expect(registration.chosenReferrer()).toBe('School flyer');
 	});
 
 	it('preserves drafts on duplicate or failed registration and sends calendar birthdays in UTC', async () => {
@@ -178,17 +172,17 @@ describe('PreRegistrationPage', () => {
 				fc.emailAddress(),
 				async (day, emailAddress) => {
 					vi.clearAllMocks();
-					component.ngOnDestroy();
-					component.form.patchValue({
+					registration.reset();
+					registration.form.patchValue({
 						firstName: 'Ada',
 						emailAddress,
 					});
 					const local = new Date(2017, 0, day);
-					await component.addChild({ ...child, dateOfBirth: local });
+					registration.setChildren([{ ...child, dateOfBirth: local }]);
 					searchUsersByEmailAddress.mockReturnValueOnce(
 						of([{ emailAddress }]),
 					);
-					await component.register();
+					await registration.submit();
 					expect(searchUsersByEmailAddress).toHaveBeenCalledWith(
 						emailAddress,
 					);
@@ -202,7 +196,7 @@ describe('PreRegistrationPage', () => {
 					callable.mockRejectedValueOnce(
 						new Error('Callable unavailable'),
 					);
-					await component.register();
+					await registration.submit();
 					expect(createAlert).toHaveBeenLastCalledWith(
 						expect.objectContaining({
 							header: 'Error registering',
@@ -210,13 +204,13 @@ describe('PreRegistrationPage', () => {
 						}),
 					);
 					expect(loading.dismiss).toHaveBeenCalledOnce();
-					expect(component.children()).toMatchObject([
+					expect(registration.children()).toMatchObject([
 						{ dateOfBirth: local },
 					]);
-					expect(component.form.value.emailAddress).toBe(
+					expect(registration.form.value.emailAddress).toBe(
 						emailAddress,
 					);
-					await component.register();
+					await registration.submit();
 					expect(callable).toHaveBeenCalledTimes(2);
 					expect(callable).toHaveBeenLastCalledWith(
 						expect.objectContaining({
@@ -231,9 +225,9 @@ describe('PreRegistrationPage', () => {
 							],
 						}),
 					);
-					expect(component.children()).toEqual([]);
-					expect(component.form.value.emailAddress).toBeFalsy();
-					expect(component.chosenReferrer()).toBeNull();
+					expect(registration.children()).toEqual([]);
+					expect(registration.form.value.emailAddress).toBeFalsy();
+					expect(registration.chosenReferrer()).toBeNull();
 					expect(createAlert).toHaveBeenLastCalledWith(
 						expect.objectContaining({
 							header: 'Registration Complete',

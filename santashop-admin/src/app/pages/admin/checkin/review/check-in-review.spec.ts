@@ -4,16 +4,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { deferred } from '../../../../../../../test-helpers/vitest';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router } from '@angular/router';
-import { firstValueFrom, of, Subject, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { AppointmentSlots, AppStateService, AuthService, StaffAccess } from '@santashop/core/admin/firestore';
 import type { Registration } from '@santashop/models';
 import { provideCallables } from '../../../../../test-helpers';
-import { CheckInContextService } from '../../../../shared/services/check-in-context.service';
+import { StaffSession } from '../../../../shared/services/staff-session';
 import { CheckInService } from '../../../../shared/services/check-in.service';
 import { LookupService } from '../../../../shared/services/lookup.service';
-import { ReviewPage } from './review.page';
+import { CheckInReview } from './check-in-review';
 
-describe('ReviewPage', () => {
+describe('CheckInReview', () => {
 	const child = {
 		id: 1,
 		firstName: 'Ava',
@@ -48,9 +48,11 @@ describe('ReviewPage', () => {
 	const modal = vi
 		.fn()
 		.mockResolvedValue({ present: vi.fn(), onDidDismiss: selection });
-	let page: ReviewPage, context: CheckInContextService;
+	let params: Subject<{ qrcode: string }>;
+	let review: CheckInReview, context: StaffSession;
 	beforeEach(() => {
 		vi.clearAllMocks();
+		params = new Subject();
 		checkinEnabled.set(true);
 		isAdmin.set(true);
 		allowCancelRegistration.set(true);
@@ -58,15 +60,13 @@ describe('ReviewPage', () => {
 		selection.mockResolvedValue({});
 		TestBed.configureTestingModule({
 			providers: [
-				ReviewPage,
+				CheckInReview,
 				provideCallables({
 					undoRegistration: cancel,
 					changeRegistrationDateTime: move,
 				}),
-				{
-					provide: AuthService,
-					useValue: { currentUser$: of({ uid: 'staff' }) },
-				},
+				StaffSession,
+				{ provide: AuthService, useValue: { uid$: of('staff-1') } },
 				{
 					provide: StaffAccess, useValue: { isAdmin },
 				},
@@ -79,7 +79,7 @@ describe('ReviewPage', () => {
 				},
 				{
 					provide: ActivatedRoute,
-					useValue: { snapshot: { params: { qrcode: 'NEXTCODE' } } },
+					useValue: { params },
 				},
 				{ provide: Router, useValue: { navigate } },
 				{
@@ -95,33 +95,33 @@ describe('ReviewPage', () => {
 				{ provide: ModalController, useValue: { create: modal } },
 			],
 		});
-		context = TestBed.inject(CheckInContextService);
+		context = TestBed.inject(StaffSession);
 		context.setRegistration(registration, 'manual');
-		page = TestBed.inject(ReviewPage);
+		review = TestBed.inject(CheckInReview);
 	});
 
 	it('cannot confirm while disabled or create two check-ins while a request is pending', async () => {
 		checkinEnabled.set(false);
-		await page.checkIn();
+		await review.checkIn();
 		expect(checkIn).not.toHaveBeenCalled();
 		checkinEnabled.set(true);
 		const response = deferred<number>();
 		checkIn.mockReturnValueOnce(response.promise);
-		const saving = page.checkIn();
-		const duplicate = page.checkIn();
-		page.removeChild(child.id);
+		const saving = review.checkIn();
+		const duplicate = review.checkIn();
+		review.setChildren([]);
 		response.resolve(1);
 		await Promise.all([saving, duplicate]);
 		expect(checkIn).toHaveBeenCalledOnce();
 		expect(navigate).toHaveBeenCalledOnce();
-		expect(page.registration()?.children).toEqual([child]);
+		expect(review.registration()?.children).toEqual([child]);
 	});
 
 	it.each(['success', 'error', 'blocked'])('leaves a new scan untouched after a late check-in %s', async (result) => {
 		const response = deferred<number>();
 		checkIn.mockReturnValueOnce(response.promise);
-		const pending = page.checkIn();
-		page.ngOnDestroy();
+		const pending = review.checkIn();
+		review.ngOnDestroy();
 		const next = { ...registration, uid: 'new', qrcode: 'NEWCODE1' };
 		context.setRegistration(next, 'manual');
 		if (result === 'success') response.resolve(3);
@@ -129,9 +129,9 @@ describe('ReviewPage', () => {
 			details: { disposition: 'duplicate-risk', registration, attempt: { inputMethod: 'manual' } },
 		});
 		await pending;
-		expect(page.registration()).toEqual(next);
-		expect(await firstValueFrom(context.checkin$)).toBeUndefined();
-		expect(await firstValueFrom(context.blockedScan$)).toBeUndefined();
+		expect(review.registration()).toEqual(next);
+		expect(context.checkin()).toBeUndefined();
+		expect(context.blockedScan()).toBeUndefined();
 		expect(navigate).not.toHaveBeenCalled();
 		expect(alert).not.toHaveBeenCalled();
 	});
@@ -140,7 +140,7 @@ describe('ReviewPage', () => {
 		const response = deferred();
 		decision.mockResolvedValueOnce({ role: 'confirm' });
 		cancel.mockReturnValueOnce(response.promise);
-		const pending = page.cancelReservation();
+		const pending = review.cancelReservation();
 		await vi.waitFor(() => expect(cancel).toHaveBeenCalledOnce());
 		context.setRegistration({ ...registration, uid: 'new' });
 		response.resolve();
@@ -150,18 +150,18 @@ describe('ReviewPage', () => {
 
 	it('revokes reservation changes immediately and only cancels a confirmed, identified registration', async () => {
 		isAdmin.set(false);
-		await page.cancelReservation();
-		await page.editDateTime();
+		await review.cancelReservation();
+		await review.editDateTime();
 		expect(modal).not.toHaveBeenCalled();
 		isAdmin.set(true);
 		allowCancelRegistration.set(false);
-		await page.cancelReservation();
+		await review.cancelReservation();
 		expect(alert).not.toHaveBeenCalled();
 		allowCancelRegistration.set(true);
-		await page.cancelReservation();
+		await review.cancelReservation();
 		expect(cancel).not.toHaveBeenCalled();
 		decision.mockResolvedValue({ role: 'confirm' });
-		await page.cancelReservation();
+		await review.cancelReservation();
 		expect(cancel).toHaveBeenCalledExactlyOnceWith({
 			uid: registration.uid,
 			mutationId: expect.any(String),
@@ -170,37 +170,35 @@ describe('ReviewPage', () => {
 	});
 
 	it('drops stale edits and cannot check in a departed shopper while resolving another code', async () => {
-		await page.removeChild(1);
-		await page.addChild({ ...child, id: 2, firstName: 'Noah' });
-		await page.editChild({ ...child, id: 2, firstName: 'Nora' });
-		expect(page.registration()?.children).toEqual([
+		review.setChildren([{ ...child, id: 2, firstName: 'Nora' }]);
+		expect(review.registration()?.children).toEqual([
 			{ ...child, id: 2, firstName: 'Nora' },
 		]);
-		expect(page.wasEdited).toBe(true);
-		page.ngOnDestroy();
-		await page.addChild(child);
-		await page.editChild(child);
-		await page.removeChild(1);
-		await page.checkIn();
-		expect(page.registration()).toBeUndefined();
+		expect(review.wasEdited).toBe(true);
+		review.ngOnDestroy();
+		review.setChildren([child]);
+		await review.checkIn();
+		expect(review.registration()).toBeUndefined();
 		expect(checkIn).not.toHaveBeenCalled();
 		const next = { ...registration, uid: 'other', qrcode: 'NEXTCODE' };
 		lookup.mockReturnValue(of(next));
-		await page.ngOnInit();
+		review = TestBed.runInInjectionContext(() => new CheckInReview());
+		params.next({ qrcode: 'NEXTCODE' });
 		expect(lookup).toHaveBeenCalledWith(next.qrcode);
-		expect(page.registration()).toEqual(next);
-		expect(page.wasEdited).toBe(false);
+		expect(review.registration()).toEqual(next);
+		expect(review.wasEdited).toBe(false);
 	});
 
 	it('offers search recovery after a missing registration', async () => {
-		page.ngOnDestroy();
+		review.ngOnDestroy();
 		lookup.mockReturnValue(throwError(() => new Error('Missing')));
 		decision.mockResolvedValue({ role: 'search' });
-		await page.ngOnInit();
+		review = TestBed.runInInjectionContext(() => new CheckInReview());
+		params.next({ qrcode: 'NEXTCODE' });
 		await vi.waitFor(() =>
 			expect(navigate).toHaveBeenCalledWith(['admin/search']),
 		);
-		expect(page.registration()).toBeUndefined();
+		expect(review.registration()).toBeUndefined();
 	});
 
 	it('only applies acknowledged slot changes, distinguishing dismissal from explicit removal', async () => {
@@ -208,36 +206,36 @@ describe('ReviewPage', () => {
 			id: 'slot-2',
 			dateTime: new Date('2026-12-11T11:00:00Z'),
 		};
-		await page.editDateTime();
+		await review.editDateTime();
 		selection.mockResolvedValueOnce({ data: { dateTime: slot.dateTime } });
-		await page.editDateTime();
+		await review.editDateTime();
 		expect(move).not.toHaveBeenCalled();
 		expect(alert).toHaveBeenCalledWith(
 			expect.objectContaining({ message: 'Appointment ID is required.' }),
 		);
 		selection.mockResolvedValue({ data: slot });
 		move.mockRejectedValueOnce(new Error('Slot unavailable'));
-		await page.editDateTime();
+		await review.editDateTime();
 		expect(alert).toHaveBeenCalledWith(
 			expect.objectContaining({
 				header: 'Error changing date/time',
 				message: 'Slot unavailable',
 			}),
 		);
-		expect(page.registration()).toEqual(registration);
-		expect(page.wasEdited).toBe(false);
-		await page.editDateTime();
+		expect(review.registration()).toEqual(registration);
+		expect(review.wasEdited).toBe(false);
+		await review.editDateTime();
 		expect(move).toHaveBeenLastCalledWith({
 			mutationId: expect.any(String),
 			slotId: slot.id,
 			reviewedDateTime: slot.dateTime.toISOString(),
 			registrationUid: registration.uid,
 		});
-		expect(page.registration()?.dateTimeSlot).toEqual(slot);
-		expect(page.wasEdited).toBe(true);
+		expect(review.registration()?.dateTimeSlot).toEqual(slot);
+		expect(review.wasEdited).toBe(true);
 		selection.mockResolvedValue({ data: null });
-		await page.editDateTime();
-		expect(page.registration()?.dateTimeSlot).toBeUndefined();
+		await review.editDateTime();
+		expect(review.registration()?.dateTimeSlot).toBeUndefined();
 		expect(move).toHaveBeenCalledTimes(2);
 	});
 
@@ -245,9 +243,9 @@ describe('ReviewPage', () => {
 		const slot = { id: 'slot-2', dateTime: new Date('2026-12-11T11:00:00Z') };
 		selection.mockResolvedValueOnce({ data: slot });
 		move.mockRejectedValueOnce({ details: { reason: 'appointment-review-required' } });
-		await page.editDateTime();
-		expect(page.registration()).toEqual(registration);
-		expect(page.wasEdited).toBe(false);
+		await review.editDateTime();
+		expect(review.registration()).toEqual(registration);
+		expect(review.wasEdited).toBe(false);
 		expect(alert).toHaveBeenCalledWith(expect.objectContaining({
 			message: 'That appointment is no longer available. Please choose another time.',
 		}));
@@ -256,11 +254,11 @@ describe('ReviewPage', () => {
 	it('keeps a manual scan attached to the edited family and appointment', async () => {
 		const updated = { ...child, firstName: 'Nora' };
 		const slot = { id: 'slot-2', dateTime: new Date('2026-12-11T11:00:00Z') };
-		await page.editChild(updated);
+		review.setChildren([updated]);
 		selection.mockResolvedValue({ data: slot });
-		await page.editDateTime();
+		await review.editDateTime();
 		checkIn.mockResolvedValueOnce(2);
-		await page.checkIn();
+		await review.checkIn();
 		expect(checkIn).toHaveBeenCalledWith(
 			{ ...registration, children: [updated], dateTimeSlot: slot }, true, 'manual',
 		);
@@ -270,34 +268,33 @@ describe('ReviewPage', () => {
 		const late = new Subject<Registration>();
 		lookup.mockReturnValueOnce(late).mockReturnValueOnce(throwError(() => new Error('Unavailable')))
 			.mockReturnValueOnce(of(registration));
-		page.ngOnInit();
-		page.ngOnDestroy();
+		params.next({ qrcode: 'FIRST' });
+		params.next({ qrcode: 'SECOND' });
 		late.next(registration);
-		expect(page.registration()).toBeUndefined();
-		page.ngOnInit();
+		expect(review.registration()).toBeUndefined();
+		expect(late.observed).toBe(false);
 		await vi.waitFor(() => expect(decision).toHaveBeenCalled());
-		page.ngOnDestroy();
-		page.ngOnInit();
-		expect(page.registration()).toEqual(registration);
+		params.next({ qrcode: 'THIRD' });
+		expect(review.registration()).toEqual(registration);
 	});
 
 	it('requires explicit confirmation and current permission when the alert closes', async () => {
 		decision.mockResolvedValueOnce({ role: 'backdrop' });
-		await page.cancelReservation();
+		await review.cancelReservation();
 		decision.mockImplementationOnce(async () => {
 			allowCancelRegistration.set(false);
 			return { role: 'confirm' };
 		});
-		await page.cancelReservation();
+		await review.cancelReservation();
 		expect(cancel).not.toHaveBeenCalled();
 		expect(navigate).not.toHaveBeenCalled();
 	});
 
 	it('preserves the input method and passes the coupon count to confirmation', async () => {
 		checkIn.mockResolvedValueOnce(4);
-		await page.checkIn();
+		await review.checkIn();
 		expect(checkIn).toHaveBeenCalledWith(registration, false, 'manual');
-		expect(await firstValueFrom(context.checkin$)).toEqual({
+		expect(context.checkin()).toEqual({
 			count: 4,
 			code: registration.qrcode,
 		});
@@ -313,8 +310,8 @@ describe('ReviewPage', () => {
 				attempt: { inputMethod: 'manual' },
 			};
 			checkIn.mockRejectedValueOnce({ details });
-			await page.checkIn();
-			expect(await firstValueFrom(context.blockedScan$)).toEqual({
+			await review.checkIn();
+			expect(context.blockedScan()).toEqual({
 				...details,
 				scannedCode: registration.qrcode,
 			});
@@ -327,7 +324,7 @@ describe('ReviewPage', () => {
 
 	it('clears the current registration on ordinary check-in errors', async () => {
 		checkIn.mockRejectedValueOnce(new Error('Network unavailable'));
-		await page.checkIn();
+		await review.checkIn();
 		expect(alert).toHaveBeenCalledWith(
 			expect.objectContaining({
 				header: 'Error checking in',
@@ -335,7 +332,7 @@ describe('ReviewPage', () => {
 				buttons: ['OK'],
 			}),
 		);
-		expect(page.registration()).toBeUndefined();
+		expect(review.registration()).toBeUndefined();
 		expect(navigate).toHaveBeenCalledWith(['/admin/checkin/scan']);
 	});
 });

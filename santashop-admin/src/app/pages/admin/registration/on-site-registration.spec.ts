@@ -2,13 +2,13 @@ import { AlertController, ModalController } from '@santashop/core/ui';
 import { deferred } from '../../../../../../test-helpers/vitest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
-import { RegistrationPage } from './registration.page';
+import { OnSiteRegistration } from './on-site-registration';
 import { Router } from '@angular/router';
-import { CheckInContextService } from '../../../shared/services/check-in-context.service';
+import { StaffSession } from '../../../shared/services/staff-session';
 import { CheckInService } from '../../../shared/services/check-in.service';
 
-describe('RegistrationPage', () => {
-	let component: RegistrationPage;
+describe('OnSiteRegistration', () => {
+	let registration: OnSiteRegistration;
 	const onSiteRegistration = vi.fn();
 	const setCheckIn = vi.fn();
 	const reset = vi.fn();
@@ -29,10 +29,10 @@ describe('RegistrationPage', () => {
 		modal.onDidDismiss.mockResolvedValue({ data: undefined });
 		TestBed.configureTestingModule({
 			providers: [
-				RegistrationPage,
+				OnSiteRegistration,
 				{ provide: CheckInService, useValue: { onSiteRegistration } },
 				{
-					provide: CheckInContextService,
+					provide: StaffSession,
 					useValue: { setCheckIn, reset },
 				},
 				{ provide: ModalController, useValue: { create: createModal } },
@@ -40,46 +40,43 @@ describe('RegistrationPage', () => {
 			],
 		});
 
-		component = TestBed.inject(RegistrationPage);
+		registration = TestBed.inject(OnSiteRegistration);
 	});
 
-	it('ignores an earlier referral dialog and check-in result after leaving the form', async () => {
+	it('ignores an earlier referral dialog and check-in result after resetting the form', async () => {
 		const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
 		const selection = deferred<{ data: string }>();
 		modal.onDidDismiss.mockReturnValueOnce(selection.promise);
-		const choice = component.chooseReferral();
-		component.ngOnDestroy();
+		const choice = registration.chooseReferral();
+		registration.reset();
 		selection.resolve({ data: 'First school' });
 		await choice;
-		expect(component.form.value.referral).toBeFalsy();
+		expect(registration.form.value.referral).toBeFalsy();
 
 		const result = deferred<number>();
 		onSiteRegistration.mockReturnValueOnce(result.promise);
-		const saving = component.checkIn();
-		component.ngOnDestroy();
-		component.form.patchValue({ firstName: 'Next' });
+		const saving = registration.submit();
+		registration.reset();
+		registration.form.patchValue({ firstName: 'Next' });
 		result.resolve(4);
 		await saving;
-		expect(component.form.value.firstName).toBe('Next');
+		expect(registration.form.value.firstName).toBe('Next');
 		expect(setCheckIn).not.toHaveBeenCalled();
 		expect(navigate).not.toHaveBeenCalled();
 	});
 
 	it('maintains children and records a referral selected through the modal', async () => {
-		await component.addChild({ id: 1, firstName: 'Ava' } as never);
-		await component.editChild({ id: 1, firstName: 'Ada' } as never);
-		await component.addChild({ id: 2, firstName: 'Noah' } as never);
-		await component.removeChild(1);
+		registration.setChildren([{ id: 2, firstName: 'Noah' } as never]);
 		modal.onDidDismiss.mockResolvedValue({ data: 'School flyer' });
 
-		await component.chooseReferral();
+		await registration.chooseReferral();
 
-		expect(component.children()).toMatchObject([
+		expect(registration.children()).toMatchObject([
 			{ id: 2, firstName: 'Noah' },
 		]);
 
-		expect(component.form.controls['referral'].value).toBe('School flyer');
-		expect(component.chosenReferrer()).toBe('School flyer');
+		expect(registration.form.controls['referral'].value).toBe('School flyer');
+		expect(registration.chosenReferrer()).toBe('School flyer');
 	});
 
 	it('routes capacity conflicts to the duplicate screen', async () => {
@@ -88,7 +85,7 @@ describe('RegistrationPage', () => {
 			.spyOn(TestBed.inject(Router), 'navigate')
 			.mockResolvedValue(true);
 
-		await component.checkIn();
+		await registration.submit();
 
 		expect(reset).toHaveBeenCalledOnce();
 		expect(navigate).toHaveBeenCalledWith([
@@ -97,31 +94,39 @@ describe('RegistrationPage', () => {
 		]);
 	});
 
-	it('clears its form and local state when leaving the page', async () => {
-		component.form.controls['firstName'].setValue('Ada');
-		await component.addChild({ id: 1 } as never);
-		component.ngOnDestroy();
+	it('clears its form and local state when starting over', async () => {
+		registration.form.controls['firstName'].setValue('Ada');
+		registration.setChildren([{ id: 1 } as never]);
+		registration.reset();
 
-		expect(component.form.controls['firstName'].value).toBeNull();
-		expect(component.children()).toEqual([]);
-		expect(component.chosenReferrer()).toBeNull();
+		expect(registration.form.controls['firstName'].value).toBeNull();
+		expect(registration.children()).toEqual([]);
+		expect(registration.chosenReferrer()).toBeNull();
 	});
 	it('retains the submission across lost responses and blocks concurrent clicks', async () => {
 		vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
 		const response = deferred<number>();
+		registration.form.patchValue({
+			firstName: 'Ada', lastName: 'Family', emailAddress: 'ada@example.test', zipCode: '00123', referral: 'School',
+		});
+		expect(registration.canSubmit()).toBe(false);
+		registration.setChildren([{ id: 2 } as never]);
+		expect(registration.canSubmit()).toBe(true);
 		onSiteRegistration.mockReturnValueOnce(response.promise);
-		const first = component.checkIn();
-		await component.checkIn();
+		const first = registration.submit();
+		expect(registration.canSubmit()).toBe(false);
+		await registration.submit();
 		expect(onSiteRegistration).toHaveBeenCalledTimes(1);
 		const original = onSiteRegistration.mock.calls[0][0];
 		expect(original.mutationId).toEqual(expect.any(String));
 		response.reject(new Error('Response lost'));
 		await first;
+		expect(registration.canSubmit()).toBe(true);
 		onSiteRegistration.mockResolvedValue(1);
-		await component.checkIn();
+		await registration.submit();
 		expect(onSiteRegistration.mock.calls[1][0]).toEqual(original);
-		component.reset();
-		await component.checkIn();
+		registration.reset();
+		await registration.submit();
 		expect(onSiteRegistration.mock.calls[2][0].mutationId).not.toBe(
 			original.mutationId,
 		);
@@ -134,9 +139,9 @@ describe('RegistrationPage', () => {
 				message: 'Invalid family details',
 			})
 			.mockResolvedValue(1);
-		await component.checkIn();
+		await registration.submit();
 		const oldId = onSiteRegistration.mock.calls[0][0].mutationId;
-		expect(component.form.enabled).toBe(true);
+		expect(registration.form.enabled).toBe(true);
 		expect(createAlert).toHaveBeenCalledWith(
 			expect.objectContaining({
 				message: expect.stringContaining(
@@ -144,7 +149,7 @@ describe('RegistrationPage', () => {
 				),
 			}),
 		);
-		await component.checkIn();
+		await registration.submit();
 		expect(onSiteRegistration.mock.calls[1][0].mutationId).not.toBe(oldId);
 	});
 	it('keeps the successful submission locked until confirmation navigation finishes', async () => {
@@ -153,10 +158,10 @@ describe('RegistrationPage', () => {
 			.spyOn(TestBed.inject(Router), 'navigate')
 			.mockReturnValueOnce(navigation.promise);
 		onSiteRegistration.mockResolvedValue(1);
-		const first = component.checkIn();
+		const first = registration.submit();
 		await vi.waitFor(() => expect(navigate).toHaveBeenCalledOnce());
 		try {
-			await component.checkIn();
+			await registration.submit();
 			expect(onSiteRegistration).toHaveBeenCalledTimes(1);
 		} finally {
 			navigation.resolve(true);
@@ -168,8 +173,8 @@ describe('RegistrationPage', () => {
 			.mockRejectedValueOnce(new Error('Navigation failed'))
 			.mockResolvedValue(true);
 		onSiteRegistration.mockResolvedValue(1);
-		await component.checkIn();
-		await component.checkIn();
+		await registration.submit();
+		await registration.submit();
 		expect(onSiteRegistration.mock.calls[1][0].mutationId).toBe(
 			onSiteRegistration.mock.calls[0][0].mutationId,
 		);

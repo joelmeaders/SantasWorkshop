@@ -2,7 +2,7 @@
 
 <main class="shop-content shop-padding-horizontal">
 	<div class="limited-container">
-		@let shopper = registration();
+		@let shopper = review.registration();
 		@if (shopper) {
 			<div class="form-list">
 				<div class="shop-list-header review-instructions">
@@ -29,15 +29,15 @@
 								<span class="shop-text" data-color="primary">
 									{{ 'Reservation: {{v0}}' | adminText: { v0: (appointment | adminDate: 'medium') } }}
 								</span>
-								@if (isAdmin()) {
+								@if (review.isAdmin()) {
 									<button
 										class="shop-button"
 										type="button"
 										data-fill="outline"
 										data-size="small"
 										data-color="dark"
-										[disabled]="saving()"
-										(click)="editDateTime()">
+										[disabled]="review.saving()"
+										(click)="review.editDateTime()">
 										{{ 'Change Date/Time' | adminText }}
 									</button>
 								}
@@ -46,15 +46,13 @@
 					</div>
 				</div>
 				<admin-manage-children
-					[disabled]="saving()"
+					[disabled]="review.saving()"
 					[children]="shopper.children ?? []"
-					(adddedChild)="addChild($event)"
-					(editedChild)="editChild($event)"
-					(removedChild)="removeChild($event)" />
+					(childrenChange)="review.setChildren($event)" />
 				<div class="shop-item-divider success-divider">
 					<span class="shop-label">{{ 'Is all information correct and accurate?' | adminText }}</span>
 				</div>
-				@if (!checkinEnabled()) {
+				@if (!review.checkinEnabled()) {
 					<span class="shop-note" data-color="danger">
 						{{ 'Check-In is not available at this time.' | adminText }}
 					</span>
@@ -64,8 +62,8 @@
 					data-lines="none"
 					data-color="success"
 					class="shop-item confirm-button"
-					(click)="checkIn()"
-					[disabled]="saving() || !checkinEnabled()">
+					(click)="review.checkIn()"
+					[disabled]="review.saving() || !review.checkinEnabled()">
 					<span class="shop-label">{{ 'Yes, check in' | adminText }}</span>
 					<svg class="shop-icon" data-slot="end" data-size="large" aria-hidden="true" focusable="false">
 						<use href="assets/icons.svg#checkmark-circle" />
@@ -80,13 +78,13 @@
 			</div>
 		}
 		<div class="page-actions">
-			@if (shopper && isAdmin() && allowCancelRegistration()) {
+			@if (shopper && review.isAdmin() && review.allowCancelRegistration()) {
 				<button
 					class="shop-button"
 					type="button"
 					data-color="danger"
-					[disabled]="saving()"
-					(click)="cancelReservation()">
+					[disabled]="review.saving()"
+					(click)="review.cancelReservation()">
 					{{ 'Cancel Registration' | adminText }}
 				</button>
 			}

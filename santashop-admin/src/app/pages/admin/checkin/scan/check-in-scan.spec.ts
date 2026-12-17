@@ -1,7 +1,7 @@
 import { AlertController } from '@santashop/core/ui';
 import * as fc from 'fast-check';
 import { AuthService } from '@santashop/core/admin';
-import { firstValueFrom, of } from 'rxjs';
+import { BehaviorSubject } from 'rxjs';
 import {
 	afterEach,
 	beforeEach,
@@ -12,24 +12,17 @@ import {
 	vi,
 } from 'vitest';
 import { TestBed } from '@angular/core/testing';
-import { ScanPage } from './scan.page';
-import {
-	provideAlertControllerMock,
-	createScannerServiceMock,
-	requireDefined,
-} from '../../../../../test-helpers';
+import { CheckInScan } from './check-in-scan';
+import { provideAlertControllerMock, requireDefined } from '../../../../../test-helpers';
 import { provideRouter, Router } from '@angular/router';
 import { ScannerService } from './scanner.service';
 import { RegistrationScanService } from '../../../../shared/services/registration-scan.service';
 import { AnalyticsWrapper } from '@santashop/core/admin/firestore';
-import { CheckInContextService } from '../../../../shared/services/check-in-context.service';
+import { StaffSession } from '../../../../shared/services/staff-session';
 
-class TestScanPage extends ScanPage {
-	public readonly scanCode = this.submitCameraScan;
-}
-
-describe('ScanPage', () => {
-	let component: TestScanPage;
+describe('CheckInScan', () => {
+	let uid: BehaviorSubject<string>;
+	let workflow: CheckInScan;
 	const resolve = vi.fn();
 	const logEventWithParams = vi.fn();
 	let scanner: ScannerService;
@@ -51,12 +44,12 @@ describe('ScanPage', () => {
 		code: string,
 		input: 'manual' | 'camera',
 	): Promise<void> {
-		component.ngOnDestroy();
-		component = TestBed.runInInjectionContext(() => new TestScanPage());
+		workflow.ngOnDestroy();
+		workflow = TestBed.runInInjectionContext(() => new CheckInScan());
 		if (input === 'camera') {
-			component.scanCode(code);
+			workflow.submitCameraScan(code);
 		} else {
-			component.enterCodeManually();
+			workflow.enterCodeManually();
 			await alerts().mock.results.at(-1)?.value;
 
 			expect(actionHandler('ok')({ 0: code })).toBe(true);
@@ -64,21 +57,16 @@ describe('ScanPage', () => {
 		await Promise.resolve();
 	}
 	beforeEach(() => {
+		uid = new BehaviorSubject('staff-1');
 		resolve.mockReset();
 		logEventWithParams.mockReset();
 
 		TestBed.configureTestingModule({
 			providers: [
-				{
-					provide: AuthService,
-					useValue: { currentUser$: of({ uid: 'staff-1' }) },
-				},
-
+				StaffSession,
+				{ provide: AuthService, useValue: { uid$: uid } },
 				provideAlertControllerMock(),
-				{
-					provide: ScannerService,
-					useFactory: createScannerServiceMock,
-				},
+				ScannerService,
 				{
 					provide: RegistrationScanService,
 					useValue: { resolve },
@@ -90,54 +78,34 @@ describe('ScanPage', () => {
 				provideRouter([]),
 			],
 		});
-		component = TestBed.runInInjectionContext(() => new TestScanPage());
+		workflow = TestBed.runInInjectionContext(() => new CheckInScan());
 		scanner = TestBed.inject(ScannerService);
 	});
 
-	afterEach(() => component.ngOnDestroy());
+	afterEach(() => workflow.ngOnDestroy());
 
-	it('normalizes a scan code while safely accepting an absent code', async () => {
-		await expect(
-			firstValueFrom(component.badCodeFilter()),
-		).resolves.toBeUndefined();
-		await expect(
-			firstValueFrom(
-				component.badCodeFilter({
-					code: 'ab12cd3',
-					inputMethod: 'camera',
-				}),
-			),
-		).resolves.toEqual({ code: 'AB12CD3', inputMethod: 'camera' });
+	it('ignores an absent code and normalizes a camera result before resolving it', () => {
+		resolve.mockResolvedValueOnce({ disposition: 'not-found' });
+		workflow.submitCameraScan();
+		expect(resolve).not.toHaveBeenCalled();
+		workflow.submitCameraScan('ab12cd3');
+		expect(resolve).toHaveBeenCalledExactlyOnceWith({ code: 'AB12CD3', inputMethod: 'camera' });
 	});
 
-	it('forwards camera events to the scanner service while it is inactive', () => {
-		const cameras = [
-			{
-				deviceId: 'rear',
-				groupId: 'camera-group',
-				kind: 'videoinput',
-				label: 'Rear camera',
-				toJSON: (): Record<string, never> => ({}),
-			},
-		] as MediaDeviceInfo[];
-		const onCamerasFound = vi.spyOn(scanner, 'onCamerasFound');
-		const onDeviceSelectChange = vi.spyOn(scanner, 'onDeviceSelectChange');
-		const onDeviceChange = vi.spyOn(scanner, 'onDeviceChange');
-		const onHasPermission = vi.spyOn(scanner, 'onHasPermission');
-
-		component.onCamerasFound(cameras);
-		component.onDeviceSelectChange('rear');
-		component.onDeviceChange(cameras[0]);
-		component.onHasPermission(true);
-
-		expect(onCamerasFound).toHaveBeenCalledWith(cameras);
-		expect(onDeviceSelectChange).toHaveBeenCalledWith('rear');
-		expect(onDeviceChange).toHaveBeenCalledWith(cameras[0]);
-		expect(onHasPermission).toHaveBeenCalledWith(true);
+	it('does not select a camera if staff leave while permissions or device discovery are pending', async () => {
+		const devices = [{ deviceId: 'rear', label: 'Rear' } as MediaDeviceInfo];
+		const camera = { askForPermission: vi.fn().mockResolvedValue(true), updateVideoInputDevices: vi.fn().mockResolvedValue(devices) };
+		await workflow.initializeScanner(camera, () => true);
+		expect(camera.updateVideoInputDevices).not.toHaveBeenCalled();
+		const cancelled = vi.fn().mockReturnValueOnce(false).mockReturnValue(true);
+		await workflow.initializeScanner(camera, cancelled);
+		expect(scanner.currentDevice()).toBeUndefined();
+		await workflow.initializeScanner(camera, () => false);
+		expect(scanner.currentDevice()).toBe(devices[0]);
 	});
 
 	it('routes both input methods by disposition and records the duplicate time category', async () => {
-		const context = TestBed.inject(CheckInContextService);
+		const context = TestBed.inject(StaffSession);
 		const review = vi.spyOn(context, 'setRegistration');
 		const block = vi.spyOn(context, 'setBlockedScan');
 		const navigate = vi
@@ -250,10 +218,10 @@ describe('ScanPage', () => {
 
 		await fc.assert(
 			fc.asyncProperty(codes, fc.boolean(), async (code, padded) => {
-				component.ngOnDestroy();
-				component = TestBed.runInInjectionContext(() => new TestScanPage());
+				workflow.ngOnDestroy();
+				workflow = TestBed.runInInjectionContext(() => new CheckInScan());
 				vi.clearAllMocks();
-				component.enterCodeManually();
+				workflow.enterCodeManually();
 				await alerts().mock.results.at(-1)?.value;
 
 				const submit = actionHandler('ok');
@@ -298,17 +266,30 @@ describe('ScanPage', () => {
 	});
 
 	it('keeps the original method when a late camera event arrives during manual resolution', async () => {
-		const context = TestBed.inject(CheckInContextService);
+		const context = TestBed.inject(StaffSession);
 		vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
 		let finish!: (result: unknown) => void;
 		resolve.mockReturnValueOnce(new Promise((done) => { finish = done; }));
 		await scan('MANUAL01', 'manual');
-		component.scanCode('CAMERA02');
+		workflow.submitCameraScan('CAMERA02');
 		finish({ disposition: 'eligible', registration: { uid: 'customer-1' } });
 		await Promise.resolve();
 		expect(resolve).toHaveBeenCalledExactlyOnceWith({ code: 'MANUAL01', inputMethod: 'manual' });
-		expect(await firstValueFrom(context.currentRegistration$)).toMatchObject({ uid: 'customer-1' });
-		expect(await firstValueFrom(context.inputMethod$)).toBe('manual');
+		expect(context.registration()).toMatchObject({ uid: 'customer-1' });
+		expect(context.inputMethod()).toBe('manual');
+	});
+
+	it('discards a late scan when the staff identity has changed', async () => {
+		const router = TestBed.inject(Router);
+		const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+		vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+		resolve.mockResolvedValueOnce({ disposition: 'eligible', registration: { uid: 'previous-shopper' } });
+		workflow.submitCameraScan('AB12CD34');
+		uid.next('staff-2');
+		await Promise.resolve();
+		expect(TestBed.inject(StaffSession).registration()).toBeUndefined();
+		expect(navigate).not.toHaveBeenCalled();
+		expect(logEventWithParams).not.toHaveBeenCalled();
 	});
 
 	it('surfaces validation errors from the registration resolver', async () => {
@@ -325,20 +306,20 @@ describe('ScanPage', () => {
 		const onScanError = vi
 			.spyOn(scanner, 'onScanError')
 			.mockResolvedValue(undefined);
-		expect(component.cameraEnabled()).toBe(false);
-		component.enableCamera();
-		component.scanError.next(new Error('Camera unavailable'));
+		expect(workflow.cameraEnabled()).toBe(false);
+		workflow.enableCamera();
+		workflow.reportError(new Error('Camera unavailable'));
 		await Promise.resolve();
 		expect(onScanError).toHaveBeenCalledWith(
 			expect.objectContaining({ message: 'Camera unavailable' }),
 		);
-		expect(component.cameraEnabled()).toBe(true);
+		expect(workflow.cameraEnabled()).toBe(true);
 
-		component.ngOnDestroy();
-		expect(component.cameraEnabled()).toBe(false);
-		component.scanError.next(new Error('after leaving'));
+		workflow.ngOnDestroy();
+		expect(workflow.cameraEnabled()).toBe(false);
+		workflow.reportError(new Error('after leaving'));
 		expect(onScanError).toHaveBeenCalledOnce();
-		component = TestBed.runInInjectionContext(() => new TestScanPage());
-		expect(component.cameraEnabled()).toBe(false);
+		workflow = TestBed.runInInjectionContext(() => new CheckInScan());
+		expect(workflow.cameraEnabled()).toBe(false);
 	});
 });

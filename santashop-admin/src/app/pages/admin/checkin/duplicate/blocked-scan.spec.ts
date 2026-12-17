@@ -3,13 +3,13 @@ import { AuthService } from '@santashop/core/admin';
 import { of } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
-import { DuplicatePage } from './duplicate.page';
+import { BlockedScan } from './blocked-scan';
 import { Router } from '@angular/router';
 import { AnalyticsWrapper } from '@santashop/core/admin/firestore';
-import { CheckInContextService } from '../../../../shared/services/check-in-context.service';
+import { StaffSession } from '../../../../shared/services/staff-session';
 
-describe('DuplicatePage', () => {
-	let component: DuplicatePage;
+describe('BlockedScan', () => {
+	let scan: BlockedScan;
 
 	const logEventWithParams = vi.fn();
 
@@ -17,21 +17,19 @@ describe('DuplicatePage', () => {
 		logEventWithParams.mockClear();
 		TestBed.configureTestingModule({
 			providers: [
-				DuplicatePage,
+				BlockedScan,
 				{ provide: Router, useValue: { navigate: vi.fn() } },
-				{
-					provide: AuthService,
-					useValue: { currentUser$: of({ uid: 'staff-1' }) },
-				},
+				StaffSession,
+				{ provide: AuthService, useValue: { uid$: of('staff-1') } },
 
 				{ provide: AnalyticsWrapper, useValue: { logEventWithParams } },
 			],
 		});
-		component = TestBed.inject(DuplicatePage);
+		scan = TestBed.inject(BlockedScan);
 	});
 
 	it('normalizes dates and exposes only the name and child count in duplicate details', () => {
-		const context = TestBed.inject(CheckInContextService);
+		const context = TestBed.inject(StaffSession);
 		context.setBlockedScan({
 			disposition: 'duplicate-risk',
 			registration: {
@@ -51,17 +49,18 @@ describe('DuplicatePage', () => {
 			} as never,
 		});
 
-		expect(component.result()?.details).toEqual({
+		expect(scan.result()?.details).toEqual({
 			name: 'Casey Checkin',
 			childCount: 0,
 		});
-		expect(component.result()).toMatchObject({
+		expect(scan.result()).toMatchObject({
 			code: 'TESTCODE',
 			attempt: {
 				scannedOn: new Date('2026-12-10T10:00:00Z'),
 				priorEventOn: new Date('2026-12-10T09:45:00Z'),
 			},
 		});
+		TestBed.tick();
 		expect(logEventWithParams).toHaveBeenCalledWith(
 			'admin_blocked_scan_view',
 			{
@@ -71,7 +70,7 @@ describe('DuplicatePage', () => {
 	});
 
 	it('reveals customer details only when a scanned alias still matches the same cancellation', () => {
-		const context = TestBed.inject(CheckInContextService);
+		const context = TestBed.inject(StaffSession);
 		const cancelledOn = new Date('2026-12-11T16:00:00Z');
 		fc.assert(
 			fc.property(
@@ -112,7 +111,7 @@ describe('DuplicatePage', () => {
 						},
 						'OLDCODE1',
 					);
-					const result = component.result();
+					const result = scan.result();
 					expect(result?.code).toBe('OLDCODE1');
 					expect(result?.attempt.priorEventOn).toBeUndefined();
 					expect(result?.details).toEqual(
@@ -137,15 +136,15 @@ describe('DuplicatePage', () => {
 	});
 
 	it('clears the current blocked scan before returning to the scanner', async () => {
-		const context = TestBed.inject(CheckInContextService);
+		const context = TestBed.inject(StaffSession);
 		context.setBlockedScan({
 			disposition: 'cancelled',
 			registration: { uid: 'customer-1' } as never,
 			attempt: { inputMethod: 'camera' } as never,
 		});
 
-		await component.startOver();
-		expect(component.result()).toBeUndefined();
+		await scan.startOver();
+		expect(scan.result()).toBeUndefined();
 
 		expect(TestBed.inject(Router).navigate).toHaveBeenCalledWith([
 			'/admin/checkin/scan',

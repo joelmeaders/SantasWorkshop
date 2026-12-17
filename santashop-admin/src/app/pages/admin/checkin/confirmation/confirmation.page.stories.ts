@@ -26,7 +26,7 @@ const meta = {
 		).toBeVisible();
 		await expect(canvas.getByText('SW26A101')).toBeVisible();
 		const fixtures = getAdminStoryFixtures(canvasElement);
-		fixtures.checkInReceipt$.next({ code: 'SW26B202', count: 1 });
+		fixtures.checkInReceipt.set({ code: 'SW26B202', count: 1 });
 		await expect(
 			await canvas.findByText('Give the shopper 1 coupon.'),
 		).toBeVisible();
@@ -48,7 +48,7 @@ export const MissingCheckInRecord: Story = {
 		const canvas = within(canvasElement);
 		await expect(canvas.getByText('No check in record')).toBeVisible();
 		const fixtures = getAdminStoryFixtures(canvasElement);
-		fixtures.checkInReceipt$.next({ code: 'SW26B202', count: 1 });
+		fixtures.checkInReceipt.set({ code: 'SW26B202', count: 1 });
 		await expect(await canvas.findByText('Success!')).toBeVisible();
 		await waitFor(() =>
 			expect(

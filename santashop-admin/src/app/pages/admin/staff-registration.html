@@ -1,4 +1,4 @@
-<admin-header [title]="(onsite ? 'Registration' : 'Pre-Registration') | adminText" />
+<admin-header [title]="(registration.onsite ? 'Registration' : 'Pre-Registration') | adminText" />
 
 <div class="shop-content shop-padding-horizontal">
 	<div class="limited-container">
@@ -6,7 +6,7 @@
 			<div class="shop-list-header review-instructions">
 				<div>
 					<h2>{{ 'Instructions' | adminText }}</h2>
-					@if (onsite) {
+					@if (registration.onsite) {
 					<span class="shop-note">
 						{{ 'Fill out all information below. Ensure children are validated with documentation and
 						information is entered correctly.' | adminText }}
@@ -25,26 +25,24 @@
 					}
 				</div>
 			</div>
-			@if (onsite) {
+			@if (registration.onsite) {
 			<p>{{ 'Fields marked * are required.' | adminText }}</p>
 			}
 			<ng-template #family>
 				<div class="margin-top">
-					@if (onsite) {
+					@if (registration.onsite) {
 					<p>{{ 'At least one child is required.' | adminText }}</p>
 					}
 					<admin-manage-children
-						[disabled]="form.disabled"
-						[markRequiredFields]="onsite"
-						[children]="children()"
-						(adddedChild)="addChild($event)"
-						(editedChild)="editChild($event)"
-						(removedChild)="removeChild($event)" />
+						[disabled]="registration.form.disabled"
+						[markRequiredFields]="registration.onsite"
+						[children]="registration.children()"
+						(childrenChange)="registration.setChildren($event)" />
 				</div>
 			</ng-template>
 
-			<form class="registration-fields" [formGroup]="form" autocomplete="off" novalidate>
-				@if (!onsite) {
+			<form class="registration-fields" [formGroup]="registration.form" autocomplete="off" novalidate>
+				@if (!registration.onsite) {
 				<div class="shop-item">
 					<shop-select
 						ngDefaultControl
@@ -60,24 +58,24 @@
 				<div class="shop-item-divider">
 					<span class="shop-label">{{ 'Parent / Guardian' | adminText }}</span>
 				</div>
-				@for (field of fields; track field.key) {
+				@for (field of registration.fields; track field.key) {
 				<div class="shop-item">
 					<shop-field
 						layout="stacked"
 						[coreLabel]="field.label | adminText"
 						[errorText]="
-								onsite && !form.controls[field.key].dirty ? undefined : (field.error | adminText)
+								registration.onsite && !registration.form.controls[field.key].dirty ? undefined : (field.error | adminText)
 							">
 						<input
 							[formControlName]="field.key"
 							[attr.formControlName]="field.key"
 							[type]="field.key === 'emailAddress' ? 'email' : 'text'"
 							[attr.inputmode]="field.key === 'zipCode' ? 'numeric' : undefined"
-							[required]="onsite"
+							[required]="registration.onsite"
 							autocomplete="off"
 							[attr.minlength]="field.min"
 							[attr.maxlength]="field.max"
-							[attr.placeholder]="onsite ? undefined : (field.placeholder | adminText)" />
+							[attr.placeholder]="registration.onsite ? undefined : (field.placeholder | adminText)" />
 					</shop-field>
 				</div>
 				}
@@ -87,18 +85,18 @@
 							type="checkbox"
 							class="shop-checkbox"
 							formControlName="newsletter"
-							[attr.aria-label]="onsite ? ('Receive occasional emails about our events and services' | adminText) : null" />
+							[attr.aria-label]="registration.onsite ? ('Receive occasional emails about our events and services' | adminText) : null" />
 						<span class="shop-text-wrap">
-							{{ (onsite ? 'Would you like to get occasional emails about our events & services' : 'Would
+							{{ (registration.onsite ? 'Would you like to get occasional emails about our events & services' : 'Would
 							you like to get occasional emails about our events & services?') | adminText }}
 						</span>
 					</label>
 				</div>
 
-				@let description = onsite ? 'onsite-referral-required' : null;
+				@let description = registration.onsite ? 'onsite-referral-required' : null;
 				<div class="shop-item-divider margin-top">
 					<span class="shop-label" [attr.id]="description">
-						{{ (onsite ? 'Referred By (required)' : 'Referred By') | adminText }}
+						{{ (registration.onsite ? 'Referred By (required)' : 'Referred By') | adminText }}
 					</span>
 					<button
 						class="shop-button"
@@ -106,28 +104,28 @@
 						data-slot="end"
 						data-fill="clear"
 						[attr.aria-describedby]="description"
-						[disabled]="form.disabled"
-						(click)="chooseReferral()">
+						[disabled]="registration.form.disabled"
+						(click)="registration.chooseReferral()">
 						{{ 'Pick Agency' | adminText }}
 						<svg class="shop-icon" data-slot="end" aria-hidden="true" focusable="false">
 							<use href="assets/icons.svg#search-outline" />
 						</svg>
 					</button>
 				</div>
-				@let agency = chosenReferrer() ?? ('None Selected' | adminText);
+				@let agency = registration.chosenReferrer() ?? ('None Selected' | adminText);
 				<button
 					class="shop-item"
 					type="button"
-					[disabled]="form.disabled"
-					(click)="chooseReferral()"
+					[disabled]="registration.form.disabled"
+					(click)="registration.chooseReferral()"
 					data-detail="true"
 					[attr.aria-describedby]="description">
-					@if (onsite) {
+					@if (registration.onsite) {
 					<span class="shop-label">{{ agency }}</span>
 					} @else {
 					<span>
 						<span class="shop-label">{{ agency }}</span>
-						@if (!chosenReferrer()) {
+						@if (!registration.chosenReferrer()) {
 						<span data-color="danger" data-slot="error" class="shop-note error-note">
 							{{ 'Choose a referring agency' | adminText }}
 						</span>
@@ -135,7 +133,7 @@
 					</span>
 					}
 				</button>
-				@if (onsite) { @if (!chosenReferrer()) {
+				@if (registration.onsite) { @if (!registration.chosenReferrer()) {
 				<span data-color="danger" data-slot="error" class="shop-note error-note">
 					{{ 'Choose a referring agency' | adminText }}
 				</span>
@@ -143,13 +141,13 @@
 				<ng-container *ngTemplateOutlet="family" />
 				<div class="shop-item-divider margin-top">
 					<span class="shop-label">{{ 'Reservation' | adminText }}</span>
-					@if (!form.controls['dateTimeSlot'].value) {
+					@if (!registration.form.controls['dateTimeSlot'].value) {
 					<span data-color="danger" class="shop-text error-note" data-slot="end">
 						{{ 'Pick a date and time' | adminText }}
 					</span>
 					}
 				</div>
-				@if (availableSlots(); as slots) {
+				@if (registration.availableSlots(); as slots) {
 				<div class="shop-item">
 					<shop-select
 						ngDefaultControl
@@ -157,14 +155,14 @@
 						[okText]="'OK' | adminText"
 						[cancelText]="'Cancel' | adminText"
 						[coreLabel]="'Available Days/Times' | adminText">
-						@for (slot of slots; track slotIndex($index, slot)) {
+						@for (slot of slots; track slot.id ?? '') {
 						<shop-option [coreValue]="slot"> {{ slot.dateTime | adminDate: 'short' }} </shop-option>
 						}
 					</shop-select>
 				</div>
 				} }
 			</form>
-			@if (onsite) {
+			@if (registration.onsite) {
 			<ng-container *ngTemplateOutlet="family" />
 			}
 
@@ -176,8 +174,8 @@
 				data-lines="none"
 				data-color="success"
 				class="shop-item confirm-button"
-				[disabled]="saving() || form.invalid || !children().length"
-				(click)="submit()">
+				[disabled]="!registration.canSubmit()"
+				(click)="registration.submit()">
 				<span class="shop-label">{{ 'Yes, continue' | adminText }}</span>
 				<svg class="shop-icon" data-slot="end" data-size="large" aria-hidden="true" focusable="false">
 					<use href="assets/icons.svg#checkmark-circle" />

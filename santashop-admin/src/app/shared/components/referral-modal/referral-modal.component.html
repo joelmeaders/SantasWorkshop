@@ -7,21 +7,21 @@
 			data-slot="end"
 			data-fill="outline"
 			data-color="danger"
-			(click)="dismiss()">
+			(click)="choice.dismiss()">
 			{{ 'Cancel' | adminText }}
 		</button>
 	</div>
 </header>
 
 <div class="shop-content">
-	@if (referralChoice() === undefined) {
+	@if (choice.referralChoice() === undefined) {
 		<div class="shop-list">
 			<div class="shop-searchbar">
 				<svg class="shop-icon" aria-hidden="true"><use href="assets/icons.svg#search-outline" /></svg>
 				<input
 					#search
 					type="search"
-					(input)="filter(search.value)"
+					(input)="choice.filter(search.value)"
 					placeholder="{{ 'Enter agency name' | adminText }}"
 					aria-label="{{ 'Enter agency name' | adminText }}" />
 			</div>
@@ -29,7 +29,7 @@
 				<div class="shop-item-divider" data-color="light">
 					<span class="shop-label">{{ 'Common' | adminText }}</span>
 				</div>
-				@for (ref of referrals(); track $index; let i = $index) {
+				@for (ref of choice.referrals(); track $index; let i = $index) {
 					@if (ref === '----------') {
 						<div class="shop-item-divider" data-color="light">
 							<span class="shop-label">
@@ -42,7 +42,7 @@
 							type="button"
 							data-detail="true"
 							data-lines="full"
-							(click)="setValue(ref)">
+							(click)="choice.setValue(ref)">
 							<span class="shop-label ref-choices">{{ ref | adminText }}</span>
 						</button>
 					}
@@ -51,13 +51,13 @@
 		</div>
 	}
 
-	@if (referralChoice() === 'Other') {
+	@if (choice.referralChoice() === 'Other') {
 		<div class="shop-item" data-lines="none">
 			<shop-field class="other-input" coreLabel="{{ 'Type name of referral:' | adminText }}" layout="stacked">
 				<input
 					#otherAgency
-					[value]="otherName()"
-					(input)="otherName.set(otherAgency.value)"
+					[value]="choice.otherName()"
+					(input)="choice.otherName.set(otherAgency.value)"
 					maxlength="20"
 					minlength="3" />
 			</shop-field>
@@ -67,8 +67,8 @@
 			type="button"
 			data-expand="block"
 			data-size="default"
-			[disabled]="!validOtherName()"
-			(click)="saveOther()">
+			[disabled]="!choice.validOtherName()"
+			(click)="choice.saveOther()">
 			{{ 'Save' | adminText }}
 		</button>
 	}

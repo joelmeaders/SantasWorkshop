@@ -21,7 +21,7 @@ const meta = {
 	},
 	play: async ({ canvasElement }): Promise<void> => {
 		const canvas = within(canvasElement);
-		const component = getAdminStoryComponent<PreRegistrationPage>(
+		const { registration } = getAdminStoryComponent<PreRegistrationPage>(
 			canvasElement,
 			'admin-pre-registration',
 		);
@@ -29,9 +29,9 @@ const meta = {
 		await expect(
 			canvas.getByText('Add all children 11 years old or younger'),
 		).toBeVisible();
-		await component.addChild(demoChildren[0]);
+		registration.setChildren([demoChildren[0]]);
 		await expect(await canvas.findByText('Ava Rivera')).toBeVisible();
-		await component.removeChild(demoChildren[0].id);
+		registration.setChildren([]);
 		await waitFor(() =>
 			expect(canvas.queryByText('Ava Rivera')).not.toBeInTheDocument(),
 		);

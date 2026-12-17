@@ -1,14 +1,13 @@
+import { signal } from '@angular/core';
 import { AlertController } from '@santashop/core/ui';
-import {
-	createComponentWithoutTemplate,
-	type ComponentInputs,
-} from '../../../../../../../test-helpers/vitest';
 import { TestBed } from '@angular/core/testing';
 import { FunctionsWrapper } from '@santashop/core/admin/firestore';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ShopperAccessPanelComponent } from './shopper-access-panel.component';
+import { ShopperAccess } from './shopper-access';
 
-describe('Shopper access panel', () => {
+describe('Shopper access', () => {
+	const selected = signal('shopper-1');
+	const authorized = signal(true);
 	const update = vi.fn();
 	const createAlert = vi.fn();
 	const read = vi.fn();
@@ -18,7 +17,6 @@ describe('Shopper access panel', () => {
 		update.mockResolvedValue({ data: true });
 		read.mockResolvedValue({ data: { disabled: false, audit: null } });
 		TestBed.configureTestingModule({
-			imports: [ShopperAccessPanelComponent],
 			providers: [
 				{ provide: AlertController, useValue: { create: createAlert } },
 				{
@@ -32,27 +30,21 @@ describe('Shopper access panel', () => {
 		});
 	});
 
-	async function loadShopper(
-		disabled = false,
-	): Promise<ComponentInputs<ShopperAccessPanelComponent>> {
+	async function loadShopper(disabled = false): Promise<ShopperAccess> {
+		selected.set('shopper-1');
+		authorized.set(true);
 		read.mockResolvedValue({ data: { disabled, audit: null } });
-		const fixture = createComponentWithoutTemplate(
-			ShopperAccessPanelComponent,
-		);
-		fixture.setInput('uid', 'shopper-1');
-		fixture.setInput('canManageAccess', true);
+		const shopper = TestBed.runInInjectionContext(() => new ShopperAccess(selected, authorized, signal(undefined)));
 		TestBed.tick();
-		await vi.waitFor(() =>
-			expect(fixture.instance.access()?.kind).toBe('ready'),
-		);
-		return fixture;
+		await vi.waitFor(() => expect(shopper.access()?.disabled).toBe(disabled));
+		return shopper;
 	}
 
 	it('blocks changes while status is unknown and recovers with the latest audit record', async () => {
-		const { instance: shopper } = await loadShopper();
+		const shopper = await loadShopper();
 		read.mockRejectedValueOnce(new Error('offline'));
 		shopper.loadAgain();
-		await vi.waitFor(() => expect(shopper.access()?.kind).toBe('error'));
+		await vi.waitFor(() => expect(shopper.error()).toBeDefined());
 		await shopper.changeAccess(true);
 		expect(createAlert).not.toHaveBeenCalled();
 		const updatedAt = '2026-11-28T17:00:00Z';
@@ -78,7 +70,7 @@ describe('Shopper access panel', () => {
 		expect(update).not.toHaveBeenCalled();
 	});
 	it('requires a fresh confirmation if access is being rechecked', async () => {
-		const { instance: shopper } = await loadShopper(true);
+		const shopper = await loadShopper(true);
 		read.mockRejectedValueOnce(new Error('offline'));
 		createAlert.mockResolvedValue({
 			present: vi.fn(),
@@ -89,12 +81,12 @@ describe('Shopper access panel', () => {
 		});
 		await shopper.changeAccess(false);
 		expect(update).not.toHaveBeenCalled();
-		await vi.waitFor(() => expect(shopper.access()?.kind).toBe('error'));
+		await vi.waitFor(() => expect(shopper.error()).toBeDefined());
 		expect(shopper.busy()).toBe(false);
 	});
 
 	it('requires an allowed reason and updates only the selected shopper account', async () => {
-		const fixture = await loadShopper();
+		const shopper = await loadShopper();
 		expect(read).toHaveBeenCalledWith({ uid: 'shopper-1' });
 		createAlert.mockImplementation(({ buttons }) =>
 			Promise.resolve({
@@ -110,7 +102,7 @@ describe('Shopper access panel', () => {
 			}),
 		);
 
-		await fixture.instance.changeAccess(true);
+		await shopper.changeAccess(true);
 		expect(update).toHaveBeenCalledExactlyOnceWith({
 			uid: 'shopper-1',
 			disabled: true,
@@ -119,16 +111,15 @@ describe('Shopper access panel', () => {
 	});
 
 	it('only restores the same shopper with current permission and confirmation', async () => {
-		const fixture = await loadShopper(true);
-		const shopper = fixture.instance;
+		const shopper = await loadShopper(true);
 		let approved = false;
 		let allowed = true;
 		let uid = 'shopper-1';
 		createAlert.mockResolvedValue({
 			present: vi.fn(),
 			onDidDismiss: async () => {
-				fixture.setInput('uid', uid);
-				fixture.setInput('canManageAccess', allowed);
+				selected.set(uid);
+				authorized.set(allowed);
 				return { role: approved ? 'confirm' : 'cancel' };
 			},
 		});
@@ -142,6 +133,7 @@ describe('Shopper access panel', () => {
 		expect(shopper.failedUid()).toBeUndefined();
 		expect(update).toHaveBeenLastCalledWith({ uid, disabled: false });
 		expect(update).toHaveBeenCalledTimes(2);
+		await vi.waitFor(() => expect(shopper.access()?.disabled).toBe(true));
 		uid = 'shopper-2';
 		allowed = false;
 		await shopper.changeAccess(false);

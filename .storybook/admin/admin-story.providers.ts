@@ -23,7 +23,7 @@ import {
 	PROGRAM_YEAR,
 	SHOP_DAYS,
 } from '@santashop/core/admin/firestore';
-import {
+import { type ScanInputMethod,
 	AgeGroup,
 	COLLECTION_SCHEMA,
 	ToyType,
@@ -57,7 +57,7 @@ import { LandingPage } from '../../santashop-admin/src/app/pages/admin/landing/l
 import { OwnerOperationsService } from '../../santashop-admin/src/app/pages/admin/tools/owner-operations/owner-operations.service';
 import { StaffService } from '../../santashop-admin/src/app/pages/admin/users/staff.service';
 import { AdminReadRepository } from '../../santashop-admin/src/app/shared/services/admin-read-repository.service';
-import { CheckInContextService } from '../../santashop-admin/src/app/shared/services/check-in-context.service';
+import { StaffSession } from '../../santashop-admin/src/app/shared/services/staff-session';
 import { CheckInService } from '../../santashop-admin/src/app/shared/services/check-in.service';
 import { LookupService } from '../../santashop-admin/src/app/shared/services/lookup.service';
 import { RegistrationScanService } from '../../santashop-admin/src/app/shared/services/registration-scan.service';
@@ -408,8 +408,8 @@ export interface AdminStoryFixtures {
 	readonly featureEnabled: WritableSignal<boolean>;
 	readonly isAdmin: WritableSignal<boolean>;
 	readonly isOwner: WritableSignal<boolean>;
-	readonly registration$: BehaviorSubject<Registration | undefined>;
-	readonly checkInReceipt$: BehaviorSubject<
+	readonly registration: WritableSignal<Registration | undefined>;
+	readonly checkInReceipt: WritableSignal<
 		{ readonly code: string; readonly count: number } | undefined
 	>;
 	readonly searchResults$: BehaviorSubject<RegistrationSearchIndex[] | null>;
@@ -479,10 +479,10 @@ const createAdminStoryFixtures = (
 		featureEnabled: signal(options.featureEnabled ?? true),
 		isAdmin: signal(options.isAdmin ?? true),
 		isOwner: signal(options.isOwner ?? true),
-		registration$: new BehaviorSubject(
+		registration: signal(
 			registration ? cloneStoryData(registration) : undefined,
 		),
-		checkInReceipt$: new BehaviorSubject(
+		checkInReceipt: signal(
 			checkIn ? cloneStoryData(checkIn) : undefined,
 		),
 		searchResults$: new BehaviorSubject(
@@ -546,7 +546,7 @@ const createLookupService = (
 					},
 		),
 	),
-	getRegistrationByQrCode$: fn(() => of(fixtures.registration$.value)),
+	getRegistrationByQrCode$: fn().mockReturnValue(of(fixtures.registration())),
 	getSearchIndexByEmailAddress$: fn(() => of(cloneStoryData(demoSearchResults[0]))),
 	searchByLastNameZip: fn(),
 	searchByEmail: fn(),
@@ -615,6 +615,7 @@ const createProviders = (
 			provide: AuthService,
 			useFactory: (): object => {
 				return {
+					uid$: of('staff-owner'),
 					currentUser$: of({
 						uid: 'staff-owner',
 						email: 'owner@example.test',
@@ -733,13 +734,14 @@ const createProviders = (
 			useFactory: () => createLookupService(inject(ADMIN_STORY_FIXTURES)),
 		},
 		{
-			provide: CheckInContextService,
+			provide: StaffSession,
 			useFactory: (): Pick<
-				CheckInContextService,
-				| 'currentRegistration$'
-				| 'checkin$'
-				| 'blockedScan$'
-				| 'inputMethod$'
+				StaffSession,
+				| 'active'
+				| 'registration'
+				| 'checkin'
+				| 'blockedScan'
+				| 'inputMethod'
 				| 'setRegistration'
 				| 'setCheckIn'
 				| 'setBlockedScan'
@@ -748,19 +750,18 @@ const createProviders = (
 			> => {
 				const fixtures = inject(ADMIN_STORY_FIXTURES);
 				return {
-					currentRegistration$: fixtures.registration$.asObservable(),
-					checkin$: fixtures.checkInReceipt$.asObservable(),
-					blockedScan$: of(cloneStoryData(blockedScan)),
-					inputMethod$: of('manual'),
-					setRegistration: fn((value: Registration | undefined) =>
-						fixtures.registration$.next(
-							value ? cloneStoryData(value) : undefined,
-						),
+					active: signal(true),
+					registration: fixtures.registration,
+					checkin: fixtures.checkInReceipt,
+					blockedScan: signal(cloneStoryData(blockedScan)),
+					inputMethod: signal<ScanInputMethod>('manual'),
+					setRegistration: fn((value: Registration) =>
+						fixtures.registration.set(cloneStoryData(value)),
 					),
 					setCheckIn: fn(),
 					setBlockedScan: fn(),
 					resetRegistration: fn(() =>
-						fixtures.registration$.next(undefined),
+						fixtures.registration.set(undefined),
 					),
 					reset: fn(),
 				};

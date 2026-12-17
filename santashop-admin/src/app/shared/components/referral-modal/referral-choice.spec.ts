@@ -2,22 +2,22 @@ import { ModalController } from '@santashop/core/ui';
 import fc from 'fast-check';
 import { beforeEach, describe, expect, it, type Mocked } from 'vitest';
 import { TestBed } from '@angular/core/testing';
-import { ReferralModalComponent } from './referral-modal.component';
+import { ReferralChoice } from './referral-choice';
 import { provideModalControllerMock } from '../../../../test-helpers';
 
-describe('ReferralModalComponent', () => {
-	let component: ReferralModalComponent;
+describe('ReferralChoice', () => {
+	let choice: ReferralChoice;
 
 	beforeEach(() => {
 		TestBed.configureTestingModule({
-			providers: [ReferralModalComponent, provideModalControllerMock()],
+			providers: [ReferralChoice, provideModalControllerMock()],
 		});
 
-		component = TestBed.inject(ReferralModalComponent);
+		choice = TestBed.inject(ReferralChoice);
 	});
 
 	it('matches referrals case-insensitively and restores all choices for an empty query', () => {
-		expect(component.allReferrals).toEqual(
+		expect(choice.allReferrals).toEqual(
 			expect.arrayContaining([
 				'Denver Human Services DHS',
 				'Denver Health',
@@ -26,13 +26,13 @@ describe('ReferralModalComponent', () => {
 		);
 		fc.assert(
 			fc.property(
-				fc.constantFrom(...component.allReferrals, '', 'xyz123'),
+				fc.constantFrom(...choice.allReferrals, '', 'xyz123'),
 				fc.boolean(),
 				(name, useLowerCase) => {
 					const query = useLowerCase ? name.toLowerCase() : name;
-					component.filter(query);
-					expect(component.referrals()).toEqual(
-						component.allReferrals.filter((referral) =>
+					choice.filter(query);
+					expect(choice.referrals()).toEqual(
+						choice.allReferrals.filter((referral) =>
 							referral
 								.toLowerCase()
 								.includes(query.toLowerCase()),
@@ -56,7 +56,7 @@ describe('ReferralModalComponent', () => {
 			ModalController,
 		) as Mocked<ModalController>;
 
-		await component.setValue('SNAP');
+		await choice.setValue('SNAP');
 
 		expect(modal.dismiss).toHaveBeenCalledWith('SNAP');
 	});
@@ -73,12 +73,12 @@ describe('ReferralModalComponent', () => {
 				fc.integer({ min: 0, max: 4 }),
 				async (name, padding) => {
 					modal.dismiss.mockClear();
-					await component.setValue('Other');
+					await choice.setValue('Other');
 					expect(modal.dismiss).not.toHaveBeenCalled();
-					component.otherName.set(
+					choice.otherName.set(
 						' '.repeat(padding) + name + ' '.repeat(padding),
 					);
-					await component.saveOther();
+					await choice.saveOther();
 					if (name.length >= 3 && name.length <= 20) {
 						expect(modal.dismiss).toHaveBeenCalledExactlyOnceWith(
 							'Other:' + name,
@@ -107,9 +107,9 @@ describe('ReferralModalComponent', () => {
 		const modal = TestBed.inject(
 			ModalController,
 		) as Mocked<ModalController>;
-		await component.setValue('Other');
-		component.otherName.set('Hosted QA');
-		await component.dismiss();
+		await choice.setValue('Other');
+		choice.otherName.set('Hosted QA');
+		await choice.dismiss();
 		expect(modal.dismiss).toHaveBeenCalledWith();
 	});
 });

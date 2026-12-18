@@ -1,7 +1,9 @@
+import { StaffNavigation } from '../../santashop-admin/src/app/shared/components/navigation/staff-navigation';
 import { AlertController, LoadingController, ModalController, provideAdminUI } from '@santashop/core/ui';
+import { provideStaffControls } from '@santashop/core/ui/staff';
 import { provideAdminLanguage } from '../../santashop-admin/src/app/shared/preferences/admin-language.providers';
-import {
-	type DebugElement,
+import { computed,
+	signal, type WritableSignal, type DebugElement,
 	type EnvironmentProviders,
 	getDebugNode,
 	InjectionToken,
@@ -15,7 +17,7 @@ import {
 	withHashLocation,
 } from '@angular/router';
 import {
-	AnalyticsWrapper,
+	AppointmentSlots, StaffAccess, AnalyticsWrapper,
 	AppStateService,
 	AuthService,
 	FireRepoLite,
@@ -23,13 +25,14 @@ import {
 	PROGRAM_YEAR,
 	SHOP_DAYS,
 } from '@santashop/core/admin/firestore';
-import {
+import { type ScanInputMethod,
 	AgeGroup,
 	COLLECTION_SCHEMA,
 	ToyType,
 	type BlockedScanDisposition,
 	type CheckIn,
 	type CheckInAggregatedStats,
+	type CheckInTimingSnapshot,
 	type DateTimeSlot,
 	type EmailTemplateDetail,
 	type EmailTemplateRevision,
@@ -51,14 +54,12 @@ import {
 	type StoryObj,
 } from '@storybook/angular-vite';
 import { expect, fn, within } from 'storybook/test';
-import { BehaviorSubject, map, of } from 'rxjs';
+import { BehaviorSubject, of } from 'rxjs';
 import { EmailTemplateService } from '../../santashop-admin/src/app/pages/admin/tools/email-templates/email-template.service';
 import { LandingPage } from '../../santashop-admin/src/app/pages/admin/landing/landing.page';
 import { OwnerOperationsService } from '../../santashop-admin/src/app/pages/admin/tools/owner-operations/owner-operations.service';
-import { StaffService } from '../../santashop-admin/src/app/pages/admin/users/staff.service';
-import { DateTimeModalService } from '../../santashop-admin/src/app/shared/components/date-time-modal/date-time-modal.service';
 import { AdminReadRepository } from '../../santashop-admin/src/app/shared/services/admin-read-repository.service';
-import { CheckInContextService } from '../../santashop-admin/src/app/shared/services/check-in-context.service';
+import { StaffSession } from '../../santashop-admin/src/app/shared/services/staff-session';
 import { CheckInService } from '../../santashop-admin/src/app/shared/services/check-in.service';
 import { LookupService } from '../../santashop-admin/src/app/shared/services/lookup.service';
 import { RegistrationScanService } from '../../santashop-admin/src/app/shared/services/registration-scan.service';
@@ -402,19 +403,20 @@ export interface AdminStoryOptions {
 	readonly routeParams?: Readonly<Record<string, string>>;
 	readonly emailTemplates?: readonly EmailTemplateSummary[];
 	readonly emptyStats?: boolean;
+	readonly checkInTiming?: CheckInTimingSnapshot;
 	readonly blockedScanDisposition?: BlockedScanDisposition;
 }
 
 export interface AdminStoryFixtures {
-	readonly featureEnabled$: BehaviorSubject<boolean>;
-	readonly isAdmin$: BehaviorSubject<boolean>;
-	readonly isOwner$: BehaviorSubject<boolean>;
-	readonly registration$: BehaviorSubject<Registration | undefined>;
-	readonly checkInReceipt$: BehaviorSubject<
+	readonly featureEnabled: WritableSignal<boolean>;
+	readonly isAdmin: WritableSignal<boolean>;
+	readonly isOwner: WritableSignal<boolean>;
+	readonly registration: WritableSignal<Registration | undefined>;
+	readonly checkInReceipt: WritableSignal<
 		{ readonly code: string; readonly count: number } | undefined
 	>;
-	readonly searchResults$: BehaviorSubject<RegistrationSearchIndex[] | null>;
-	readonly staffAccounts$: BehaviorSubject<StaffAccount[]>;
+	readonly searchResults: WritableSignal<RegistrationSearchIndex[] | null>;
+	readonly staffAccounts: WritableSignal<StaffAccount[]>;
 	readonly slots$: BehaviorSubject<DateTimeSlot[]>;
 	readonly riskSummaries$: BehaviorSubject<RegistrationScanRiskSummary[]>;
 	readonly riskAttempts$: BehaviorSubject<RegistrationScanAttempt[]>;
@@ -453,6 +455,7 @@ const createAdminReadRepository = (fixtures: AdminStoryFixtures): object => ({
 			return of(undefined);
 		}),
 		readMany: fn(() => {
+			if (path === COLLECTION_SCHEMA.staff) return of(cloneStoryData(fixtures.staffAccounts()));
 			if (path === COLLECTION_SCHEMA.dateTimeSlots)
 				return of(cloneStoryData(fixtures.slots$.value));
 			return of([]);
@@ -477,21 +480,21 @@ const createAdminStoryFixtures = (
 			: options.searchResults;
 
 	return {
-		featureEnabled$: new BehaviorSubject(options.featureEnabled ?? true),
-		isAdmin$: new BehaviorSubject(options.isAdmin ?? true),
-		isOwner$: new BehaviorSubject(options.isOwner ?? true),
-		registration$: new BehaviorSubject(
+		featureEnabled: signal(options.featureEnabled ?? true),
+		isAdmin: signal(options.isAdmin ?? true),
+		isOwner: signal(options.isOwner ?? true),
+		registration: signal(
 			registration ? cloneStoryData(registration) : undefined,
 		),
-		checkInReceipt$: new BehaviorSubject(
+		checkInReceipt: signal(
 			checkIn ? cloneStoryData(checkIn) : undefined,
 		),
-		searchResults$: new BehaviorSubject(
+		searchResults: signal(
 			searchResults === null
 				? null
 				: cloneStoryData([...(searchResults ?? [])]),
 		),
-		staffAccounts$: new BehaviorSubject(
+		staffAccounts: signal(
 			cloneStoryData([...(options.staffAccounts ?? demoStaffAccounts)]),
 		),
 		slots$: new BehaviorSubject(
@@ -528,8 +531,9 @@ const createLookupService = (
 ): Pick<
 	LookupService,
 	| 'getRegistrationByQrCode$'
-	| 'getSearchIndexByEmailAddress$'
-	| 'state$'
+	| 'getSearchIndexByEmailAddress'
+	| 'criteria'
+	| 'matches'
 	| 'searchByLastNameZip'
 	| 'searchByEmail'
 	| 'searchByCode'
@@ -537,24 +541,16 @@ const createLookupService = (
 	| 'refresh'
 	| 'reset'
 > => ({
-	state$: fixtures.searchResults$.pipe(
-		map((results) =>
-			results === null
-				? { status: 'idle' as const }
-				: {
-						status: 'ready' as const,
-						results: cloneStoryData(results),
-					},
-		),
-	),
-	getRegistrationByQrCode$: fn(() => of(fixtures.registration$.value)),
-	getSearchIndexByEmailAddress$: fn(() => of(cloneStoryData(demoSearchResults[0]))),
+	criteria: computed(() => fixtures.searchResults() === null ? null : []),
+	matches: fn(() => of(fixtures.searchResults() ?? [])),
+	getRegistrationByQrCode$: fn().mockReturnValue(of(fixtures.registration())),
+	getSearchIndexByEmailAddress: fn(async () => cloneStoryData(demoSearchResults[0])),
 	searchByLastNameZip: fn(),
 	searchByEmail: fn(),
 	searchByCode: fn(),
-	searchUsersByEmailAddress: fn(() => of([])),
+	searchUsersByEmailAddress: fn(async () => []),
 	refresh: fn(),
-	reset: fn(() => fixtures.searchResults$.next(null)),
+	reset: fn(() => fixtures.searchResults.set(null)),
 });
 
 const createProviders = (
@@ -587,6 +583,7 @@ const createProviders = (
 			useFactory: () => createAdminStoryFixtures(options),
 		},
 		provideAdminUI(),
+		provideStaffControls(),
 		provideRouter(
 			[
 				{ path: '', pathMatch: 'full', redirectTo: 'admin/landing' },
@@ -615,16 +612,12 @@ const createProviders = (
 		{
 			provide: AuthService,
 			useFactory: (): object => {
-				const fixtures = inject(ADMIN_STORY_FIXTURES);
 				return {
+					uid$: of('staff-owner'),
 					currentUser$: of({
 						uid: 'staff-owner',
 						email: 'owner@example.test',
 					}),
-					isAdmin$: fixtures.isAdmin$.asObservable(),
-					isOwner$: fixtures.isOwner$.asObservable(),
-					isCheckin$: of(true),
-					roles$: of(['admin']),
 					login: fn(async (): Promise<object> => ({})),
 					resetPassword: fn(async (): Promise<void> => undefined),
 					logout: fn(async (): Promise<void> => undefined),
@@ -636,26 +629,22 @@ const createProviders = (
 			},
 		},
 		{
+			provide: StaffAccess,
+			useFactory: (): Pick<StaffAccess, 'isAdmin' | 'isOwner' | 'claims'> => {
+				const { isAdmin, isOwner } = inject(ADMIN_STORY_FIXTURES);
+				return { isAdmin, isOwner, claims: signal(null) };
+			},
+		},
+		{
 			provide: AppStateService,
-			useFactory: (): Pick<
-				AppStateService,
-				| 'prefersDark'
-				| 'preRegistrationEnabled$'
-				| 'onsiteRegistrationEnabled$'
-				| 'checkinEnabled$'
-				| 'allowCancelRegistration$'
-				| 'allowChangeRegistration$'
-			> => {
-				const fixtures = inject(ADMIN_STORY_FIXTURES);
+			useFactory: (): Partial<AppStateService> => {
+				const { featureEnabled } = inject(ADMIN_STORY_FIXTURES);
 				return {
-					prefersDark: false,
-					preRegistrationEnabled$:
-						fixtures.featureEnabled$.asObservable(),
-					onsiteRegistrationEnabled$:
-						fixtures.featureEnabled$.asObservable(),
-					checkinEnabled$: fixtures.featureEnabled$.asObservable(),
-					allowCancelRegistration$: of(true),
-					allowChangeRegistration$: of(true),
+					preRegistrationEnabled: featureEnabled,
+					onsiteRegistrationEnabled: featureEnabled,
+					checkinEnabled: featureEnabled,
+					allowCancelRegistration: signal(true),
+					allowChangeRegistration: signal(true),
 				};
 			},
 		},
@@ -695,7 +684,9 @@ const createProviders = (
 		{
 			provide: FunctionsWrapper,
 			useFactory: () => ({
-				callableWrapper: fn(() => fn(async () => ({ data: 2 }))),
+				callableWrapper: fn((name: string) => fn(async () => ({
+					data: name === 'checkInTiming' ? options.checkInTiming ?? null : 2,
+				}))),
 				undoRegistration: fn(async () => ({ data: true })),
 				changeRegistrationDateTime: fn(async () => ({ data: true })),
 			}),
@@ -709,7 +700,7 @@ const createProviders = (
 						read: fn(() => of(undefined)),
 						readMany: fn(() =>
 							path === COLLECTION_SCHEMA.dateTimeSlots
-								? of(cloneStoryData(fixtures.slots$.value))
+								? fixtures.slots$.asObservable()
 								: of([]),
 						),
 						add: fn(() => of({})),
@@ -742,14 +733,16 @@ const createProviders = (
 			provide: LookupService,
 			useFactory: () => createLookupService(inject(ADMIN_STORY_FIXTURES)),
 		},
+		StaffNavigation,
 		{
-			provide: CheckInContextService,
+			provide: StaffSession,
 			useFactory: (): Pick<
-				CheckInContextService,
-				| 'currentRegistration$'
-				| 'checkin$'
-				| 'blockedScan$'
-				| 'inputMethod$'
+				StaffSession,
+				| 'active'
+				| 'registration'
+				| 'checkin'
+				| 'blockedScan'
+				| 'inputMethod'
 				| 'setRegistration'
 				| 'setCheckIn'
 				| 'setBlockedScan'
@@ -758,19 +751,18 @@ const createProviders = (
 			> => {
 				const fixtures = inject(ADMIN_STORY_FIXTURES);
 				return {
-					currentRegistration$: fixtures.registration$.asObservable(),
-					checkin$: fixtures.checkInReceipt$.asObservable(),
-					blockedScan$: of(cloneStoryData(blockedScan)),
-					inputMethod$: of('manual'),
-					setRegistration: fn((value: Registration | undefined) =>
-						fixtures.registration$.next(
-							value ? cloneStoryData(value) : undefined,
-						),
+					active: signal(true),
+					registration: fixtures.registration,
+					checkin: fixtures.checkInReceipt,
+					blockedScan: signal(cloneStoryData(blockedScan)),
+					inputMethod: signal<ScanInputMethod>('manual'),
+					setRegistration: fn((value: Registration) =>
+						fixtures.registration.set(cloneStoryData(value)),
 					),
 					setCheckIn: fn(),
 					setBlockedScan: fn(),
 					resetRegistration: fn(() =>
-						fixtures.registration$.next(undefined),
+						fixtures.registration.set(undefined),
 					),
 					reset: fn(),
 				};
@@ -795,15 +787,7 @@ const createProviders = (
 				})),
 			}),
 		},
-		{
-			provide: DateTimeModalService,
-			useFactory: (): Pick<DateTimeModalService, 'availableSlots$'> => {
-				const fixtures = inject(ADMIN_STORY_FIXTURES);
-				return {
-					availableSlots$: fixtures.slots$.asObservable(),
-				};
-			},
-		},
+		AppointmentSlots,
 		{
 			provide: ScanRiskService,
 			useFactory: (): Pick<
@@ -815,33 +799,6 @@ const createProviders = (
 					summaries: fn(() => fixtures.riskSummaries$.asObservable()),
 					attempts: fn(() => fixtures.riskAttempts$.asObservable()),
 					checkIn: fn(() => of(cloneStoryData(demoCheckIn))),
-				};
-			},
-		},
-		{
-			provide: StaffService,
-			useFactory: (): Pick<
-				StaffService,
-				| 'staffAccounts$'
-				| 'state$'
-				| 'refresh'
-				| 'createStaffUser'
-				| 'updateStaffUser'
-				| 'deleteStaffUser'
-			> => {
-				const fixtures = inject(ADMIN_STORY_FIXTURES);
-				return {
-					staffAccounts$: fixtures.staffAccounts$.asObservable(),
-					state$: fixtures.staffAccounts$.pipe(
-						map((accounts) => ({
-							status: 'ready' as const,
-							accounts,
-						})),
-					),
-					refresh: fn(),
-					createStaffUser: fn(async () => 'staff-created'),
-					updateStaffUser: fn(async (): Promise<void> => undefined),
-					deleteStaffUser: fn(async (): Promise<void> => undefined),
 				};
 			},
 		},

@@ -44,8 +44,8 @@ const meta = {
 		const service = (getDebugNode(host) as DebugElement).injector.get(
 			EmailTemplateService,
 		);
-		const template = component.currentTemplate();
-		const revision = component.revisions()[0];
+		const template = component.editor.currentTemplate();
+		const revision = component.editor.revisions()[0];
 		if (!template || !revision)
 			throw new Error('Email revision fixture is missing');
 		let finishSave!: () => void;
@@ -58,7 +58,7 @@ const meta = {
 					currentRevisionNumber: 4,
 				},
 				revision: { ...revision, id: 'revision-4', revisionNumber: 4 },
-				html: component.html(),
+				html: component.editor.draft.html(),
 			}));
 		const dismiss = async (name: string, action: string): Promise<void> => {
 			const prompt = await within(
@@ -104,7 +104,7 @@ const meta = {
 			).toBeVisible();
 		}
 		expect(service.publishEmailTemplate).not.toHaveBeenCalled();
-		await component.loadEditor();
+		await component.editor.loadEditor();
 		await waitFor(() =>
 			expect(canvas.queryByText('Revision r4')).not.toBeInTheDocument(),
 		);

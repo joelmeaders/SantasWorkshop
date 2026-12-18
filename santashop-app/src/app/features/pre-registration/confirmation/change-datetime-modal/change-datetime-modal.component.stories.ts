@@ -1,16 +1,12 @@
-import {
-	moduleMetadata,
-	type Meta,
-	type StoryObj,
-} from '@storybook/angular-vite';
-import { Component, getDebugNode, type DebugElement } from '@angular/core';
+import { type Meta, type StoryObj } from '@storybook/angular-vite';
+import { getDebugNode, type DebugElement } from '@angular/core';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import {
+	CUSTOMER_STORY_CONTROLS,
 	customerStoryDecorators,
 	getAction,
 	storySlots,
 } from '../../../../../../../.storybook/registration/customer-story.helpers';
-import { BehaviorSubject, of } from 'rxjs';
 import { TranslateService } from '@ngx-translate/core';
 import { ChangeDatetimeModalComponent } from './change-datetime-modal.component';
 
@@ -25,7 +21,6 @@ const meta = {
 	},
 	title: 'Registration/Appointments/Change Appointment Modal',
 	component: ChangeDatetimeModalComponent,
-	decorators: customerStoryDecorators(),
 	parameters: {
 		layout: 'fullscreen',
 		docs: {
@@ -40,34 +35,21 @@ const meta = {
 export default meta;
 type Story = StoryObj<ChangeDatetimeModalComponent>;
 
-@Component({
-	selector: 'app-storybook-live-appointments',
-	imports: [ChangeDatetimeModalComponent],
-	template:
-		'<app-change-datetime-modal [currentSlot]="currentSlot" [availableSlots]="availability" />',
-})
-class LiveAppointmentsStoryComponent {
-	public readonly currentSlot = storySlots[0];
-	public readonly availability = new BehaviorSubject([...storySlots]);
-}
-
 export const AvailableAppointments: Story = {
-	decorators: [moduleMetadata({ imports: [LiveAppointmentsStoryComponent] })],
-	render: () => ({ template: '<app-storybook-live-appointments />' }),
+	decorators: customerStoryDecorators(),
+	args: { currentSlot: storySlots[0] },
 	play: async ({ canvasElement }) => {
-		const element = canvasElement.querySelector(
-			'app-storybook-live-appointments',
-		);
-		if (!element) throw new Error('Live appointment host was not rendered');
-		const host = (getDebugNode(element) as DebugElement)
-			.componentInstance as LiveAppointmentsStoryComponent;
+		const element = canvasElement.querySelector('app-change-datetime-modal');
+		if (!element) throw new Error('Appointment modal was not rendered');
+		const { injector } = getDebugNode(element) as DebugElement;
+		const { slots$ } = injector.get(CUSTOMER_STORY_CONTROLS);
 		const current = canvasElement.querySelector('[data-change-slot-id="sat-morning"]');
 		const other = canvasElement.querySelector('[data-change-slot-id="sat-afternoon"]');
 		expect(current).toHaveProperty('disabled', true);
 		expect(other).toHaveProperty('disabled', false);
 		expect(current).toHaveTextContent('28 spots');
 		expect(other).toHaveTextContent('1 spot');
-		const translate = (getDebugNode(element) as DebugElement).injector.get(TranslateService);
+		const translate = injector.get(TranslateService);
 		translate.use('es');
 		await waitFor(() => {
 			expect(current).toHaveTextContent('Selección actual');
@@ -81,7 +63,7 @@ export const AvailableAppointments: Story = {
 			id: 'replacement-slot',
 			dateTime: new Date('2026-12-07T16:00:00.000Z'),
 		};
-		host.availability.next([replacement]);
+		slots$.next([replacement]);
 		await waitFor(() =>
 			expect(
 				canvasElement.querySelector(
@@ -93,13 +75,13 @@ export const AvailableAppointments: Story = {
 			canvasElement.querySelector('[data-change-slot-id="sat-morning"]'),
 		).toBeNull();
 
-		host.availability.next([]);
+		slots$.next([]);
 		await waitFor(() =>
 			expect(
 				canvasElement.querySelector('[data-change-slot-id]'),
 			).toBeNull(),
 		);
-		host.availability.next([...storySlots]);
+		slots$.next([...storySlots]);
 		await waitFor(() =>
 			expect(
 				canvasElement.querySelector(
@@ -119,12 +101,8 @@ export const AvailableAppointments: Story = {
 };
 
 export const AllOtherAppointmentsFull: Story = {
-	render: () => ({
-		props: {
-			currentSlot: storySlots[0],
-			availableSlots: of([storySlots[0]]),
-		},
-	}),
+	decorators: customerStoryDecorators({ slots: [storySlots[0]] }),
+	args: { currentSlot: storySlots[0] },
 	play: async ({ canvasElement }) => {
 		const canvas = within(canvasElement);
 		expect(canvas.getByText(/all other spots are full/i)).toBeVisible();
@@ -141,22 +119,9 @@ export const AllOtherAppointmentsFull: Story = {
 
 export const AllOtherAppointmentsFullSpanish: Story = {
 	...AllOtherAppointmentsFull,
+	decorators: customerStoryDecorators({ slots: [storySlots[0]], language: 'es' }),
 	play: async ({ canvasElement }) => {
-		const element = canvasElement.querySelector(
-			'app-change-datetime-modal',
-		);
-		if (!element) throw new Error('Appointment modal was not rendered');
-		const translate = (getDebugNode(element) as DebugElement).injector.get(
-			TranslateService,
-		);
-		translate.use('es');
-		await waitFor(() =>
-			expect(
-				within(canvasElement).getByText(
-					/todos los demás cupos están llenos/i,
-				),
-			).toBeVisible(),
-		);
+		expect(await within(canvasElement).findByText(/todos los demás cupos están llenos/i)).toBeVisible();
 		expect(getAction(canvasElement, /^\s*Facebook\s*$/)).toHaveAttribute(
 			'target',
 			'_blank',

@@ -2,17 +2,15 @@ import { AlertController } from '@santashop/core/ui';
 import { TestBed } from '@angular/core/testing';
 import { TranslateService } from '@ngx-translate/core';
 import { AuthService, FunctionsWrapper } from '@santashop/core/customer';
-import {
-	FIREBASE_FIRESTORE_LITE,
-	FIREBASE_FIRESTORE_LITE_DOCUMENT_READER,
-} from '../tokens/customer-runtime.token';
-import { BehaviorSubject, firstValueFrom, Subject, of } from 'rxjs';
+import { CustomerDatabase } from './customer-database';
+import { deferred } from '../../../../../test-helpers/vitest';
+import { BehaviorSubject, of } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CustomerLanguageService } from './customer-language.service';
 
 describe('CustomerLanguageService', () => {
 	let service: CustomerLanguageService;
-	let auth: BehaviorSubject<{ uid: string } | null>;
+	let auth: BehaviorSubject<string | null>;
 	const read = vi.fn();
 	const save = vi.fn();
 	const use = vi.fn();
@@ -20,12 +18,10 @@ describe('CustomerLanguageService', () => {
 	let currentLanguage = 'en';
 
 	beforeEach(() => {
-		auth = new BehaviorSubject<{ uid: string } | null>(null);
+		auth = new BehaviorSubject<string | null>(null);
 		currentLanguage = 'en';
 		window.localStorage.removeItem('santashop-language');
-		read.mockReset().mockResolvedValue({
-			data: (): object => ({ preferredLanguage: 'es' }),
-		});
+		read.mockReset().mockResolvedValue('es');
 		save.mockReset().mockResolvedValue({});
 		use.mockReset().mockImplementation((language: string) => {
 			currentLanguage = language;
@@ -38,18 +34,14 @@ describe('CustomerLanguageService', () => {
 			});
 		TestBed.configureTestingModule({
 			providers: [
-				{ provide: AuthService, useValue: { currentUser$: auth } },
+				{ provide: AuthService, useValue: { uid$: auth } },
 				{
 					provide: FunctionsWrapper,
 					useValue: {
 						callableWrapper: vi.fn().mockReturnValue(save),
 					},
 				},
-				{ provide: FIREBASE_FIRESTORE_LITE, useValue: {} },
-				{
-					provide: FIREBASE_FIRESTORE_LITE_DOCUMENT_READER,
-					useValue: { getDocument: read },
-				},
+				{ provide: CustomerDatabase, useValue: { preferredLanguage: read } },
 				{
 					provide: TranslateService,
 					useValue: {
@@ -68,7 +60,7 @@ describe('CustomerLanguageService', () => {
 	it('keeps anonymous choices local and restores the saved preference at login', async () => {
 		await service.setLanguage('en');
 		expect(save).not.toHaveBeenCalled();
-		auth.next({ uid: 'family' });
+		auth.next('family');
 		await vi.waitFor(() =>
 			expect(window.localStorage.getItem('santashop-language')).toBe(
 				'es',
@@ -80,16 +72,16 @@ describe('CustomerLanguageService', () => {
 	});
 
 	it('initializes a missing profile preference from the active app language', async () => {
-		read.mockResolvedValue({ data: (): object => ({}) });
+		read.mockResolvedValue(undefined);
 		await service.setLanguage('es');
-		auth.next({ uid: 'family' });
+		auth.next('family');
 		await vi.waitFor(() =>
 			expect(save).toHaveBeenCalledWith({ preferredLanguage: 'es' }),
 		);
 	});
 
 	it('shows a translated save error and supports retry while leaving the app usable', async () => {
-		auth.next({ uid: 'family' });
+		auth.next('family');
 		await vi.waitFor(() => expect(currentLanguage).toBe('es'));
 		save.mockRejectedValueOnce(new Error('Offline'));
 		await service.setLanguage('en');
@@ -105,7 +97,7 @@ describe('CustomerLanguageService', () => {
 		const storage = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('Blocked'); });
 		try {
 			await service.setLanguage('es');
-			expect(await firstValueFrom(service.language$)).toBe('es');
+			expect(service.language()).toBe('es');
 			expect(createAlert).not.toHaveBeenCalled();
 		} finally {
 			storage.mockRestore();
@@ -113,7 +105,7 @@ describe('CustomerLanguageService', () => {
 	});
 
 	it('cannot retry a superseded language after a newer selection was saved', async () => {
-		auth.next({ uid: 'family' });
+		auth.next('family');
 		await vi.waitFor(() => expect(currentLanguage).toBe('es'));
 		save.mockRejectedValueOnce(new Error('Offline'));
 		await service.setLanguage('en');
@@ -124,18 +116,22 @@ describe('CustomerLanguageService', () => {
 		expect(save).toHaveBeenLastCalledWith({ preferredLanguage: 'es' });
 	});
 
+	it('skips a profile read when the shopper signs out during lazy startup', async () => {
+		auth.next('old-family');
+		auth.next(null);
+		await import('./customer-database');
+		expect(read).not.toHaveBeenCalled();
+		expect(save).not.toHaveBeenCalled();
+	});
+
 	it('does not let an old profile read overwrite a newer account or explicit choice', async () => {
-		const oldProfile = new Subject<{ preferredLanguage: string }>();
-		read.mockReturnValueOnce(
-			firstValueFrom(oldProfile).then((profile) => ({
-				data: (): object => profile,
-			})),
-		);
-		auth.next({ uid: 'old-family' });
+		const pending = deferred<string>();
+		read.mockReturnValueOnce(pending.promise);
+		auth.next('old-family');
+		await vi.waitFor(() => expect(read).toHaveBeenCalledWith('old-family'));
 		auth.next(null);
 		await service.setLanguage('en');
-		oldProfile.next({ preferredLanguage: 'es' });
-		oldProfile.complete();
+		pending.resolve('es');
 		await Promise.resolve();
 		expect(currentLanguage).toBe('en');
 		expect(save).not.toHaveBeenCalled();

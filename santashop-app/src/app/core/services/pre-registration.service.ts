@@ -1,17 +1,16 @@
-import { DestroyRef, Injectable, inject } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { computed, DestroyRef, Injectable, inject } from '@angular/core';
+import { toSignal, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RegistrationSession } from './registration-session';
 import { TranslateService } from '@ngx-translate/core';
 import {
-	BehaviorSubject, Observable, catchError, combineLatest, defer, distinctUntilChanged, exhaustMap, filter,
-	firstValueFrom, map, of, shareReplay, startWith, switchMap, tap,
+	BehaviorSubject, Observable, catchError, combineLatest, defer, filter,
+	firstValueFrom, map, of, shareReplay, startWith, switchMap, takeWhile, tap,
 } from 'rxjs';
 import { DateTimeSlot, Registration, Child, COLLECTION_SCHEMA, reviewedAppointment } from '@santashop/models';
 import {
-	AnalyticsWrapper, FireRepoLite, FunctionsWrapper,
-	HttpsCallableResult, dateToCalendarString, timestampDateFix,
+	type AuthSession, AnalyticsWrapper, FireRepoLite, FunctionsWrapper,
+	HttpsCallableResult, dateToCalendarString, timestampToDate,
 } from '@santashop/core';
-import { QrCodeService } from './qrcode.service';
 
 interface RegistrationState {
 	loading: boolean;
@@ -25,15 +24,15 @@ interface Ticket {
 
 function submittedTicket(registration?: Registration): Ticket | undefined {
 	if (!registration?.uid || !registration.registrationSubmittedOn) return undefined;
-	return { uid: registration.uid, submittedOn: timestampDateFix(registration.registrationSubmittedOn).getTime() };
+	return { uid: registration.uid, submittedOn: timestampToDate(registration.registrationSubmittedOn).getTime() };
 }
 
 function normalizeRegistration(record: Registration): Registration {
 	const slot = record.dateTimeSlot;
 	return {
 		...record,
-		children: record.children?.map((child) => ({ ...child, dateOfBirth: timestampDateFix(child.dateOfBirth) })),
-		dateTimeSlot: slot && { ...slot, dateTime: slot.dateTime && timestampDateFix(slot.dateTime) },
+		children: record.children?.map((child) => ({ ...child, dateOfBirth: child.dateOfBirth && timestampToDate(child.dateOfBirth) })),
+		dateTimeSlot: slot && { ...slot, dateTime: slot.dateTime && timestampToDate(slot.dateTime) },
 	};
 }
 
@@ -45,13 +44,12 @@ function hasBooking(record: Registration): boolean {
 export class PreRegistrationService {
 	private readonly fireRepo = inject(FireRepoLite);
 	private readonly session = inject(RegistrationSession);
-	private readonly qrCodeService = inject(QrCodeService);
 	private readonly afFunctions = inject(FunctionsWrapper);
 	private readonly analytics = inject(AnalyticsWrapper);
 	private readonly translate = inject(TranslateService);
 	private readonly destroyRef = inject(DestroyRef);
-	private unavailableNoticeKey?: string;
-	private cancellationIntent?: { mutationId: string; key: string; ticket: Ticket };
+	private unavailableNoticeKey?: AuthSession;
+	private cancellationIntent?: { mutationId: string; key: AuthSession | undefined; ticket: Ticket };
 	private readonly acknowledgedCancellation$ = new BehaviorSubject<Ticket | undefined>(undefined);
 
 	private readonly serverState$ = this.session.uid$.pipe(
@@ -61,23 +59,26 @@ export class PreRegistrationService {
 	);
 
 	private readRegistration(uid: string): Observable<RegistrationState> {
+		let reason: 'missing' | 'unreadable' = 'missing';
 		const record$ = defer(() =>
 			this.fireRepo.collection<Registration>(COLLECTION_SCHEMA.registrations).read(uid, 'uid'),
-		);
-		let setupAttempted = false;
-		let reason: 'missing' | 'unreadable' = 'missing';
-		return record$.pipe(
+		).pipe(
+			map(record => record?.qrCodeGeneratedOn === false ? undefined : record),
 			catchError(() => {
 				reason = 'unreadable';
 				return of(undefined);
 			}),
-			exhaustMap((record) => {
-				if (record && record.qrCodeGeneratedOn !== false) return of(record);
-				if (setupAttempted) return of(undefined);
-				setupAttempted = true;
+		);
+
+		return record$.pipe(
+			// Release the original listener before setup starts a fresh one. Only attempt setup once.
+			takeWhile(record => !!record, true),
+			switchMap(record => {
+				if (record) return of(record);
 				return defer(() => this.afFunctions.resumeAccountSetup()).pipe(
 					switchMap(() => record$),
-					catchError(() => of(undefined)),
+					// An interrupted write can still finish even if the callable failed.
+					catchError(() => reason === 'missing' ? record$.pipe(startWith(undefined)) : of(undefined)),
 				);
 			}),
 			tap((record) => {
@@ -116,25 +117,6 @@ export class PreRegistrationService {
 	public readonly registrationComplete$ = this.userRegistration$.pipe(
 		map((record) => !!record && this.isRegistrationComplete(record)),
 	);
-	public readonly registrationSubmitted$ = this.userRegistration$.pipe(map((record) => !!record?.registrationSubmittedOn));
-	public readonly hasCheckedIn$ = this.userRegistration$.pipe(map((record) => !!record?.hasCheckedIn));
-	public readonly children$ = this.userRegistration$.pipe(map((record) => record?.children ?? []));
-	public readonly childCount$ = this.children$.pipe(map((children) => children.length));
-	public readonly noErrorsInChildren$ = this.children$.pipe(map((children) => children.every((child) => !child.error)));
-	public readonly dateTimeSlot$ = this.userRegistration$.pipe(
-		map((record) => record?.dateTimeSlot as DateTimeSlot | undefined),
-	);
-	public readonly qrCode$ = this.userRegistration$.pipe(
-		map((record) => record?.qrCodeStoragePath),
-		distinctUntilChanged(),
-		switchMap((path) => path
-			? defer(() => this.qrCodeService.registrationQrCodeUrl(path)).pipe(
-				catchError(() => of(undefined)), startWith(undefined),
-			)
-			: of(undefined)),
-		takeUntilDestroyed(this.destroyRef),
-		shareReplay({ bufferSize: 1, refCount: true }),
-	);
 
 	public saveDraftChild(input: { mutationId: string; child: Child }): Promise<HttpsCallableResult<true>> {
 		const { id, firstName, lastName, dateOfBirth, toyType } = input.child;
@@ -155,7 +137,7 @@ export class PreRegistrationService {
 	public async undoRegistration(mutationId: string, recovering = false): Promise<HttpsCallableResult<true>> {
 		// Subscribing may synchronously establish the initial identity.
 		const state = firstValueFrom(this.resolved$);
-		const key = this.session.key;
+		const key = this.identity();
 		const { registration } = await state;
 		if (!this.session.isCurrent(key)) throw new Error('Account changed before cancellation.');
 		if (!recovering) {
@@ -178,16 +160,10 @@ export class PreRegistrationService {
 		return hasBooking(registration) && !!registration.registrationSubmittedOn;
 	}
 
-	public isRegistrationReadyToSubmit(registration: Registration): boolean {
-		return hasBooking(registration) && !registration.registrationSubmittedOn;
-	}
-
-	public get currentIdentityKey(): string {
-		return this.session.key;
-	}
+	public readonly identity = this.session.identity;
 
 	private async reportUnavailableRegistration(reason: 'missing' | 'unreadable'): Promise<void> {
-		const key = this.session.key;
+		const key = this.identity();
 		if (this.unavailableNoticeKey === key) return;
 		this.unavailableNoticeKey = key;
 		this.analytics.logEventWithParams('registration_record_unavailable', { reason });
@@ -200,4 +176,18 @@ export class PreRegistrationService {
 			buttons: [text['COMMON.OK']],
 		});
 	}
+}
+
+/** A view owns its subscription. A cached route service must not keep Firestore listening after exit. */
+export class RegistrationDetails {
+	public readonly record = toSignal(inject(PreRegistrationService).userRegistration$);
+	public readonly children = computed(() => this.record()?.children ?? []);
+	public readonly slot = computed(() => this.record()?.dateTimeSlot as DateTimeSlot | undefined);
+	public readonly submitted = computed(() => !!this.record()?.registrationSubmittedOn);
+	public readonly checkedIn = computed(() => {
+		const record = this.record();
+		return record && !!record.hasCheckedIn;
+	});
+	public readonly canSchedule = computed(() => this.children().length > 0 && this.children().every(child => !child.error));
+	public readonly canSubmit = computed(() => this.canSchedule() && !!this.slot()?.dateTime && !this.submitted());
 }

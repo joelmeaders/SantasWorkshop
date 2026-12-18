@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { inject, ChangeDetectionStrategy, Component } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { HeaderComponent } from '../../../shared/components/header/header.component';
 import { StaffNavigation } from '../../../shared/components/navigation/staff-navigation';
@@ -13,5 +13,6 @@ import { AdminTextPipe } from '../../../shared/preferences/admin-text.pipe';
 		AdminTextPipe, HeaderComponent, RouterLink,
 	],
 })
-export class LandingPage extends StaffNavigation {
+export class LandingPage {
+	protected readonly navigation = inject(StaffNavigation);
 }

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { inject, ChangeDetectionStrategy, Component } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import { AdminTextPipe } from '../../preferences/admin-text.pipe';
 import { StaffNavigation } from './staff-navigation';
@@ -13,7 +13,7 @@ import { StaffNavigation } from './staff-navigation';
 				{{ 'Santa Shop' | adminText }}
 				<span>{{ 'Staff workspace' | adminText }}</span></a
 			>
-			@for (section of sidebar(); track section.title) {
+			@for (section of navigation.sidebar(); track section.title) {
 				@if (section.title) { <p>{{ section.title | adminText }}</p> }
 				@for (link of section.links; track link.path) {
 					@let disabled = link.enabled?.() === false;
@@ -27,7 +27,7 @@ import { StaffNavigation } from './staff-navigation';
 			}
 		</nav>
 		<div class="account-actions">
-			<button type="button" (click)="signOut()">
+			<button type="button" (click)="navigation.signOut()">
 				{{ 'Log out' | adminText }}
 			</button>
 		</div>
@@ -104,4 +104,6 @@ import { StaffNavigation } from './staff-navigation';
 		}
 	`,
 })
-export class AdminNavigationComponent extends StaffNavigation {}
+export class AdminNavigationComponent {
+	protected readonly navigation = inject(StaffNavigation);
+}

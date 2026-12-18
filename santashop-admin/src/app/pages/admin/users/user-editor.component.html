@@ -1,7 +1,7 @@
 <header class="shop-header">
 	<div class="shop-toolbar">
 		<span class="shop-title">
-			{{ (isEdit ? 'Edit User' : 'New User') | adminText }}
+			{{ (editor.isEdit() ? 'Edit User' : 'New User') | adminText }}
 		</span>
 		<button
 			class="shop-button"
@@ -9,21 +9,21 @@
 			data-slot="end"
 			data-fill="outline"
 			data-color="danger"
-			(click)="dismiss()">
+			(click)="editor.dismiss()">
 			{{ 'Cancel' | adminText }}
 		</button>
 	</div>
 </header>
 
 <div class="shop-content shop-padding">
-	<form [formGroup]="form" (ngSubmit)="save()">
+	<form [formGroup]="editor.form()" (ngSubmit)="editor.save()">
 		<div class="shop-list">
 			<div class="shop-item">
 				<shop-field coreLabel="{{ 'Email address' | adminText }}" layout="stacked">
-					<input type="email" autocomplete="off" formControlName="emailAddress" [readonly]="isEdit" />
+					<input type="email" autocomplete="off" formControlName="emailAddress" [readonly]="editor.isEdit()" />
 				</shop-field>
 			</div>
-			@if (isEdit) {
+			@if (editor.isEdit()) {
 				<span data-color="medium" class="shop-note shop-padding-start">
 					{{ 'Email addresses cannot be changed after creation.' | adminText }}
 				</span>
@@ -34,7 +34,7 @@
 					coreLabel="{{ 'Display name' | adminText }}"
 					layout="stacked"
 					[errorText]="
-						form.controls.displayName.dirty
+						editor.form().controls.displayName.dirty
 							? ('Enter a display name with at least 2 characters.' | adminText)
 							: undefined
 					">
@@ -51,14 +51,14 @@
 					[multiple]="true"
 					placeholder="{{ 'Select roles' | adminText }}"
 					formControlName="roles">
-					@for (option of roleOptions; track option.value) {
+					@for (option of editor.roleOptions(); track option.value) {
 						<shop-option [coreValue]="option.value">
 							{{ option.label | adminText }}
 						</shop-option>
 					}
 				</shop-select>
 			</div>
-			@if (form.controls.roles.hasError('reviewRequiresAdmin')) {
+			@if (editor.form().controls.roles.hasError('reviewRequiresAdmin')) {
 				<span data-color="danger" role="alert" class="shop-note shop-padding-start">
 					{{ 'Registration review also requires the Administrator role.' | adminText }}
 				</span>
@@ -66,7 +66,7 @@
 
 			<div class="shop-item">
 				<shop-field
-					[coreLabel]="(isEdit ? 'New password (optional)' : 'Password') | adminText"
+					[coreLabel]="(editor.isEdit() ? 'New password (optional)' : 'Password') | adminText"
 					layout="stacked">
 					<input
 						type="password"
@@ -78,11 +78,11 @@
 			<span
 				id="staff-password-help"
 				class="shop-note shop-padding-start"
-				[attr.data-color]="form.controls.password.hasError('minlength') ? 'danger' : 'medium'">
+				[attr.data-color]="editor.form().controls.password.hasError('minlength') ? 'danger' : 'medium'">
 				{{ 'Passwords must be at least 8 characters.' | adminText }}
 			</span>
 
-			@if (isEdit) {
+			@if (editor.isEdit()) {
 				<div class="shop-item">
 					<label class="shop-choice">
 						<input type="checkbox" role="switch" class="shop-toggle" formControlName="disabled" />
@@ -93,8 +93,8 @@
 		</div>
 
 		<div class="shop-padding-top">
-			<button class="shop-button" data-expand="block" type="submit" [disabled]="form.invalid">
-				{{ (isEdit ? 'Save changes' : 'Create user') | adminText }}
+			<button class="shop-button" data-expand="block" type="submit" [disabled]="editor.form().invalid">
+				{{ (editor.isEdit() ? 'Save changes' : 'Create user') | adminText }}
 			</button>
 		</div>
 	</form>

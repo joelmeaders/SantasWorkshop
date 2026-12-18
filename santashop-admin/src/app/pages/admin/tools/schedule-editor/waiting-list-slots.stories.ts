@@ -3,7 +3,6 @@ import { expect, userEvent, waitFor, within } from 'storybook/test';
 import type { DateTimeSlot } from '@santashop/models';
 import {
 	adminStoryDecorators,
-	getAdminStoryComponent,
 	getAdminStoryFixtures,
 } from '../../../../../../../.storybook/admin/admin-story.providers';
 import { ScheduleEditorPage } from './schedule-editor.page';
@@ -52,79 +51,42 @@ type Story = StoryObj<ScheduleEditorPage>;
 export const OctoberNovemberDecember: Story = {};
 export const IndividualOpenAndClose: Story = {
 	play: async ({ canvasElement }): Promise<void> => {
-		const toggle = canvasElement.querySelector(
-			'#slotEnabled-past-october',
-		) as HTMLInputElement;
-		await expect(toggle.disabled).toBe(false);
-		await userEvent.click(toggle);
+		const canvas = within(canvasElement);
+		const row = canvas.getByRole('checkbox', { name: 'Select schedule past-october' }).closest('article');
+		if (!row) throw new Error('October schedule missing');
+		const edit = within(row).getByText('Edit schedule');
+		await userEvent.click(edit);
+		const toggle = within(row).getByRole('switch', { name: 'Enabled' });
 		const fixtures = getAdminStoryFixtures(canvasElement);
-		await waitFor(() =>
-			expect(
-				fixtures.slots$.value.find((slot) => slot.id === 'past-october')
-					?.enabled,
-			).toBe(true),
-		);
-		await userEvent.click(toggle);
-		await waitFor(() =>
-			expect(
-				fixtures.slots$.value.find((slot) => slot.id === 'past-october')
-					?.enabled,
-			).toBe(false),
-		);
-		await waitFor(() => expect(toggle.disabled).toBe(false));
-		await waitFor(() =>
-			expect(
-				getComputedStyle(
-					canvasElement.querySelector('#scheduleRow-past-october')!,
-				).opacity,
-			).toBe('1'),
-		);
+		for (const enabled of [true, false]) {
+			await expect(toggle).toBeEnabled();
+			await userEvent.click(toggle);
+			await waitFor(() => expect(fixtures.slots$.value.find(slot => slot.id === 'past-october')?.enabled).toBe(enabled));
+		}
+		await expect(toggle).toBeEnabled();
+		await userEvent.click(edit);
+		await expect(getComputedStyle(row).opacity).toBe('1');
+		edit.blur();
+		canvas.getByRole('main').scrollTo(0, 0);
+		await expect(canvas.getByRole('status')).toHaveTextContent('Disabled 1 schedule.');
 	},
 };
-export const BulkOpen: Story = {
-	play: async ({ canvasElement }): Promise<void> => {
-		await userEvent.click(within(canvasElement).getByText('Select all'));
-		const component = getAdminStoryComponent<ScheduleEditorPage>(
-			canvasElement,
-			'admin-schedule-editor',
-		);
-		component.bulkEditForm.controls['enabled'].setValue('enabled');
-		const button = canvasElement.querySelector('#applyBulkEditButton')!;
-		await waitFor(() =>
-			expect(getComputedStyle(button).pointerEvents).not.toBe('none'),
-		);
-		await userEvent.click(button);
-		await waitFor(() =>
-			expect(
-				getAdminStoryFixtures(canvasElement).slots$.value.every(
-					(slot) => slot.enabled,
-				),
-			).toBe(true),
-		);
-	},
-};
-export const BulkClose: Story = {
-	play: async ({ canvasElement }): Promise<void> => {
-		await userEvent.click(within(canvasElement).getByText('Select all'));
-		const component = getAdminStoryComponent<ScheduleEditorPage>(
-			canvasElement,
-			'admin-schedule-editor',
-		);
-		component.bulkEditForm.controls['enabled'].setValue('disabled');
-		const button = canvasElement.querySelector('#applyBulkEditButton')!;
-		await waitFor(() =>
-			expect(getComputedStyle(button).pointerEvents).not.toBe('none'),
-		);
-		await userEvent.click(button);
-		await waitFor(() =>
-			expect(
-				getAdminStoryFixtures(canvasElement).slots$.value.every(
-					(slot) => !slot.enabled,
-				),
-			).toBe(true),
-		);
-	},
-};
+
+function changeAll(enabled: boolean): NonNullable<Story['play']> {
+	return async ({ canvasElement }): Promise<void> => {
+		const canvas = within(canvasElement);
+		await userEvent.click(canvas.getByText('Select all'));
+		await userEvent.click(canvas.getByRole('button', { name: /Enabled state/ }));
+		const dialog = within(await canvas.findByRole('dialog', { name: 'Enabled state' }));
+		await userEvent.click(dialog.getByRole('radio', { name: enabled ? 'Enabled' : 'Disabled' }));
+		await userEvent.click(dialog.getByRole('button', { name: 'OK' }));
+		await userEvent.click(canvas.getByRole('button', { name: 'Apply to 3 selected' }));
+		const fixtures = getAdminStoryFixtures(canvasElement);
+		await waitFor(() => expect(fixtures.slots$.value.map(slot => slot.enabled)).toEqual(slots.map(() => enabled)));
+	};
+}
+export const BulkOpen: Story = { play: changeAll(true) };
+export const BulkClose: Story = { play: changeAll(false) };
 export const SpanishLight: Story = { parameters: { adminLanguage: 'es' } };
 export const SpanishDark: Story = {
 	parameters: { adminLanguage: 'es', adminTheme: 'dark' },

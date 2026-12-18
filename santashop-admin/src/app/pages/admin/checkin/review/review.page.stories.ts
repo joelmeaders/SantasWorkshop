@@ -31,7 +31,7 @@ const meta = {
 			lastName: 'Nguyen',
 			emailAddress: 'jordan.nguyen@example.test',
 		};
-		fixtures.registration$.next(family);
+		fixtures.registration.set(family);
 		await expect(await canvas.findByText(/Jordan Nguyen/)).toBeVisible();
 		await waitFor(() =>
 			expect(canvas.queryByText(/Elena Rivera/)).not.toBeInTheDocument(),
@@ -51,7 +51,7 @@ const meta = {
 		await waitFor(() => expect(canvas.queryByText('Avana Rivera')).not.toBeInTheDocument());
 		expect(canvas.getByRole('button', { name: 'Add Child' })).toHaveFocus();
 		expect(canvas.getByText('Mateo Rivera')).toBeVisible();
-		fixtures.registration$.next(family);
+		fixtures.registration.set(family);
 		await expect(await canvas.findByText('Ava Rivera')).toBeVisible();
 		await userEvent.click(canvas.getByText('Add Child'));
 		const add = within(await body.findByRole('dialog', { name: 'Add/Edit Child' }));

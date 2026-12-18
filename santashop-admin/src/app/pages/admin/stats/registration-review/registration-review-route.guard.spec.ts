@@ -5,7 +5,7 @@ import {
 	Router,
 	type RouterStateSnapshot,
 } from '@angular/router';
-import { AuthService } from '@santashop/core/admin';
+import { StaffAccess } from '@santashop/core/admin';
 import { firstValueFrom, isObservable, of } from 'rxjs';
 import { expect, it, vi } from 'vitest';
 import { registrationReviewGuard } from './registration-review-route.guard';
@@ -27,7 +27,7 @@ async function evaluateGuard(
 	const injector = Injector.create({
 		providers: [
 			{ provide: Router, useValue: { createUrlTree } },
-			{ provide: AuthService, useValue: { claimsResolved$: of(claims) } },
+			{ provide: StaffAccess, useValue: { claimsResolved$: of(claims) } },
 			...(readerEnabled
 				? [{ provide: REGISTRATION_REVIEW_READER, useValue: {} }]
 				: []),

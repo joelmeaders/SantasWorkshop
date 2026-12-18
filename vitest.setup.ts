@@ -23,7 +23,10 @@ vi.mock('firebase/remote-config', () => ({
 }));
 
 vi.mock('firebase/auth', () => ({
-	getAuth: vi.fn(),
+	initializeAuth: vi.fn(),
+	browserLocalPersistence: class {},
+	browserSessionPersistence: class {},
+	indexedDBLocalPersistence: class {},
 	connectAuthEmulator: vi.fn(),
 	EmailAuthProvider: { credential: vi.fn() },
 	onAuthStateChanged: vi.fn(),
@@ -40,6 +43,8 @@ vi.mock('firebase/functions', () => ({
 }));
 
 vi.mock('firebase/storage', () => ({
+	getStorage: vi.fn(),
+	connectStorageEmulator: vi.fn(),
 	getDownloadURL: vi.fn(),
 	ref: vi.fn(),
 }));
@@ -62,11 +67,14 @@ class Timestamp {
 }
 
 vi.mock('firebase/firestore', () => ({
+	connectFirestoreEmulator: vi.fn(),
+	getFirestore: vi.fn(),
 	addDoc: vi.fn(),
 	collection: vi.fn(),
 	deleteDoc: vi.fn(),
 	doc: vi.fn(),
 	getDoc: vi.fn(),
+	getDocFromServer: vi.fn(),
 	getDocs: vi.fn(),
 	limit: vi.fn(),
 	onSnapshot: vi.fn(),

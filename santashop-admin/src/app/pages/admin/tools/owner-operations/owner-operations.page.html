@@ -22,7 +22,7 @@
 				</h2>
 			</div>
 			<div class="shop-card-content">
-				<form [formGroup]="form">
+				<form [formGroup]="runner.form">
 					<div class="shop-item">
 						<shop-select
 							ngDefaultControl
@@ -30,8 +30,8 @@
 							cancelText="{{ 'Cancel' | adminText }}"
 							coreLabel="{{ 'Operation' | adminText }}"
 							formControlName="operation"
-							(choice)="onOperationChange()">
-							@for (option of options; track option.value) {
+							(choice)="runner.onOperationChange()">
+							@for (option of runner.options; track option.value) {
 								<shop-option [coreValue]="option.value">
 									{{ option.label | adminText }}
 								</shop-option>
@@ -39,9 +39,9 @@
 						</shop-select>
 					</div>
 
-					<p>{{ selectedOption().description | adminText }}</p>
+					<p>{{ runner.selectedOption().description | adminText }}</p>
 
-					@if (needsYear(selectedOption().value)) {
+					@if (runner.needsYear()) {
 						<div class="shop-item">
 							<shop-field coreLabel="{{ 'Program year' | adminText }}" layout="stacked">
 								<input type="number" formControlName="programYear" />
@@ -54,12 +54,12 @@
 						id="ownerOperationPreview"
 						type="button"
 						data-expand="block"
-						[disabled]="busy()"
-						(click)="createPreview()">
+						[disabled]="runner.busy()"
+						(click)="runner.createPreview()">
 						{{ 'Preview operation' | adminText }}
 					</button>
 
-					@if (preview(); as currentPreview) {
+					@if (runner.preview(); as currentPreview) {
 						<section class="preview" aria-labelledby="previewHeading">
 							<h2 id="previewHeading">
 								{{ 'Preview' | adminText }}
@@ -92,8 +92,8 @@
 								type="button"
 								data-color="danger"
 								data-expand="block"
-								[disabled]="busy() || form.invalid || !!operationId()"
-								(click)="start()">
+								[disabled]="runner.busy() || runner.form.invalid || !!runner.operationId()"
+								(click)="runner.start()">
 								{{ 'Start protected operation' | adminText }}
 							</button>
 						</section>
@@ -103,25 +103,25 @@
 		</div>
 
 		<div class="status" aria-live="polite" aria-atomic="true">
-			@if (operationId()) {
-				<button class="shop-button" type="button" [disabled]="busy()" (click)="refreshStatus()">
+			@if (runner.operationId()) {
+				<button class="shop-button" type="button" [disabled]="runner.busy()" (click)="runner.refreshStatus()">
 					{{ 'Refresh operation status' | adminText }}
 				</button>
 			}
-			@if (busy()) {
+			@if (runner.busy()) {
 				<span class="shop-spinner" aria-label="{{ 'Operation in progress' | adminText }}" role="status"></span>
 			}
-			@if (statusMessage()) {
-				<p>{{ statusMessage() | adminText }}</p>
+			@if (runner.statusMessage()) {
+				<p>{{ runner.statusMessage() | adminText }}</p>
 			}
-			@if (errorMessage()) {
+			@if (runner.errorMessage()) {
 				<p class="error" role="alert">
-					{{ errorMessage() | adminText }}
+					{{ runner.errorMessage() | adminText }}
 				</p>
 			}
 		</div>
 
-		@if (operation(); as currentOperation) {
+		@if (runner.operation(); as currentOperation) {
 			<div class="shop-card">
 				<div class="shop-card-header">
 					<h2 class="shop-card-title">
@@ -133,13 +133,13 @@
 						{{ 'Status: {{v0}}' | adminText: { v0: (currentOperation.status | adminText) } }}
 					</p>
 					<p>
-						{{ 'Stage: {{v0}}' | adminText: { v0: stageLabel(currentOperation.stage) } }}
+						{{ 'Stage: {{v0}}' | adminText: { v0: runner.stageLabel(currentOperation.stage) } }}
 					</p>
 					@if (currentOperation.result?.message) {
-						<p>{{ resultMessage(currentOperation) }}</p>
+						<p>{{ runner.resultMessage(currentOperation) }}</p>
 					}
 					@if (currentOperation.result?.exportAvailable) {
-						<button class="shop-button" type="button" (click)="downloadExport()">
+						<button class="shop-button" type="button" (click)="runner.downloadExport()">
 							{{ 'Download private export' | adminText }}
 						</button>
 					}

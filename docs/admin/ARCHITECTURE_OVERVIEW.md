@@ -25,7 +25,15 @@ Administrative routes use `adminOnlyGuard`; owner routes use `ownerOnlyGuard`.
 Server capability checks remain authoritative when claims change during a session.
 Duplicate check-in protection is enforced in server transactions.
 
-## Presentation
+## State and presentation
+
+Pages read signals from feature services and pass inputs to controls. Keep focus,
+keyboard handling and DOM integration in the view. Put validation, requests and
+recovery in the service or composable that owns the workflow.
+
+- The authenticated shell provides `StaffSession` and `StaffNavigation`. Check-in and registration share the active shopper through that shell. Sign-out clears the session.
+- `ScheduleEditor` owns drafts and selections. `ScheduleStore` provides one live schedule for the selected year. Report services read snapshots on demand.
+- `ReviewQueue` and `ReviewActions` separate case selection from staff decisions. `TemplateDraft` owns unsaved edits and invalidates approval as soon as reviewed content changes. `TemplateEditor` manages revision requests.
 
 The admin uses neutral surfaces, restrained red actions, and visible borders in
 `src/theme/variables.scss`. Form fields use transparent backgrounds with visible
@@ -76,7 +84,7 @@ statistics, templates, exports, and owner records. See
 ## Validation
 
 Admin unit tests cover TypeScript contracts in guards, repositories, services,
-and page state. [Storybook](../storybook.md) checks rendered views and interactions. Emulator
+and composables. [Storybook](../storybook.md) checks rendered views and interactions. Emulator
 browser tests cover access, operational workflows, refresh recovery, and
 concurrent requests. The bundle check constrains initial JavaScript size and
 keeps full Firestore behind authenticated routes. Test results describe the

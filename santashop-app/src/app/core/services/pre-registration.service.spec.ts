@@ -2,6 +2,7 @@ import { AlertController } from '@santashop/core/ui';
 import { deferred } from '../../../../../test-helpers/vitest';
 import * as fc from 'fast-check';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RegistrationCompleteGuard } from '../guards/registration-complete.guard';
@@ -10,7 +11,6 @@ import { Timestamp } from 'firebase/firestore';
 import {
 	BehaviorSubject,
 	firstValueFrom,
-	of,
 	from,
 	type Observable,
 	Subject,
@@ -20,18 +20,18 @@ import {
 import {
 	type AnalyticsEventName,
 	AnalyticsWrapper,
-	AuthService,
+	AuthService, StaffAccess, StorageWrapper,
 	AuthWrapper,
 	FireRepoLite,
 	FunctionsWrapper,
 	type IFireRepoCollection,
 } from '@santashop/core';
 import { ToyType, type Child, type Registration } from '@santashop/models';
-import { PreRegistrationService } from './pre-registration.service';
+import { PreRegistrationService, RegistrationDetails } from './pre-registration.service';
 import { TranslateService, provideTranslateService } from '@ngx-translate/core';
 import en from '../../../assets/i18n/en.json';
 import es from '../../../assets/i18n/es.json';
-import { QrCodeService } from './qrcode.service';
+import { ticketImage } from './ticket-image';
 
 const child = (): Child => ({
 	id: 7,
@@ -67,7 +67,7 @@ describe('PreRegistrationService', () => {
 	let read: ReturnType<
 		typeof vi.fn<IFireRepoCollection<Registration>['read']>
 	>;
-	let getQr: ReturnType<typeof vi.fn<QrCodeService['registrationQrCodeUrl']>>;
+	let getQr: ReturnType<typeof vi.fn<StorageWrapper['getDownloadUrl']>>;
 	const log =
 		vi.fn<(eventName: AnalyticsEventName, eventParams?: object) => void>();
 	const present = vi.fn();
@@ -96,7 +96,7 @@ describe('PreRegistrationService', () => {
 			.fn<IFireRepoCollection<Registration>['read']>()
 			.mockReturnValue(snapshot);
 		getQr = vi
-			.fn<QrCodeService['registrationQrCodeUrl']>()
+			.fn<StorageWrapper['getDownloadUrl']>()
 			.mockResolvedValue('ticket-url');
 		vi.clearAllMocks();
 		functions.resumeAccountSetup.mockRejectedValue(
@@ -126,10 +126,7 @@ describe('PreRegistrationService', () => {
 						collection: (): { read: typeof read } => ({ read }),
 					},
 				},
-				{
-					provide: QrCodeService,
-					useValue: { registrationQrCodeUrl: getQr },
-				},
+				{ provide: StorageWrapper, useValue: { getDownloadUrl: getQr } },
 				{
 					provide: AnalyticsWrapper,
 					useValue: { logEventWithParams: log },
@@ -190,11 +187,11 @@ describe('PreRegistrationService', () => {
 			dateTime: timestamp as unknown as Date,
 		};
 		const visible = observe(service.userRegistration$);
-		const children = observe(service.children$);
+		const details = TestBed.runInInjectionContext(() => new RegistrationDetails());
 		auth.next(identity('first'));
 		snapshot.next(stored);
 		expect(visible.at(-1)).not.toBe(stored);
-		expect(children.at(-1)?.[0].dateOfBirth).toEqual(timestamp.toDate());
+		expect(details.children()[0].dateOfBirth).toEqual(timestamp.toDate());
 		expect(visible.at(-1)?.dateTimeSlot?.dateTime).toEqual(
 			timestamp.toDate(),
 		);
@@ -203,13 +200,24 @@ describe('PreRegistrationService', () => {
 		expect(read).toHaveBeenCalledOnce();
 	});
 
+	it('keeps an incomplete child editable while receiving the corrected birthday', () => {
+		const details = TestBed.runInInjectionContext(() => new RegistrationDetails());
+		auth.next(identity('first'));
+		const record = registration();
+		const incomplete = { ...child(), error: 'Missing birthday' };
+		Reflect.deleteProperty(incomplete, 'dateOfBirth');
+		snapshot.next({ ...record, children: [incomplete] });
+		expect(details.children()[0]).toMatchObject({ id: incomplete.id, firstName: 'Taylor' });
+		expect(details.canSchedule()).toBe(false);
+		snapshot.next(record);
+		expect(details.children()[0].dateOfBirth).toEqual(child().dateOfBirth);
+		expect(details.canSchedule()).toBe(true);
+		expect(createAlert).not.toHaveBeenCalled();
+	});
+
 	it('distinguishes draft, submitted and checked-in states independently of child errors', () => {
 		const complete = observe(service.registrationComplete$);
-		const submitted = observe(service.registrationSubmitted$);
-		const checked = observe(service.hasCheckedIn$);
-		const counts = observe(service.childCount$);
-		const valid = observe(service.noErrorsInChildren$);
-		const slots = observe(service.dateTimeSlot$);
+		const details = TestBed.runInInjectionContext(() => new RegistrationDetails());
 		auth.next(identity('first'));
 		const family = fc.option(fc.array(fc.boolean(), { maxLength: 6 }), {
 			nil: undefined,
@@ -233,14 +241,12 @@ describe('PreRegistrationService', () => {
 					snapshot.next(record);
 					const eligible = !!errors?.length && booked;
 					expect(complete.at(-1)).toBe(eligible && sent);
-					expect(service.isRegistrationReadyToSubmit(record)).toBe(
-						eligible && !sent,
-					);
-					expect(submitted.at(-1)).toBe(sent);
-					expect(checked.at(-1)).toBe(hasCheckedIn);
-					expect(counts.at(-1)).toBe(errors?.length ?? 0);
-					expect(valid.at(-1)).toBe(!errors?.includes(true));
-					expect(slots.at(-1)?.id).toBe(
+					expect(details.canSubmit()).toBe(eligible && !sent && !errors?.includes(true));
+					expect(details.submitted()).toBe(sent);
+					expect(details.checkedIn()).toBe(hasCheckedIn);
+					expect(details.children()).toHaveLength(errors?.length ?? 0);
+					expect(details.canSchedule()).toBe(!!errors?.length && !errors.includes(true));
+					expect(details.slot()?.id).toBe(
 						booked ? 'slot-1' : undefined,
 					);
 				},
@@ -258,13 +264,13 @@ describe('PreRegistrationService', () => {
 	});
 
 	it('releases listeners on last unsubscribe and on service destruction', () => {
-		observe(service.children$);
+		observe(service.userRegistration$);
 		observe(service.registrationComplete$);
 		auth.next(identity('first'));
 		subscriptions.unsubscribe();
 		expect(snapshot.observed).toBe(false);
 		subscriptions = new Subscription();
-		observe(service.children$);
+		observe(service.userRegistration$);
 		expect(read).toHaveBeenCalledTimes(2);
 		expect(snapshot.observed).toBe(true);
 		TestBed.resetTestingModule();
@@ -276,13 +282,16 @@ describe('PreRegistrationService', () => {
 		async (mode) => {
 			const pending = deferred<string>();
 			getQr.mockReturnValueOnce(pending.promise);
-			const urls = observe(service.qrCode$);
-			observe(service.qrCode$);
+			const url = TestBed.runInInjectionContext(() => ticketImage(new RegistrationDetails().record));
 			auth.next(identity('first'));
 			snapshot.next({ ...registration(), qrCodeStoragePath: '' });
+			TestBed.tick();
 			expect(getQr).not.toHaveBeenCalled();
 			snapshot.next(registration());
+			TestBed.tick();
+			expect(url()).toBeUndefined();
 			snapshot.next(registration());
+			TestBed.tick();
 			expect(getQr).toHaveBeenCalledExactlyOnceWith(
 				'registrations/first/ticket.png',
 			);
@@ -290,13 +299,15 @@ describe('PreRegistrationService', () => {
 				auth.next(null);
 				pending.resolve('old-ticket');
 			} else pending.reject(new Error('offline'));
-			await Promise.resolve();
-			await Promise.resolve();
-			expect(urls.at(-1)).toBeUndefined();
-			expect(urls).not.toContain('old-ticket');
+			TestBed.tick();
+			await TestBed.inject(ApplicationRef).whenStable();
+			expect(url()).toBeUndefined();
 			auth.next(identity('second'));
 			snapshot.next(registration('second'));
-			await vi.waitFor(() => expect(urls.at(-1)).toBe('ticket-url'));
+			TestBed.tick();
+			await TestBed.inject(ApplicationRef).whenStable();
+			expect(url()).toBe('ticket-url');
+			expect(getQr).toHaveBeenLastCalledWith('registrations/second/ticket.png');
 		},
 	);
 
@@ -563,6 +574,10 @@ describe('PreRegistrationService', () => {
 				);
 				expect(visible.at(-1)).toBeUndefined();
 				expect(createAlert).toHaveBeenLastCalledWith(expected);
+				if (reason === 'missing') {
+					snapshot.next(registration(reason));
+					expect(visible.at(-1)?.uid).toBe(reason);
+				}
 			}
 			auth.next(identity('second'));
 			snapshot.next(registration('second'));
@@ -575,38 +590,16 @@ describe('PreRegistrationService', () => {
 
 	it('resets cooperating auth and registration services on logout(false), external sign-out, and direct switches', async () => {
 		const realAuth = TestBed.inject(AuthService);
-		const streams: Observable<unknown>[] = [
-			realAuth.uid$,
-			realAuth.roles$,
-			realAuth.isAdmin$,
-			realAuth.isOwner$,
-			realAuth.isElevated$,
-			realAuth.isCheckin$,
-			service.userRegistration$,
-			service.children$,
-			service.dateTimeSlot$,
-			service.qrCode$,
-			service.registrationComplete$,
-			service.registrationSubmitted$,
-			service.hasCheckedIn$,
+		const access = TestBed.inject(StaffAccess);
+		const details = TestBed.runInInjectionContext(() => new RegistrationDetails());
+		const qrCode = TestBed.runInInjectionContext(() => ticketImage(details.record));
+		const complete = observe(service.registrationComplete$);
+		const latest = (): unknown[] => [
+			realAuth.currentUser()?.uid ?? null, access.roles(), access.isAdmin(), access.isOwner(), access.isCheckin(),
+			details.record(), details.children(), details.slot(), qrCode(), complete.at(-1),
+			details.submitted(), details.checkedIn(),
 		];
-		const values = streams.map((stream) => observe(stream));
-		const latest = (): unknown[] => values.map((items) => items.at(-1));
-		const neutral = [
-			null,
-			[],
-			false,
-			false,
-			false,
-			false,
-			undefined,
-			[],
-			undefined,
-			undefined,
-			false,
-			false,
-			false,
-		];
+		const neutral = [null, [], false, false, false, undefined, [], undefined, undefined, false, false, undefined];
 		const admin = {
 			...identity('first'),
 			getIdTokenResult: async () => ({
@@ -615,20 +608,24 @@ describe('PreRegistrationService', () => {
 		} as unknown as FirebaseUser;
 		auth.next(admin);
 		snapshot.next({ ...registration(), hasCheckedIn: true });
-		await vi.waitFor(() => expect(latest()[9]).toBe('ticket-url'));
+		TestBed.tick();
+		await vi.waitFor(() => expect(latest()[8]).toBe('ticket-url'));
 		expect(latest()[2]).toBe(true);
 		await realAuth.logout(false);
 		expect(latest()).toEqual(neutral);
-		expect(streams.map((stream) => observe(stream).at(-1))).toEqual(
-			neutral,
-		);
+		const reopened = TestBed.runInInjectionContext(() => new RegistrationDetails());
+		expect(reopened.record()).toBeUndefined();
+		expect(reopened.children()).toEqual([]);
+		expect(TestBed.runInInjectionContext(() => ticketImage(reopened.record))()).toBeUndefined();
+		expect(observe(service.registrationComplete$).at(-1)).toBe(false);
 		auth.next(admin);
 		snapshot.next(registration());
 		await vi.waitFor(() => expect(latest()[2]).toBe(true));
 		auth.next(identity('second'));
 		expect(latest()).toEqual(['second', ...neutral.slice(1)]);
 		snapshot.next(registration('second'));
-		await vi.waitFor(() => expect(latest()[9]).toBe('ticket-url'));
+		TestBed.tick();
+		await vi.waitFor(() => expect(latest()[8]).toBe('ticket-url'));
 		expect(latest()[2]).toBe(false);
 		auth.next(null);
 		expect(latest()).toEqual(neutral);
@@ -676,22 +673,24 @@ describe('PreRegistrationService', () => {
 			new Date('2026-11-03T12:00:00Z'),
 		);
 	});
-	it.each(['missing', 'denied'])(
-		'recovers a %s initial registration once before exposing the finished setup',
-		async (reason) => {
+	it.each(['missing', 'incomplete', 'denied'])(
+		'recovers once from the %s state and keeps only the current live feed',
+		async reason => {
 			const visible = observe(service.userRegistration$);
-			functions.resumeAccountSetup.mockResolvedValue({
-				data: 'first',
-			});
-			const initial =
-				reason === 'missing'
-					? of(undefined)
-					: throwError(() => new Error('permission-denied'));
-			read.mockReturnValueOnce(initial).mockReturnValueOnce(
-				of({ ...registration(), qrCodeGeneratedOn: new Date() }),
-			);
+			const original = new Subject<Registration | undefined>();
+			read.mockReturnValueOnce(original);
+			functions.resumeAccountSetup.mockResolvedValue({ data: 'first' });
 			auth.next(identity('first'));
-			await vi.waitFor(() => expect(visible.at(-1)?.uid).toBe('first'));
+			if (reason === 'denied') original.error(new Error('permission-denied'));
+			else original.next(reason === 'missing' ? undefined : { ...registration(), qrCodeGeneratedOn: false });
+
+			await vi.waitFor(() => expect(snapshot.observed).toBe(true));
+			expect(original.observed).toBe(false);
+			expect(visible.at(-1)).toBeUndefined();
+			snapshot.next({ ...registration(), qrCodeGeneratedOn: new Date() });
+			expect(visible.at(-1)?.uid).toBe('first');
+			snapshot.next({ ...registration(), hasCheckedIn: true });
+			expect(visible.at(-1)?.hasCheckedIn).toBe(true);
 			expect(functions.resumeAccountSetup).toHaveBeenCalledOnce();
 			expect(createAlert).not.toHaveBeenCalled();
 		},

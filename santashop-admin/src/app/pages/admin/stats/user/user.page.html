@@ -4,12 +4,12 @@
 	<div class="report-workspace">
 		<admin-report-actions
 			class="page-actions"
-			[schedule]="schedule"
-			[year]="year"
-			(selected)="selectYear($event)"
-			(refresh)="refresh()" />
+			[schedule]="report.schedule"
+			[year]="report.year()"
+			(selected)="report.year.set($event)"
+			(refresh)="report.refresh()" />
 
-		@if (state(); as state) {
+		@if (report.state(); as state) {
 			@if (state.status === 'loading') {
 				<p role="status">{{ 'Loading report…' | adminText }}</p>
 			} @else if (state.status === 'error') {
@@ -23,7 +23,7 @@
 					<admin-report-freshness
 						label="{{ 'Shopper details' | adminText }}"
 						[calculatedAt]="state.data.calculatedAt"
-						[currentSeason]="year === programYear" />
+						[currentSeason]="report.year() === report.programYear" />
 					<h2>
 						{{
 							'Total shoppers: {{v0}}'
@@ -33,7 +33,7 @@
 				</div>
 				<div class="shop-grid">
 					<div class="shop-row">
-						@for (group of breakdowns; track group.file) {
+						@for (group of report.breakdowns; track group.file) {
 							<div class="shop-col" data-xs="12" data-sm="12" data-md="6" data-lg="6">
 								<div class="shop-toolbar shop-padding-horizontal">
 									<h3 slot="start">{{ group.title | adminText }}</h3>
@@ -67,14 +67,14 @@
 							}}
 						</p>
 					}
-					@for (group of breakdowns; track group.file) {
+					@for (group of report.breakdowns; track group.file) {
 						<admin-report-table
 							[caption]="group.caption"
 							[columns]="group.columns"
 							[rows]="group.data.rows()"
 							[totals]="group.data.total()"
-							[filename]="group.file + year"
-							[exportContext]="exportContext()" />
+							[filename]="group.file + report.year()"
+							[exportContext]="report.exportContext()" />
 					}
 					@if (state.data.dailySignups !== undefined) {
 						<p>
@@ -99,10 +99,10 @@
 						</p>
 						<admin-report-table
 							caption="Shopper profiles by day"
-							[columns]="signupColumns"
-							[rows]="signupRows()"
-							[filename]="'profile-creation-days-' + year"
-							[exportContext]="signupExportContext()" />
+							[columns]="report.signupColumns"
+							[rows]="report.signupRows()"
+							[filename]="'profile-creation-days-' + report.year()"
+							[exportContext]="report.signupExportContext()" />
 					} @else {
 						<p>
 							{{ 'Daily shopper totals were not saved in this report.' | adminText }}

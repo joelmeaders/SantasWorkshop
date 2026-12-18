@@ -1,6 +1,6 @@
 <admin-header title="{{ 'Scan Blocked' | adminText }}" backRoute="/admin/checkin/scan" />
 
-@if (result(); as result) {
+@if (scan.result(); as result) {
 	<main class="shop-content shop-padding blocked-scan">
 		<div class="message" role="alert" aria-live="assertive">
 			@if (result.disposition === 'duplicate-accidental') {
@@ -94,7 +94,7 @@
 			</li>
 		</ul>
 
-		<button class="shop-button" type="button" data-expand="block" (click)="startOver()">
+		<button class="shop-button" type="button" data-expand="block" (click)="scan.startOver()">
 			{{ 'Start Over' | adminText }}
 		</button>
 	</main>
@@ -102,7 +102,7 @@
 	<main class="shop-content shop-padding shop-text-center">
 		<h1>{{ 'No blocked scan is loaded' | adminText }}</h1>
 		<p>{{ 'Start a new scan to continue.' | adminText }}</p>
-		<button class="shop-button" type="button" data-expand="block" (click)="startOver()">
+		<button class="shop-button" type="button" data-expand="block" (click)="scan.startOver()">
 			{{ 'Start Over' | adminText }}
 		</button>
 	</main>

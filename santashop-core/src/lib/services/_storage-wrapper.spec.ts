@@ -9,10 +9,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FIREBASE_STORAGE } from '../tokens';
 import { StorageWrapper } from './_storage-wrapper';
 
-vi.mock('firebase/storage', () => ({
-	getDownloadURL: vi.fn(),
-	ref: vi.fn(),
-}));
 
 describe('StorageWrapper', () => {
 	let service: StorageWrapper;
@@ -28,6 +24,12 @@ describe('StorageWrapper', () => {
 			providers: [{ provide: FIREBASE_STORAGE, useValue: storage }],
 		});
 		service = TestBed.inject(StorageWrapper);
+	});
+
+	it('propagates an unavailable QR image to the caller', async () => {
+		vi.mocked(ref).mockReturnValue(reference);
+		vi.mocked(getDownloadURL).mockRejectedValue(new Error('missing QR image'));
+		await expect(service.getDownloadUrl('registrations/code.png')).rejects.toThrow('missing QR image');
 	});
 
 	it('gets a download URL from a path or an existing reference', async () => {

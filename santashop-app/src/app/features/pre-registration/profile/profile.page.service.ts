@@ -1,5 +1,5 @@
-import { type ShopAlert } from '@santashop/core/ui';
-import { Injectable, OnDestroy, inject, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { computed, DestroyRef, inject, Injectable, signal, untracked } from '@angular/core';
 import type { AbstractControl } from '@angular/forms';
 import { TranslateService } from '@ngx-translate/core';
 import { EmailChangeRecoveryService } from '../../../core/services/email-change-recovery.service';
@@ -7,16 +7,14 @@ import { Router } from '@angular/router';
 import {
 	ErrorHandlerService, AuthService, FireRepoLite, AnalyticsWrapper, trackAnalyticsOperation, FunctionsWrapper, newAuthForm,
 } from '@santashop/core';
-import { COLLECTION_SCHEMA, User, ChangeUserInfo, IError } from '@santashop/models';
-import {
-	BehaviorSubject, combineLatest, of, defer, catchError, startWith, map, shareReplay, switchMap,
-} from 'rxjs';
+import { COLLECTION_SCHEMA, User, ChangeUserInfo } from '@santashop/models';
+import { of, defer, catchError, startWith, switchMap, tap } from 'rxjs';
 import { CustomerDialogs } from '../../../shared/customer-dialogs';
 import { newChangeInfoForm } from './change-info/change-info.form';
 import { changePasswordForm } from './profile.form';
 
-@Injectable({ providedIn: 'root' })
-export class ProfilePageService implements OnDestroy {
+@Injectable()
+export class ProfilePageService {
 	private readonly httpService = inject(FireRepoLite);
 	private readonly authService = inject(AuthService);
 	private readonly emailRecovery = inject(EmailChangeRecoveryService);
@@ -27,8 +25,8 @@ export class ProfilePageService implements OnDestroy {
 	private readonly analytics = inject(AnalyticsWrapper);
 	private readonly translate = inject(TranslateService);
 	private profileUid: string | undefined;
-	private profileVersion = 0;
-	private readonly profileUpdates$ = new BehaviorSubject<Partial<User>>({});
+	private readonly lifecycle = inject(DestroyRef);
+	private readonly updates = signal<ChangeUserInfo | undefined>(undefined);
 
 	public readonly saving = signal(false);
 	public readonly profileForm = newChangeInfoForm();
@@ -36,12 +34,17 @@ export class ProfilePageService implements OnDestroy {
 	public readonly recoveringEmail = signal(false);
 	public readonly changePasswordForm = changePasswordForm();
 
-	public readonly userProfile$ = this.authService.currentUser$.pipe(
+	public readonly panels = [
+		{ key: 'info', title: 'PROFILE.CHANGE_INFO', form: this.profileForm, save: (): Promise<void> => this.updatePublicProfile() },
+		{ key: 'email', title: 'PROFILE.CHANGE_EMAIL', form: this.changeEmailForm, save: (): Promise<void> => this.changeEmailAddress() },
+		{ key: 'password', title: 'PROFILE.CHANGE_PASSWORD', form: this.changePasswordForm, save: (): Promise<void> => this.changePassword() },
+	] as const;
+
+	private readonly record = toSignal(this.authService.currentUser$.pipe(
 		switchMap((user) => {
 			if (this.profileUid !== user?.uid) {
 				this.profileUid = user?.uid;
-				this.profileVersion++;
-				this.profileUpdates$.next({});
+				this.updates.set(undefined);
 				this.saving.set(false);
 				this.changeEmailForm.reset();
 				this.recoveringEmail.set(false);
@@ -55,32 +58,29 @@ export class ProfilePageService implements OnDestroy {
 				this.recoveringEmail.set(true);
 			}
 			if (!user) return of(undefined);
-			const record$ = defer(() => this.httpService.collection<User>(COLLECTION_SCHEMA.users).read(user.uid));
-			return combineLatest([record$, this.profileUpdates$]).pipe(
-				map(([record, updates]) => record ? { ...record, ...updates } : undefined),
-				catchError(() => of(undefined)),
-				startWith(undefined),
+			return defer(() => this.httpService.collection<User>(COLLECTION_SCHEMA.users).read(user.uid)).pipe(
+				catchError(() => of(undefined)), startWith(undefined),
 			);
 		}),
-		shareReplay({ bufferSize: 1, refCount: true }),
-	);
-
-	private readonly profileSubscription = this.userProfile$.subscribe((user) => {
-		if (!user) return this.profileForm.reset();
-		const { firstName, lastName, zipCode } = user;
-		this.profileForm.patchValue({ firstName, lastName, zipCode });
+		tap(record => {
+			if (!record) return this.profileForm.reset();
+			const { firstName, lastName, zipCode } = { ...record, ...untracked(this.updates) };
+			this.profileForm.patchValue({ firstName, lastName, zipCode });
+		}),
+	));
+	public readonly userProfile = computed(() => {
+		const record = this.record();
+		return record && { ...record, ...this.updates() };
 	});
-
-	public ngOnDestroy(): void {
-		this.profileVersion++;
-		this.profileSubscription.unsubscribe();
-	}
 
 	public updatePublicProfile(): Promise<void> {
 		const info = this.profileForm.getRawValue() as ChangeUserInfo;
 		return this.save('profile', this.profileForm, () => this.functions.changeAccountInformation(info), async (current) => {
 			await this.authService.refreshCurrentUser();
-			if (current()) this.profileUpdates$.next(info);
+			if (current()) {
+				this.updates.set(info);
+				this.profileForm.patchValue(info);
+			}
 		});
 	}
 
@@ -88,7 +88,8 @@ export class ProfilePageService implements OnDestroy {
 		const { password, emailAddress } = this.changeEmailForm.getRawValue();
 		return this.save('email', this.changeEmailForm, () => this.authService.changeEmailAddress(password!, emailAddress!), async (current) => {
 			this.recoveringEmail.set(false);
-			await this.emailChangedAlert();
+			const alert = await this.dialogs.notify('PROFILE.DONE', 'PROFILE.EMAIL_UPDATED', 'Ok');
+			await alert.onDidDismiss();
 			if (current()) this.changeEmailForm.reset();
 		});
 	}
@@ -97,7 +98,8 @@ export class ProfilePageService implements OnDestroy {
 		const { oldPassword, newPassword } = this.changePasswordForm.getRawValue();
 		return this.save('password', this.changePasswordForm, () => this.authService.changePassword(oldPassword!, newPassword!), async () => {
 			this.changePasswordForm.reset();
-			await this.passwordChangedAlert();
+			const alert = await this.dialogs.notify('PROFILE.PASSWORD_CHANGED', 'PROFILE.PASSWORD_CHANGED_TEXT', 'Ok');
+			await alert.onDidDismiss();
 		});
 	}
 
@@ -107,8 +109,9 @@ export class ProfilePageService implements OnDestroy {
 	): Promise<void> {
 		if (this.saving()) return;
 		if (!form.valid) return form.markAllAsTouched();
-		const version = this.profileVersion;
-		const current = (): boolean => this.profileVersion === version;
+		const session = this.authService.session();
+		if (!session?.uid) return;
+		const current = (): boolean => !this.lifecycle.destroyed && this.authService.session() === session;
 		const write = async (): Promise<void> => {
 			if (!current()) return;
 			await trackAnalyticsOperation(this.analytics, `${section}_update`, request);
@@ -124,21 +127,11 @@ export class ProfilePageService implements OnDestroy {
 		} catch (error) {
 			// Email recovery can sign out and back in, and checks the restored account itself.
 			const recovered = section === 'email' && await this.emailRecovery.recover(error);
-			if (recovered || current()) await this.errorHandler.handleError(error as IError);
+			if (recovered || current()) await this.errorHandler.handleError(error);
 			if (section !== 'password') return;
 		} finally {
 			if (current()) this.saving.set(false);
 		}
 		if (current()) await this.router.navigate(['/pre-registration/profile']);
-	}
-
-	public async emailChangedAlert(): ReturnType<ShopAlert['onDidDismiss']> {
-		const alert = await this.dialogs.notify('PROFILE.DONE', 'PROFILE.EMAIL_UPDATED', 'Ok');
-		return alert.onDidDismiss();
-	}
-
-	public async passwordChangedAlert(): ReturnType<ShopAlert['onDidDismiss']> {
-		const alert = await this.dialogs.notify('PROFILE.PASSWORD_CHANGED', 'PROFILE.PASSWORD_CHANGED_TEXT', 'Ok');
-		return alert.onDidDismiss();
 	}
 }

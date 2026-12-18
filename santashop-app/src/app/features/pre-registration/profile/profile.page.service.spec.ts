@@ -15,14 +15,15 @@ import {
 import type { User } from '@santashop/models';
 import { BehaviorSubject, Subject, of } from 'rxjs';
 import type { User as FirebaseUser, UserCredential } from 'firebase/auth';
-import { PreRegistrationPage } from '../pre-registration.page';
+import { ShopperSession } from '../shopper-session';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProfilePageService } from './profile.page.service';
 
 describe('ProfilePageService', () => {
-	const currentUser$ = new Subject<{ uid: string } | null>();
+	const currentUser$ = new BehaviorSubject<{ uid: string } | null>(null);
 	const auth = {
 		currentUser$,
+		session: (): { uid: string } | null => currentUser$.value,
 		refreshCurrentUser: vi.fn(),
 		changeEmailAddress: vi.fn(),
 		changePassword: vi.fn(),
@@ -45,6 +46,7 @@ describe('ProfilePageService', () => {
 	const present = vi.fn();
 	beforeEach(() => {
 		vi.resetAllMocks();
+		currentUser$.next(null);
 		collection.mockReturnValue({ read });
 		read.mockReturnValue(of(profile));
 		alert.create.mockResolvedValue({
@@ -54,7 +56,7 @@ describe('ProfilePageService', () => {
 		auth.refreshCurrentUser.mockResolvedValue(null);
 		TestBed.configureTestingModule({
 			providers: [
-				ProfilePageService,
+				ShopperSession, ProfilePageService,
 				{ provide: AuthService, useValue: auth },
 				{ provide: FireRepoLite, useValue: { collection } },
 				{ provide: FunctionsWrapper, useValue: functions },
@@ -80,6 +82,7 @@ describe('ProfilePageService', () => {
 		currentUser$.next(profile);
 		expect(read).toHaveBeenCalledWith(profile.uid);
 		const { firstName, lastName, zipCode } = profile;
+		expect(service.userProfile()).toMatchObject(profile);
 		expect(service.profileForm.value).toEqual({
 			firstName,
 			lastName,
@@ -105,7 +108,7 @@ describe('ProfilePageService', () => {
 				const error = new Error('offline');
 				if (fail) save.mockRejectedValueOnce(error);
 				service.profileForm.setValue(info);
-				await service.updatePublicProfile();
+				await service.panels[0].save();
 				expect(save).toHaveBeenCalledExactlyOnceWith(info);
 				expect(dismiss).toHaveBeenCalledOnce();
 				if (fail) {
@@ -113,6 +116,7 @@ describe('ProfilePageService', () => {
 					expect(router.navigate).not.toHaveBeenCalled();
 					return;
 				}
+				expect(service.userProfile()).toMatchObject(info);
 				expect(auth.refreshCurrentUser).toHaveBeenCalledOnce();
 				expect(analytics.logEvent).toHaveBeenCalledWith(
 					'profile_update_info',
@@ -133,7 +137,7 @@ describe('ProfilePageService', () => {
 		loading.create.mockResolvedValue({ present, dismiss: vi.fn().mockResolvedValue(true) });
 		service.changePasswordForm.setValue({ oldPassword: 'previous-password', newPassword: 'new-password' });
 		service.changeEmailForm.setValue({ emailAddress: 'other@example.test', password: 'previous-password' });
-		const request = service.changePassword();
+		const request = service.panels[2].save();
 		await Promise.all([service.changePassword(), service.changeEmailAddress(), service.updatePublicProfile()]);
 		expect(auth.changePassword).toHaveBeenCalledOnce();
 		expect(auth.changeEmailAddress).not.toHaveBeenCalled();
@@ -168,7 +172,7 @@ describe('ProfilePageService', () => {
 		const saved = deferred();
 		auth.changeEmailAddress.mockReturnValueOnce(saved.promise);
 		service.changeEmailForm.setValue({ emailAddress: 'other@example.test', password: 'secret-pass' });
-		const request = service.changeEmailAddress();
+		const request = service.panels[1].save();
 		currentUser$.next({ uid: 'someone-else' });
 		service.changeEmailForm.controls.emailAddress.setValue('next@example.test');
 		if (result === 'success') saved.resolve();
@@ -180,22 +184,9 @@ describe('ProfilePageService', () => {
 		expect(router.navigate).not.toHaveBeenCalled();
 	});
 
-	it('presents the email and password completion confirmations', async (): Promise<void> => {
-		const service = TestBed.inject(ProfilePageService);
-
-		await expect(service.emailChangedAlert()).resolves.toEqual({
-			role: 'ok',
-		});
-		await expect(service.passwordChangedAlert()).resolves.toEqual({
-			role: 'ok',
-		});
-
-		expect(alert.create).toHaveBeenCalledTimes(2);
-		expect(present).toHaveBeenCalledTimes(2);
-	});
-
 	it('accepts 8–40 characters for new and reauthentication passwords and sends them unchanged', async () => {
 		const service = TestBed.inject(ProfilePageService);
+		currentUser$.next(profile);
 		const emailAddress = 'new@example.com';
 		const oldPassword = 'previous-secret';
 		const email = service.changeEmailForm;
@@ -229,6 +220,7 @@ describe('ProfilePageService', () => {
 				expect(router.navigate.mock.calls).toEqual(
 					Array(2).fill([['/pre-registration/profile']]),
 				);
+				expect(alert.create).toHaveBeenCalledTimes(2);
 				expect(present).toHaveBeenCalledTimes(2);
 				expect(passwordForm.controls.newPassword.value).toBeFalsy();
 			}),
@@ -244,6 +236,7 @@ describe('ProfilePageService', () => {
 
 	it('keeps the email editor available when an incomplete change needs a retry', async () => {
 		const service = TestBed.inject(ProfilePageService);
+		currentUser$.next(profile);
 		service.changeEmailForm.setValue({
 			emailAddress: 'next@example.com',
 			password: 'current-secret',
@@ -313,9 +306,7 @@ describe('ProfilePageService', () => {
 				useValue: { navigate: router.navigate, navigateByUrl },
 			});
 
-			const shell = TestBed.runInInjectionContext(
-				() => new PreRegistrationPage(),
-			);
+			const shell = TestBed.inject(ShopperSession);
 			const service = TestBed.inject(ProfilePageService);
 			service.changeEmailForm.setValue({
 				emailAddress: updated.email,
@@ -348,7 +339,6 @@ describe('ProfilePageService', () => {
 				expect(
 					service.changeEmailForm.controls.emailAddress.value,
 				).toBeNull();
-				service.ngOnDestroy();
 				return;
 			}
 			service.changeEmailForm.controls.password.setValue('test-password');
@@ -361,7 +351,6 @@ describe('ProfilePageService', () => {
 			expect(
 				service.changeEmailForm.controls.emailAddress.value,
 			).toBeNull();
-			service.ngOnDestroy();
 		},
 	);
 
@@ -370,10 +359,6 @@ describe('ProfilePageService', () => {
 		const second = new Subject<User | undefined>();
 		read.mockReturnValueOnce(first).mockReturnValue(second);
 		const service = TestBed.inject(ProfilePageService);
-		const values: (User | undefined)[] = [];
-		const subscription = service.userProfile$.subscribe((value) =>
-			values.push(value),
-		);
 		currentUser$.next({ uid: 'a' });
 		first.next({
 			firstName: 'Account A',
@@ -384,16 +369,17 @@ describe('ProfilePageService', () => {
 			oldPassword: 'private-password',
 		});
 		currentUser$.next({ uid: 'b' });
-		expect(values.at(-1)).toBeUndefined();
+		expect(service.userProfile()).toBeUndefined();
 		expect(service.profileForm.value.firstName).toBeNull();
 		expect(service.changePasswordForm.value.oldPassword).toBeNull();
 		expect(first.observed).toBe(false);
 		first.next({ firstName: 'Late A' } as User);
 		second.next({ firstName: 'Account B' } as User);
-		expect(values.at(-1)?.firstName).toBe('Account B');
+		expect(service.userProfile()?.firstName).toBe('Account B');
+		second.next({ ...profile, firstName: 'Updated', lastName: 'Family' } as User);
+		expect(service.userProfile()).toMatchObject({ firstName: 'Updated', lastName: 'Family' });
 		currentUser$.next(null);
-		expect(values.at(-1)).toBeUndefined();
+		expect(service.userProfile()).toBeUndefined();
 		expect(second.observed).toBe(false);
-		subscription.unsubscribe();
 	});
 });

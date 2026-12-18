@@ -1,6 +1,5 @@
 import { PopoverController } from '@santashop/core/ui';
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
 import { AuthService } from '@santashop/core/customer';
 import { PublicMenuComponent } from '../public-menu/public-menu.component';
 import { TranslateModule } from '@ngx-translate/core';
@@ -13,13 +12,8 @@ import { TranslateModule } from '@ngx-translate/core';
 	imports: [TranslateModule],
 })
 export class InternalHeaderComponent {
-	private readonly authService = inject(AuthService);
 	private readonly popoverController = inject(PopoverController);
-
-	public readonly user = toSignal(this.authService.currentUser$, {
-		initialValue: null,
-		equal: () => false,
-	});
+	public readonly user = inject(AuthService).currentUser;
 
 	public async menu($event: Event): Promise<void> {
 		const popover = await this.popoverController.create({

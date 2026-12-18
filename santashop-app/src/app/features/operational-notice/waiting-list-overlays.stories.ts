@@ -1,5 +1,4 @@
 import type { Meta, StoryObj } from '@storybook/angular-vite';
-import { getDebugNode, type DebugElement } from '@angular/core';
 import { expect, userEvent, within } from 'storybook/test';
 import { getAction } from '../../../../../.storybook/registration/customer-story.helpers';
 import {
@@ -21,185 +20,104 @@ const fixture = (
 	mode: OperationalNoticeMode,
 	options: WaitingStoryOptions = {},
 ): Story => ({ args: { mode }, decorators: waitingStoryDecorators(options) });
-async function openSignIn(canvasElement: HTMLElement): Promise<OperationalNoticeComponent> {
+
+type Play = NonNullable<Story['play']>;
+
+async function enterEmail(canvasElement: HTMLElement): Promise<void> {
 	await userEvent.click(getAction(canvasElement, /Sign in/i));
-	const element = canvasElement.querySelector('app-operational-notice');
-	return (getDebugNode(element!) as DebugElement).componentInstance as OperationalNoticeComponent;
+	await userEvent.type(await within(canvasElement).findByRole('textbox', { name: /email/i }), 'jordan@example.com');
 }
 
-const submitSignIn = (pending: boolean): NonNullable<Story['play']> => async ({ canvasElement }) => {
-	const component = await openSignIn(canvasElement);
-	component.signInForm.setValue({ emailAddress: 'jordan@example.com', password: crypto.randomUUID().slice(0, 13) });
-	const result = component.signIn();
-	if (!pending) await result;
+const resetPassword: Play = async ({ canvasElement }) => {
+	await enterEmail(canvasElement);
+	const reset = getAction(canvasElement, /Forgot Password/i);
+	await userEvent.click(reset);
+	expect(await within(canvasElement).findByText('Password reset request received')).toBeVisible();
+	reset.blur();
 };
-const signIn = submitSignIn(false);
-const signInPending = submitSignIn(true);
-export const MaintenanceSignedOut: Story = fixture('maintenance', {
-	currentUser: null,
-	signInResult: 'success',
-});
-export const MaintenanceEligible: Story = fixture('maintenance', {});
+
+function signIn(mode: OperationalNoticeMode, result: 'success' | 'error' | 'pending'): Story {
+	return {
+		...fixture(mode, { currentUser: null, signInResult: result }),
+		play: async ({ canvasElement }): Promise<void> => {
+			const canvas = within(canvasElement);
+			await enterEmail(canvasElement);
+			await userEvent.type(canvas.getByLabelText(/password/i), crypto.randomUUID().slice(0, 13));
+			const submit = getAction(canvasElement, /Sign in/i);
+			await userEvent.click(submit);
+			if (result === 'pending') expect(await canvas.findByRole('button', { name: /Signing in/i })).toBeDisabled();
+			else if (result === 'error') expect(await canvas.findByText('The email or password is incorrect.')).toBeVisible();
+			else expect(await canvas.findByText(/Join the waiting list for an email when more spots open/)).toBeVisible();
+			submit.blur();
+		},
+	};
+}
+
+export const MaintenanceSignedOut: Story = fixture('maintenance', { currentUser: null, signInResult: 'success' });
+export const MaintenanceEligible: Story = fixture('maintenance');
 export const MaintenanceJoined: Story = fixture('maintenance', {
 	state: { active: true, canJoin: false, reason: 'joined' },
 });
 export const MaintenanceIneligible: Story = fixture('maintenance', {
 	state: { active: false, canJoin: false, reason: 'appointment-selected' },
 });
-export const MaintenanceUnavailableData: Story = fixture('maintenance', {
-	readResult: 'error',
-});
-export const MaintenanceLoading: Story = fixture('maintenance', {
-	readResult: 'pending',
-});
+export const MaintenanceUnavailableData: Story = fixture('maintenance', { readResult: 'error' });
+export const MaintenanceLoading: Story = fixture('maintenance', { readResult: 'pending' });
 export const MaintenanceFlagDisabled: Story = fixture('maintenance', {
 	currentUser: null,
 	waitingListSettings: { joiningEnabled: false, emailSendingEnabled: false },
 });
-export const MaintenanceSpanish: Story = fixture('maintenance', {
-	language: 'es',
-});
-export const MaintenanceSignIn: Story = {
-	...fixture('maintenance', { currentUser: null, signInResult: 'success' }),
-	play: async (context): Promise<void> => {
-		await signIn(context);
-		await expect(
-			await within(context.canvasElement).findByText(
-				'All appointment times are full right now. Join the waiting list for an email when more spots open.',
-			),
-		).toBeVisible();
-	},
-};
-export const MaintenanceSignInError: Story = {
-	...fixture('maintenance', { currentUser: null, signInResult: 'error' }),
-	play: signIn,
-};
-export const MaintenanceSignInPending: Story = {
-	...fixture('maintenance', { currentUser: null, signInResult: 'pending' }),
-	play: signInPending,
-};
+export const MaintenanceSpanish: Story = fixture('maintenance', { language: 'es' });
+export const MaintenanceSignIn: Story = signIn('maintenance', 'success');
+export const MaintenanceSignInError: Story = signIn('maintenance', 'error');
+export const MaintenanceSignInPending: Story = signIn('maintenance', 'pending');
 export const MaintenancePasswordReset: Story = {
 	...fixture('maintenance', { currentUser: null }),
-	play: async ({ canvasElement }): Promise<void> => {
-		const component = await openSignIn(canvasElement);
-		component.signInForm.controls.emailAddress.setValue('jordan@example.com');
-		await component.resetPassword();
-	},
+	play: resetPassword,
 };
-export const WeatherSignedOut: Story = fixture('weather', {
-	currentUser: null,
-	signInResult: 'success',
-});
-export const WeatherEligible: Story = fixture('weather', {});
+
+export const WeatherSignedOut: Story = fixture('weather', { currentUser: null, signInResult: 'success' });
+export const WeatherEligible: Story = fixture('weather');
 export const WeatherJoined: Story = fixture('weather', {
 	state: { active: true, canJoin: false, reason: 'joined' },
 });
 export const WeatherIneligible: Story = fixture('weather', {
 	state: { active: false, canJoin: false, reason: 'appointment-selected' },
 });
-export const WeatherUnavailableData: Story = fixture('weather', {
-	readResult: 'error',
-});
-export const WeatherLoading: Story = fixture('weather', {
-	readResult: 'pending',
-});
+export const WeatherUnavailableData: Story = fixture('weather', { readResult: 'error' });
+export const WeatherLoading: Story = fixture('weather', { readResult: 'pending' });
 export const WeatherFlagDisabled: Story = fixture('weather', {
 	currentUser: null,
 	waitingListSettings: { joiningEnabled: false, emailSendingEnabled: false },
 });
 export const WeatherSpanish: Story = fixture('weather', { language: 'es' });
-export const WeatherSignIn: Story = {
-	...fixture('weather', { currentUser: null, signInResult: 'success' }),
-	play: async (context): Promise<void> => {
-		await signIn(context);
-		await expect(
-			await within(context.canvasElement).findByText(
-				'All appointment times are full right now. Join the waiting list for an email when more spots open.',
-			),
-		).toBeVisible();
-	},
-};
-export const WeatherSignInError: Story = {
-	...fixture('weather', { currentUser: null, signInResult: 'error' }),
-	play: signIn,
-};
-export const WeatherSignInPending: Story = {
-	...fixture('weather', { currentUser: null, signInResult: 'pending' }),
-	play: signInPending,
-};
+export const WeatherSignIn: Story = signIn('weather', 'success');
+export const WeatherSignInError: Story = signIn('weather', 'error');
+export const WeatherSignInPending: Story = signIn('weather', 'pending');
 export const WeatherPasswordReset: Story = {
 	...fixture('weather', { currentUser: null }),
-	play: async ({ canvasElement }): Promise<void> => {
-		const component = await openSignIn(canvasElement);
-		component.signInForm.controls.emailAddress.setValue('jordan@example.com');
-		await component.resetPassword();
-	},
+	play: resetPassword,
 };
-export const RegistrationClosedSignedOut: Story = fixture(
-	'registration-closed',
-	{ currentUser: null, signInResult: 'success' },
-);
-export const RegistrationClosedEligible: Story = fixture(
-	'registration-closed',
-	{},
-);
+
+export const RegistrationClosedSignedOut: Story = fixture('registration-closed', { currentUser: null, signInResult: 'success' });
+export const RegistrationClosedEligible: Story = fixture('registration-closed');
 export const RegistrationClosedJoined: Story = fixture('registration-closed', {
 	state: { active: true, canJoin: false, reason: 'joined' },
 });
-export const RegistrationClosedIneligible: Story = fixture(
-	'registration-closed',
-	{ state: { active: false, canJoin: false, reason: 'appointment-selected' } },
-);
-export const RegistrationClosedUnavailableData: Story = fixture(
-	'registration-closed',
-	{ readResult: 'error' },
-);
-export const RegistrationClosedLoading: Story = fixture('registration-closed', {
-	readResult: 'pending',
+export const RegistrationClosedIneligible: Story = fixture('registration-closed', {
+	state: { active: false, canJoin: false, reason: 'appointment-selected' },
 });
-export const RegistrationClosedFlagDisabled: Story = fixture(
-	'registration-closed',
-	{
-		currentUser: null,
-		waitingListSettings: { joiningEnabled: false, emailSendingEnabled: false },
-	},
-);
-export const RegistrationClosedSpanish: Story = fixture('registration-closed', {
-	language: 'es',
+export const RegistrationClosedUnavailableData: Story = fixture('registration-closed', { readResult: 'error' });
+export const RegistrationClosedLoading: Story = fixture('registration-closed', { readResult: 'pending' });
+export const RegistrationClosedFlagDisabled: Story = fixture('registration-closed', {
+	currentUser: null,
+	waitingListSettings: { joiningEnabled: false, emailSendingEnabled: false },
 });
-export const RegistrationClosedSignIn: Story = {
-	...fixture('registration-closed', {
-		currentUser: null,
-		signInResult: 'success',
-	}),
-	play: async (context): Promise<void> => {
-		await signIn(context);
-		await expect(
-			await within(context.canvasElement).findByText(
-				'All appointment times are full right now. Join the waiting list for an email when more spots open.',
-			),
-		).toBeVisible();
-	},
-};
-export const RegistrationClosedSignInError: Story = {
-	...fixture('registration-closed', {
-		currentUser: null,
-		signInResult: 'error',
-	}),
-	play: signIn,
-};
-export const RegistrationClosedSignInPending: Story = {
-	...fixture('registration-closed', {
-		currentUser: null,
-		signInResult: 'pending',
-	}),
-	play: signInPending,
-};
+export const RegistrationClosedSpanish: Story = fixture('registration-closed', { language: 'es' });
+export const RegistrationClosedSignIn: Story = signIn('registration-closed', 'success');
+export const RegistrationClosedSignInError: Story = signIn('registration-closed', 'error');
+export const RegistrationClosedSignInPending: Story = signIn('registration-closed', 'pending');
 export const RegistrationClosedPasswordReset: Story = {
 	...fixture('registration-closed', { currentUser: null }),
-	play: async ({ canvasElement }): Promise<void> => {
-		const component = await openSignIn(canvasElement);
-		component.signInForm.controls.emailAddress.setValue('jordan@example.com');
-		await component.resetPassword();
-	},
+	play: resetPassword,
 };

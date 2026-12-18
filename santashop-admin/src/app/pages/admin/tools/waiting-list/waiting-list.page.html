@@ -8,24 +8,24 @@
       one email per campaign.' | adminText
 			}}
 		</p>
-		@if (loading()) {
+		@if (dispatch.loading()) {
 			<p role="status">
 				<span class="shop-spinner" aria-hidden="true"></span>
 				{{ 'Loading' | adminText }}
 			</p>
 		}
-		@if (error()) {
-			<p role="alert">{{ error() | adminText }}</p>
+		@if (dispatch.error()) {
+			<p role="alert">{{ dispatch.error() | adminText }}</p>
 		}
 		<button
 			class="shop-button"
 			type="button"
 			data-fill="outline"
-			[disabled]="loading() || busy()"
-			(click)="reload()">
+			[disabled]="dispatch.locked()"
+			(click)="dispatch.reload()">
 			{{ 'Refresh preview and campaigns' | adminText }}
 		</button>
-		@if (selected(); as campaign) {
+		@if (dispatch.selected(); as campaign) {
 			<section aria-labelledby="campaign-heading" aria-live="polite">
 				<h2 id="campaign-heading">{{ 'Campaign results' | adminText }}</h2>
 				<p>{{ campaign.status | adminText }}</p>
@@ -61,14 +61,14 @@
         messages are not sent again automatically.' | adminText
 					}}
 				</p>
-				@if (canResume(campaign)) {
-					<button class="shop-button" type="button" [disabled]="busy()" (click)="resume()">
+				@if (dispatch.canResume(campaign)) {
+					<button class="shop-button" type="button" [disabled]="dispatch.locked()" (click)="dispatch.resume()">
 						{{ 'Resume campaign' | adminText }}
 					</button>
 				}
 			</section>
 		}
-		@if (preview(); as preview) {
+		@if (dispatch.preview(); as preview) {
 			<section aria-labelledby="audience-heading">
 				<h2 id="audience-heading">{{ 'Who may receive this email' | adminText }}</h2>
 				<p>
@@ -103,22 +103,22 @@
 						<input
 							#confirm
 							type="checkbox"
-							[checked]="confirmed()"
-							[disabled]="busy()"
-							(change)="confirmed.set(confirm.checked)" />
+							[checked]="dispatch.confirmed()"
+							[disabled]="dispatch.locked()"
+							(change)="dispatch.confirmed.set(confirm.checked)" />
 						{{ 'I reviewed both emails and want to notify the waiting list.' | adminText }}
 					</label>
-					<button class="shop-button" type="button" [disabled]="busy() || !confirmed()" (click)="send()">
-						{{ (busy() ? 'Starting campaign…' : 'Send capacity emails') | adminText }}
+					<button class="shop-button" type="button" [disabled]="!dispatch.canSend()" (click)="dispatch.send()">
+						{{ (dispatch.busy() ? 'Starting campaign…' : 'Send capacity emails') | adminText }}
 					</button>
 				}
 			</section>
 		}
-		@if (campaigns().length) {
+		@if (dispatch.campaigns().length) {
 			<section>
 				<h2>{{ 'Recent campaigns' | adminText }}</h2>
-				@for (campaign of campaigns(); track campaign.id) {
-					<button class="shop-button" type="button" data-fill="clear" (click)="select(campaign)">
+				@for (campaign of dispatch.campaigns(); track campaign.id) {
+					<button class="shop-button" type="button" data-fill="clear" (click)="dispatch.select(campaign)">
 						{{ campaign.createdAt }} · {{ campaign.status | adminText }}
 					</button>
 				}

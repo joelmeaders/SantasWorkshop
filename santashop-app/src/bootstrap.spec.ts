@@ -1,3 +1,4 @@
+import { ApplicationService } from './app/core/services/application.service';
 import { describe, expect, it, vi } from 'vitest';
 import type { ApplicationConfig, ApplicationRef, Type } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
@@ -9,7 +10,6 @@ import {
 	PUBLIC_PARAMETERS_RUNTIME,
 	RemoteConfigPublicParametersSource,
 } from '@santashop/core/customer';
-import { FIREBASE_FIRESTORE_LITE } from './app/core/tokens/customer-runtime.token';
 import {
 	bootstrapCustomerApplication,
 	BootstrapApplication,
@@ -34,10 +34,6 @@ describe('bootstrapCustomerApplication', () => {
 	const dependencies = {
 		...firebase,
 		ReCaptchaEnterpriseProvider: vi.fn(),
-		getStorage: vi.fn().mockReturnValue('storage'),
-		getFirestoreLite: vi.fn().mockReturnValue('firestore'),
-		connectStorageEmulator: vi.fn(),
-		connectFirestoreLiteEmulator: vi.fn(),
 	};
 	async function start(settings: CustomerAppConfig): Promise<ApplicationConfig['providers']> {
 		bootstrap.mockClear();
@@ -75,29 +71,21 @@ describe('bootstrapCustomerApplication', () => {
 		});
 	});
 
-	it('connects local storage and Firestore Lite and uses Remote Config as the public parameter source', async () => {
+	it('defers Firestore while initializing the application and public parameter source', async () => {
 		const providers = await start(localConfig);
-		expect(dependencies.connectStorageEmulator).toHaveBeenCalledWith(
-			'storage',
-			'127.0.0.1',
-			9199,
-		);
-		expect(dependencies.connectFirestoreLiteEmulator).toHaveBeenCalledWith(
-			'firestore',
-			'127.0.0.1',
-			8080,
-		);
 		const initialize = vi.fn().mockResolvedValue(undefined);
+		const startApplication = vi.fn();
 		TestBed.configureTestingModule({ providers: [
 			...providers,
+			{ provide: ApplicationService, useValue: { initialize: startApplication } },
 			{ provide: PUBLIC_PARAMETERS_RUNTIME, useValue: { local: true, initialize, listen: vi.fn() } },
 		] });
-		expect(TestBed.inject(FIREBASE_FIRESTORE_LITE)).toBe('firestore');
 		expect(TestBed.inject(FIREBASE_FIRESTORE, null)).toBeNull();
 		const source = TestBed.inject(PUBLIC_PARAMETERS_SOURCE);
 		expect(source).toBeInstanceOf(RemoteConfigPublicParametersSource);
 		expect(source).toBe(TestBed.inject(RemoteConfigPublicParametersSource));
 		expect(initialize).toHaveBeenCalledOnce();
+		expect(startApplication).toHaveBeenCalledOnce();
 	});
 	it('reports bootstrap rejection without leaving an unhandled promise', async (): Promise<void> => {
 		const error = new Error('bootstrap failed');

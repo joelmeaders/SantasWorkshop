@@ -1,6 +1,6 @@
 <main data-color="light" class="shop-content signup-page">
 	<div class="shop-grid signup-shell height-max">
-		@let accountEnabled = createAccountEnabled();
+		@let accountEnabled = signup.createAccountEnabled();
 		@if (accountEnabled === true) {
 			<div class="shop-row signup-row shop-align-items-center shop-justify-content-center">
 				<div class="shop-col form-column" data-xs="12" data-sm="10" data-md="9" data-lg="7">
@@ -23,7 +23,7 @@
 							<div class="shop-card-subtitle">{{ 'SIGNUP.TITLE2' | translate }}</div>
 						</div>
 						<div class="shop-card-content shop-text-center">
-							<form class="account-form" [formGroup]="form" novalidate>
+							<form class="account-form" [formGroup]="signup.form" novalidate>
 								<div class="shop-list" data-lines="none" role="presentation">
 									<div class="shop-item-group form-section es-pd-bottom-xl" role="group">
 										<div class="shop-item-divider">
@@ -31,8 +31,8 @@
 												<strong>{{ 'SIGNUP.YOUR_INFO' | translate }}</strong>
 											</span>
 										</div>
-										<app-contact-fields [controls]="form.controls" [signup]="true" />
-										@let referral = form.controls.referredBy;
+										<app-contact-fields [controls]="signup.form.controls" [signup]="true" />
+										@let referral = signup.form.controls.referredBy;
 										@let showError = referral.invalid && referral.touched;
 										<div class="referral-selector-item">
 											<button
@@ -40,7 +40,7 @@
 												type="button"
 												class="referral-selector"
 												aria-haspopup="dialog"
-												(click)="showReferralModal()"
+												(click)="signup.showReferralModal()"
 												[attr.aria-describedby]="showError ? 'referralSelectorError' : null">
 												<span class="referral-selector-label">
 													<span class="referral-selector-question">
@@ -51,11 +51,9 @@
 													</span>
 													<span
 														class="referral-selector-value"
-														[class.referral-selector-placeholder]="!referral.value">
+														[class.referral-selector-placeholder]="!signup.referral()">
 														{{
-															referral.value
-																? displayReferral(referral.value)
-																: ('REFERRAL.SELECT' | translate)
+															signup.referral() || ('REFERRAL.SELECT' | translate)
 														}}
 													</span>
 												</span>
@@ -77,7 +75,7 @@
 												<strong>{{ 'SIGNUP.ACCOUNT_INFO' | translate }}</strong>
 											</span>
 										</div>
-										<app-credential-fields context="signup" [controls]="form.controls" />
+										<app-credential-fields context="signup" [controls]="signup.form.controls" />
 									</div>
 									<div class="shop-item-group form-section legal-section">
 										@let terms = 'SIGNUP.LEGAL2' | translate;
@@ -95,14 +93,14 @@
 												type="button"
 												class="legal-link"
 												aria-haspopup="dialog"
-												(click)="showLegalDocument('terms')">
+												(click)="signup.showLegalDocument('terms')">
 												{{ terms }}
 											</button>
 											<button
 												type="button"
 												class="legal-link"
 												aria-haspopup="dialog"
-												(click)="showLegalDocument('privacy')">
+												(click)="signup.showLegalDocument('privacy')">
 												{{ privacy }}
 											</button>
 										</div>
@@ -114,7 +112,7 @@
 											track choice.key
 										) {
 											@let legal = choice.key === 'legal';
-											@let required = legal && !form.controls.legal.value;
+											@let required = legal && !signup.form.controls.legal.value;
 											<div [class]="legal ? 'shop-padding' : 'shop-padding-horizontal'">
 												<div class="shop-float-right check-container">
 													<input
@@ -129,7 +127,7 @@
 												<span class="shop-text" data-color="medium">{{ choice.label }}</span>
 												@if (required) {
 													<span class="shop-text" data-color="danger" id="consentError">
-														({{ form.controls.legal | niceFormError | translate }})
+														({{ signup.form.controls.legal | niceFormError | translate }})
 													</span>
 												}
 											</div>
@@ -144,8 +142,8 @@
 								data-size="large"
 								data-color="xmasred"
 								class="shop-button submit-account es-pd-left-lg es-pd-right-lg es-mg-bottom-xl"
-								[disabled]="!form.valid || submitting()"
-								(click)="onCreateAccount()">
+								[disabled]="!signup.form.valid || signup.submitting()"
+								(click)="signup.onCreateAccount()">
 								{{ 'SIGNUP.SUBMIT_BUTTON' | translate }}
 							</button>
 							<div class="shop-text-center es-mg-top-lg">

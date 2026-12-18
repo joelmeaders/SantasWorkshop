@@ -2,7 +2,7 @@ import * as fc from 'fast-check';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { provideCallables } from '../../../../../test-helpers';
-import { EmailTemplatesPage } from './email-templates.page';
+import { TemplateLibrary } from './template-library';
 import { describe, expect, it, vi } from 'vitest';
 import type { EmailTemplateSummary } from '@santashop/models';
 import { currentDeliveryTemplateKeys } from './email-template-status';
@@ -30,12 +30,12 @@ describe('currentDeliveryTemplateKeys', () => {
 			navigate = vi.fn();
 		TestBed.configureTestingModule({
 			providers: [
-				EmailTemplatesPage,
+				TemplateLibrary,
 				provideCallables({ callableListEmailTemplates: list }),
 				{ provide: Router, useValue: { navigate } },
 			],
 		});
-		const page = TestBed.inject(EmailTemplatesPage);
+		const library = TestBed.inject(TemplateLibrary);
 		const items = [
 			template('old', { publishedOn: new Date('2026-10-01') }),
 			template('current'),
@@ -52,9 +52,9 @@ describe('currentDeliveryTemplateKeys', () => {
 				fc.shuffledSubarray(items, { minLength: items.length }),
 				async (data) => {
 					list.mockResolvedValue({ data });
-					await page.ngOnInit();
-					expect(page.isLoading()).toBe(false);
-					expect(page.currentKeys()).toEqual(
+					await library.load();
+					expect(library.isLoading()).toBe(false);
+					expect(library.currentKeys()).toEqual(
 						new Set([
 							'current',
 							'spanish',
@@ -64,7 +64,7 @@ describe('currentDeliveryTemplateKeys', () => {
 						]),
 					);
 					expect(
-						items.map((item) => page.deliveryStateLabel(item)),
+						items.map((item) => library.deliveryStateLabel(item)),
 					).toEqual([
 						'Older published',
 						'Current delivery',
@@ -76,15 +76,15 @@ describe('currentDeliveryTemplateKeys', () => {
 			{ seed: 20261213, numRuns: 12 },
 		);
 		expect(
-			items.slice(3).map((item) => page.deliveryProfileLabel(item)),
+			items.slice(3).map((item) => library.deliveryProfileLabel(item)),
 		).toEqual([
 			'Registration confirmation',
 			'Event reminder',
 			'Waiting list capacity',
 			'Registration cancellation',
 		]);
-		await page.openTemplate('spanish');
-		await page.createTemplate();
+		await library.openTemplate('spanish');
+		await library.createTemplate();
 		expect(navigate.mock.calls).toEqual([
 			[['/admin/email-templates', 'spanish']],
 			[['/admin/email-templates/create']],

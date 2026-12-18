@@ -1,6 +1,5 @@
 import { AlertController, ModalController } from '@santashop/core/ui';
 import { DestroyRef, inject, signal } from '@angular/core';
-import type { Child } from '@santashop/models';
 
 export abstract class FamilyEditor {
 	protected readonly modalController = inject(ModalController);
@@ -8,20 +7,6 @@ export abstract class FamilyEditor {
 	private readonly destroyRef = inject(DestroyRef);
 	private revision = 0;
 	public readonly saving = signal(false);
-
-	protected abstract updateChildren(change: (children: Child[]) => Child[]): void;
-
-	public removeChild(id: number): void {
-		if (!this.saving()) this.updateChildren((children) => children.filter((child) => child.id !== id));
-	}
-
-	public editChild(child: Child): void {
-		if (!this.saving()) this.updateChildren((children) => [...children.filter((item) => item.id !== child.id), child]);
-	}
-
-	public addChild(child: Child): void {
-		if (!this.saving()) this.updateChildren((children) => [...children, child]);
-	}
 
 	protected clearFamily(): void {
 		this.revision++;

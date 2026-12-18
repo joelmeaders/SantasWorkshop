@@ -1,6 +1,7 @@
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { Timestamp } from 'firebase/firestore/lite';
-import { createReportCsv, reportDate, reportFilename } from './report-export';
+import { isReportOld, createReportCsv, reportDate, reportFilename } from './report-export';
 
 describe('report exports', () => {
 	it('quotes separators, embedded quotes and multiline values while retaining zero and unavailable cells', () => {
@@ -67,4 +68,17 @@ describe('report exports', () => {
 			}),
 		).toBeUndefined();
 	});
+});
+
+it('flags only current-season reports older than their freshness limit', () => {
+	const now = Date.UTC(2026, 11, 13);
+	expect(isReportOld(undefined, true, 36, now)).toBe(false);
+	fc.assert(
+		fc.property(fc.boolean(), fc.integer({ min: 1, max: 72 }), fc.integer({ min: -1, max: 1 }),
+			(current, limit, offset) => {
+				const date = new Date(now - limit * 3_600_000 - offset);
+				expect(isReportOld(date, current, limit, now)).toBe(current && offset > 0);
+			}),
+		{ seed: 20261213, numRuns: 18, examples: [[true, 36, 0], [true, 36, 1], [false, 36, 1]] },
+	);
 });

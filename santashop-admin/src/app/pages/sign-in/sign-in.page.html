@@ -12,13 +12,13 @@
 				<h2 class="shop-card-title">{{ 'Sign in' | adminText }}</h2>
 			</div>
 			<div class="shop-card-content">
-				<form coreSubmitOnEnter [formGroup]="form" (ngSubmit)="login()">
+				<form coreSubmitOnEnter [formGroup]="account.form" (ngSubmit)="account.login()">
 					<div class="shop-item">
 						<shop-field
 							coreLabel="{{ 'Email Address' | adminText }}"
 							layout="stacked"
 							[errorText]="
-								form.controls.emailAddress.dirty && form.controls.emailAddress.invalid
+								account.form.controls.emailAddress.dirty && account.form.controls.emailAddress.invalid
 									? ('Invalid email address' | adminText)
 									: undefined
 							">
@@ -34,7 +34,7 @@
 							coreLabel="{{ 'Password' | adminText }}"
 							layout="stacked"
 							[errorText]="
-								form.controls.password.dirty && form.controls.password.invalid
+								account.form.controls.password.dirty && account.form.controls.password.invalid
 									? ('Password is required' | adminText)
 									: undefined
 							">
@@ -49,7 +49,7 @@
 						class="shop-button"
 						id="adminSignInButton"
 						data-expand="block"
-						[disabled]="form.invalid || isSubmitting()"
+						[disabled]="account.form.invalid || account.isSubmitting()"
 						type="submit">
 						{{ 'Login' | adminText }}
 					</button>

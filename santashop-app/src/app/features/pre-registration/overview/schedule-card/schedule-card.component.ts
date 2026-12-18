@@ -1,10 +1,10 @@
-import { ChangeDetectionStrategy, Component, computed, effect, input, output, signal } from '@angular/core';
+import { model, ChangeDetectionStrategy, Component, effect, input, output } from '@angular/core';
 import type { DateTimeSlot } from '@santashop/models';
 import { TimeSlotPipe } from '@santashop/core';
 import { TranslateModule } from '@ngx-translate/core';
 import { LocalizedDatePipe } from '../../../../shared/pipes/localized-date.pipe';
 import { AppointmentOptionsComponent } from '../../appointment-options.component';
-import { availableAppointments } from '../../appointment-availability';
+import { DraftSchedule } from '../../appointment-availability';
 
 @Component({
 	selector: 'app-schedule-card',
@@ -23,31 +23,12 @@ export class ScheduleCardComponent {
 	public readonly busy = input(false);
 	public readonly collapsed = input(false);
 	public readonly selectRequested = output<DateTimeSlot | undefined>();
-	public readonly expanded = signal(false);
-	public readonly slotsLoading = computed(() => this.slots() == null);
-	private readonly availability = availableAppointments(this.slots);
-	public readonly availableSlots = this.availability.slots;
-	public readonly availableSlotDays = this.availability.days;
+	public readonly expanded = model(false);
+	protected readonly schedule = new DraftSchedule(this, slot => this.selectRequested.emit(slot));
 
 	constructor() {
 		effect(() => {
-			if (typeof window !== 'undefined' && window.location.hash === '#appointment') this.open();
+			if (typeof window !== 'undefined' && window.location.hash === '#appointment') this.schedule.open();
 		});
-	}
-
-	public open(): void {
-		if (this.canChooseDateTime()) this.expanded.set(true);
-	}
-
-	public collapse(): void {
-		this.expanded.set(false);
-	}
-
-	public select(slot: DateTimeSlot): void {
-		if (this.busy() || !this.canChooseDateTime()) return;
-		const choice = this.availability.choice(slot);
-		if (!choice) return;
-		this.selectRequested.emit(choice);
-		this.collapse();
 	}
 }

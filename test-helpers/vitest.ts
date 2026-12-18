@@ -1,14 +1,4 @@
-import type { ComponentRef, Type } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
 import { type Mocked, vi } from 'vitest';
-
-export type ComponentInputs<T> = Pick<ComponentRef<T>, 'instance' | 'setInput'>;
-
-// Angular owns signal inputs. Bind them without creating the template or its children.
-export function createComponentWithoutTemplate<T>(type: Type<T>): ComponentInputs<T> {
-	TestBed.overrideComponent(type, { set: { imports: [], template: '' } });
-	return TestBed.createComponent(type).componentRef;
-}
 
 export type Spied<T> = Mocked<T>;
 

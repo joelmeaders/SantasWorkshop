@@ -904,18 +904,22 @@ export const ReviewActionJourney: Story = {
 		await userEvent.click(
 			contact.getByRole('button', { name: 'Go back without saving' }),
 		);
-		await userEvent.click(await beginCancel());
+		const cancelButton = await beginCancel();
+		await userEvent.click(cancelButton);
 		let dialog = within(canvas.getByRole('dialog'));
 		await expect(
 			dialog.getByRole('button', { name: 'Cancel registration' }),
 		).toBeDisabled();
-		await userEvent.click(
-			dialog.getByRole('button', { name: 'Go back without saving' }),
-		);
-		await expect(canvas.queryByRole('dialog')).not.toBeInTheDocument();
-
-		await userEvent.click(await beginCancel());
-		dialog = within(canvas.getByRole('dialog'));
+		await userEvent.selectOptions(dialog.getByRole('combobox'), 'duplicate-registration');
+		// Close and activate again in one turn, before the next render can remove the dialog.
+		dialog.getByRole('button', { name: 'Go back without saving' }).click();
+		const closed = canvas.queryByRole('dialog');
+		const restoredFocus = canvasElement.ownerDocument.activeElement;
+		cancelButton.click();
+		await expect(closed).not.toBeInTheDocument();
+		await expect(restoredFocus).toBe(cancelButton);
+		dialog = within(await canvas.findByRole('dialog'));
+		await expect(dialog.getByRole('combobox')).toHaveValue('');
 		await expect(
 			dialog.getByRole('checkbox', { name: 'Also send a shopper email' }),
 		).not.toBeChecked();

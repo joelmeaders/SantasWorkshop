@@ -1,7 +1,7 @@
 import { AlertController, type ShopAlert } from '@santashop/core/ui';
 import { DestroyRef, Injectable, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { AuthService } from '@santashop/core';
+import { AuthService, type AuthSession } from '@santashop/core';
 import { shareReplay, tap } from 'rxjs';
 
 type AlertOptions = NonNullable<Parameters<AlertController['create']>[0]>;
@@ -11,16 +11,10 @@ export class RegistrationSession {
 	private readonly alerts = inject(AlertController);
 	private readonly destroyRef = inject(DestroyRef);
 	private readonly notices = new Set<ShopAlert>();
-	private generation = 0;
-	private identity = '0:';
-
-	// A pending action can outlive the last Firestore subscriber. Keep observing
-	// sign-outs, including a sign-out followed by a return to the same account.
-	public readonly uid$ = inject(AuthService).uid$.pipe(
-		tap(uid => {
-			this.identity = `${++this.generation}:${uid ?? ''}`;
-			this.closeNotices();
-		}),
+	private readonly auth = inject(AuthService);
+	public readonly identity = this.auth.session;
+	public readonly uid$ = this.auth.uid$.pipe(
+		tap(() => this.closeNotices()),
 		takeUntilDestroyed(this.destroyRef),
 		shareReplay(1),
 	);
@@ -29,15 +23,11 @@ export class RegistrationSession {
 		this.destroyRef.onDestroy(() => this.closeNotices());
 	}
 
-	public get key(): string {
-		return this.identity;
+	public isCurrent(key: AuthSession | undefined): boolean {
+		return key === this.identity() && !this.destroyRef.destroyed;
 	}
 
-	public isCurrent(key: string): boolean {
-		return key === this.identity && !this.destroyRef.destroyed;
-	}
-
-	public async showNotice(key: string, options: AlertOptions): Promise<void> {
+	public async showNotice(key: AuthSession | undefined, options: AlertOptions): Promise<void> {
 		if (!this.isCurrent(key)) return;
 		const alert = await this.alerts.create(options);
 		if (!this.isCurrent(key)) {

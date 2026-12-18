@@ -1,9 +1,9 @@
 <span data-color="xmasred" class="shop-text language">
 	<span lang="es">Español</span>
-	<input #language type="checkbox" role="switch" class="shop-toggle"
+	<input #choice type="checkbox" role="switch" class="shop-toggle"
 		id="languageToggle"
 		[attr.aria-label]="'LANGUAGE.SWITCH' | translate"
-		[checked]="currentLanguage() === 'en'"
-		(change)="toggleLanguage(language.checked)" />
+		[checked]="language.language() === 'en'"
+		(change)="language.setLanguage(choice.checked ? 'en' : 'es')" />
 	<span lang="en">English</span>
 </span>

@@ -1,6 +1,7 @@
+import { ModalController } from '@santashop/core/ui';
 import { inject, Provider } from '@angular/core';
 import {
-	AppStateService,
+	AppointmentSlots, AppStateService,
 	FIREBASE_APP,
 	FIREBASE_FIRESTORE,
 	FireRepoLite,
@@ -13,8 +14,6 @@ import {
 	initializeFirestore,
 } from 'firebase/firestore';
 import { config } from '../config';
-import { StaffService } from './pages/admin/users/staff.service';
-import { DateTimeModalService } from './shared/components/date-time-modal/date-time-modal.service';
 import { LookupService } from './shared/services/lookup.service';
 import { ScanRiskService } from './shared/services/scan-risk.service';
 import {
@@ -58,8 +57,9 @@ export const ADMIN_FIRESTORE_ROUTE_PROVIDERS: Provider[] = [
 	FirestoreWrapper,
 	FireRepoLite,
 	AppStateService,
-	DateTimeModalService,
-	StaffService,
+	// Open dialogs in the authenticated route's injector, where the appointment feed lives.
+	ModalController,
+	AppointmentSlots,
 	LookupService,
 	ScanRiskService,
 ];

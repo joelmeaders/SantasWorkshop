@@ -1,7 +1,7 @@
 <div class="shop-content account-menu">
-	@if (isLoggedIn()) {
+	@if (menu.isLoggedIn()) {
 		<div data-lines="none" class="shop-list menu-list shop-text-center">
-			<button type="button" (click)="profile()" class="shop-item menu-item shop-text-center">
+			<button type="button" (click)="menu.profile()" class="shop-item menu-item shop-text-center">
 				<span class="shop-label">
 					{{ 'COMMON.MY_ACCOUNT' | translate }}
 				</span>
@@ -9,7 +9,7 @@
 			<div class="shop-item language-item shop-text-center">
 				<app-language-toggle />
 			</div>
-			<button type="button" (click)="help()" class="shop-item menu-item shop-text-center">
+			<button type="button" (click)="menu.help()" class="shop-item menu-item shop-text-center">
 				<span class="shop-label">
 					{{ 'COMMON.HELP' | translate }}
 				</span>
@@ -17,7 +17,7 @@
 			<button
 				type="button"
 				id="signOutButton"
-				(click)="logout()"
+				(click)="menu.logout()"
 				class="shop-item menu-item sign-out-item shop-text-center">
 				<span class="shop-label">
 					{{ 'COMMON.SIGN_OUT' | translate }}
@@ -27,7 +27,7 @@
 				href="https://www.denversantaclausshop.org/"
 				target="_blank"
 				class="shop-item menu-item shop-text-center"
-				(click)="closeMenu()"
+				(click)="menu.closeMenu()"
 				rel="noopener noreferrer">
 				<span class="shop-label">{{ 'COMMON.OUR_WEBSITE' | translate }}</span>
 			</a>

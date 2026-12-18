@@ -15,7 +15,7 @@ export const redirectUnauthorizedToLoginGuard: CanMatchFn = (
 	const authService = inject(AuthService);
 	const router = inject(Router);
 	const returnUrl =
-		router.getCurrentNavigation()?.extractedUrl.toString() ??
+		router.currentNavigation()?.extractedUrl.toString() ??
 		`/${segments.map((segment) => segment.path).join('/')}`;
 
 	return authService.currentUser$.pipe(

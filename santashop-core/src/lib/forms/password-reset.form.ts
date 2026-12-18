@@ -25,8 +25,11 @@ export class PasswordResetForm {
 	}
 
 	public async submit(): Promise<void> {
-		if (this.email.invalid || this.pending() || this.accepted()) return;
-		const address = this.email.value;
+		if (this.pending() || this.accepted()) return;
+		const address = this.email.value.trim();
+		this.email.setValue(address);
+		this.email.markAsTouched();
+		if (this.email.invalid) return;
 		this.status.set('sending');
 		let result: 'accepted' | 'failed' = 'accepted';
 		try {

@@ -1,17 +1,7 @@
-import { AsyncPipe } from '@angular/common';
-import { Component, Input } from '@angular/core';
-import {
-	moduleMetadata,
-	type Meta,
-	type StoryObj,
-} from '@storybook/angular-vite';
-import { BehaviorSubject, Observable, of } from 'rxjs';
+import { type Meta, type StoryObj } from '@storybook/angular-vite';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import {
-	adminStoryDecorators,
-	demoSlots,
-	getAdminStoryComponent,
-	getAdminStoryFixtures,
+	adminStoryDecorators, demoSlots, getAdminStoryFixtures,
 } from '../../../../../../.storybook/admin/admin-story.providers';
 import type { DateTimeSlot } from '@santashop/models';
 import { DateTimeModalComponent } from './date-time-modal.component';
@@ -24,44 +14,11 @@ const replacementSlot: DateTimeSlot = {
 	slotsReserved: 39,
 };
 
-@Component({
-	selector: 'admin-storybook-date-time-modal-host',
-	standalone: true,
-	imports: [AsyncPipe, DateTimeModalComponent],
-	template: `
-		<admin-date-time-modal
-			[slots$]="(slotStream$ | async) ?? emptySlots$"
-			[currentSlot]="currentSlot"
-		/>
-	`,
-})
-class DateTimeModalStoryComponent {
-	@Input() public currentSlot?: DateTimeSlot;
-
-	public readonly initialSlots$ = new BehaviorSubject<DateTimeSlot[]>([
-		...demoSlots,
-	]);
-	public readonly replacementSlots$ = new BehaviorSubject<DateTimeSlot[]>([
-		replacementSlot,
-	]);
-	public readonly slotStream$ = new BehaviorSubject<
-		Observable<DateTimeSlot[]>
-	>(this.initialSlots$.asObservable());
-	public readonly emptySlots$: Observable<DateTimeSlot[]> = of([]);
-
-	public showReplacementSlots(): void {
-		this.slotStream$.next(this.replacementSlots$.asObservable());
-	}
-}
-
 const meta = {
 	title: 'Admin/Shared/Date and Time Picker',
 	component: DateTimeModalComponent,
-	decorators: [
-		...adminStoryDecorators(),
-		moduleMetadata({ imports: [DateTimeModalStoryComponent] }),
-	],
-	args: { slots$: of(demoSlots), currentSlot: demoSlots[0] },
+	decorators: adminStoryDecorators(),
+	args: { currentSlot: demoSlots[0] },
 	parameters: {
 		docs: {
 			description: {
@@ -94,27 +51,18 @@ export const ChooseFirstAppointment: Story = {
 
 export const BoundInputUpdatesAndEmitsSelection: Story = {
 	args: { currentSlot: undefined },
-	render: (args) => ({
-		template:
-			'<admin-storybook-date-time-modal-host [currentSlot]="currentSlot" />',
-		props: args,
-	}),
 	play: async ({ canvasElement }): Promise<void> => {
 		const canvas = within(canvasElement);
-		const host = getAdminStoryComponent<DateTimeModalStoryComponent>(
-			canvasElement,
-			'admin-storybook-date-time-modal-host',
-		);
+		const fixtures = getAdminStoryFixtures(canvasElement);
 		await expect(canvas.getByText('13 spots')).toBeVisible();
 
-		host.showReplacementSlots();
+		fixtures.slots$.next([replacementSlot]);
 		await expect(await canvas.findByText('1 spot')).toBeVisible();
 		await waitFor(() =>
 			expect(canvas.queryByText('13 spots')).not.toBeInTheDocument(),
 		);
 
 		await userEvent.click(canvas.getByText('1 spot'));
-		const fixtures = getAdminStoryFixtures(canvasElement);
 		await waitFor(() =>
 			expect(fixtures.modalDismissed.at(-1)).toMatchObject({
 				id: replacementSlot.id,

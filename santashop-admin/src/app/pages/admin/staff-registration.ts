@@ -1,6 +1,7 @@
-import { FieldDirective, SelectDirective, OptionDirective } from '@santashop/core/ui';
+import { FieldDirective } from '@santashop/core/ui';
+import { SelectDirective, OptionDirective } from '@santashop/core/ui/staff';
 import { NgTemplateOutlet } from '@angular/common';
-import { Directive, inject, signal, type Signal, OnDestroy } from '@angular/core';
+import { DestroyRef, computed, inject, signal, type Signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule, UntypedFormGroup, Validators } from '@angular/forms';
 import type { Child, DateTimeSlot } from '@santashop/models';
@@ -19,8 +20,7 @@ export const registrationImports = [
 	SelectDirective, OptionDirective,
 ];
 
-@Directive()
-export abstract class StaffRegistration extends FamilyEditor implements OnDestroy {
+export abstract class StaffRegistration extends FamilyEditor {
 	public readonly children = signal<Child[]>([]);
 	public readonly form: UntypedFormGroup;
 	public readonly availableSlots: Signal<DateTimeSlot[] | undefined>;
@@ -28,7 +28,7 @@ export abstract class StaffRegistration extends FamilyEditor implements OnDestro
 		Validators.required, Validators.minLength(4), Validators.maxLength(50),
 	]);
 	public readonly chosenReferrer = toSignal(this.referral.valueChanges, { initialValue: null });
-	protected readonly fields = [
+	public readonly fields = [
 		...nameFields,
 		{ key: 'emailAddress', label: 'Email', placeholder: 'Parent email',
 			min: null, max: null, error: 'Must be a valid email address' },
@@ -36,11 +36,11 @@ export abstract class StaffRegistration extends FamilyEditor implements OnDestro
 			min: 5, max: 5, error: 'Enter 5 digit zip code' },
 	];
 
-	protected readonly onsite: boolean;
+	public readonly canSubmit: Signal<boolean>;
 
-	protected constructor(onsite: boolean) {
+	protected constructor(public readonly onsite: boolean) {
 		super();
-		this.onsite = onsite;
+		inject(DestroyRef).onDestroy(() => this.reset());
 		this.availableSlots = onsite ? signal(undefined) : toSignal(
 			watchAppointmentSlots(inject(FireRepoLite), inject(PROGRAM_YEAR), 'open'),
 		);
@@ -57,17 +57,11 @@ export abstract class StaffRegistration extends FamilyEditor implements OnDestro
 				dateTimeSlot: new FormControl(null, Validators.required),
 			}),
 		});
+		const status = toSignal(this.form.statusChanges, { initialValue: this.form.status });
+		// A locked form can still retry the exact submission after an uncertain response.
+		this.canSubmit = computed(() => !this.saving() && status() !== 'INVALID' && this.children().length > 0);
 	}
 
-	protected abstract submit(): Promise<void>;
-
-	public slotIndex(_: number, slot: DateTimeSlot): string {
-		return slot.id ?? '';
-	}
-
-	public ngOnDestroy(): void {
-		this.reset();
-	}
 
 	public reset(): void {
 		this.clearFamily();
@@ -76,8 +70,8 @@ export abstract class StaffRegistration extends FamilyEditor implements OnDestro
 		this.form.enable();
 	}
 
-	protected updateChildren(change: (children: Child[]) => Child[]): void {
-		if (this.form.enabled) this.children.update(change);
+	public setChildren(children: Child[]): void {
+		if (this.form.enabled && !this.saving()) this.children.set(children);
 	}
 
 	public async chooseReferral(): Promise<void> {

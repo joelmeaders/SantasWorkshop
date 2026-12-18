@@ -106,9 +106,17 @@ export const UpdateReadySpanish: Story = {
 	},
 	play: async ({ canvasElement }): Promise<void> => {
 		const canvas = within(canvasElement);
-		await expect(canvas.getByRole('status')).toHaveTextContent(
-			spanish.APP_UPDATE.READY_MESSAGE,
-		);
+		try {
+			for (const state of ['ready', 'failed', 'unrecoverable'] as const) {
+				update.notice.set(state);
+				const key = state.toUpperCase() as 'READY' | 'FAILED' | 'UNRECOVERABLE';
+				expect(await canvas.findByRole('heading', { name: spanish.APP_UPDATE[`${key}_TITLE`] })).toBeVisible();
+				expect(canvas.getByRole('status')).toHaveTextContent(spanish.APP_UPDATE[`${key}_MESSAGE`]);
+			}
+		} finally {
+			update.notice.set('ready');
+		}
+		await canvas.findByText(spanish.APP_UPDATE.READY_MESSAGE);
 		await expect(
 			canvas.getByRole('button', { name: spanish.APP_UPDATE.RELOAD }),
 		).toBeVisible();

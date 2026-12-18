@@ -1,6 +1,5 @@
 import { FieldDirective } from '@santashop/core/ui';
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
 import { ReactiveFormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
@@ -11,6 +10,7 @@ import { PasswordToggleDirective } from '../../../shared/password-toggle.directi
 import { ProfilePageService } from './profile.page.service';
 
 @Component({
+	providers: [ProfilePageService],
 	selector: 'app-profile',
 	templateUrl: './profile.page.html',
 	styleUrls: ['./profile.page.scss'],
@@ -22,19 +22,7 @@ import { ProfilePageService } from './profile.page.service';
 	],
 })
 export class ProfilePage {
-	private readonly account = inject(ProfilePageService);
-	public readonly userProfile = toSignal(this.account.userProfile$);
-	protected readonly saving = this.account.saving;
-	protected readonly recoveringEmail = this.account.recoveringEmail;
-	public readonly updateProfile = (): Promise<void> => this.account.updatePublicProfile();
-	public readonly changeEmailAddress = (): Promise<void> => this.account.changeEmailAddress();
-	public readonly changePassword = (): Promise<void> => this.account.changePassword();
-
-	protected readonly panels = [
-		{ key: 'info', title: 'PROFILE.CHANGE_INFO', form: this.account.profileForm, save: this.updateProfile },
-		{ key: 'email', title: 'PROFILE.CHANGE_EMAIL', form: this.account.changeEmailForm, save: this.changeEmailAddress },
-		{ key: 'password', title: 'PROFILE.CHANGE_PASSWORD', form: this.account.changePasswordForm, save: this.changePassword },
-	] as const;
+	protected readonly account = inject(ProfilePageService);
 	protected readonly passwordFields = [
 		{ key: 'oldPassword', label: 'PROFILE.CURRENT_PASSWORD', autocomplete: 'current-password' },
 		{ key: 'newPassword', label: 'PROFILE.NEW_PASSWORD', autocomplete: 'new-password' },

@@ -1,6 +1,5 @@
 import { AlertController } from '@santashop/core/ui';
 import { TestBed } from '@angular/core/testing';
-import { firstValueFrom } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ScannerService } from './scanner.service';
 
@@ -36,7 +35,7 @@ describe('ScannerService', () => {
 		});
 	});
 
-	it('publishes camera availability, permission, and the selected device', async () => {
+	it('publishes camera availability, permission, and the selected device', () => {
 		const service = TestBed.inject(ScannerService);
 		const cameras = [camera('front'), camera('rear')];
 
@@ -44,68 +43,66 @@ describe('ScannerService', () => {
 		service.onHasPermission(true);
 		service.onDeviceSelectChange('rear');
 
-		await expect(
-			firstValueFrom(service.$availableDevices),
-		).resolves.toEqual(cameras);
-		await expect(firstValueFrom(service.$hasPermissions)).resolves.toBe(
+		expect(service.availableDevices()).toEqual(cameras);
+		expect(service.hasPermissions()).toBe(
 			true,
 		);
-		await expect(firstValueFrom(service.$deviceId)).resolves.toBe('rear');
-		await expect(firstValueFrom(service.$deviceToUse)).resolves.toBe(
+		expect(service.deviceId()).toBe('rear');
+		expect(service.currentDevice()).toBe(
 			cameras[1],
 		);
 	});
 
-	it('ignores an absent selection and preserves the current camera', async () => {
+	it('ignores an absent selection and preserves the current camera', () => {
 		const service = TestBed.inject(ScannerService);
 		service.onCamerasFound([camera('front')]);
 		service.onDeviceSelectChange('front');
 
 		service.onDeviceSelectChange();
 
-		await expect(firstValueFrom(service.$deviceId)).resolves.toBe('front');
+		expect(service.deviceId()).toBe('front');
 	});
 
-	it('accepts hardware-originated device changes', async () => {
+	it('accepts hardware-originated device changes', () => {
 		const service = TestBed.inject(ScannerService);
 		const rearCamera = camera('rear');
 
 		service.onDeviceChange(rearCamera);
 
-		await expect(firstValueFrom(service.$currentDevice)).resolves.toBe(
+		expect(service.currentDevice()).toBe(
 			rearCamera,
 		);
 	});
 
-	it('restores a saved choice after automatic startup without saving the default', async () => {
+	it('restores a saved choice after automatic startup without saving the default', () => {
 		localStorage.setItem(preferenceKey, 'rear');
 		const service = TestBed.inject(ScannerService);
 		service.onCamerasFound([camera('front'), camera('rear')]);
 		service.onDeviceChange(camera('front'));
 		service.selectInitialDevice();
-		await expect(firstValueFrom(service.$deviceId)).resolves.toBe('rear');
+		expect(service.deviceId()).toBe('rear');
 		expect(localStorage.getItem(preferenceKey)).toBe('rear');
 		service.onDeviceSelectChange('front');
 		expect(localStorage.getItem(preferenceKey)).toBe('front');
 		service.setCurrentDevice(undefined);
 		service.onDeviceChange(camera('rear'));
 		service.selectInitialDevice();
-		await expect(firstValueFrom(service.$deviceId)).resolves.toBe('front');
+		expect(service.deviceId()).toBe('front');
 	});
 
-	it('keeps the available default when the saved camera is disconnected', async () => {
+	it('keeps the available default when the saved camera is disconnected', () => {
 		localStorage.setItem(preferenceKey, 'missing');
 		const service = TestBed.inject(ScannerService);
 		service.onCamerasFound([camera('front')]);
 		service.onDeviceChange(camera('front'));
 		service.selectInitialDevice();
-		await expect(firstValueFrom(service.$deviceId)).resolves.toBe('front');
+		expect(service.deviceId()).toBe('front');
 		service.onDeviceSelectChange('unknown');
-		await expect(firstValueFrom(service.$deviceId)).resolves.toBe('front');
+		expect(service.deviceId()).toBe('front');
 		expect(localStorage.getItem(preferenceKey)).toBe('missing');
 	});
 
-	it('works without persistent storage and retains the choice for this session', async () => {
+	it('works without persistent storage and retains the choice for this session', () => {
 		vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
 			throw new Error('blocked');
 		});
@@ -118,15 +115,15 @@ describe('ScannerService', () => {
 		service.setCurrentDevice(undefined);
 		service.onDeviceChange(camera('front'));
 		service.selectInitialDevice();
-		await expect(firstValueFrom(service.$deviceId)).resolves.toBe('rear');
+		expect(service.deviceId()).toBe('rear');
 	});
 
-	it('handles an empty device list without forgetting the preferred camera', async () => {
+	it('handles an empty device list without forgetting the preferred camera', () => {
 		localStorage.setItem(preferenceKey, 'rear');
 		const service = TestBed.inject(ScannerService);
 		service.onCamerasFound([]);
 		service.selectInitialDevice();
-		await expect(firstValueFrom(service.$deviceId)).resolves.toBe('');
+		expect(service.deviceId()).toBe('');
 		expect(localStorage.getItem(preferenceKey)).toBe('rear');
 	});
 
@@ -147,6 +144,6 @@ describe('ScannerService', () => {
 			buttons: ['Ok'],
 		});
 		expect(present).toHaveBeenCalled();
-		await expect(firstValueFrom(service.$deviceId)).resolves.toBe('');
+		expect(service.deviceId()).toBe('');
 	});
 });

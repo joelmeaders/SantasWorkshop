@@ -55,7 +55,7 @@ describe('TimeSlotPipe', () => {
 	});
 
 	it('should return empty string for null/undefined', () => {
-		expect(pipe.transform(null as any)).toBe('');
-		expect(pipe.transform(undefined as any)).toBe('');
+		expect(pipe.transform(null)).toBe('');
+		expect(pipe.transform(undefined)).toBe('');
 	});
 });

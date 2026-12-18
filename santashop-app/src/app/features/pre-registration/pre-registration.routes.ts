@@ -22,7 +22,7 @@ const shopperAccessGuard: CanActivateFn = async () => {
 	try {
 		return (await shopperAccess.verify(uid)) ? true : login;
 	} catch {
-		if ((await firstValueFrom(auth.currentUser$))?.uid === uid) {
+		if (auth.currentUser()?.uid === uid) {
 			await auth.logout(false);
 			void errors.handleError({ details: translate.instant('SHOPPER_ACCESS.VERIFICATION_FAILED') });
 		}

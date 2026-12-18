@@ -15,7 +15,7 @@ export class ErrorHandlerService {
 		error: unknown,
 		title = 'Error Encountered',
 		showAlert = true,
-	): Promise<any> {
+	): Promise<void> {
 		await this.dismissLoadingOverlay();
 		const candidate =
 			error && typeof error === 'object'
@@ -50,7 +50,7 @@ export class ErrorHandlerService {
 			buttons: ['Ok'],
 		});
 		await alert.present();
-		return alert.onDidDismiss();
+		await alert.onDidDismiss();
 	}
 
 	public async completeRegistrationException(error: IError): Promise<void> {

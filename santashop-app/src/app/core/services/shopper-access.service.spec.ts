@@ -1,8 +1,8 @@
+import { signal } from '@angular/core';
 import { ModalController } from '@santashop/core/ui';
 import * as fc from 'fast-check';
 import { TestBed } from '@angular/core/testing';
 import { AuthService, FunctionsWrapper } from '@santashop/core/customer';
-import { BehaviorSubject } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ShopperAccessService } from './shopper-access.service';
 
@@ -11,16 +11,16 @@ describe('ShopperAccessService', () => {
 	const logout = vi.fn();
 	const present = vi.fn();
 	const create = vi.fn();
-	const currentUser$ = new BehaviorSubject<{ uid: string } | null>(null);
+	const currentUser = signal<{ uid: string } | null>(null);
 	let service: ShopperAccessService;
 
 	beforeEach(() => {
 		vi.resetAllMocks();
-		currentUser$.next({ uid: 'synthetic-shopper' });
+		currentUser.set({ uid: 'synthetic-shopper' });
 		create.mockResolvedValue({ present });
 		TestBed.configureTestingModule({
 			providers: [
-				{ provide: AuthService, useValue: { currentUser$, logout } },
+				{ provide: AuthService, useValue: { currentUser, logout } },
 				{
 					provide: FunctionsWrapper,
 					useValue: { callableWrapper: (): typeof status => status },
@@ -29,6 +29,13 @@ describe('ShopperAccessService', () => {
 			],
 		});
 		service = TestBed.inject(ShopperAccessService);
+	});
+
+	it('does not open a disabled-account notice over a replacement shopper', async () => {
+		logout.mockImplementationOnce(() => currentUser.set({ uid: 'replacement' }));
+		status.mockResolvedValueOnce({ data: { disabled: true, hasActiveRegistration: false } });
+		expect(await service.verify('synthetic-shopper')).toBe(false);
+		expect(create).not.toHaveBeenCalled();
 	});
 
 	it('restricts only the current disabled shopper and coalesces simultaneous notices', async () => {
@@ -40,11 +47,11 @@ describe('ShopperAccessService', () => {
 				fc.boolean(),
 				async (disabled, hasActiveRegistration, sameUser) => {
 					vi.clearAllMocks();
-					currentUser$.next({ uid });
+					currentUser.set({ uid });
 					const data = { disabled, hasActiveRegistration };
 					status.mockImplementation(async () => {
 						if (!sameUser)
-							currentUser$.next({ uid: 'different-shopper' });
+							currentUser.set({ uid: 'different-shopper' });
 						return { data };
 					});
 					expect(await service.verify(uid)).toBe(

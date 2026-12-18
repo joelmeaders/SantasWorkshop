@@ -47,6 +47,10 @@ const config: StorybookConfig = {
 						replacement: path.resolve(workspaceDirectory, 'santashop-core/ui/index.ts'),
 					},
 					{
+						find: /^@santashop\/core\/ui\/staff$/,
+						replacement: path.resolve(workspaceDirectory, 'santashop-core/ui/staff/index.ts'),
+					},
+					{
 						find: /^@santashop\/core\/admin\/firestore$/,
 						replacement: path.resolve(
 							workspaceDirectory,

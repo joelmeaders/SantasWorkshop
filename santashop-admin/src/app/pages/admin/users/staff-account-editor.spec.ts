@@ -1,0 +1,155 @@
+import { signal } from '@angular/core';
+import { ModalController } from '@santashop/core/ui';
+import * as fc from 'fast-check';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { TestBed } from '@angular/core/testing';
+import { provideModalControllerMock } from '../../../../test-helpers';
+import type { StaffAccount } from '@santashop/models';
+import { StaffAccountEditor } from './staff-account-editor';
+
+describe('StaffAccountEditor', () => {
+	let editor: StaffAccountEditor;
+	const account = signal<StaffAccount | undefined>(undefined);
+	const owner = signal(false);
+	beforeEach(() => {
+		TestBed.configureTestingModule({
+			providers: [provideModalControllerMock()],
+		});
+		account.set(undefined);
+		owner.set(false);
+		editor = TestBed.runInInjectionContext(() => new StaffAccountEditor(account, owner));
+	});
+
+	const staff: StaffAccount = {
+		uid: 'staff-2',
+		displayName: 'Check-In Staff',
+		emailAddress: 'staff@example.com',
+		roles: ['checkin'],
+		disabled: false,
+		createdOn: new Date(),
+		updatedOn: new Date(),
+	};
+	it('includes check-in access when creating and reopening administrator accounts', async () => {
+		const modal = TestBed.inject(ModalController);
+		const roles = fc.array(
+			fc.constantFrom('admin' as const, 'checkin' as const),
+			{ maxLength: 6 },
+		);
+		await fc.assert(
+			fc.asyncProperty(roles, async (extra) => {
+				const selected = ['admin' as const, ...extra];
+				vi.mocked(modal.dismiss).mockClear();
+				editor.form().patchValue({
+					...staff,
+					roles: selected,
+					password: 'Password123!',
+				});
+				await editor.save();
+				expect(modal.dismiss).toHaveBeenCalledExactlyOnceWith(
+					expect.objectContaining({ roles: ['admin', 'checkin'] }),
+					'create',
+				);
+				account.set({ ...staff, roles: selected });
+				expect(editor.form().controls['roles'].value).toEqual([
+					'admin',
+					'checkin',
+				]);
+				account.set(undefined);
+			}),
+			{ seed: 20261213, numRuns: 10, examples: [[[]]] },
+		);
+	});
+
+	it('rejects a short optional password or a blank trimmed name before closing the editor', async () => {
+		const modal = TestBed.inject(ModalController);
+		account.set(staff);
+		for (const change of [
+			{ displayName: staff.displayName, password: 'short' },
+			{ displayName: '   ', password: '' },
+			{ displayName: ' s ', password: 'long enough' },
+		]) {
+			editor.form().patchValue(change);
+			await editor.save();
+			expect(modal.dismiss).not.toHaveBeenCalled();
+		}
+		editor.form().patchValue({ displayName: '  Valid Name  ', password: '' });
+		await editor.save();
+		expect(modal.dismiss).toHaveBeenCalledExactlyOnceWith(
+			{ uid: staff.uid, displayName: 'Valid Name', roles: staff.roles, disabled: false }, 'update',
+		);
+	});
+
+	it('only includes a replacement password when supplied and can cancel an edit', async () => {
+		const modal = TestBed.inject(ModalController);
+		account.set(staff);
+		owner.set(true);
+		expect(editor.roleOptions().map((option) => option.value)).toEqual([
+			'admin',
+			'checkin',
+		]);
+		const displayName = 'Updated Staff';
+		for (const password of ['', 'NewPassword!']) {
+			editor.form().patchValue({
+				displayName,
+				roles: ['admin'],
+				password,
+			});
+			await editor.save();
+			expect(modal.dismiss).toHaveBeenLastCalledWith(
+				{
+					uid: staff.uid,
+					displayName,
+					roles: ['admin', 'checkin'],
+					disabled: false,
+					...(password ? { newPassword: password } : {}),
+				},
+				'update',
+			);
+		}
+		await editor.dismiss();
+		expect(modal.dismiss).toHaveBeenCalledTimes(3);
+		expect(modal.dismiss).toHaveBeenLastCalledWith(undefined, 'cancelled');
+	});
+	it('preserves a delegated review permission on an existing account and requires Admin', async () => {
+		const modalController = TestBed.inject(ModalController);
+		owner.set(true);
+		account.set({
+			...staff,
+			roles: ['admin', 'registration-review'],
+		});
+		expect(editor.roleOptions().map((option) => option.value)).toContain(
+			'registration-review',
+		);
+		editor.form().controls['roles'].setValue([
+			'checkin',
+			'registration-review',
+		]);
+		expect(
+			editor.form().controls['roles'].hasError('reviewRequiresAdmin'),
+		).toBe(true);
+		await editor.save();
+		expect(modalController.dismiss).not.toHaveBeenCalled();
+		editor.form().controls['roles'].setValue([
+			'admin',
+			'registration-review',
+		]);
+		await editor.save();
+		expect(modalController.dismiss).toHaveBeenCalledWith(
+			expect.objectContaining({
+				roles: ['admin', 'registration-review', 'checkin'],
+			}),
+			'update',
+		);
+		owner.set(false);
+		expect(
+			editor.roleOptions().map((option) => option.value),
+		).not.toContain('registration-review');
+	});
+
+	it('marks invalid create forms as touched without dismissing', async () => {
+		const modalController = TestBed.inject(ModalController);
+		await editor.save();
+		expect(editor.form().touched).toBe(true);
+		expect(modalController.dismiss).not.toHaveBeenCalled();
+	});
+});

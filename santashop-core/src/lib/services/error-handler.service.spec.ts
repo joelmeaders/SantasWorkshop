@@ -49,7 +49,7 @@ describe('ErrorHandlerService', () => {
 					});
 					create.mockClear().mockResolvedValue({
 						present,
-						onDidDismiss: vi.fn(),
+						onDidDismiss: vi.fn().mockResolvedValue({ role: 'confirm' }),
 					});
 					log.mockClear();
 					if (analyticsFails)

@@ -21,7 +21,7 @@ const meta = {
 	},
 	play: async ({ canvasElement }): Promise<void> => {
 		const canvas = within(canvasElement);
-		const component = getAdminStoryComponent<RegistrationPage>(
+		const { registration } = getAdminStoryComponent<RegistrationPage>(
 			canvasElement,
 			'admin-registration',
 		);
@@ -44,11 +44,11 @@ const meta = {
 		const newsletter = canvas.getByRole('checkbox', { name: 'Receive occasional emails about our events and services' });
 		await userEvent.click(newsletter);
 		await waitFor(() => expect(newsletter).toBeChecked());
-		component.reset();
+		registration.reset();
 		await waitFor(() => expect(newsletter).not.toBeChecked());
-		await component.addChild(demoChildren[0]);
+		registration.setChildren([demoChildren[0]]);
 		await expect(await canvas.findByText('Ava Rivera')).toBeVisible();
-		await component.removeChild(demoChildren[0].id);
+		registration.setChildren([]);
 		await waitFor(() =>
 			expect(canvas.queryByText('Ava Rivera')).not.toBeInTheDocument(),
 		);

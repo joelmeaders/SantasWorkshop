@@ -1,6 +1,5 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
-import { AuthService } from '@santashop/core/admin';
+import { StaffAccess } from '@santashop/core/admin';
 import { HeaderComponent } from '../../../../shared/components/header/header.component';
 import { AdminTextPipe } from '../../../../shared/preferences/admin-text.pipe';
 import { RegistrationReviewPageComponent } from './registration-review-page.component';
@@ -27,7 +26,5 @@ import { RegistrationReviewPageComponent } from './registration-review-page.comp
 	changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class RegistrationReviewRoutePage {
-	public readonly claims = toSignal(inject(AuthService).claimsResolved$, {
-		initialValue: undefined,
-	});
+	public readonly claims = inject(StaffAccess).claims;
 }

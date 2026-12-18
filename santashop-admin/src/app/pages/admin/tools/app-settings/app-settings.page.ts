@@ -1,14 +1,13 @@
 import { FieldDirective } from '@santashop/core/ui';
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { ReactiveFormsModule } from '@angular/forms';
-import { createDefaultPublicParameters, parsePublicParameters, PublicParametersSettingsResponse } from '@santashop/models';
 import { HeaderComponent } from '../../../../shared/components/header/header.component';
-import { AdminLanguageService } from '../../../../shared/preferences/admin-language.service';
 import { AdminTextPipe } from '../../../../shared/preferences/admin-text.pipe';
-import { SettingsEditor } from './settings-editor';
+import { PublicSettings } from './settings-editor';
 import { WaitingListSettingsComponent } from './waiting-list-settings.component';
 
 @Component({
+	providers: [PublicSettings],
 	selector: 'admin-app-settings',
 	templateUrl: './app-settings.page.html',
 	styleUrl: './app-settings.page.scss',
@@ -18,17 +17,8 @@ import { WaitingListSettingsComponent } from './waiting-list-settings.component'
 		FieldDirective,
 	],
 })
-export class AppSettingsPage extends SettingsEditor {
-	public readonly language = inject(AdminLanguageService);
-	private readonly defaults = createDefaultPublicParameters();
-	public readonly form = this.builder.group({
-		...this.defaults,
-		admin: this.builder.group(this.defaults.admin),
-		globalAlert: this.builder.group(this.defaults.globalAlert),
-	});
-	public readonly status = computed(() =>
-		this.saved() ? this.language.text('Published version {{v0}}.', { v0: this.version() }) : '',
-	);
+export class AppSettingsPage {
+	protected readonly settings = inject(PublicSettings);
 
 	protected readonly customerFlags = [
 		['registrationEnabled', 'Registration enabled'],
@@ -48,19 +38,7 @@ export class AppSettingsPage extends SettingsEditor {
 		{ message: 'messageEs', title: 'titleEs', customer: 'Customer message (Spanish)', alert: 'Alert message (Spanish)', heading: 'Alert title (Spanish)' },
 	];
 
-	protected async request(expectedEtag?: string): Promise<PublicParametersSettingsResponse> {
-		const response = expectedEtag === undefined
-			? await this.service.read()
-			: await this.service.publish({ settings: parsePublicParameters(this.form.getRawValue()), expectedEtag });
-		this.form.reset(parsePublicParameters(response.settings));
-		return response;
-	}
-
-	protected failure(error: unknown): string {
-		const code = (error as { code?: string } | null)?.code;
-		if (code === 'functions/aborted' || code === 'aborted') {
-			return 'Settings changed since you loaded them. Your edits remain here. Copy your edits before selecting Discard edits and reload.';
-		}
-		return error instanceof Error ? error.message : 'Settings could not be saved or loaded. Your edits remain here.';
+	constructor() {
+		void this.settings.reload();
 	}
 }

@@ -1,6 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { firstValueFrom, map } from 'rxjs';
+import { firstValueFrom } from 'rxjs';
 import { AuthService } from '@santashop/core/admin';
 import {
 	type ResolveRegistrationScanRequest,
@@ -21,28 +20,17 @@ function deserializeCallableTimestamps(value: unknown): unknown {
 @Injectable({ providedIn: 'root' })
 export class RegistrationScanService extends AdminCallables {
 	private readonly auth = inject(AuthService);
-	private identityVersion = 0;
-	constructor() {
-		super();
-		this.auth.uid$
-			.pipe(takeUntilDestroyed())
-			.subscribe(() => this.identityVersion++);
-	}
 
 	public async resolve(
 		request: ResolveRegistrationScanRequest,
 	): Promise<ResolveRegistrationScanResult> {
-		const { uid, version } = await firstValueFrom(
-			this.auth.uid$.pipe(
-				map((uid) => ({ uid, version: this.identityVersion })),
-			),
-		);
-		if (!uid || version !== this.identityVersion)
+		const session = await firstValueFrom(this.auth.session$);
+		if (!session.uid || session !== this.auth.session())
 			throw new Error('Sign in before scanning a registration.');
 		const data = await this.invoke<ResolveRegistrationScanRequest, ResolveRegistrationScanResult>(
 			'resolveRegistrationScan', request,
 		);
-		if (version !== this.identityVersion)
+		if (session !== this.auth.session())
 			throw new Error('The signed-in account changed during the scan.');
 		return deserializeCallableTimestamps(data) as ResolveRegistrationScanResult;
 	}

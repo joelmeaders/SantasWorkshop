@@ -8,29 +8,29 @@
       automatically.' | adminText
 			}}
 		</p>
-		@if (error()) {
-			<p role="alert">{{ error() | adminText }}</p>
+		@if (settings.error()) {
+			<p role="alert">{{ settings.error() | adminText }}</p>
 		}
 		<p role="status">
-			@if (busy()) {
+			@if (settings.busy()) {
 				<span class="shop-spinner" aria-hidden="true"></span>
 				{{ 'Loading settings' | adminText }}
 			} @else {
-				{{ status() | adminText }}
+				{{ settings.status() | adminText }}
 			}
 		</p>
-		@if (loaded()) {
+		@if (settings.loaded()) {
 			<p>
 				{{
 					'Version {{v0}}. {{ v1 }}'
 						| adminText
 							: {
-									v0: version(),
-									v1: (form.dirty ? 'You have unsaved edits.' : 'No unsaved edits.') | adminText,
+									v0: settings.version(),
+									v1: (settings.form.dirty ? 'You have unsaved edits.' : 'No unsaved edits.') | adminText,
 							  }
 				}}
 			</p>
-			<form [formGroup]="form" (ngSubmit)="publish()">
+			<form [formGroup]="settings.form" (ngSubmit)="settings.publish()">
 				<div class="shop-list">
 					<div class="shop-list-header">{{ 'Customer controls' | adminText }}</div>
 					@for (flag of customerFlags; track flag[0]) {
@@ -97,13 +97,13 @@
 						</div>
 					}
 				</div>
-				<button class="shop-button" type="submit" [disabled]="busy() || !form.dirty || form.invalid">
+				<button class="shop-button" type="submit" [disabled]="!settings.canPublish()">
 					{{ 'Publish' | adminText }}
 				</button>
 			</form>
 		}
-		<button class="shop-button" type="button" data-fill="outline" [disabled]="busy()" (click)="reload()">
-			{{ (form.dirty ? 'Discard edits and reload' : 'Reload settings') | adminText }}
+		<button class="shop-button" type="button" data-fill="outline" [disabled]="settings.busy()" (click)="settings.reload()">
+			{{ (settings.form.dirty ? 'Discard edits and reload' : 'Reload settings') | adminText }}
 		</button>
 		<admin-waiting-list-settings />
 	</div>

@@ -1,58 +1,58 @@
 <div class="shop-content">
 	<div class="notice" role="alert" aria-live="assertive">
 		<h1>
-			{{ notice.title | translate }}
-			@if (mode === 'registration-closed') {
+			{{ notice().title | translate }}
+			@if (mode() === 'registration-closed') {
 				<br />
 				{{ 'REG_CLOSED.2' | translate }}
 			}
 		</h1>
 
 		<div class="notice-image-frame">
-			<img [src]="image" [alt]="'OPERATIONAL_NOTICE.IMAGE_ALT' | translate" />
+			<img src="assets/images/{{ notice().image }}.png" [alt]="'OPERATIONAL_NOTICE.IMAGE_ALT' | translate" />
 		</div>
 
 		<h2>
-			@if (message(); as custom) {
+			@if (account.message(); as custom) {
 				{{ custom }}
-			} @else if (notice.messages[1]; as second) {
-				{{ notice.messages[0] | translate }} {{ second | translate }}
+			} @else if (notice().messages[1]; as second) {
+				{{ notice().messages[0] | translate }} {{ second | translate }}
 			} @else {
-				{{ notice.messages[0] | translate }}
+				{{ notice().messages[0] | translate }}
 			}
 		</h2>
 
-		@if (user()) {
-			<app-waiting-list [source]="mode" />
-		} @else if (waitingListSettings().joiningEnabled || manageMembership) {
+		@if (account.user()) {
+			<app-waiting-list [source]="mode()" />
+		} @else if (account.waitingListSettings().joiningEnabled || account.manageMembership) {
 			<section class="notice-sign-in" aria-labelledby="notice-sign-in-title">
 				<h2 id="notice-sign-in-title">
 					{{ 'WAITING_LIST.ACCOUNT_TITLE' | translate }}
 				</h2>
 				<p>
-					{{ (manageMembership ? 'WAITING_LIST.MANAGE_HELP' : 'WAITING_LIST.ACCOUNT_HELP') | translate }}
+					{{ (account.manageMembership ? 'WAITING_LIST.MANAGE_HELP' : 'WAITING_LIST.ACCOUNT_HELP') | translate }}
 				</p>
 				@if (!showSignIn()) {
 					<button class="shop-button" type="button" (click)="showSignIn.set(true)">
 						{{ 'COMMON.SIGN_IN' | translate }}
 					</button>
 				} @else {
-					<form coreSubmitOnEnter [formGroup]="signInForm" (ngSubmit)="signIn()">
-						<app-credential-fields context="notice" [controls]="signInForm.controls" />
-						@if (feedback(); as status) {
+					<form coreSubmitOnEnter [formGroup]="account.signInForm" (ngSubmit)="account.signIn()">
+						<app-credential-fields context="notice" [controls]="account.signInForm.controls" />
+						@if (account.feedback(); as status) {
 							<p [attr.role]="status === 'FORGOTPASS.EMAIL_SENT' ? 'status' : 'alert'">
 								{{ status | translate }}
 							</p>
 						}
-						<button class="shop-button" type="submit" [disabled]="signInForm.invalid || busy()">
-							{{ (busy() ? 'WAITING_LIST.SIGNING_IN' : 'COMMON.SIGN_IN') | translate }}
+						<button class="shop-button" type="submit" [disabled]="account.signInForm.invalid || account.busy()">
+							{{ (account.busy() ? 'WAITING_LIST.SIGNING_IN' : 'COMMON.SIGN_IN') | translate }}
 						</button>
 						<button
 							class="shop-button"
 							data-fill="clear"
 							type="button"
-							[disabled]="signInForm.controls.emailAddress.invalid || busy()"
-							(click)="resetPassword()">
+							[disabled]="account.signInForm.controls.emailAddress.invalid || account.busy()"
+							(click)="account.resetPassword()">
 							{{ 'SIGNIN.FORGOT_PASSWORD' | translate }}
 						</button>
 					</form>

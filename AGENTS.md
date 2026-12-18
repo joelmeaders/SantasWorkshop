@@ -40,9 +40,10 @@ Use TypeScript/JavaScript, Node.js and pnpm for code, scripts and configuration.
 ## Angular and Lit conventions
 
 - This repo uses standalone Angular bootstrap and routing, not `NgModule`-based app setup. Follow the patterns in [`santashop-app/src/main.ts`](santashop-app/src/main.ts) and [`santashop-app/src/app/app.routes.ts`](santashop-app/src/app/app.routes.ts).
-- Prefer consistency with nearby code over introducing a new architecture. The apps are heavily RxJS/observable-first even on modern Angular versions.
+- Keep Angular pages and components focused on rendering, input, focus and other view interactions. Put workflow decisions and data access in scoped services or composables. Expose state as signals and derive values with `computed`.
+- Keep RxJS at boundaries that need ordered events, cancellation, timing or shared listeners. Bind each subscription or resource to the lifetime of its consumer.
 - Use lazy `loadComponent()` routes and existing guard patterns where applicable.
-- Prefer native HTML controls. Import the shared Lit controls and Angular directives from `@santashop/core/ui`. Register them through `provideCustomerUI()` or `provideAdminUI()` at bootstrap.
+- Prefer native HTML controls. Import the shared Lit controls and Angular directives from `@santashop/core/ui`. Register them through `provideCustomerUI()` or `provideAdminUI()` at bootstrap. Import staff-only selectors and swipe actions from `@santashop/core/ui/staff` and register `provideStaffControls()` on the authenticated admin route.
 - Shared Angular exports live in [`santashop-core/src/index.ts`](santashop-core/src/index.ts) and shared models in [`santashop-models/src/index.ts`](santashop-models/src/index.ts). Check those public APIs before adding new cross-project utilities.
 
 ## Testing and validation

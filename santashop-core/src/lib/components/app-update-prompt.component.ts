@@ -1,9 +1,4 @@
-import {
-	ChangeDetectionStrategy,
-	Component,
-	Input,
-	inject,
-} from '@angular/core';
+import { input, ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import {
 	AppUpdateNotice,
 	AppUpdateService,
@@ -41,7 +36,7 @@ export const DEFAULT_APP_UPDATE_PROMPT_COPY = {
 				<div class="app-update-actions">
 					@if (notice !== 'unrecoverable') {
 						<button type="button" (click)="updateService.dismiss()">
-							{{ copy.laterLabel }}
+							{{ copy().laterLabel }}
 						</button>
 					}
 					<button
@@ -49,7 +44,7 @@ export const DEFAULT_APP_UPDATE_PROMPT_COPY = {
 						class="primary"
 						(click)="updateService.reload()"
 					>
-						{{ copy.reloadLabel }}
+						{{ copy().reloadLabel }}
 					</button>
 				</div>
 			</div>
@@ -123,15 +118,15 @@ export const DEFAULT_APP_UPDATE_PROMPT_COPY = {
 	changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AppUpdatePromptComponent {
-	@Input() public copy: AppUpdatePromptCopy = DEFAULT_APP_UPDATE_PROMPT_COPY;
+	public readonly copy = input<AppUpdatePromptCopy>(DEFAULT_APP_UPDATE_PROMPT_COPY);
 
 	public readonly updateService = inject(AppUpdateService);
 
 	public titleFor(notice: Exclude<AppUpdateNotice, null>): string {
-		return this.copy[`${notice}Title`];
+		return this.copy()[`${notice}Title`];
 	}
 
 	public messageFor(notice: Exclude<AppUpdateNotice, null>): string {
-		return this.copy[`${notice}Message`];
+		return this.copy()[`${notice}Message`];
 	}
 }

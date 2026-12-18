@@ -33,21 +33,9 @@ export const dateToCalendarString = (date: Date): string => {
 		.padStart(2, '0')}-${day.toString().padStart(2, '0')}`;
 };
 
-/**
- * Convert Timestamp (pretending to be a date) to Date
- *
- * @remarks
- * AngularFire or Firestore casts dates as timestamps
- * once stored. The property type may say Date (because
- * of the interface) but it's a Timestamp.
- */
-export const timestampToDate = (timestampAsDate: Date): Date => {
-	try {
-		return (timestampAsDate as any as Timestamp).toDate();
-	} catch {
-		return timestampAsDate;
-	}
-};
+// The wire value may still be a Firestore timestamp even on a field declared as Date.
+export const timestampToDate = (value: Date | Pick<Timestamp, 'toDate'>): Date =>
+	value instanceof Date ? value : value.toDate();
 
 export const yyyymmddToLocalDate = (isoString: string): Date => {
 	const [year, month, day] = isoString.split('-').map(Number);

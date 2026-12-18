@@ -1,9 +1,9 @@
 import { AuthService } from '@santashop/core/admin';
 import { of } from 'rxjs';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { ConfirmationPage } from './confirmation.page';
-import { CheckInContextService } from '../../../../shared/services/check-in-context.service';
+import { StaffSession } from '../../../../shared/services/staff-session';
 
 describe('ConfirmationPage', () => {
 	let component: ConfirmationPage;
@@ -12,10 +12,8 @@ describe('ConfirmationPage', () => {
 		TestBed.configureTestingModule({
 			providers: [
 				ConfirmationPage,
-				{
-					provide: AuthService,
-					useValue: { currentUser$: of({ uid: 'staff-1' }) },
-				},
+				StaffSession,
+				{ provide: AuthService, useValue: { uid$: of('staff-1') } },
 			],
 		});
 
@@ -23,12 +21,13 @@ describe('ConfirmationPage', () => {
 	});
 
 	it('exposes the shared check-in state and clears it when leaving confirmation', () => {
-		const context = TestBed.inject(CheckInContextService);
-		const reset = vi.spyOn(context, 'reset');
+		const context = TestBed.inject(StaffSession);
+		context.setCheckIn(4, 'desk-1');
+		expect(component.checkin()).toEqual({ count: 4, code: 'desk-1' });
 
 		component.ngOnDestroy();
 
 		expect(component.checkin()).toBeUndefined();
-		expect(reset).toHaveBeenCalledOnce();
+		expect(context.checkin()).toBeUndefined();
 	});
 });

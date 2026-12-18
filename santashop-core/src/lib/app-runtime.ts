@@ -3,7 +3,9 @@ import { provideServiceWorker } from '@angular/service-worker';
 import { getAnalytics } from 'firebase/analytics';
 import { initializeApp, type FirebaseApp, type FirebaseOptions } from 'firebase/app';
 import { initializeAppCheck, type ReCaptchaEnterpriseProvider } from 'firebase/app-check';
-import { connectAuthEmulator, getAuth } from 'firebase/auth';
+import {
+	browserLocalPersistence, browserSessionPersistence, connectAuthEmulator, indexedDBLocalPersistence, initializeAuth,
+} from 'firebase/auth';
 import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/functions';
 import {
 	FIREBASE_ANALYTICS, FIREBASE_APP, FIREBASE_AUTH, FIREBASE_FUNCTIONS, PROGRAM_YEAR, SHOP_DAYS,
@@ -21,14 +23,13 @@ export interface ShopConfig {
 }
 
 export const firebaseApi = {
-	initializeApp, initializeAppCheck, getAuth, getFunctions, getAnalytics,
+	initializeApp, initializeAppCheck, initializeAuth, getFunctions, getAnalytics,
 	connectAuthEmulator, connectFunctionsEmulator,
 };
 
 export const getServiceWorkerScriptUrl = (version: string): string =>
 	`ngsw-worker.js?v=${encodeURIComponent(version)}`;
 
-// Only the customer bootstrap loads Storage and Firestore Lite. Keep both out of the admin entry point.
 interface ShopRuntime {
 	config: ShopConfig;
 	firebaseConfig: FirebaseOptions;
@@ -51,7 +52,10 @@ export function initializeShop({
 		api.initializeAppCheck(app, { provider: new Captcha(config.appCheckKey), isTokenAutoRefreshEnabled: true });
 	}
 
-	const auth = api.getAuth(app);
+	// Both apps use password sign-in. Preserve browser session storage preferences without loading OAuth redirects.
+	const auth = api.initializeAuth(app, {
+		persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence],
+	});
 	if (!production) {
 		api.connectAuthEmulator(auth, `http://127.0.0.1:${emulatorPorts.auth}`, { disableWarnings: true });
 	}

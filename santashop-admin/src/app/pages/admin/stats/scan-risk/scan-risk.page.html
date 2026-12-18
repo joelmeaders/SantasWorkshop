@@ -1,10 +1,10 @@
 <admin-header title="{{ 'Scan Risk Review' | adminText }}" backRoute="/admin/landing" />
 
 <main class="shop-content shop-padding">
-	<button class="shop-button" type="button" data-fill="outline" (click)="refresh()">
+	<button class="shop-button" type="button" data-fill="outline" (click)="report.refresh()">
 		{{ 'Refresh scan risks' | adminText }}
 	</button>
-	@if (state(); as state) {
+	@if (report.state(); as state) {
 		@if (state.status === 'loading') {
 			<div class="state">
 				<span class="shop-spinner" role="status"></span>
@@ -32,7 +32,7 @@
 							class="shop-item"
 							data-detail="true"
 							[routerLink]="['./', summary.customerId]"
-							[state]="{ scanRiskLimit: pageSize }">
+							[state]="{ scanRiskLimit: report.pageSize() }">
 							<div class="shop-label">
 								<h2>{{ summary.firstName }} {{ summary.lastName }}</h2>
 								<p>{{ summary.emailAddress }}</p>
@@ -75,7 +75,7 @@
 				}
 			</ul>
 			@if (state.data.hasMore) {
-				<button class="shop-button" type="button" data-expand="block" data-fill="outline" (click)="loadMore()">
+				<button class="shop-button" type="button" data-expand="block" data-fill="outline" (click)="report.loadMore()">
 					{{ 'Load more' | adminText }}
 				</button>
 			}

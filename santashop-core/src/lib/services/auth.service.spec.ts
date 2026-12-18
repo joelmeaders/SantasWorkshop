@@ -4,6 +4,7 @@ import { createMock, deferred } from '../../../../test-helpers/vitest';
 import { TestBed } from '@angular/core/testing';
 import { BehaviorSubject, firstValueFrom, Subject, Observable } from 'rxjs';
 import type { IdTokenResult, User, UserCredential } from 'firebase/auth';
+import { StaffAccess } from './staff-access';
 import { AuthService } from './auth.service';
 import { AuthWrapper } from './_auth-wrapper';
 import { FunctionsWrapper } from './_functions-wrapper';
@@ -98,23 +99,25 @@ describe('AuthService', () => {
 				fc.array(identity, { maxLength: 12 }),
 				async (ids) => {
 					authState$.next(mockUser);
-					expect(
-						await firstValueFrom(service.emailAndUid$),
-					).toMatchObject({
+					expect(service.emailAndUid()).toMatchObject({
 						uid: '12345',
 						emailAddress: 'test@test.com',
 					});
+					const previous = service.session();
 					const values: (string | null)[] = [];
 					const sub = service.uid$.subscribe((uid) =>
 						values.push(uid),
 					);
 					try {
 						await service.refreshCurrentUser();
+						expect(service.session()).toBe(previous);
 						for (const uid of ids)
 							authState$.next(
 								uid === null ? null : { ...mockUser, uid },
 							);
 						const sequence = ['12345', ...ids];
+						expect(service.session()?.uid).toBe(sequence.at(-1));
+						expect(service.session() === previous).toBe(ids.every(uid => uid === '12345'));
 						expect(values).toEqual(
 							sequence.filter(
 								(uid, i) => uid !== sequence[i - 1],
@@ -134,6 +137,7 @@ describe('AuthService', () => {
 	});
 
 	it('recomputes staff privileges for each signed-in identity', async () => {
+		const access = TestBed.inject(StaffAccess);
 		const grants = fc.subarray(['checkin', 'stats', 'admin']);
 		await fc.assert(
 			fc.asyncProperty(fc.boolean(), grants, async (owner, roles) => {
@@ -142,17 +146,16 @@ describe('AuthService', () => {
 					...mockUser,
 					getIdTokenResult: vi.fn().mockResolvedValue({ claims }),
 				});
-				await firstValueFrom(service.claimsResolved$);
+				await firstValueFrom(access.claimsResolved$);
 				const admin = owner || roles.includes('admin');
 				const checkin = admin || roles.includes('checkin');
-				expect(await firstValueFrom(service.roles$)).toEqual(roles);
-				expect(await firstValueFrom(service.isAdmin$)).toBe(admin);
-				expect(await firstValueFrom(service.isOwner$)).toBe(owner);
-				expect(await firstValueFrom(service.isCheckin$)).toBe(checkin);
-				expect(await firstValueFrom(service.hasRole('admin'))).toBe(
+				expect(access.roles()).toEqual(roles);
+				expect(access.isAdmin()).toBe(admin);
+				expect(access.isOwner()).toBe(owner);
+				expect(access.isCheckin()).toBe(checkin);
+				expect(access.hasRole('admin')).toBe(
 					admin,
 				);
-				expect(await firstValueFrom(service.isElevated$)).toBe(checkin);
 			}),
 			{
 				seed: 20261213,
@@ -227,6 +230,15 @@ describe('AuthService', () => {
 			{ seed: 20261213, numRuns: 15 },
 		);
 	});
+	it('does not submit a password or change request for an identity without an email address', async () => {
+		auth.reloadCurrentUser.mockResolvedValueOnce({ ...mockUser, email: null } as User);
+		await expect(service.changePassword('old', 'new')).rejects.toThrow('email address');
+		expect(auth.signInWithEmailAndPassword).not.toHaveBeenCalled();
+		auth.signInWithEmailAndPassword.mockResolvedValueOnce(credential({ ...mockUser, email: null } as User));
+		await expect(service.changeEmailAddress('old', 'next@example.test')).rejects.toThrow('email address');
+		expect(functions.updateEmailAddress).not.toHaveBeenCalled();
+	});
+
 	it('signs in at the new address and uses that identity for a subsequent password change', async () => {
 		const signIn = auth.signInWithEmailAndPassword;
 		await fc.assert(
@@ -502,68 +514,29 @@ describe('AuthService', () => {
 			}),
 		} as unknown as User;
 		authState$.next(admin);
-		const values: unknown[][] = [];
-		const streams: Observable<unknown>[] = [
-			service.uid$,
-			service.roles$,
-			service.isAdmin$,
-			service.isOwner$,
-			service.isCheckin$,
-			service.isElevated$,
-			service.hasRole('checkin'),
+		const access = TestBed.inject(StaffAccess);
+		const grants = (): unknown[] => [
+			service.currentUser()?.uid, access.roles(), access.isAdmin(), access.isOwner(),
+			access.isCheckin(), access.hasRole('checkin'),
 		];
-		const subscriptions = streams.map((stream, index) => {
-			values[index] = [];
-			return stream.subscribe((value) => values[index].push(value));
-		});
-		await firstValueFrom(service.claimsResolved$);
-		expect(values.map((v) => v.at(-1))).toEqual([
-			'admin-a',
-			['admin', 'checkin'],
-			true,
-			true,
-			true,
-			true,
-			true,
-		]);
+		await firstValueFrom(access.claimsResolved$);
+		expect(grants()).toEqual(['admin-a', ['admin', 'checkin'], true, true, true, true]);
 		const token = deferred<unknown>();
-		authState$.next({
-			...mockUser,
-			uid: 'pending-b',
-			getIdTokenResult: () => token.promise,
-		} as unknown as User);
-		expect(values.map((v) => v.at(-1))).toEqual([
-			'pending-b',
-			[],
-			false,
-			false,
-			false,
-			false,
-			false,
-		]);
+		authState$.next({ ...mockUser, uid: 'pending-b', getIdTokenResult: () => token.promise } as unknown as User);
+		expect(grants()).toEqual(['pending-b', [], false, false, false, false]);
 		authState$.next(null);
 		token.resolve({ claims: { owner: true, roles: ['admin'] } });
 		await Promise.resolve();
-		expect(values.map((v) => v.at(-1))).toEqual([
-			null,
-			[],
-			false,
-			false,
-			false,
-			false,
-			false,
-		]);
-		expect(
-			await Promise.all(streams.map((stream) => firstValueFrom(stream))),
-		).toEqual([null, [], false, false, false, false, false]);
-		subscriptions.forEach((s) => s.unsubscribe());
+		expect(grants()).toEqual([undefined, [], false, false, false, false]);
+		expect(await firstValueFrom(access.claimsResolved$)).toBeNull();
 	});
 	it('recovers a failed token fetch for a later identity', async () => {
+		const access = TestBed.inject(StaffAccess);
 		authState$.next({
 			...mockUser,
 			getIdTokenResult: vi.fn().mockRejectedValue(new Error('offline')),
 		} as unknown as User);
-		expect(await firstValueFrom(service.claimsResolved$)).toBeNull();
+		expect(await firstValueFrom(access.claimsResolved$)).toBeNull();
 		authState$.next({
 			...mockUser,
 			uid: 'b',
@@ -571,9 +544,9 @@ describe('AuthService', () => {
 				.fn()
 				.mockResolvedValue({ claims: { roles: ['checkin'] } }),
 		} as unknown as User);
-		await firstValueFrom(service.claimsResolved$);
-		expect(await firstValueFrom(service.isCheckin$)).toBe(true);
-		expect(await firstValueFrom(service.isAdmin$)).toBe(false);
+		await firstValueFrom(access.claimsResolved$);
+		expect(access.isCheckin()).toBe(true);
+		expect(access.isAdmin()).toBe(false);
 	});
 	it('does not emit signed-out state while the SDK is still initializing', () => {
 		TestBed.resetTestingModule();
@@ -589,7 +562,7 @@ describe('AuthService', () => {
 				{ provide: FunctionsWrapper, useValue: {} },
 			],
 		});
-		const auth = TestBed.inject(AuthService);
+		const auth = TestBed.inject(StaffAccess);
 		const values: unknown[] = [];
 		const subscription = auth.claimsResolved$.subscribe((value) =>
 			values.push(value),

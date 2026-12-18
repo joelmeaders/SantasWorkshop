@@ -11,7 +11,7 @@
 		data-slot="end"
 		data-fill="clear"
 		data-shape="round"
-		(click)="addEditChild()">
+		(click)="roster.edit()">
 		{{ 'Add Child' | adminText }}
 		<svg class="shop-icon" data-slot="end" aria-hidden="true" focusable="false">
 			<use href="assets/icons.svg#add-circle" />
@@ -41,7 +41,7 @@
 				type="button"
 				data-color="primary"
 				[disabled]="disabled()"
-				(click)="addEditChild(child)">
+				(click)="roster.edit(child)">
 				<svg class="shop-icon" data-slot="top" aria-hidden="true" focusable="false">
 					<use href="assets/icons.svg#create-outline" />
 				</svg>
@@ -61,7 +61,7 @@
 		</div>
 	</shop-actions>
 } @empty {
-	<button class="shop-item" type="button" data-detail="true" [disabled]="disabled()" (click)="addEditChild()">
+	<button class="shop-item" type="button" data-detail="true" [disabled]="disabled()" (click)="roster.edit()">
 		<span>
 			<span class="shop-label">{{ 'Add children' | adminText }}</span>
 			<span data-color="danger" data-slot="error" class="shop-note error-note">

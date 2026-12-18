@@ -1,15 +1,20 @@
 import { Injectable, inject } from '@angular/core';
 import { from, map, type Observable } from 'rxjs';
 import type {
-	CollectionReference, DocumentData, DocumentReference, FirestoreDataConverter,
-	QueryConstraint, QueryDocumentSnapshot, SnapshotOptions,
-} from 'firebase/firestore';
+	CollectionReference, DocumentData, DocumentReference, FirestoreDataConverter, FirestoreError,
+	QueryConstraint, QueryDocumentSnapshot,
+} from 'firebase/firestore/lite';
 import { FirestoreWrapper } from './_firestore-wrapper';
+
+// Lite reports a failed fetch without an HTTP status as "unknown".
+export function isTransientReadError(error: FirestoreError): boolean {
+	return ['unknown', 'unavailable', 'deadline-exceeded'].includes(error?.code);
+}
 
 function converter<T>(): FirestoreDataConverter<T> {
 	return {
 		toFirestore: (value: T): DocumentData => value as DocumentData,
-		fromFirestore: (snapshot: QueryDocumentSnapshot, options: SnapshotOptions): T => ({ ...snapshot.data(options) }) as T,
+		fromFirestore: (snapshot: QueryDocumentSnapshot): T => ({ ...snapshot.data() }) as T,
 	};
 }
 
@@ -46,7 +51,7 @@ export class FireRepoLite {
 export interface IFireRepoCollection<T = DocumentData> {
 	collectionPathName: string;
 
-	/** Read a live document or query. The optional idField is populated from each snapshot's ID. */
+	/** Each subscription reads once from the server and completes. idField receives the document ID. */
 	read(documentId: string, idField?: Extract<keyof T, string>): Observable<T | undefined>;
 	readMany(queryConstraints?: QueryConstraint[], idField?: Extract<keyof T, string>): Observable<T[]>;
 

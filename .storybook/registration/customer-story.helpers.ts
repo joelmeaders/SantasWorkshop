@@ -439,6 +439,8 @@ function createPreRegistrationService(
 ): Pick<
 	PreRegistrationService,
 	| 'identity'
+	| 'refresh'
+	| 'hasCheckedIn$'
 	| 'userRegistration$'
 	| 'registrationComplete$'
 	| 'saveDraftChild'
@@ -450,6 +452,8 @@ function createPreRegistrationService(
 > {
 	return {
 		identity: inject(AuthService).session,
+		refresh: fn(),
+		hasCheckedIn$: controls.registration$.pipe(map(record => !!record.hasCheckedIn)),
 		userRegistration$: controls.registration$.asObservable(),
 		registrationComplete$: controls.registration$.pipe(map(value =>
 			!!(value.children?.length && value.dateTimeSlot?.dateTime && value.registrationSubmittedOn),

@@ -1,31 +1,25 @@
 import {
-	addDoc, collection, deleteDoc, doc, onSnapshot, query as createQuery, setDoc,
-	type CollectionReference, type Firestore, type FirestoreSettings, type DocumentData, type DocumentReference, type DocumentSnapshot,
-	type Query, type QueryConstraint, type QuerySnapshot, type SetOptions,
-} from 'firebase/firestore';
-import { map, type Observable } from 'rxjs';
-import { Injectable, NgZone, inject } from '@angular/core';
-import { FIREBASE_FIRESTORE } from '../tokens';
-import { firebaseEvents } from './firebase-events';
+	addDoc, collection, connectFirestoreEmulator, deleteDoc, doc, getDoc, getDocs, getFirestore,
+	query as createQuery, setDoc, type Firestore,
+	type CollectionReference, type DocumentData, type DocumentReference,
+	type Query, type QueryConstraint, type SetOptions,
+} from 'firebase/firestore/lite';
+import { defer, map, type Observable } from 'rxjs';
+import { Injectable, inject } from '@angular/core';
 import type { FirebaseApp } from 'firebase/app';
 import type { ShopConfig } from '../app-runtime';
+import { FIREBASE_FIRESTORE } from '../tokens';
 
-export interface FullFirestoreDependencies {
-	connectFirestoreEmulator(firestore: Firestore, host: string, port: number): void;
-	getFirestore(app: FirebaseApp): Firestore;
-	/** Only the staff emulator uses a dedicated long-polling client. */
-	initializeFirestore?(app: FirebaseApp, settings: FirestoreSettings): Firestore;
-}
+const connected = new WeakSet<Firestore>();
 
-export function initializeFullFirestore(
-	app: FirebaseApp, config: ShopConfig, sdk: FullFirestoreDependencies,
-): Firestore {
-	if (config.production) return sdk.getFirestore(app);
-	const firestore = sdk.initializeFirestore
-		? sdk.initializeFirestore(app, { experimentalForceLongPolling: true })
-		: sdk.getFirestore(app);
-	sdk.connectFirestoreEmulator(firestore, '127.0.0.1', config.emulatorPorts.firestore);
-	return firestore;
+/** Both the language preference and the protected routes can be first to request this client. */
+export function getShopFirestore(app: FirebaseApp, config: ShopConfig): Firestore {
+	const db = getFirestore(app);
+	if (!config.production && !connected.has(db)) {
+		connectFirestoreEmulator(db, '127.0.0.1', config.emulatorPorts.firestore);
+		connected.add(db);
+	}
+	return db;
 }
 
 export { timestampToDate as timestampDateFix } from '../helpers/date-time';
@@ -39,7 +33,6 @@ function withId<T>(data: T, id: string, field?: PropertyKey): T {
 @Injectable({ providedIn: 'root' })
 export class FirestoreWrapper {
 	private readonly firestore = inject(FIREBASE_FIRESTORE);
-	private readonly zone = inject(NgZone);
 
 	public readonly collection = <T = DocumentData>(path: string): CollectionReference<T> =>
 		collection(this.firestore, path) as CollectionReference<T>;
@@ -47,7 +40,7 @@ export class FirestoreWrapper {
 	public readonly collectionQuery = <T = DocumentData, U extends string = never>(
 		query: Query<T>, idField?: (U | keyof T) & keyof NonNullable<T>,
 	): Observable<((T & Record<U, string>) | NonNullable<T>)[]> =>
-		firebaseEvents<QuerySnapshot<T>>(this.zone, (next, error) => onSnapshot(query, next, error)).pipe(
+		defer(() => getDocs(query)).pipe(
 			map(({ docs }) => docs.map((item) => withId(item.data(), item.id, idField) as T & Record<U, string>)),
 		);
 
@@ -58,7 +51,7 @@ export class FirestoreWrapper {
 	public readonly docData = <T = DocumentData>(
 		ref: DocumentReference<T>, options?: { idField?: keyof T },
 	): Observable<T | undefined> =>
-		firebaseEvents<DocumentSnapshot<T>>(this.zone, (next, error) => onSnapshot(ref, next, error)).pipe(
+		defer(() => getDoc(ref)).pipe(
 			map((snapshot) => snapshot.exists() ? withId(snapshot.data(), snapshot.id, options?.idField) : undefined),
 		);
 

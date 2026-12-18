@@ -1,9 +1,9 @@
 import { rxResource } from '@angular/core/rxjs-interop';
 import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core';
-import { FireRepoLite, IFireRepoCollection, PROGRAM_YEAR, watchAppointmentSlots } from '@santashop/core/admin/firestore';
+import { FireRepoLite, IFireRepoCollection, PROGRAM_YEAR, readAppointmentSlots } from '@santashop/core/admin/firestore';
 import { COLLECTION_SCHEMA, DateTimeSlot, OwnerOperation, PreviewOwnerOperationResponse } from '@santashop/models';
 import { firstValueFrom } from 'rxjs';
-import { OwnerOperationsService } from '../owner-operations/owner-operations.service';
+import { OWNER_OPERATION_POLL_MS, OwnerOperationsService } from '../owner-operations/owner-operations.service';
 
 export interface BulkSlotUpdate {
 	maxSlots?: number;
@@ -35,10 +35,10 @@ export class ScheduleStore {
 	private readonly lifecycle = inject(DestroyRef);
 	public readonly year = signal(inject(PROGRAM_YEAR));
 
-	// The same live snapshot drives the table and duplicate checks, including after writes.
+	// Use the displayed schedule for duplicate checks. Reload after each committed edit.
 	public readonly appointments = rxResource({
 		params: this.year,
-		stream: ({ params }) => watchAppointmentSlots(this.fireRepo, params, 'all'),
+		stream: ({ params }) => readAppointmentSlots(this.fireRepo, params, 'all'),
 	});
 	public readonly slots = computed(() => this.appointments.hasValue() ? this.appointments.value() : []);
 
@@ -61,14 +61,16 @@ export class ScheduleStore {
 		const { operationId } = await this.ownerOperations.start({ previewId, confirmationPhrase });
 		let operation: OwnerOperation;
 		do {
-			await new Promise((resolve) => setTimeout(resolve, 500));
+			await new Promise((resolve) => setTimeout(resolve, OWNER_OPERATION_POLL_MS));
 			if (this.lifecycle.destroyed || this.year() !== year) return;
 			operation = await this.ownerOperations.get(operationId);
 		} while (operation.status !== 'succeeded' && operation.status !== 'failed');
 
+		if (this.lifecycle.destroyed || this.year() !== year) return;
 		if (operation.status === 'failed') {
 			throw new Error(operation.errorMessage ?? 'Schedule initialization failed.');
 		}
+		this.appointments.reload();
 		return {
 			created: Number(operation.result?.['created'] ?? 0),
 			skipped: Number(operation.result?.['skipped'] ?? 0),
@@ -83,6 +85,7 @@ export class ScheduleStore {
 			throw new Error('A schedule already exists for that date and time.');
 		}
 		await this.persistSlotPatch(slotId, { dateTime });
+		this.appointments.reload();
 	}
 
 	public async bulkUpdate(slots: DateTimeSlot[], changes: BulkSlotUpdate): Promise<void> {
@@ -97,6 +100,7 @@ export class ScheduleStore {
 			return id;
 		});
 		await Promise.all(ids.map((id) => this.persistSlotPatch(id, patch)));
+		if (ids.length) this.appointments.reload();
 	}
 
 	private async persistSlotPatch(slotId: string, patch: Partial<DateTimeSlot>): Promise<void> {
@@ -105,5 +109,6 @@ export class ScheduleStore {
 
 	public async deleteSlot(slotId: string): Promise<void> {
 		await firstValueFrom(this.collection().delete(slotId));
+		this.appointments.reload();
 	}
 }

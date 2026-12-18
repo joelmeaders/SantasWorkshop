@@ -31,7 +31,7 @@ and check-in retain their own transaction and authorization rules.
 Cancellation returns a successful receipt before reading current feature policy
 or cancellation metadata. Customer cancellation and reschedule actions retain
 one ID and the original payload while their result is uncertain. A changed
-selection or identity session starts a new intent. Recovery displays live
+selection or identity session starts a new intent. Recovery reads the latest
 registration state and does not hide a newer submitted ticket based on an old
 cancellation success. No automatic callable retry loop is added.
 Identity and page lifetime are checked after dialogs and immediately before
@@ -39,7 +39,7 @@ dispatch. Cancellation also checks the identity after resolving registration
 state, before invoking the callable.
 Cancellation retains the original submitted-ticket timestamp with its mutation
 ID. A successful retry acknowledges only that ticket before navigation, even
-when its live cancellation snapshot is delayed. A newer submitted ticket remains
+when the next Firestore Lite read is delayed. A newer submitted ticket remains
 visible, and identity changes clear this pending acknowledgement intent.
 
 New public signup checks account-creation, maintenance, and weather controls before

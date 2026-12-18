@@ -258,15 +258,19 @@ describe('OwnerOperationRunner', () => {
 			get.mockResolvedValueOnce({ id: 'job-1', status: 'running' });
 			get.mockRejectedValueOnce(new Error('Polling interrupted'));
 			await runner.refreshStatus();
-			await vi.advanceTimersByTimeAsync(2000);
+			await vi.advanceTimersByTimeAsync(4_999);
+			expect(get).toHaveBeenCalledOnce();
+			await vi.advanceTimersByTimeAsync(1);
 			expect(runner.errorMessage()).toBe('Polling interrupted');
 			expect(runner.busy()).toBe(false);
-			await vi.advanceTimersByTimeAsync(4000);
+			await vi.advanceTimersByTimeAsync(10_000);
 			expect(get).toHaveBeenCalledTimes(2);
 			get.mockResolvedValue({ id: 'job-1', status: 'succeeded' });
 			await runner.refreshStatus();
 			expect(get).toHaveBeenLastCalledWith('job-1');
 			expect(runner.operation()?.status).toBe('succeeded');
+			await vi.advanceTimersByTimeAsync(10_000);
+			expect(get).toHaveBeenCalledTimes(3);
 			expect(start).not.toHaveBeenCalled();
 		} finally {
 			vi.useRealTimers();

@@ -7,6 +7,13 @@ and this project adheres to a versioning scheme of `year.minor.patch`.
 
 ## [Unreleased]
 
+## [2026.12.9] - 2026-12-19
+
+### Changed
+
+- Use Firestore Lite in both apps and shared core. Check every production JavaScript chunk for the full Firestore SDK.
+- Refresh active customer registrations once a minute until check-in. Load staff schedules on demand and check running owner jobs every five seconds.
+
 ## [2026.12.8] - 2026-12-16
 
 ### Changed

@@ -12,7 +12,7 @@ sequenceDiagram
     Functions->>Firestore: Create user and registration
     Functions->>Storage: Generate QR at stored path
     App->>Auth: Sign in
-    App->>Firestore: Observe registration and slots
+    App->>Firestore: Read registration and slots via Firestore Lite
     Customer->>App: Edit children and select appointment
     App->>Functions: Save child or appointment draft
     App->>Functions: completeRegistration

@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [2026.12.9] - 2026-12-19
+
+### Changed
+
+- Share Firestore Lite across staff lookups, reports and schedule editing. Refresh appointment choices on demand and after bookings.
+- Check active owner operations and slot generation every five seconds. Reload the schedule after successful edits and generation.
+
 ## [2026.12.8] - 2026-12-16
 
 ### Changed

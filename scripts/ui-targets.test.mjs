@@ -178,10 +178,11 @@ for (const [name, paths, expected] of [
 	],
 	['CI selector', ['scripts/ci-changes.mjs'], { ...empty, tooling: true }],
 	[
-		'prose only',
+		'maintained documentation and diagrams only',
 		[
 			'README.md',
 			'docs/release-readiness.md',
+			'docs/app/diagrams/data-and-function-flow.mmd',
 			'santashop-functions/README.md',
 		],
 		empty,
@@ -286,6 +287,13 @@ test('combining changes can never drop a required check or deployment target', (
 test('shared load settings also build the Functions isolation probe', () => {
 	assert.deepEqual(selectChanges(['scripts/load/network.json']), {
 		...empty, functions: true, tooling: true, e2e: ['app', 'admin'], deploy: ['functions'],
+	});
+});
+
+test('browser bundle verification checks both clients without publishing a backend', () => {
+	const both = ['app', 'admin'];
+	assert.deepEqual(selectChanges(['scripts/verify-browser-bundle.mjs']), {
+		...empty, ui: both, storybook: both, e2e: both,
 	});
 });
 

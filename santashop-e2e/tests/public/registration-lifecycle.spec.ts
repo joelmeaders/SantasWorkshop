@@ -657,25 +657,18 @@ test.describe('customer registration lifecycle', () => {
 	}) => {
 		const currentSlotDate = testSlotDate(TEST_PROGRAM_YEAR, 6, 16);
 		const targetSlotDate = testSlotDate(TEST_PROGRAM_YEAR, 7, 16);
+		const alternative = {
+			id: 'submitted-target-slot',
+			programYear: TEST_PROGRAM_YEAR,
+			dateTime: targetSlotDate,
+			lastUpdated: testSlotDate(TEST_PROGRAM_YEAR, 1, 0),
+			maxSlots: 10,
+			slotsReserved: 1,
+			enabled: true,
+		};
 		await seedDateTimeSlots([
-			{
-				id: 'submitted-current-slot',
-				programYear: TEST_PROGRAM_YEAR,
-				dateTime: currentSlotDate,
-				lastUpdated: testSlotDate(TEST_PROGRAM_YEAR, 1, 0),
-				maxSlots: 10,
-				slotsReserved: 1,
-				enabled: true,
-			},
-			{
-				id: 'submitted-target-slot',
-				programYear: TEST_PROGRAM_YEAR,
-				dateTime: targetSlotDate,
-				lastUpdated: testSlotDate(TEST_PROGRAM_YEAR, 1, 0),
-				maxSlots: 10,
-				slotsReserved: 1,
-				enabled: true,
-			},
+			{ ...alternative, id: 'submitted-current-slot', dateTime: currentSlotDate },
+			alternative,
 		]);
 		const account = randomAccount();
 		await createAccountViaUi(page, account);
@@ -696,26 +689,26 @@ test.describe('customer registration lifecycle', () => {
 		});
 		await expect(modal).toBeVisible({ timeout: 15000 });
 		await expect(modal).toContainText('Your current appointment stays booked');
-		for (const slotsReserved of [10, 1]) {
-			await seedDateTimeSlots([{
-				id: 'submitted-target-slot',
-				programYear: TEST_PROGRAM_YEAR,
-				dateTime: targetSlotDate,
-				lastUpdated: testSlotDate(TEST_PROGRAM_YEAR, 1, 0),
-				maxSlots: 10,
-				slotsReserved,
-				enabled: true,
-			}]);
-			if (slotsReserved === 10) {
-				await expect(modal).toContainText('All other spots are full');
-				await expect(modal.locator('.shop-accordion-group')).toHaveCount(0);
-				const facebook = modal.getByRole('link', { name: 'Facebook', exact: true });
-				await expect(facebook).toHaveAttribute('href', 'https://www.facebook.com/denversantaclausshop');
-				await expect(facebook).toHaveAttribute('target', '_blank');
-				const unchanged = await inspectRegistrationQrLifecycle(account.emailAddress);
-				expect(unchanged.registration.dateTimeSlot?.id).toBe('submitted-current-slot');
-			}
-		}
+		const targetSlot = modal.locator('[data-change-slot-id="submitted-target-slot"]');
+		await expect(targetSlot).toBeEnabled();
+
+		// A populated picker stays stable until it is reopened.
+		await seedDateTimeSlots([{ ...alternative, slotsReserved: 10 }]);
+		await page.clock.fastForward(60_000);
+		await expect(targetSlot).toBeEnabled();
+		await modal.getByRole('button', { name: 'Cancel', exact: true }).click();
+		await expect(modal).toHaveCount(0);
+		await changeButton.click();
+		await expect(modal).toContainText('All other spots are full');
+		await expect(modal.locator('.shop-accordion-group')).toHaveCount(0);
+		const facebook = modal.getByRole('link', { name: 'Facebook', exact: true });
+		await expect(facebook).toHaveAttribute('href', 'https://www.facebook.com/denversantaclausshop');
+		await expect(facebook).toHaveAttribute('target', '_blank');
+		const unchanged = await inspectRegistrationQrLifecycle(account.emailAddress);
+		expect(unchanged.registration.dateTimeSlot?.id).toBe('submitted-current-slot');
+
+		await seedDateTimeSlots([alternative]);
+		await page.clock.fastForward(60_000);
 		const targetDay = new Date(targetSlotDate).toLocaleDateString('en-US', {
 			day: 'numeric',
 			month: 'long',
@@ -727,9 +720,6 @@ test.describe('customer registration lifecycle', () => {
 			.filter({ hasText: targetDay });
 		await expect(targetAccordion).toBeAttached({ timeout: 15000 });
 		await targetAccordion.locator('summary').click();
-		const targetSlot = modal.locator(
-			'[data-change-slot-id="submitted-target-slot"]',
-		);
 		await expect(targetSlot).toBeVisible({ timeout: 10000 });
 		await targetSlot.click();
 
@@ -795,6 +785,7 @@ test.describe('customer registration lifecycle', () => {
 		await submitRegistrationViaUi(page);
 
 		await seedCheckIn(account.emailAddress);
+		await page.clock.fastForward(60_000);
 		const checkInAlert = page.locator('shop-alert > dialog[open]');
 		await expect(checkInAlert).toContainText(
 			'Your check-in is confirmed.',
@@ -839,6 +830,7 @@ test.describe('customer registration lifecycle', () => {
 		await submitRegistrationViaUi(page);
 
 		await seedCheckIn(account.emailAddress);
+		await page.clock.fastForward(60_000);
 		await expect(page.locator('#changeRegistrationButton')).toBeHidden({
 			timeout: 15000,
 		});

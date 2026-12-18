@@ -1,14 +1,15 @@
 import * as fc from 'fast-check';
-import * as firebaseFirestore from 'firebase/firestore';
+import * as firebaseFirestore from 'firebase/firestore/lite';
 import { TestBed } from '@angular/core/testing';
-import { firstValueFrom, type Observable } from 'rxjs';
+import { firstValueFrom, toArray, type Observable } from 'rxjs';
 import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 import { FIREBASE_FIRESTORE } from '../tokens';
 
+import { readAppointmentSlots } from './appointment-slots';
 import { FireRepoLite } from './fire-repo-lite.service';
 
 // Use the shared Firestore mock so date helpers in other suites still receive Timestamp.
-const sdk: Record<'addDoc' | 'collection' | 'deleteDoc' | 'doc' | 'onSnapshot' | 'query' | 'setDoc', Mock> =
+const sdk: Record<'addDoc' | 'collection' | 'deleteDoc' | 'doc' | 'getDoc' | 'getDocs' | 'query' | 'setDoc', Mock> =
 	vi.mocked(firebaseFirestore);
 
 interface Item {
@@ -106,18 +107,11 @@ describe('FireRepoLite with FirestoreWrapper', () => {
 					data: (): Item => ({ name }),
 					exists: (): boolean => true,
 				}));
-				const stop = vi.fn();
-				const emit = (value: unknown): void => {
-					sdk.onSnapshot.mockImplementationOnce((_, next) => {
-						next(value);
-						return stop;
-					});
-				};
 				const idField = withId ? 'id' : undefined;
 				const expected = withId
 					? values
 					: values.map(({ name }) => ({ name }));
-				emit({ docs });
+				sdk.getDocs.mockResolvedValueOnce({ docs });
 				const constraints = withId
 					? [{ type: 'where' } as never]
 					: undefined;
@@ -128,58 +122,62 @@ describe('FireRepoLite with FirestoreWrapper', () => {
 					collection,
 					...(constraints ?? []),
 				);
-				expect(sdk.onSnapshot).toHaveBeenLastCalledWith(
-					query,
-					expect.any(Function),
-					expect.any(Function),
-				);
+				expect(sdk.getDocs).toHaveBeenLastCalledWith(query);
 				for (const [i, doc] of docs.entries()) {
-					emit(doc);
+					sdk.getDoc.mockResolvedValueOnce(doc);
 					expect(
 						await firstValueFrom(repo.read(doc.id, idField)),
 					).toEqual(expected[i]);
-					expect(sdk.onSnapshot).toHaveBeenLastCalledWith(
-						{ id: doc.id },
-						expect.any(Function),
-						expect.any(Function),
-					);
+					expect(sdk.getDoc).toHaveBeenLastCalledWith({ id: doc.id });
 					expect(sdk.doc).toHaveBeenLastCalledWith(
 						collection,
 						doc.id,
 					);
 				}
 				for (const exists of [true, false]) {
-					emit({ exists: () => exists, data: () => undefined });
+					sdk.getDoc.mockResolvedValueOnce({ exists: () => exists, data: () => undefined });
 					expect(
 						await firstValueFrom(repo.read('missing', idField)),
 					).toBeUndefined();
 				}
-				expect(stop).toHaveBeenCalledTimes(values.length + 3);
 			},
 		);
 		await fc.assert(check, options);
 	});
+	it('reads open slots once per request and surfaces errors for an explicit retry', async () => {
+		const slot = (id: string, time: number, reserved = 0): object => ({
+			id,
+			data: () => ({
+				dateTime: firebaseFirestore.Timestamp.fromDate(new Date(time)), maxSlots: 2, slotsReserved: reserved,
+			}),
+		});
+		sdk.getDocs.mockResolvedValueOnce({ docs: [slot('later', 2), slot('full', 3, 2), slot('first', 1)] })
+			.mockRejectedValueOnce({ code: 'unknown' })
+			.mockResolvedValueOnce({ docs: [slot('full', 3, 1)] })
+			.mockRejectedValueOnce({ code: 'permission-denied' });
+		const slots = readAppointmentSlots(service, 2026, 'open');
+		const first = await firstValueFrom(slots.pipe(toArray()));
+		expect(first.map(rows => rows.map(row => row.id))).toEqual([['first', 'later']]);
+		await expect(firstValueFrom(slots)).rejects.toMatchObject({ code: 'unknown' });
+		await expect(firstValueFrom(slots)).resolves.toMatchObject([{ id: 'full' }]);
+		await expect(firstValueFrom(slots)).rejects.toMatchObject({ code: 'permission-denied' });
+	});
+
 	it.each(['document', 'collection'])(
-		'forwards %s errors and detaches on failure or cancellation',
+		'defers %s reads, propagates errors and fetches once per subscription',
 		async (kind) => {
 			const repo = service.collection<Item>('records');
+			const document = kind === 'document';
 			const stream: Observable<Item | Item[] | undefined> =
-				kind === 'document' ? repo.read('one') : repo.readMany();
+				document ? repo.read('one') : repo.readMany();
+			const read = document ? sdk.getDoc : sdk.getDocs;
 			const failure = new Error(kind + ' failed');
-			const stop = vi.fn();
-			sdk.onSnapshot
-				.mockImplementationOnce((_, __, error) => {
-					error(failure);
-					return stop;
-				})
-				.mockReturnValueOnce(stop);
+			read.mockRejectedValueOnce(failure)
+				.mockResolvedValueOnce(document ? { exists: (): boolean => false } : { docs: [] });
+			expect(read).not.toHaveBeenCalled();
 			await expect(firstValueFrom(stream)).rejects.toBe(failure);
-			expect(stop).toHaveBeenCalledOnce();
-			const live = stream.subscribe();
-			expect(sdk.onSnapshot).toHaveBeenCalledTimes(2);
-			expect(stop).toHaveBeenCalledOnce();
-			live.unsubscribe();
-			expect(stop).toHaveBeenCalledTimes(2);
+			await expect(firstValueFrom(stream.pipe(toArray()))).resolves.toEqual([document ? undefined : []]);
+			expect(read).toHaveBeenCalledTimes(2);
 		},
 	);
 });

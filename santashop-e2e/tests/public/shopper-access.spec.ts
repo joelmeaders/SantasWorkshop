@@ -11,7 +11,7 @@ import {
 	e2eDateTime,
 } from '../../fixtures/season';
 
-test('disabling a shopper ends their current session and re-enabling restores access', async ({
+test('returning to the tab ends a disabled shopper session and re-enabling restores access', async ({
 	page,
 	request,
 	clearData,
@@ -76,10 +76,9 @@ test('disabling a shopper ends their current session and re-enabling restores ac
 	};
 
 	await setAccess(true);
+	await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
 	const modal = page.locator('shop-modal#shopper-access-disabled > dialog[open]');
-	await expect(modal.getByText('Your account has been disabled')).toBeVisible(
-		{ timeout: 45_000 },
-	);
+	await expect(modal.getByText('Your account has been disabled')).toBeVisible();
 	await expect(
 		modal.getByText('president@denversantaclausshop.org'),
 	).toBeVisible();

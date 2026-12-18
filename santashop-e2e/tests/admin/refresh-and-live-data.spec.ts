@@ -228,11 +228,12 @@ test.describe('admin data freshness', () => {
 		}
 	});
 
-	test('LIVE-003 appointment options update in open registration and change-date views', async ({
+	test('LIVE-003 staff appointment options refresh only when a view is reopened', async ({
 		page,
 		seedDateTimeSlots,
 		seedRegistration,
 	}) => {
+		await page.clock.install();
 		const slot = scheduleSlot({
 			id: 'picker-slot',
 			dateTime: e2eDateTime(12, 12, 10),
@@ -244,10 +245,13 @@ test.describe('admin data freshness', () => {
 			'shop-select[formControlName="dateTimeSlot"] shop-option',
 		);
 		await expect(options).toHaveCount(1);
-		await seedDateTimeSlots([{ ...slot, enabled: false }]);
-		await expect(options).toHaveCount(0);
-		await seedDateTimeSlots([slot]);
+		const extra = { ...slot, id: 'extra', dateTime: e2eDateTime(12, 12, 11) };
+		await seedDateTimeSlots([extra]);
+		await page.clock.fastForward(120_000);
 		await expect(options).toHaveCount(1);
+		await page.reload();
+		await expect(options).toHaveCount(2);
+		await seedDateTimeSlots([{ ...extra, enabled: false }]);
 		await seedRegistration({
 			uid: 'live-picker-customer',
 			firstName: 'Live',
@@ -258,25 +262,35 @@ test.describe('admin data freshness', () => {
 			dateTime: e2eDateTime(12, 12, 17),
 		});
 		await page.goto('/admin/checkin/review;qrcode=LIVEPICK');
-		await page
-			.getByRole('button', { name: 'Change Date/Time', exact: true })
-			.click();
+		const change = page.getByRole('button', { name: 'Change Date/Time', exact: true });
+		await change.click();
 		const modal = page.locator('shop-modal:not(.popover) > dialog[open]');
 		await expect(modal.locator('details')).toHaveCount(1);
 		await seedDateTimeSlots([{ ...slot, enabled: false }]);
+		await page.clock.fastForward(120_000);
+		await expect(modal.locator('details')).toHaveCount(1);
+		await modal.getByRole('button', { name: 'Cancel', exact: true }).click();
+		await expect(modal).toHaveCount(0);
+		await change.click();
 		await expect(
 			modal.getByText('No available time slots at this time.', {
 				exact: true,
 			}),
 		).toBeVisible();
 		await seedDateTimeSlots([slot]);
+		await page.clock.fastForward(120_000);
+		await expect(modal.locator('details')).toHaveCount(0);
+		await modal.getByRole('button', { name: 'Cancel', exact: true }).click();
+		await expect(modal).toHaveCount(0);
+		await change.click();
 		await expect(modal.locator('details')).toHaveCount(1);
 	});
 
-	test('LIVE-002 schedule capacity changes arrive while the editor stays open', async ({
+	test('LIVE-002 schedule capacity stays stable until the editor reloads', async ({
 		page,
 		seedDateTimeSlots,
 	}) => {
+		await page.clock.install();
 		const slot = scheduleSlot({
 			id: 'live-slot',
 			dateTime: e2eDateTime(12, 12, 10),
@@ -289,6 +303,9 @@ test.describe('admin data freshness', () => {
 			'Reserved 0 of 10',
 		);
 		await seedDateTimeSlots([{ ...slot, slotsReserved: 4, maxSlots: 12 }]);
+		await page.clock.fastForward(120_000);
+		await expect(page.locator('#scheduleRow-live-slot')).toContainText('Reserved 0 of 10');
+		await page.reload();
 		await expect(page.locator('#scheduleRow-live-slot')).toContainText(
 			'Reserved 4 of 12',
 		);

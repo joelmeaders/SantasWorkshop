@@ -1,6 +1,6 @@
 {
 	"name": "santasworkshop",
-	"version": "2026.12.8",
+	"version": "2026.12.9",
 	"author": "Joel Meaders",
 	"private": true,
 	"scripts": {
@@ -55,7 +55,7 @@
 		"ci:admin:build:test": "pnpm run storybook:prepare && pnpm run ci:admin:build:test:prepared",
 		"ci:admin:build:test:prepared": "pnpm run ci:admin:build:prod:prepared && ng build santashop-admin --configuration=development && node scripts/verify-admin-assets.mjs dist/santashop-admin && node scripts/verify-hosting-cache.mjs firebase.json dist/santashop-admin --allow-unhashed",
 		"ci:admin:build:prod": "pnpm run ci:admin:verify:bundle",
-		"ci:admin:build:prod:prepared": "ng build santashop-admin --configuration=production --stats-json && node scripts/verify-admin-initial-bundle.mjs dist/santashop-admin/browser-stats.json && node scripts/verify-admin-assets.mjs dist/santashop-admin && node scripts/verify-hosting-styles.mjs dist/santashop-admin/index.html && node scripts/verify-hosting-cache.mjs firebase.json dist/santashop-admin",
+		"ci:admin:build:prod:prepared": "ng build santashop-admin --configuration=production --stats-json && node scripts/verify-browser-bundle.mjs admin dist/santashop-admin/browser-stats.json && node scripts/verify-admin-assets.mjs dist/santashop-admin && node scripts/verify-hosting-styles.mjs dist/santashop-admin/index.html && node scripts/verify-hosting-cache.mjs firebase.json dist/santashop-admin",
 		"ci:admin:build": "pnpm run ci:admin:verify:bundle",
 		"ci:app:config:dev": "pnpm run config:app:dev",
 		"ci:app:config:test": "pnpm run config:app:test",
@@ -64,7 +64,7 @@
 		"ci:app:build:test": "pnpm run storybook:prepare && pnpm run ci:app:build:test:prepared",
 		"ci:app:build:test:prepared": "pnpm run ci:app:build:prod:prepared && ng build santashop-app --configuration=development && node scripts/verify-hosting-cache.mjs firebase.json dist/santashop-app --allow-unhashed",
 		"ci:app:build:prod": "pnpm run storybook:prepare && pnpm run ci:app:build:prod:prepared",
-		"ci:app:build:prod:prepared": "ng build santashop-app --configuration=production && node scripts/verify-hosting-styles.mjs dist/santashop-app/index.html && node scripts/verify-hosting-cache.mjs firebase.json dist/santashop-app",
+		"ci:app:build:prod:prepared": "ng build santashop-app --configuration=production --stats-json && node scripts/verify-browser-bundle.mjs app dist/santashop-app/browser-stats.json && node scripts/verify-hosting-styles.mjs dist/santashop-app/index.html && node scripts/verify-hosting-cache.mjs firebase.json dist/santashop-app",
 		"ci:app:build": "pnpm run ci:app:build:prod",
 		"ci:functions:deploy:test": "node scripts/remote-config-deploy.cjs test",
 		"ci:functions:deploy:prod": "node scripts/remote-config-deploy.cjs prod",

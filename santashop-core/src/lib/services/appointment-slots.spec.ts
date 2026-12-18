@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { PROGRAM_YEAR } from '../tokens';
 import { FireRepoLite } from './fire-repo-lite.service';
 import type { DateTimeSlot } from '@santashop/models';
-import { where } from 'firebase/firestore';
+import { where } from 'firebase/firestore/lite';
 import { defer, Subject, of, Observable } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppointmentSlots } from './appointment-slots';
@@ -40,7 +40,7 @@ describe('AppointmentSlots', () => {
 		return { close: (): void => scope.destroy(), slots: runInInjectionContext(scope, () => service.watch()) };
 	}
 
-	it.each(['last close', 'session end'])('shares the latest offers and releases the listener on %s', reason => {
+	it.each(['last close', 'session end'])('shares pending offers and releases the request on %s', reason => {
 		const attach = vi.fn();
 		const detach = vi.fn();
 		const slots = new Subject<DateTimeSlot[]>();
@@ -72,10 +72,9 @@ describe('AppointmentSlots', () => {
 		expect(detach).toHaveBeenCalledOnce();
 	});
 
-	it('drops stale offers on reopen and recovers from a failed watch', () => {
+	it('drops stale offers on reopen and recovers from a failed read', () => {
 		const previous = new Subject<DateTimeSlot[]>();
 		const current = new Subject<DateTimeSlot[]>();
-		// Firestore attaches a fresh listener on each subscription to the same query.
 		let source = previous;
 		readMany.mockReturnValue(defer(() => source));
 		const first = openPicker();
@@ -90,6 +89,18 @@ describe('AppointmentSlots', () => {
 		current.next([]);
 		expect(second.slots()).toEqual([]);
 		second.close();
+	});
+
+	it('reads fresh choices on reopen after a completed request', () => {
+		const available = { id: 'sat', programYear: 2026, dateTime: new Date(), maxSlots: 10, enabled: true };
+		const read = vi.fn().mockReturnValueOnce(of([])).mockReturnValue(of([available]));
+		readMany.mockReturnValue(defer(() => read()));
+		const first = openPicker();
+		expect(first.slots()).toEqual([]);
+		first.close();
+		const reopened = openPicker();
+		expect(reopened.slots()).toEqual([available]);
+		reopened.close();
 	});
 
 	it('converts Firestore timestamps and orders enabled current-season slots', () => {

@@ -6,58 +6,23 @@ import {
 	FIREBASE_FIRESTORE,
 	FireRepoLite,
 	FirestoreWrapper,
-	initializeFullFirestore,
+	getShopFirestore,
 } from '@santashop/core/admin/firestore';
-import {
-	connectFirestoreEmulator,
-	getFirestore,
-	initializeFirestore,
-} from 'firebase/firestore';
 import { config } from '../config';
 import { LookupService } from './shared/services/lookup.service';
 import { ScanRiskService } from './shared/services/scan-risk.service';
-import {
-	ADMIN_FIRESTORE_LITE,
-	AdminReadRepository,
-} from './shared/services/admin-read-repository.service';
-import {
-	connectFirestoreEmulator as connectLiteEmulator,
-	getFirestore as getLiteFirestore,
-	type Firestore as LiteFirestore,
-} from 'firebase/firestore/lite';
-
-const connectedLiteInstances = new WeakSet<LiteFirestore>();
+import { AdminReadRepository } from './shared/services/admin-read-repository.service';
 
 export const ADMIN_FIRESTORE_ROUTE_PROVIDERS: Provider[] = [
 	{
-		provide: ADMIN_FIRESTORE_LITE,
-		useFactory: (): LiteFirestore => {
-			const firestore = getLiteFirestore(inject(FIREBASE_APP));
-			if (!config.production && !connectedLiteInstances.has(firestore)) {
-				connectLiteEmulator(
-					firestore,
-					'127.0.0.1',
-					config.emulatorPorts.firestore,
-				);
-				connectedLiteInstances.add(firestore);
-			}
-			return firestore;
-		},
-	},
-	AdminReadRepository,
-	{
 		provide: FIREBASE_FIRESTORE,
-		useFactory: () =>
-			initializeFullFirestore(inject(FIREBASE_APP), config, {
-				connectFirestoreEmulator,
-				getFirestore,
-				initializeFirestore,
-			}),
+		useFactory: () => getShopFirestore(inject(FIREBASE_APP), config),
 	},
+	{ provide: AdminReadRepository, useExisting: FireRepoLite },
 	FirestoreWrapper,
 	FireRepoLite,
 	AppStateService,
-	// Open dialogs in the authenticated route's injector, where the appointment feed lives.
+	// Open dialogs in the authenticated route's injector, where the appointment service lives.
 	ModalController,
 	AppointmentSlots,
 	LookupService,

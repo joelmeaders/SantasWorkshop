@@ -57,7 +57,7 @@ test.describe('admin schedule editor - generate schedules', () => {
 			page.getByText(e2eDateLabel(e2eDateTime(12, 12, 18), 'long'), {
 				exact: false,
 			}),
-		).toBeVisible();
+		).toBeVisible({ timeout: 15_000 });
 		await expect(page.locator('text=5 slots')).toBeVisible();
 		await expect(page.locator('[id^="scheduleRow-"]')).toHaveCount(5);
 		await expect(
@@ -97,7 +97,7 @@ test.describe('admin schedule editor - generate schedules', () => {
 
 		await expect(
 			page.getByText('Created 4 schedules and skipped 1 duplicates.'),
-		).toBeVisible();
+		).toBeVisible({ timeout: 15_000 });
 		await expect(page.locator('[id^="scheduleRow-"]')).toHaveCount(5);
 		await expect(
 			page.locator(

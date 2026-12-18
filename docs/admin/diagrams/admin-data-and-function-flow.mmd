@@ -3,8 +3,8 @@ flowchart LR
     UI --> Lite[AdminReadRepository: one-time reads]
     Lite --> FS[Firestore]
     UI --> RC[Remote Config: operational flags]
-    UI --> Live[Appointment listeners]
-    Live --> FS
+    UI --> Slots[Appointment reads and edits via Firestore Lite]
+    Slots --> FS
     UI --> Fn[Callable Functions: capability checks]
     Fn --> FS
     Fn --> SES[SES template publishing and email]

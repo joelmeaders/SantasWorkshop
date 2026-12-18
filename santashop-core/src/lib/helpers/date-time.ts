@@ -1,4 +1,4 @@
-import { Timestamp } from 'firebase/firestore';
+import { Timestamp } from 'firebase/firestore/lite';
 
 export const MAX_BIRTHDATE = (
 	programYear = new Date().getFullYear(),

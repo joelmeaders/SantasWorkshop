@@ -49,6 +49,9 @@ export const AvailableAppointments: Story = {
 		expect(other).toHaveProperty('disabled', false);
 		expect(current).toHaveTextContent('28 spots');
 		expect(other).toHaveTextContent('1 spot');
+		const canvas = within(canvasElement);
+		const day = canvas.getByText(/^Saturday, December 5$/i);
+		await userEvent.click(day);
 		const translate = injector.get(TranslateService);
 		translate.use('es');
 		await waitFor(() => {
@@ -65,7 +68,7 @@ export const AvailableAppointments: Story = {
 			expect(other).toBeEnabled();
 		});
 		slots$.next([...storySlots]);
-		const canvas = within(canvasElement);
+		await userEvent.click(day);
 		expect(canvas.getByText(/change date.*time/i)).toBeVisible();
 		expect(
 			canvas.getByText(/your current appointment stays booked/i),

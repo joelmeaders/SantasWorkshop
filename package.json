@@ -1,6 +1,6 @@
 {
 	"name": "santasworkshop",
-	"version": "2026.12.9",
+	"version": "2026.12.19",
 	"author": "Joel Meaders",
 	"private": true,
 	"scripts": {
@@ -113,15 +113,13 @@
 		"@angular/service-worker": "catalog:",
 		"@ngx-translate/core": "catalog:",
 		"@ngx-translate/http-loader": "catalog:",
-		"@zxing/browser": "catalog:",
-		"@zxing/library": "catalog:",
-		"@zxing/ngx-scanner": "catalog:",
 		"chart.js": "catalog:",
 		"chartjs-plugin-datalabels": "catalog:",
 		"date-fns": "catalog:",
 		"firebase": "catalog:",
 		"lit": "catalog:",
 		"ng2-charts": "catalog:",
+		"oqr-scanner": "catalog:",
 		"rxjs": "catalog:",
 		"tslib": "catalog:"
 	},

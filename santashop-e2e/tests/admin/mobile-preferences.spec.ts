@@ -136,7 +136,7 @@ test.describe('mobile staff preferences', () => {
 			.toBe(true);
 		await page.goto('/admin/checkin/scan');
 		await expect(page.locator('#manualCheckInCodeButton')).toBeVisible();
-		await expect(page.locator('zxing-scanner')).toHaveCount(0);
+		await expect(page.locator('.camera-view video')).toHaveCount(0);
 		await expect(page.locator('.shop-footer')).toBeVisible();
 		await page
 			.locator('.shop-footer')
@@ -160,6 +160,6 @@ test.describe('mobile staff preferences', () => {
 		await expect(page.locator('.shop-footer')).toBeVisible();
 		await page.locator('#checkInTab').click();
 		await expect(page).toHaveURL(/\/admin\/checkin\/scan$/);
-		await expect(page.locator('zxing-scanner')).toHaveCount(0);
+		await expect(page.locator('.camera-view video')).toHaveCount(0);
 	});
 });

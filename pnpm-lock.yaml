@@ -126,15 +126,6 @@ catalogs:
     '@vitest/coverage-v8':
       specifier: 4.1.12
       version: 4.1.12
-    '@zxing/browser':
-      specifier: 0.2.1
-      version: 0.2.1
-    '@zxing/library':
-      specifier: 0.23.0
-      version: 0.23.0
-    '@zxing/ngx-scanner':
-      specifier: 22.0.1
-      version: 22.0.1
     angular-eslint:
       specifier: 22.8.0
       version: 22.8.0
@@ -189,6 +180,9 @@ catalogs:
     ng2-charts:
       specifier: ^8.0.0
       version: 8.0.0
+    oqr-scanner:
+      specifier: 0.2.0
+      version: 0.2.0
     playwright:
       specifier: ^1.65.1
       version: 1.65.1
@@ -402,15 +396,6 @@ importers:
       '@ngx-translate/http-loader':
         specifier: 'catalog:'
         version: 17.0.0(@angular/common@22.2.6(@angular/core@22.2.6(@angular/compiler@22.2.6)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.2.6(@angular/compiler@22.2.6)(rxjs@7.8.2))
-      '@zxing/browser':
-        specifier: 'catalog:'
-        version: 0.2.1(@zxing/library@0.23.0)
-      '@zxing/library':
-        specifier: 'catalog:'
-        version: 0.23.0
-      '@zxing/ngx-scanner':
-        specifier: 'catalog:'
-        version: 22.0.1(@angular/common@22.2.6(@angular/core@22.2.6(@angular/compiler@22.2.6)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.2.6(@angular/compiler@22.2.6)(rxjs@7.8.2))(@angular/forms@22.2.6(@angular/common@22.2.6(@angular/core@22.2.6(@angular/compiler@22.2.6)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.2.6(@angular/compiler@22.2.6)(rxjs@7.8.2))(@angular/platform-browser@22.2.6(@angular/animations@22.2.6(@angular/core@22.2.6(@angular/compiler@22.2.6)(rxjs@7.8.2)))(@angular/common@22.2.6(@angular/core@22.2.6(@angular/compiler@22.2.6)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.2.6(@angular/compiler@22.2.6)(rxjs@7.8.2)))(rxjs@7.8.2))(@zxing/browser@0.2.1(@zxing/library@0.23.0))(@zxing/library@0.23.0)(rxjs@7.8.2)(typescript@6.0.3)
       chart.js:
         specifier: 'catalog:'
         version: 4.6.1
@@ -429,6 +414,9 @@ importers:
       ng2-charts:
         specifier: 'catalog:'
         version: 8.0.0(acc385078fb0ab1ce89b2df600838d8d)
+      oqr-scanner:
+        specifier: 'catalog:'
+        version: 0.2.0
       rxjs:
         specifier: 'catalog:'
         version: 7.8.2
@@ -4361,29 +4349,6 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@zxing/browser@0.2.1':
-    resolution: {integrity: sha512-92pVfVDUXbc15xu9vIEmhNyqIEASMEkDF92CwT6T+7sg2EHXJRktH9CQKoQSXe51UtbNsj+Fm09H/JBWHMs/Sw==}
-    peerDependencies:
-      '@zxing/library': ^0.23.0
-
-  '@zxing/library@0.23.0':
-    resolution: {integrity: sha512-6fkkoFwP8CHxl6ugnPsj74PLJgX2iRv5zczGAyt5OBzQgxFhuhF0NCEc4t4OvSr8xAv2MRLlI0Iu9ZGDZQ2urA==}
-    engines: {node: '>= 24.0.0'}
-
-  '@zxing/ngx-scanner@22.0.1':
-    resolution: {integrity: sha512-ue2RNdaCDU5U6lBgEhdK98pMVpSyrIk+Yi8zIb19p0/SlGoYJndo4wN5355I7+R2X/R50QodS73mwBv3j9AXJw==}
-    peerDependencies:
-      '@angular/common': ^22.0.0
-      '@angular/core': ^22.0.0
-      '@angular/forms': ^22.0.0
-      '@zxing/browser': ^0.2.0
-      '@zxing/library': ^0.23.0
-      rxjs: ^6.5.3 || ^7.4.0
-      typescript: ^6.0.0
-
-  '@zxing/text-encoding@0.9.0':
-    resolution: {integrity: sha512-U/4aVJ2mxI0aDNI8Uq0wEhMgY+u4CNtEb0om3+y3+niDAsoTCOB33UF0sxpzqzdqXLqmvc+vZyAt4O8pPdfkwA==}
-
   abbrev@5.0.0:
     resolution: {integrity: sha512-/XrFJgzQQQHpti1raDJC6m4ws6aNktmjBlhk8Fdlk7LwCEuDoieEJJY9OFHjfiFJFFRM2tK+Ky/IsfbbmlMu1w==}
     engines: {node: ^22.22.2 || ^24.15.0 || >=26.0.0}
@@ -6886,6 +6851,9 @@ packages:
     resolution: {integrity: sha512-6IpQ7mKUxRcZNLIObR0hz7lxsapSSIYNZJwXPGeF0mTVqGKFIXj1DQcMoT22S3ROcLyY/rz0PWaWZ9ayWmad9g==}
     engines: {node: '>= 0.8.0'}
 
+  oqr-scanner@0.2.0:
+    resolution: {integrity: sha512-L+8U+B/ptyprgfiihCr22Zy4XBGyzj0FGpDApqGi6K+jakLysZxL0XWEOnMCHGkAcMinc784NH4T8CTkai4WNQ==}
+
   ora@10.0.0:
     resolution: {integrity: sha512-jlxvSlLi1aKgPUnRf8NMjwyor1CM4K+faxuycHYTvygjjtkM596tQBXGEp/PQAVqzftrCBMRJlw6+RAJS5nOtQ==}
     engines: {node: '>=22'}
@@ -8053,10 +8021,6 @@ packages:
     engines: {node: '>=18.12'}
     peerDependencies:
       typescript: '>=4.8.4'
-
-  ts-custom-error@3.3.1:
-    resolution: {integrity: sha512-5OX1tzOjxWEgsr/YEUWSuPrQ00deKLh6D7OTWcvNHm12/7QPyRh8SYpyWvA4IZv8H/+GQWQEh/kwo95Q9OVW1A==}
-    engines: {node: '>=14.0.0'}
 
   ts-dedent@2.3.0:
     resolution: {integrity: sha512-JfJeIHke7y2egdGGgRAvpCwYFUsHlM2gPcrVOxFkznt/4uzQ7HFmvE63iFHVLBJNDuyDOQgijDK/tXH/f6Msjg==}
@@ -12245,32 +12209,6 @@ snapshots:
   '@yuku-toolchain/win32-x64@0.28.1':
     optional: true
 
-  '@zxing/browser@0.2.1(@zxing/library@0.23.0)':
-    dependencies:
-      '@zxing/library': 0.23.0
-    optionalDependencies:
-      '@zxing/text-encoding': 0.9.0
-
-  '@zxing/library@0.23.0':
-    dependencies:
-      ts-custom-error: 3.3.1
-    optionalDependencies:
-      '@zxing/text-encoding': 0.9.0
-
-  '@zxing/ngx-scanner@22.0.1(@angular/common@22.2.6(@angular/core@22.2.6(@angular/compiler@22.2.6)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.2.6(@angular/compiler@22.2.6)(rxjs@7.8.2))(@angular/forms@22.2.6(@angular/common@22.2.6(@angular/core@22.2.6(@angular/compiler@22.2.6)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.2.6(@angular/compiler@22.2.6)(rxjs@7.8.2))(@angular/platform-browser@22.2.6(@angular/animations@22.2.6(@angular/core@22.2.6(@angular/compiler@22.2.6)(rxjs@7.8.2)))(@angular/common@22.2.6(@angular/core@22.2.6(@angular/compiler@22.2.6)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.2.6(@angular/compiler@22.2.6)(rxjs@7.8.2)))(rxjs@7.8.2))(@zxing/browser@0.2.1(@zxing/library@0.23.0))(@zxing/library@0.23.0)(rxjs@7.8.2)(typescript@6.0.3)':
-    dependencies:
-      '@angular/common': 22.2.6(@angular/core@22.2.6(@angular/compiler@22.2.6)(rxjs@7.8.2))(rxjs@7.8.2)
-      '@angular/core': 22.2.6(@angular/compiler@22.2.6)(rxjs@7.8.2)
-      '@angular/forms': 22.2.6(@angular/common@22.2.6(@angular/core@22.2.6(@angular/compiler@22.2.6)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.2.6(@angular/compiler@22.2.6)(rxjs@7.8.2))(@angular/platform-browser@22.2.6(@angular/animations@22.2.6(@angular/core@22.2.6(@angular/compiler@22.2.6)(rxjs@7.8.2)))(@angular/common@22.2.6(@angular/core@22.2.6(@angular/compiler@22.2.6)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.2.6(@angular/compiler@22.2.6)(rxjs@7.8.2)))(rxjs@7.8.2)
-      '@zxing/browser': 0.2.1(@zxing/library@0.23.0)
-      '@zxing/library': 0.23.0
-      rxjs: 7.8.2
-      tslib: 2.9.1
-      typescript: 6.0.3
-
-  '@zxing/text-encoding@0.9.0':
-    optional: true
-
   abbrev@5.0.0:
     optional: true
 
@@ -14914,6 +14852,8 @@ snapshots:
       type-check: 0.4.0
       word-wrap: 1.2.5
 
+  oqr-scanner@0.2.0: {}
+
   ora@10.0.0:
     dependencies:
       chalk: 6.0.1
@@ -16227,8 +16167,6 @@ snapshots:
   ts-api-utils@2.5.0(typescript@6.0.3):
     dependencies:
       typescript: 6.0.3
-
-  ts-custom-error@3.3.1: {}
 
   ts-dedent@2.3.0: {}
 

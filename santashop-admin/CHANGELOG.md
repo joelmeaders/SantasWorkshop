@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2026.12.19] - 2026-12-19
+
+### Changed
+
+- Replace ZXing with oqr-scanner for staff ticket scanning while preserving camera selection and manual entry.
+
 ## [2026.12.9] - 2026-12-19
 
 ### Changed

@@ -2,6 +2,12 @@
 
 All notable changes to the E2E testing suite will be documented in this file.
 
+## [2026.10.39] - 2026-12-19
+
+### Changed
+
+- Verify minute-based check-in and appointment updates, the shopper access check on return to the tab, and on-demand staff schedule reads. Allow time for the slot generation status check.
+
 ## [2026.10.38] - 2026-12-16
 
 ### Changed

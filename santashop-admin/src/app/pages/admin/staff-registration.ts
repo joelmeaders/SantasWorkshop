@@ -2,10 +2,11 @@ import { FieldDirective } from '@santashop/core/ui';
 import { SelectDirective, OptionDirective } from '@santashop/core/ui/staff';
 import { NgTemplateOutlet } from '@angular/common';
 import { DestroyRef, computed, inject, signal, type Signal } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { rxResource, toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule, UntypedFormGroup, Validators } from '@angular/forms';
+import { map } from 'rxjs';
 import type { Child, DateTimeSlot } from '@santashop/models';
-import { FireRepoLite, PROGRAM_YEAR, watchAppointmentSlots } from '@santashop/core/admin/firestore';
+import { FireRepoLite, PROGRAM_YEAR, readAppointmentSlots } from '@santashop/core/admin/firestore';
 import { FamilyEditor } from './family-editor';
 import { HeaderComponent } from '../../shared/components/header/header.component';
 import { ManageChildrenComponent } from '../../shared/components/manage-children/manage-children.component';
@@ -23,7 +24,8 @@ export const registrationImports = [
 export abstract class StaffRegistration extends FamilyEditor {
 	public readonly children = signal<Child[]>([]);
 	public readonly form: UntypedFormGroup;
-	public readonly availableSlots: Signal<DateTimeSlot[] | undefined>;
+	public readonly availableSlots: Signal<Pick<DateTimeSlot, 'id' | 'dateTime'>[] | undefined>;
+	private readonly slotRefresh = signal(0);
 	protected readonly referral = new FormControl<string | null>(null, [
 		Validators.required, Validators.minLength(4), Validators.maxLength(50),
 	]);
@@ -41,9 +43,18 @@ export abstract class StaffRegistration extends FamilyEditor {
 	protected constructor(public readonly onsite: boolean) {
 		super();
 		inject(DestroyRef).onDestroy(() => this.reset());
-		this.availableSlots = onsite ? signal(undefined) : toSignal(
-			watchAppointmentSlots(inject(FireRepoLite), inject(PROGRAM_YEAR), 'open'),
-		);
+		if (onsite) {
+			this.availableSlots = signal(undefined);
+		} else {
+			const repo = inject(FireRepoLite);
+			const year = inject(PROGRAM_YEAR);
+			this.availableSlots = rxResource({
+				params: this.slotRefresh,
+				stream: () => readAppointmentSlots(repo, year, 'open').pipe(
+					map(slots => slots.map(({ id, dateTime }) => ({ id, dateTime }))),
+				),
+			}).value;
+		}
 		this.form = new UntypedFormGroup({
 			...nameControls(),
 			emailAddress: new FormControl(null, [Validators.required, Validators.email]),
@@ -62,6 +73,9 @@ export abstract class StaffRegistration extends FamilyEditor {
 		this.canSubmit = computed(() => !this.saving() && status() !== 'INVALID' && this.children().length > 0);
 	}
 
+	protected refreshSlots(): void {
+		this.slotRefresh.update(version => version + 1);
+	}
 
 	public reset(): void {
 		this.clearFamily();

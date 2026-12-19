@@ -1,29 +1,18 @@
 import { TestBed } from '@angular/core/testing';
 import { firstValueFrom, toArray } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-	ADMIN_FIRESTORE_LITE,
-	ADMIN_LITE_READ_METHODS,
-	AdminReadRepository,
-} from './admin-read-repository.service';
-
-const methods = {
-	collection: vi.fn((_db, path) => ({ path })),
-	doc: vi.fn((_db, path, id) => ({ path, id })),
-	query: vi.fn((ref, ...constraints) => ({ ref, constraints })),
-	getDoc: vi.fn(),
-	getDocs: vi.fn(),
-};
-const { getDoc, getDocs } = methods;
+import { FIREBASE_FIRESTORE } from '@santashop/core/admin/firestore';
+import { getDoc, getDocs } from 'firebase/firestore/lite';
+import { ADMIN_FIRESTORE_ROUTE_PROVIDERS } from '../../admin-firestore.providers';
+import { AdminReadRepository } from './admin-read-repository.service';
 
 describe('AdminReadRepository', () => {
 	beforeEach(() => {
 		vi.resetAllMocks();
 		TestBed.configureTestingModule({
 			providers: [
-				AdminReadRepository,
-				{ provide: ADMIN_FIRESTORE_LITE, useValue: {} },
-				{ provide: ADMIN_LITE_READ_METHODS, useValue: methods },
+				...ADMIN_FIRESTORE_ROUTE_PROVIDERS,
+				{ provide: FIREBASE_FIRESTORE, useValue: {} },
 			],
 		});
 	});

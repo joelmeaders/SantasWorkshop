@@ -18,6 +18,7 @@
 							[registration]="workspace.details.record()"
 							[slots]="workspace.availableSlots()"
 							[dataError]="workspace.scheduleError()"
+							(membershipSettled)="workspace.refreshRegistration()"
 							(retry)="workspace.retrySchedule()" />
 						<section
 							class="workflow-section children-step"

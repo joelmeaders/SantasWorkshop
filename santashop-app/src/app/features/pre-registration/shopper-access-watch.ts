@@ -6,8 +6,6 @@ import {
 	exhaustMap,
 	filter,
 	fromEvent,
-	merge,
-	timer,
 	type Observable,
 } from 'rxjs';
 import type { ShopperAccessStatus } from '../../core/services/shopper-access.service';
@@ -17,9 +15,7 @@ export const SHOPPER_ACCESS_WATCH = new InjectionToken<WatchShopperRestriction>(
 	'shopper-access-watch',
 );
 
-const refreshIntervalMs = 30_000;
-
-/** Recheck only the signed-in shopper's UI; this does not enforce data access. */
+/** Recheck when the shopper returns to the tab. The server enforces access. */
 export function provideShopperAccessWatch(): Provider {
 	return {
 		provide: SHOPPER_ACCESS_WATCH,
@@ -31,10 +27,7 @@ export function provideShopperAccessWatch(): Provider {
 				ShopperAccessStatus
 			>('getShopperAccessStatus');
 			return (): Observable<ShopperAccessStatus> =>
-				merge(
-					timer(refreshIntervalMs, refreshIntervalMs),
-					fromEvent(document, 'visibilitychange'),
-				).pipe(
+				fromEvent(document, 'visibilitychange').pipe(
 					filter(() => document.visibilityState === 'visible'),
 					exhaustMap(() =>
 						readStatus(undefined)

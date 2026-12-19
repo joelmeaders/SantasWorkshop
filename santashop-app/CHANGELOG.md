@@ -4,6 +4,13 @@ All notable changes to the main application will be documented in this file.
 
 ## [Unreleased]
 
+## [2026.12.5] - 2026-12-19
+
+### Changed
+
+- Use one Firestore Lite client after sign-in. Refresh the registration after each edit, including lost responses.
+- Refresh the overview and ticket once a minute until check-in. Check for an alternative appointment once a minute until one opens up. Check shopper access on sign-in, navigation and return to the tab.
+
 ## [2026.12.4] - 2026-12-16
 
 ### Changed

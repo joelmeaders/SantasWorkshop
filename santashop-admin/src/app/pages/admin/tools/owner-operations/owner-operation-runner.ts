@@ -7,7 +7,7 @@ import {
 } from '@santashop/models';
 import { StatusPoller } from '../../../../shared/helpers/status-poller';
 import { AdminLanguageService } from '../../../../shared/preferences/admin-language.service';
-import { OwnerOperationsService } from './owner-operations.service';
+import { OWNER_OPERATION_POLL_MS, OwnerOperationsService } from './owner-operations.service';
 
 interface OperationOption {
 	value: OwnerOperationType;
@@ -68,7 +68,7 @@ export class OwnerOperationRunner {
 	});
 	public readonly errorMessage = signal('');
 	private readonly poller = new StatusPoller<OwnerOperation>(
-		2000, (id) => this.service.get(id), (job) => this.updateStatus(job),
+		OWNER_OPERATION_POLL_MS, (id) => this.service.get(id), (job) => this.updateStatus(job),
 		(error) => {
 			this.showError(error);
 			this.busy.set(false);

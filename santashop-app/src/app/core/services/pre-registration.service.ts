@@ -1,15 +1,15 @@
 import { computed, DestroyRef, Injectable, inject } from '@angular/core';
 import { toSignal, takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { RegistrationSession } from './registration-session';
+import { RegistrationSession, refreshUntilCheckIn } from './registration-session';
 import { TranslateService } from '@ngx-translate/core';
 import {
-	BehaviorSubject, Observable, catchError, combineLatest, defer, filter,
+	BehaviorSubject, EMPTY, Observable, Subject, catchError, combineLatest, defer, filter,
 	firstValueFrom, map, of, shareReplay, startWith, switchMap, takeWhile, tap,
 } from 'rxjs';
 import { DateTimeSlot, Registration, Child, COLLECTION_SCHEMA, reviewedAppointment } from '@santashop/models';
 import {
 	type AuthSession, AnalyticsWrapper, FireRepoLite, FunctionsWrapper,
-	HttpsCallableResult, dateToCalendarString, timestampToDate,
+	HttpsCallableResult, dateToCalendarString, isTransientReadError, timestampToDate,
 } from '@santashop/core';
 
 interface RegistrationState {
@@ -49,9 +49,12 @@ export class PreRegistrationService {
 	private readonly translate = inject(TranslateService);
 	private readonly destroyRef = inject(DestroyRef);
 	private unavailableNoticeKey?: AuthSession;
+	private setupAttemptKey?: AuthSession;
+	private readonly registrationChanged$ = new Subject<void>();
 	private cancellationIntent?: { mutationId: string; key: AuthSession | undefined; ticket: Ticket };
 	private readonly acknowledgedCancellation$ = new BehaviorSubject<Ticket | undefined>(undefined);
 
+	public readonly hasCheckedIn$ = this.session.hasCheckedIn$;
 	private readonly serverState$ = this.session.uid$.pipe(
 		switchMap(uid => uid ? this.readRegistration(uid) : of<RegistrationState>({ loading: false })),
 		takeUntilDestroyed(this.destroyRef),
@@ -59,22 +62,27 @@ export class PreRegistrationService {
 	);
 
 	private readRegistration(uid: string): Observable<RegistrationState> {
+		let loaded = false;
 		let reason: 'missing' | 'unreadable' = 'missing';
 		const record$ = defer(() =>
 			this.fireRepo.collection<Registration>(COLLECTION_SCHEMA.registrations).read(uid, 'uid'),
 		).pipe(
 			map(record => record?.qrCodeGeneratedOn === false ? undefined : record),
-			catchError(() => {
+			catchError(error => {
+				if (loaded && isTransientReadError(error)) return EMPTY;
+				if (loaded) throw error;
 				reason = 'unreadable';
 				return of(undefined);
 			}),
 		);
 
-		return record$.pipe(
-			// Release the original listener before setup starts a fresh one. Only attempt setup once.
+		const load$ = record$.pipe(
+			// Only the first missing or incomplete record can resume setup for this identity.
 			takeWhile(record => !!record, true),
 			switchMap(record => {
 				if (record) return of(record);
+				if (loaded || this.setupAttemptKey === this.identity()) return of(undefined);
+				this.setupAttemptKey = this.identity();
 				return defer(() => this.afFunctions.resumeAccountSetup()).pipe(
 					switchMap(() => record$),
 					// An interrupted write can still finish even if the callable failed.
@@ -82,13 +90,23 @@ export class PreRegistrationService {
 				);
 			}),
 			tap((record) => {
-				if (!record) void this.reportUnavailableRegistration(reason);
+				if (!record) {
+					void this.reportUnavailableRegistration(reason);
+					return;
+				}
+				loaded = true;
+				if (record.hasCheckedIn) this.session.confirmCheckIn();
 			}),
 			map((record) => ({ loading: false, registration: record && normalizeRegistration(record) })),
 			catchError(() => {
 				void this.reportUnavailableRegistration('unreadable');
 				return of({ loading: false });
 			}),
+			refreshUntilCheckIn(this.hasCheckedIn$),
+		);
+		return this.registrationChanged$.pipe(
+			startWith(undefined),
+			switchMap(() => load$),
 			startWith({ loading: true }),
 		);
 	}
@@ -99,7 +117,7 @@ export class PreRegistrationService {
 			if (!registration || !cancelled || cancelled.uid !== registration.uid ||
 				submittedTicket(registration)?.submittedOn !== cancelled.submittedOn) return state;
 
-			// Only hide the cancelled ticket while the listener catches up. Keep a later booking visible.
+			// Only hide the cancelled ticket until the next read. Keep a later booking visible.
 			return {
 				...state,
 				registration: { ...registration, registrationSubmittedOn: undefined, dateTimeSlot: undefined },
@@ -118,21 +136,33 @@ export class PreRegistrationService {
 		map((record) => !!record && this.isRegistrationComplete(record)),
 	);
 
-	public saveDraftChild(input: { mutationId: string; child: Child }): Promise<HttpsCallableResult<true>> {
-		const { id, firstName, lastName, dateOfBirth, toyType } = input.child;
-		if (id === undefined) return Promise.reject(new Error('Child ID is required.'));
-		return this.afFunctions.saveDraftChild({
-			mutationId: input.mutationId,
-			child: { id, firstName, lastName, dateOfBirth: dateToCalendarString(dateOfBirth), toyType },
+	public refresh(): void {
+		this.registrationChanged$.next();
+	}
+
+	// A lost response can still mean a committed change. Read again without resending the mutation.
+	private refreshAfter<T>(request: Promise<T>): Promise<T> {
+		const key = this.identity();
+		return request.finally(() => {
+			if (this.session.isCurrent(key)) this.refresh();
 		});
 	}
 
+	public saveDraftChild(input: { mutationId: string; child: Child }): Promise<HttpsCallableResult<true>> {
+		const { id, firstName, lastName, dateOfBirth, toyType } = input.child;
+		if (id === undefined) return Promise.reject(new Error('Child ID is required.'));
+		return this.refreshAfter(this.afFunctions.saveDraftChild({
+			mutationId: input.mutationId,
+			child: { id, firstName, lastName, dateOfBirth: dateToCalendarString(dateOfBirth), toyType },
+		}));
+	}
+
 	public readonly deleteDraftChild: FunctionsWrapper['deleteDraftChild'] =
-		(input) => this.afFunctions.deleteDraftChild(input);
+		(input) => this.refreshAfter(this.afFunctions.deleteDraftChild(input));
 	public readonly setDraftAppointment: FunctionsWrapper['setDraftAppointment'] =
-		(input) => this.afFunctions.setDraftAppointment(input);
+		(input) => this.refreshAfter(this.afFunctions.setDraftAppointment(input));
 	public readonly completeRegistration: FunctionsWrapper['completeRegistration'] =
-		(input) => this.afFunctions.completeRegistration(input);
+		(input) => this.refreshAfter(this.afFunctions.completeRegistration(input));
 
 	public async undoRegistration(mutationId: string, recovering = false): Promise<HttpsCallableResult<true>> {
 		// Subscribing may synchronously establish the initial identity.
@@ -145,7 +175,7 @@ export class PreRegistrationService {
 			if (ticket) this.cancellationIntent = { mutationId, key, ticket };
 		}
 		const intent = this.cancellationIntent;
-		const result = await this.afFunctions.undoRegistration({ mutationId });
+		const result = await this.refreshAfter(this.afFunctions.undoRegistration({ mutationId }));
 		if (result.data === true && intent?.mutationId === mutationId && this.session.isCurrent(intent.key)) {
 			this.acknowledgedCancellation$.next(intent.ticket);
 		}
@@ -153,7 +183,7 @@ export class PreRegistrationService {
 	}
 
 	public async changeRegistrationDateTime(slot: DateTimeSlot, mutationId: string): Promise<HttpsCallableResult<true>> {
-		return this.afFunctions.changeRegistrationDateTime(reviewedAppointment(slot, mutationId));
+		return this.refreshAfter(this.afFunctions.changeRegistrationDateTime(reviewedAppointment(slot, mutationId)));
 	}
 
 	public isRegistrationComplete(registration: Registration): boolean {
@@ -178,7 +208,7 @@ export class PreRegistrationService {
 	}
 }
 
-/** A view owns its subscription. A cached route service must not keep Firestore listening after exit. */
+/** A view owns its subscription. A cached route must release the active reads after exit. */
 export class RegistrationDetails {
 	public readonly record = toSignal(inject(PreRegistrationService).userRegistration$);
 	public readonly children = computed(() => this.record()?.children ?? []);

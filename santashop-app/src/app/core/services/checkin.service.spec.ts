@@ -3,14 +3,14 @@ import { deferred } from '../../../../../test-helpers/vitest';
 import { TestBed } from '@angular/core/testing';
 import { AuthService, AuthWrapper, FunctionsWrapper, FireRepoLite } from '@santashop/core';
 import type { CheckIn } from '@santashop/models';
-import { BehaviorSubject, finalize } from 'rxjs';
+import { BehaviorSubject, Subject, finalize } from 'rxjs';
 import { TranslateService } from '@ngx-translate/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CheckinService } from './checkin.service';
 
 describe('CheckinService', () => {
 	const currentUser$ = new BehaviorSubject<{ uid: string } | null>(null);
-	const checkin$ = new BehaviorSubject<CheckIn | undefined>(undefined);
+	const checkin$ = new Subject<CheckIn | undefined>();
 	const read = vi.fn().mockReturnValue(checkin$);
 	const collection = vi.fn().mockReturnValue({ read });
 	const logout = vi.fn().mockResolvedValue(undefined);
@@ -25,7 +25,6 @@ describe('CheckinService', () => {
 
 	beforeEach(() => {
 		currentUser$.next(null);
-		checkin$.next(undefined);
 		read.mockClear();
 		collection.mockClear();
 		logout.mockClear();
@@ -86,6 +85,7 @@ describe('CheckinService', () => {
 		await vi.waitFor(() => expect(logout).toHaveBeenCalledOnce());
 		currentUser$.next(null);
 		currentUser$.next({ uid: 'customer-1' });
+		checkin$.next({ inStats: false });
 		await vi.waitFor(() => expect(logout).toHaveBeenCalledTimes(2));
 		expect(createAlert).toHaveBeenCalledTimes(2);
 	});
@@ -114,7 +114,6 @@ describe('CheckinService', () => {
 		checkin$.next({ inStats: true });
 		await vi.waitFor(() => expect(present).toHaveBeenCalledOnce());
 		currentUser$.next(null);
-		checkin$.next(undefined);
 		currentUser$.next({ uid: 'first' });
 		opening.resolve();
 		await vi.waitFor(() => expect(dismiss).toHaveBeenCalledOnce());
@@ -132,7 +131,6 @@ describe('CheckinService', () => {
 		currentUser$.next({ uid: 'a' });
 		checkin$.next({ inStats: false });
 		await vi.waitFor(() => expect(onDidDismiss).toHaveBeenCalledOnce());
-		checkin$.next(undefined);
 		currentUser$.next({ uid: 'b' });
 		dismiss({ role: 'confirm' });
 		await Promise.resolve();

@@ -14,7 +14,7 @@ import {
 	PROGRAM_YEAR,
 } from '@santashop/core';
 import { type Child, DateTimeSlot, Registration, ToyType } from '@santashop/models';
-import { BehaviorSubject, Observable, of, throwError } from 'rxjs';
+import { BehaviorSubject, defer, Observable, of, throwError } from 'rxjs';
 import { RegistrationWorkspace } from './registration-workspace';
 
 import { PreRegistrationService } from '../../../core';
@@ -51,6 +51,8 @@ describe('RegistrationWorkspace', () => {
 		id, firstName: 'Taylor', lastName: 'Snow', dateOfBirth: new Date(2020, 0, 1), enabled: true,
 	}));
 	const draft = {
+		refresh: vi.fn(),
+		hasCheckedIn$: new BehaviorSubject(false),
 		identity: (): string | undefined => userRegistration.value?.uid,
 		userRegistration$: userRegistration,
 		registrationComplete$: registrationComplete,
@@ -62,6 +64,7 @@ describe('RegistrationWorkspace', () => {
 
 	beforeEach(() => {
 		vi.resetAllMocks();
+		draft.hasCheckedIn$.next(false);
 		slots.readMany.mockReturnValue(of([]));
 		userRegistration.next(undefined);
 		registrationComplete.next(false);
@@ -92,6 +95,32 @@ describe('RegistrationWorkspace', () => {
 		});
 		workspace = TestBed.inject(RegistrationWorkspace);
 		TestBed.tick();
+	});
+
+	it('refreshes the overview even with available slots, pauses offline and stops after check-in', async () => {
+		vi.useFakeTimers();
+		const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+		try {
+			const read = vi.fn<() => Observable<DateTimeSlot[]>>().mockReturnValueOnce(of([slot])).mockReturnValue(of([]));
+			slots.readMany.mockReturnValueOnce(defer(() => read()));
+			workspace.retrySchedule();
+			TestBed.tick();
+			expect(workspace.availableSlots()).toEqual([slot]);
+			await vi.advanceTimersByTimeAsync(60_000);
+			expect(workspace.availableSlots()).toEqual([]);
+			online.mockReturnValue(false);
+			await vi.advanceTimersByTimeAsync(120_000);
+			expect(read).toHaveBeenCalledTimes(2);
+			online.mockReturnValue(true);
+			window.dispatchEvent(new Event('online'));
+			expect(read).toHaveBeenCalledTimes(3);
+			draft.hasCheckedIn$.next(true);
+			await vi.advanceTimersByTimeAsync(120_000);
+			expect(read).toHaveBeenCalledTimes(3);
+		} finally {
+			online.mockRestore();
+			vi.useRealTimers();
+		}
 	});
 
 	it('distinguishes a failed schedule read from no openings and retries in chronological order', () => {

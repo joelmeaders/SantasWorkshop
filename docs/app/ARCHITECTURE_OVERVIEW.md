@@ -1,7 +1,7 @@
 # Customer application architecture
 
 The customer application uses standalone Angular with shared Lit controls, Firebase Auth,
-Firestore, Cloud Functions, and Firebase Storage. Shared services are in
+Firestore Lite, Cloud Functions, and Firebase Storage. Shared services are in
 [core](../../santashop-core/README.md). See [shared models](../../santashop-models/src/index.ts) for record contracts. Trace a journey from the [route definitions](../../santashop-app/src/app/app.routes.ts) through [backend mutations](../function-call-map.md#customer-mutations-and-configuration), then run the [customer checks](../../santashop-app/README.md).
 
 ## Routes and workflow
@@ -31,20 +31,31 @@ each sign-in or sign-out so a late reply cannot update a later session.
 `newAccount` validates account and referral fields, creates the Auth identity,
 and writes `users/{uid}` and `registrations/{uid}`. It generates the QR image at
 `qrCodeStoragePath` and records generation success or failure. The client loads
-`CustomerDatabase` on sign-in. The language preference read and live registration
-share its Firestore client.
+`CustomerDatabase` on sign-in. Language restoration and registration share
+the Firestore Lite client.
 
-`PreRegistrationService` shares one live registration read. Each view's
+`PreRegistrationService` shares registration reads across views. Each view's
 `RegistrationDetails` derives the children, booking and submission state from
-that read. Identity changes clear the previous record immediately. The last
-consumer releases the listener.
+the latest record. Identity changes clear the previous record immediately.
+Refreshes stop when the last view closes.
 
 `RegistrationWorkspace` saves draft edits, validates the selected appointment
-and submits through `completeRegistration`. The live record and callable response
+and submits through `completeRegistration`. The updated record and callable response
 can arrive in either order. Only one opens the ticket. `RegistrationTicket`
 checks whether appointment changes or cancellation are available. The QR
 image loads only when the record has a storage path. `ProfilePageService`
 handles account edits and reauthentication.
+
+The app reads the registration again after each mutation, including when the
+response is lost. The overview and ticket refresh once a minute while visible
+and online. A one-time check at sign-in detects an existing check-in. After
+that, the registration read detects check-in and stops automatic refreshes.
+
+Change Appointment loads on open. While there is no other bookable time it
+checks once a minute. The first available alternative, closing the dialog or
+check-in stops these checks. Active reads resume on return to the tab or
+reconnection. Shopper access checks run at sign-in, on protected navigation
+and on return to the tab. The disabled notice has no polling timer.
 
 Firestore rules restrict customer writes. Server handlers enforce privileged
 mutations independently of route guards. ZIP values are strings. Customer

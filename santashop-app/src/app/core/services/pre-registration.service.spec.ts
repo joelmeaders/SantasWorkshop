@@ -7,11 +7,12 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RegistrationCompleteGuard } from '../guards/registration-complete.guard';
 import type { User as FirebaseUser } from 'firebase/auth';
-import { Timestamp } from 'firebase/firestore';
+import { Timestamp } from 'firebase/firestore/lite';
 import {
 	BehaviorSubject,
 	firstValueFrom,
 	from,
+	of,
 	type Observable,
 	Subject,
 	Subscription,
@@ -263,7 +264,55 @@ describe('PreRegistrationService', () => {
 		);
 	});
 
-	it('releases listeners on last unsubscribe and on service destruction', () => {
+	it('refreshes at one minute until check-in, then starts over for the next shopper', async () => {
+		vi.useFakeTimers();
+		try {
+			read.mockReturnValueOnce(of(registration()))
+				.mockReturnValueOnce(throwError(() => ({ code: 'unavailable' })))
+				.mockReturnValueOnce(of({ ...registration(), hasCheckedIn: true }))
+				.mockReturnValue(of(registration('second')));
+			const visible = observe(service.userRegistration$);
+			const checked = observe(service.hasCheckedIn$);
+			auth.next(identity('first'));
+			await vi.advanceTimersByTimeAsync(59_999);
+			expect(read).toHaveBeenCalledOnce();
+			await vi.advanceTimersByTimeAsync(1);
+			expect(read).toHaveBeenCalledTimes(2);
+			expect(visible.at(-1)?.uid).toBe('first');
+			await vi.advanceTimersByTimeAsync(60_000);
+			expect(checked.at(-1)).toBe(true);
+			expect(visible.at(-1)?.hasCheckedIn).toBe(true);
+			document.dispatchEvent(new Event('visibilitychange'));
+			window.dispatchEvent(new Event('online'));
+			await vi.advanceTimersByTimeAsync(180_000);
+			expect(read).toHaveBeenCalledTimes(3);
+			auth.next(identity('second'));
+			expect(checked.at(-1)).toBe(false);
+			await vi.advanceTimersByTimeAsync(60_000);
+			expect(read).toHaveBeenCalledTimes(5);
+			expect(visible.at(-1)?.uid).toBe('second');
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('rereads a changed draft and recovers a submitted ticket when the response is lost', async () => {
+		const draft = { ...registration(), registrationSubmittedOn: undefined };
+		read.mockReturnValueOnce(of({ ...draft, children: [] }))
+			.mockReturnValueOnce(of(draft))
+			.mockReturnValueOnce(of(registration()));
+		const records = observe(service.userRegistration$);
+		auth.next(identity('first'));
+		expect(records.at(-1)?.children).toEqual([]);
+		await service.saveDraftChild({ mutationId: 'add', child: child() });
+		expect(records.at(-1)?.children).toHaveLength(1);
+		functions.completeRegistration.mockRejectedValueOnce(new Error('lost reply'));
+		await expect(service.completeRegistration({ mutationId: 'submit' })).rejects.toThrow('lost reply');
+		expect(records.at(-1)?.registrationSubmittedOn).toEqual(registration().registrationSubmittedOn);
+		expect(functions.completeRegistration).toHaveBeenCalledOnce();
+	});
+
+	it('releases reads on last unsubscribe and on service destruction', () => {
 		observe(service.userRegistration$);
 		observe(service.registrationComplete$);
 		auth.next(identity('first'));
@@ -674,7 +723,7 @@ describe('PreRegistrationService', () => {
 		);
 	});
 	it.each(['missing', 'incomplete', 'denied'])(
-		'recovers once from the %s state and keeps only the current live feed',
+		'recovers once from the %s state and keeps only the current request',
 		async reason => {
 			const visible = observe(service.userRegistration$);
 			const original = new Subject<Registration | undefined>();

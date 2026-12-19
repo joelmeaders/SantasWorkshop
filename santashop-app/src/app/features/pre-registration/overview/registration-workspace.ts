@@ -4,13 +4,14 @@ import { rxResource, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import {
 	type AuthSession, type ChildSaveRequest,
-	AnalyticsWrapper, trackAnalyticsOperation, AuthService, createMutationId, FireRepoLite, PROGRAM_YEAR, watchAppointmentSlots, validateChild,
+	AnalyticsWrapper, trackAnalyticsOperation, AuthService, createMutationId, FireRepoLite, PROGRAM_YEAR, readAppointmentSlots, validateChild,
 } from '@santashop/core';
 import { type Auth, Child, DateTimeSlot, requiresAppointmentReview, reviewedAppointment } from '@santashop/models';
 import { filter, firstValueFrom, timeout } from 'rxjs';
 import { TranslateService } from '@ngx-translate/core';
 import { RegistrationDetails, PreRegistrationService } from '../../../core';
 import { EmailChangeRecoveryService } from '../../../core/services/email-change-recovery.service';
+import { refreshAppointments } from '../appointment-refresh';
 import { CustomerDialogs } from '../../../shared/customer-dialogs';
 
 const savedMessages = {
@@ -54,10 +55,16 @@ export class RegistrationWorkspace {
 
 	private readonly schedule = rxResource({
 		params: this.slotRefresh,
-		stream: () => watchAppointmentSlots(this.fireRepo, this.programYear, 'all'),
+		stream: () => readAppointmentSlots(this.fireRepo, this.programYear, 'all').pipe(
+			refreshAppointments(this.registration.hasCheckedIn$),
+		),
 	});
 	public readonly scheduleError = computed(() => !!this.schedule.error());
 	public readonly availableSlots = computed(() => this.schedule.hasValue() ? this.schedule.value() : undefined);
+
+	public refreshRegistration(): void {
+		this.registration.refresh();
+	}
 
 	public retrySchedule(): void {
 		this.slotRefresh.update(version => version + 1);
@@ -65,12 +72,14 @@ export class RegistrationWorkspace {
 
 	public async saveChild({ child, isNew }: ChildSaveRequest): Promise<'another' | 'close' | undefined> {
 		const identity = this.registration.identity();
+		const scheduleLocked = !this.details.canSchedule();
 		const saved = await this.runWorkspaceAction('child_save', () => {
 			const validated = validateChild({ programYearAdded: this.programYear, ...child }, this.programYear);
 			delete validated.error;
 			return this.registration.saveDraftChild({ child: validated, mutationId: createMutationId() });
 		});
 		if (!saved) return;
+		if (scheduleLocked) this.retrySchedule();
 		this.analytics.logEventWithParams('workspace_child_saved', { action: isNew ? 'added' : 'edited' });
 		const another = isNew && await this.dialogs.confirm({
 			header: 'OVERVIEW.ANOTHER_CHILD_TITLE', message: 'OVERVIEW.ANOTHER_CHILD_MESSAGE',
@@ -119,7 +128,7 @@ export class RegistrationWorkspace {
 		});
 	}
 
-	// Either the live snapshot or the callable response may arrive first. Consume the intent once.
+	// Either the refreshed record or the callable response may arrive first. Consume the intent once.
 	private async showConfirmation(): Promise<void> {
 		if (!this.pendingCompletion || !this.isCurrent(this.pendingCompletion.identity)) return;
 		this.pendingCompletion = undefined;
@@ -130,7 +139,10 @@ export class RegistrationWorkspace {
 		const updated = await this.runWorkspaceAction('email_update', () =>
 			this.authService.changeEmailAddress(password, emailAddress),
 		);
-		if (updated) this.analytics.logEvent('workspace_email_updated');
+		if (updated) {
+			this.refreshRegistration();
+			this.analytics.logEvent('workspace_email_updated');
+		}
 		return updated;
 	}
 
@@ -157,7 +169,6 @@ export class RegistrationWorkspace {
 		if (this.details.submitted()) return;
 		if (this.reviewing()) this.analytics.logEvent('workspace_review_resumed');
 		this.leaveReview();
-		this.retrySchedule();
 	}
 
 	public makeChanges(): void {

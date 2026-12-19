@@ -66,7 +66,7 @@ class Timestamp {
 	public readonly toDate = vi.fn((): Date => new Date(this.date));
 }
 
-vi.mock('firebase/firestore', () => ({
+vi.mock('firebase/firestore/lite', () => ({
 	connectFirestoreEmulator: vi.fn(),
 	getFirestore: vi.fn(),
 	addDoc: vi.fn(),
@@ -74,10 +74,8 @@ vi.mock('firebase/firestore', () => ({
 	deleteDoc: vi.fn(),
 	doc: vi.fn(),
 	getDoc: vi.fn(),
-	getDocFromServer: vi.fn(),
 	getDocs: vi.fn(),
 	limit: vi.fn(),
-	onSnapshot: vi.fn(),
 	orderBy: vi.fn(),
 	query: vi.fn(),
 	setDoc: vi.fn(),

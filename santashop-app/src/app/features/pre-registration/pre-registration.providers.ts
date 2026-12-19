@@ -15,7 +15,7 @@ import { connectStorageEmulator, getStorage, type FirebaseStorage } from 'fireba
 import { CUSTOMER_APP_CONFIG } from '../../core/tokens/customer-runtime.token';
 import { provideShopperAccessWatch } from './shopper-access-watch';
 
-export const FULL_FIRESTORE_ROUTE_PROVIDERS: Provider[] = [
+export const PRE_REGISTRATION_PROVIDERS: Provider[] = [
 	{
 		provide: FIREBASE_FIRESTORE,
 		useFactory: () => inject(CustomerDatabase).client,
@@ -24,7 +24,7 @@ export const FULL_FIRESTORE_ROUTE_PROVIDERS: Provider[] = [
 	FirestoreWrapper,
 	FireRepoLite,
 	RegistrationSession,
-	// Open dialogs in the authenticated route's injector, where the appointment feed lives.
+	// Open dialogs in the authenticated route's injector, where the appointment service lives.
 	ModalController,
 	AppointmentSlots,
 	PreRegistrationService,

@@ -1,9 +1,9 @@
 import { Injectable, inject } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { TranslateService } from '@ngx-translate/core';
 import { AuthService, FireRepoLite } from '@santashop/core';
 import { CheckIn, COLLECTION_SCHEMA } from '@santashop/models';
-import { tap, catchError, defer, distinctUntilChanged, map, of, startWith, switchMap } from 'rxjs';
+import { EMPTY, catchError, defer, filter, switchMap, take, tap } from 'rxjs';
 import { RegistrationSession } from './registration-session';
 
 @Injectable({ providedIn: 'root' })
@@ -13,17 +13,24 @@ export class CheckinService {
 	private readonly session = inject(RegistrationSession);
 	private readonly translate = inject(TranslateService);
 
-	public readonly hasCheckIn = toSignal(this.session.uid$.pipe(
-		switchMap(uid => uid
-			? defer(() => this.fireRepo.collection<CheckIn>(COLLECTION_SCHEMA.checkins).read(uid)).pipe(
-				map(Boolean), catchError(() => of(false)), startWith(false),
-			)
-			: of(false)),
-		distinctUntilChanged(),
+	public readonly hasCheckIn = toSignal(this.session.hasCheckedIn$.pipe(
 		tap(checked => {
 			if (checked) void this.displayAlert();
 		}),
 	), { initialValue: false });
+
+	constructor() {
+		// Check the dedicated record once on sign-in. Registration reads detect later check-ins.
+		this.session.uid$.pipe(
+			switchMap(uid => uid
+				? defer(() => this.fireRepo.collection<CheckIn>(COLLECTION_SCHEMA.checkins).read(uid)).pipe(
+					take(1), catchError(() => EMPTY),
+				)
+				: EMPTY),
+			filter(Boolean),
+			takeUntilDestroyed(),
+		).subscribe(() => this.session.confirmCheckIn());
+	}
 
 	private async displayAlert(): Promise<void> {
 		const key = this.session.identity();

@@ -26,7 +26,7 @@ const meta = {
 		docs: {
 			description: {
 				component:
-					'The production modal groups live enabled appointments by day and marks the current selection.',
+					'The modal groups appointments by day, marks the current time and keeps available alternatives stable.',
 			},
 		},
 	},
@@ -49,6 +49,9 @@ export const AvailableAppointments: Story = {
 		expect(other).toHaveProperty('disabled', false);
 		expect(current).toHaveTextContent('28 spots');
 		expect(other).toHaveTextContent('1 spot');
+		const canvas = within(canvasElement);
+		const day = canvas.getByText(/^Saturday, December 5$/i);
+		await userEvent.click(day);
 		const translate = injector.get(TranslateService);
 		translate.use('es');
 		await waitFor(() => {
@@ -56,40 +59,16 @@ export const AvailableAppointments: Story = {
 			expect(current).toHaveTextContent('28 cupos');
 			expect(other).toHaveTextContent('1 cupo');
 		});
-		translate.use('en');
-
-		const replacement = {
-			...storySlots[0],
-			id: 'replacement-slot',
-			dateTime: new Date('2026-12-07T16:00:00.000Z'),
-		};
-		slots$.next([replacement]);
-		await waitFor(() =>
-			expect(
-				canvasElement.querySelector(
-					'[data-change-slot-id="replacement-slot"]',
-				),
-			).toBeInTheDocument(),
-		);
-		expect(
-			canvasElement.querySelector('[data-change-slot-id="sat-morning"]'),
-		).toBeNull();
-
+		// Once a choice is available, keep it stable while the shopper decides.
 		slots$.next([]);
-		await waitFor(() =>
-			expect(
-				canvasElement.querySelector('[data-change-slot-id]'),
-			).toBeNull(),
-		);
+		translate.use('en');
+		await waitFor(() => {
+			expect(other).toBeVisible();
+			expect(other).toHaveTextContent('1 spot');
+			expect(other).toBeEnabled();
+		});
 		slots$.next([...storySlots]);
-		await waitFor(() =>
-			expect(
-				canvasElement.querySelector(
-					'[data-change-slot-id="sat-morning"]',
-				),
-			).toBeInTheDocument(),
-		);
-		const canvas = within(canvasElement);
+		await userEvent.click(day);
 		expect(canvas.getByText(/change date.*time/i)).toBeVisible();
 		expect(
 			canvas.getByText(/your current appointment stays booked/i),

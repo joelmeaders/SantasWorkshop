@@ -1,8 +1,8 @@
 # Admin application architecture
 
 The admin application uses standalone Angular with shared Lit controls, Firebase Auth,
-Firestore, and callable Cloud Functions. The route trees are
-[entry routes](../../santashop-admin/src/app/app.routes.ts) and [staff routes](../../santashop-admin/src/app/admin.routes.ts). For a stale screen, identify its [refresh behavior](DATA_FRESHNESS.md) before changing a listener. See [admin checks](../../santashop-admin/README.md#checks) for validation.
+Firestore Lite, and callable Cloud Functions. The route trees are
+[entry routes](../../santashop-admin/src/app/app.routes.ts) and [staff routes](../../santashop-admin/src/app/admin.routes.ts). For a stale screen, identify its [refresh behavior](DATA_FRESHNESS.md) before changing how the screen loads. See [admin checks](../../santashop-admin/README.md#checks) for validation.
 
 ## Access and workflows
 
@@ -32,7 +32,7 @@ keyboard handling and DOM integration in the view. Put validation, requests and
 recovery in the service or composable that owns the workflow.
 
 - The authenticated shell provides `StaffSession` and `StaffNavigation`. Check-in and registration share the active shopper through that shell. Sign-out clears the session.
-- `ScheduleEditor` owns drafts and selections. `ScheduleStore` provides one live schedule for the selected year. Report services read snapshots on demand.
+- `ScheduleEditor` owns drafts and selections. `ScheduleStore` loads the selected year's schedule and refreshes it after edits. Report services read snapshots on demand.
 - `ReviewQueue` and `ReviewActions` separate case selection from staff decisions. `TemplateDraft` owns unsaved edits and invalidates approval as soon as reviewed content changes. `TemplateEditor` manages revision requests.
 
 The admin uses neutral surfaces, restrained red actions, and visible borders in
@@ -57,7 +57,7 @@ Language and appearance changes preserve the current form and route.
 ## Data flow
 
 Lookups, reports, staff, and risk views use `AdminReadRepository` with Firestore
-Lite. Appointment controls use Firestore snapshot listeners. Operational flags
+Lite. Appointment controls read from the same client on entry and after edits. Operational flags
 use [Remote Config](../remote-config.md) through the shared public-parameters source.
 [Data freshness](DATA_FRESHNESS.md) specifies refresh and recovery behavior.
 
@@ -86,8 +86,8 @@ statistics, templates, exports, and owner records. See
 Admin unit tests cover TypeScript contracts in guards, repositories, services,
 and composables. [Storybook](../storybook.md) checks rendered views and interactions. Emulator
 browser tests cover access, operational workflows, refresh recovery, and
-concurrent requests. The bundle check constrains initial JavaScript size and
-keeps full Firestore behind authenticated routes. Test results describe the
+concurrent requests. The bundle check limits initial JavaScript size,
+keeps Firestore Lite on authenticated routes, and rejects the full client. Test results describe the
 environment and revision actually tested; local checks do not establish deployment.
 
 See [workflow](diagrams/admin-app-workflow.mmd) and

@@ -16,5 +16,6 @@ export class WaitingListComponent {
 	public readonly slots = input<DateTimeSlot[] | undefined>();
 	public readonly dataError = input(false);
 	public readonly retry = output<void>();
-	protected readonly list = new WaitingList(this, () => this.retry.emit());
+	public readonly membershipSettled = output<void>();
+	protected readonly list = new WaitingList(this, () => this.retry.emit(), () => this.membershipSettled.emit());
 }

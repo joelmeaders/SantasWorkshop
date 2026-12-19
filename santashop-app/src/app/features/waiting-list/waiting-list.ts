@@ -66,11 +66,15 @@ export class WaitingList {
 		return !this.busy() && !!(state?.active || (state?.canJoin && this.consent()));
 	});
 
-	constructor(private readonly inputs: WaitingListInputs, private readonly retry: () => void) {
+	constructor(
+		private readonly inputs: WaitingListInputs,
+		private readonly retry: () => void,
+		private readonly membershipSettled: () => void,
+	) {
 		effect(() => {
 			const record = this.inputs.registration();
 			const active = this.override();
-			// Once a booking or the matching live update arrives, the registration owns membership again.
+			// Once a booking or the refreshed membership arrives, the registration owns membership again.
 			if (active !== undefined && (record?.waitingList?.active === active || record?.dateTimeSlot ||
 				record?.registrationSubmittedOn || record?.hasCheckedIn)) this.override.set(undefined);
 		});
@@ -104,6 +108,8 @@ export class WaitingList {
 			}
 		} catch {
 			if (session === this.session()) this.result.set('failed');
+		} finally {
+			if (session === this.session() && this.local()) this.membershipSettled();
 		}
 	}
 }

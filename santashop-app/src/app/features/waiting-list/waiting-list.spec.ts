@@ -23,6 +23,7 @@ describe('Waiting-list membership', () => {
 	const dataError = signal(false);
 	const source = signal<WaitingListSource>('overview');
 	const retry = vi.fn();
+	const membershipSettled = vi.fn();
 	const draft = { qrCodeStoragePath: '' };
 	let list: WaitingList;
 
@@ -52,7 +53,7 @@ describe('Waiting-list membership', () => {
 		slots.set(undefined);
 		dataError.set(false);
 		source.set('overview');
-		list = TestBed.runInInjectionContext(() => new WaitingList({ registration, slots, dataError, source }, retry));
+		list = TestBed.runInInjectionContext(() => new WaitingList({ registration, slots, dataError, source }, retry, membershipSettled));
 	});
 
 	afterEach(() => { vi.useRealTimers(); });
@@ -195,6 +196,7 @@ describe('Waiting-list membership', () => {
 		set.mockRejectedValueOnce(new Error('response lost'));
 		await Promise.all([list.change(true), list.change(true)]);
 		expect(set).toHaveBeenCalledOnce();
+		expect(membershipSettled).toHaveBeenCalledOnce();
 		expect(list.error()).toBe(true);
 		await list.change(true);
 		const request = set.mock.calls[0][0];
@@ -204,6 +206,7 @@ describe('Waiting-list membership', () => {
 			mutationId: expect.any(String),
 		});
 		expect(set).toHaveBeenNthCalledWith(2, request);
+		expect(membershipSettled).toHaveBeenCalledTimes(2);
 		expect(list.state()?.active).toBe(true);
 		expect(list.consent()).toBe(false);
 		expect(list.canChange()).toBe(true);

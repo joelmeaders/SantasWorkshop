@@ -82,6 +82,7 @@ describe('StaffPreRegistration', () => {
 		});
 
 		registration = TestBed.inject(StaffPreRegistration);
+		TestBed.tick();
 	});
 
 	it('checks and registers one family once even when staff confirm twice during lookup', async () => {
@@ -131,15 +132,22 @@ describe('StaffPreRegistration', () => {
 		const emailAddress = 'family@example.test';
 		registration.form.patchValue({ emailAddress, dateTimeSlot: slot('early', 12) });
 		registration.setChildren([child]);
+		const moved = slot('early', 14);
+		readMany.mockReturnValueOnce(of([moved]));
 		callable.mockRejectedValueOnce({ details: { reason: 'appointment-review-required' } });
 		await registration.submit();
 		expect(registration.form.value).toMatchObject({ emailAddress, dateTimeSlot: null });
 		expect(registration.children()).toEqual([child]);
 		expect(createAlert).toHaveBeenCalledWith(expect.objectContaining({ message: 'Pick a date and time' }));
-		const choice = slot('early', 14);
-		registration.form.patchValue({ dateTimeSlot: choice });
+		TestBed.tick();
+		const choice = { id: moved.id, dateTime: moved.dateTime };
+		expect(registration.availableSlots()).toEqual([choice]);
+		registration.form.patchValue({ dateTimeSlot: registration.availableSlots()?.[0] });
+		readMany.mockReturnValueOnce(of([]));
 		await registration.submit();
 		expect(callable).toHaveBeenLastCalledWith(expect.objectContaining({ dateTimeSlot: choice }));
+		TestBed.tick();
+		expect(registration.availableSlots()).toEqual([]);
 	});
 
 	it('sorts available slots, excludes full slots and keeps stable identifiers', () => {

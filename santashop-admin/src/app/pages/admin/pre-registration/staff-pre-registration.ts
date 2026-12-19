@@ -40,7 +40,10 @@ export class StaffPreRegistration extends StaffRegistration {
 			} catch (error) {
 				if (!current()) return;
 				const changed = requiresAppointmentReview(error);
-				if (changed) this.form.controls['dateTimeSlot'].reset();
+				if (changed) {
+					this.form.controls['dateTimeSlot'].reset();
+					this.refreshSlots();
+				}
 				await presentAdminAlert(this.alertController, () => ({
 					header: 'Error registering',
 					subHeader: changed ? 'The selected appointment has changed.' : 'Something went wrong and this customer was not registered.',
@@ -52,6 +55,7 @@ export class StaffPreRegistration extends StaffRegistration {
 			}
 			if (!current()) return;
 			this.reset();
+			this.refreshSlots();
 			await presentAdminAlert(this.alertController, () => ({
 				header: 'Registration Complete', subHeader: 'A confirmation email has been queued for the customer.',
 				message: 'You can now register another customer.', buttons: ['OK'],

@@ -1,10 +1,12 @@
 import { signal } from '@angular/core';
-import { AppointmentSlots } from '@santashop/core';
+import { AppointmentSlots, FireRepoLite, PROGRAM_YEAR } from '@santashop/core';
 import { ModalController } from '@santashop/core/ui';
 import * as fc from 'fast-check';
 import { TestBed } from '@angular/core/testing';
 
 import type { DateTimeSlot } from '@santashop/models';
+import { BehaviorSubject, Subject, defer, of, throwError } from 'rxjs';
+import { PreRegistrationService } from '../../core/services/pre-registration.service';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createModalControllerMock } from '../../../test-helpers';
 import { AppointmentChange } from './confirmation/change-datetime-modal/appointment-change';
@@ -45,6 +47,7 @@ describe('appointment availability before and after booking', () => {
 		TestBed.configureTestingModule({
 			providers: [
 				{ provide: ModalController, useValue: modalController },
+				{ provide: PreRegistrationService, useValue: { hasCheckedIn$: of(false) } },
 				{ provide: AppointmentSlots, useValue: { watch: (): typeof draft.slots => draft.slots } },
 			],
 		});
@@ -225,5 +228,71 @@ describe('appointment availability before and after booking', () => {
 			[null, 'cancel'],
 			[available, 'confirm'],
 		]);
+	});
+});
+
+describe('Change Appointment refresh', () => {
+	const checkedIn = new BehaviorSubject(false);
+	const read = vi.fn();
+	const open = (): AppointmentChange => TestBed.runInInjectionContext(() => new AppointmentChange(signal(current)));
+
+	beforeEach(() => {
+		vi.useFakeTimers();
+		vi.setSystemTime(now);
+		checkedIn.next(false);
+		read.mockReset().mockReturnValue(of([]));
+		const readMany = vi.fn().mockReturnValue(defer(() => read()));
+		TestBed.configureTestingModule({
+			providers: [
+				AppointmentSlots,
+				{ provide: PROGRAM_YEAR, useValue: 2026 },
+				{ provide: FireRepoLite, useValue: { collection: vi.fn().mockReturnValue({ readMany }) } },
+				{ provide: PreRegistrationService, useValue: { hasCheckedIn$: checkedIn } },
+				{ provide: ModalController, useValue: createModalControllerMock() },
+			],
+		});
+	});
+
+	afterEach(() => { vi.useRealTimers(); });
+
+	it('waits for slow reads, then checks each minute until a different bookable time is available', () => {
+		const pending = new Subject<DateTimeSlot[]>();
+		read.mockReturnValueOnce(pending)
+			.mockReturnValueOnce(throwError(() => ({ code: 'unavailable' })))
+			.mockReturnValueOnce(of([available]));
+		const picker = open();
+		vi.advanceTimersByTime(120_000);
+		expect(picker.loading()).toBe(true);
+		pending.next([current, slot('elapsed', now), { ...available, slotsReserved: 3 }, { ...available, enabled: false }]);
+		pending.complete();
+		vi.advanceTimersByTime(59_999);
+		expect(read).toHaveBeenCalledOnce();
+		vi.advanceTimersByTime(1);
+		expect(read).toHaveBeenCalledTimes(2);
+		expect(picker.loadFailed()).toBe(false);
+		expect(picker.hasAlternatives()).toBe(false);
+		vi.advanceTimersByTime(60_000);
+		expect(picker.hasAlternatives()).toBe(true);
+		window.dispatchEvent(new Event('online'));
+		vi.advanceTimersByTime(120_000);
+		expect(read).toHaveBeenCalledTimes(3);
+		expect(open().hasAlternatives()).toBe(false);
+		expect(read).toHaveBeenCalledTimes(4);
+	});
+
+	it.each(['check-in', 'closing the dialog'])('stops checking an empty schedule after %s', reason => {
+		expect(open().hasAlternatives()).toBe(false);
+		if (reason === 'check-in') checkedIn.next(true);
+		else TestBed.resetTestingModule();
+		document.dispatchEvent(new Event('visibilitychange'));
+		vi.advanceTimersByTime(120_000);
+		expect(read).toHaveBeenCalledOnce();
+	});
+
+	it('shows an initial failure instead of reporting that all slots are taken', () => {
+		read.mockReturnValueOnce(throwError(() => ({ code: 'unavailable' })));
+		expect(open().loadFailed()).toBe(true);
+		vi.advanceTimersByTime(120_000);
+		expect(read).toHaveBeenCalledOnce();
 	});
 });

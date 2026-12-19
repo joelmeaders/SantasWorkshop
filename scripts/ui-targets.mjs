@@ -10,7 +10,7 @@ const tooling = { tooling: true };
 
 export const isDocumentationPath = (path) =>
 	/(?:^|\/)(?:AGENTS|README|CHANGELOG)\.md$/.test(path) ||
-	(path.startsWith('docs/') && path.endsWith('.md'));
+	(path.startsWith('docs/') && /\.m?md$/.test(path));
 
 // Workflows check their consumers without publishing the application.
 const workflows = new Map([
@@ -49,6 +49,7 @@ function scriptChecks(path) {
 		path === 'scripts/generate-2026-email-templates.mjs' || path === 'scripts/git.mjs') return tooling;
 	if (path.startsWith('scripts/verify-admin-'))
 		return { ...clients(['admin']), tooling: path === 'scripts/verify-admin-hosted-callables.mjs' };
+	if (path === 'scripts/verify-browser-bundle.mjs') return clients();
 	if (/^scripts\/verify-(hosting|service-worker)/.test(path))
 		return { ...clients(), tooling: path === 'scripts/verify-hosting-cache.mjs' };
 	if (/^scripts\/(?:verify-functions|owner-export-readiness|verify-public-parameters|email-sending)/.test(path))

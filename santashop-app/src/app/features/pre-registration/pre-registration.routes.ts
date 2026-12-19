@@ -7,7 +7,7 @@ import { ShopperAccessService } from '../../core/services/shopper-access.service
 import { CheckedInGuard } from '../../core/guards/checked-in.guard';
 import { RegistrationCompleteGuard } from '../../core/guards/registration-complete.guard';
 import { RegistrationIncompleteGuard } from '../../core/guards/registration-incomplete.guard';
-import { FULL_FIRESTORE_ROUTE_PROVIDERS } from './full-firestore.providers';
+import { PRE_REGISTRATION_PROVIDERS } from './pre-registration.providers';
 
 const shopperAccessGuard: CanActivateFn = async () => {
 	const auth = inject(AuthService);
@@ -37,7 +37,7 @@ export const preRegistrationRoutes: Routes = [
 			import('./pre-registration.page').then(
 				(module) => module.PreRegistrationPage,
 			),
-		providers: FULL_FIRESTORE_ROUTE_PROVIDERS,
+		providers: PRE_REGISTRATION_PROVIDERS,
 		canActivate: [shopperAccessGuard],
 		canActivateChild: [CheckedInGuard],
 		children: [

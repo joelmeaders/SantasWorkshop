@@ -10,6 +10,8 @@ import {
 	StartOwnerOperationResponse,
 } from '@santashop/models';
 
+export const OWNER_OPERATION_POLL_MS = 5_000;
+
 @Injectable({ providedIn: 'root' })
 export class OwnerOperationsService extends AdminCallables {
 	public preview(request: PreviewOwnerOperationRequest): Promise<PreviewOwnerOperationResponse> {

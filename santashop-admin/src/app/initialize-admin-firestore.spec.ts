@@ -1,64 +1,29 @@
-import type { FirebaseApp } from 'firebase/app';
-import type { Firestore } from 'firebase/firestore';
-import { describe, expect, it, vi } from 'vitest';
-import type { AdminBootstrapConfig } from '../bootstrap-admin';
-import {
-	initializeFullFirestore,
-	type FullFirestoreDependencies,
-} from '@santashop/core/admin/firestore';
+import { TestBed } from '@angular/core/testing';
+import { FIREBASE_APP, FIREBASE_FIRESTORE } from '@santashop/core/admin/firestore';
+import { connectFirestoreEmulator, getFirestore, type Firestore } from 'firebase/firestore/lite';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { config } from '../config';
+import { ADMIN_FIRESTORE_ROUTE_PROVIDERS } from './admin-firestore.providers';
 
-const config = (production: boolean): AdminBootstrapConfig => ({
-	appCheckEnabled: false,
-	appCheckKey: '',
-	emulatorPorts: {
-		auth: 9099,
-		firestore: 8180,
-		functions: 5001,
-		storage: 9199,
-	},
-	production,
-	programYear: 2026,
-	shopDays: [12, 13, 15, 16],
-});
-
-const createDependencies = (
-	firestore: Firestore,
-): FullFirestoreDependencies => ({
-	connectFirestoreEmulator: vi.fn(),
-	getFirestore: vi.fn().mockReturnValue(firestore),
-	initializeFirestore: vi.fn().mockReturnValue(firestore),
-});
-
-describe('initializeFullFirestore', () => {
-	it('initializes the deferred local client with long polling and the configured emulator', () => {
-		const firestore = {} as Firestore;
-		const dependencies = createDependencies(firestore);
-		const app = {} as FirebaseApp;
-
-		expect(initializeFullFirestore(app, config(false), dependencies)).toBe(
-			firestore,
-		);
-		expect(dependencies.initializeFirestore).toHaveBeenCalledWith(app, {
-			experimentalForceLongPolling: true,
-		});
-		expect(dependencies.getFirestore).not.toHaveBeenCalled();
-		expect(dependencies.connectFirestoreEmulator).toHaveBeenCalledWith(
-			firestore,
-			'127.0.0.1',
-			8180,
-		);
+describe('admin Firestore Lite', () => {
+	const production = config.production;
+	afterEach(() => {
+		config.production = production;
+		vi.clearAllMocks();
 	});
 
-	it('gets the production client without emulator settings', () => {
-		const firestore = {} as Firestore;
-		const dependencies = createDependencies(firestore);
-		const app = {} as FirebaseApp;
-
-		expect(initializeFullFirestore(app, config(true), dependencies)).toBe(
-			firestore,
-		);
-		expect(dependencies.getFirestore).toHaveBeenCalledWith(app);
-		expect(dependencies.initializeFirestore).not.toHaveBeenCalled();
-		expect(dependencies.connectFirestoreEmulator).not.toHaveBeenCalled();
+	it.each([true, false])('connects only local staff sessions to the configured emulator (production=%s)', (prod) => {
+		config.production = prod;
+		const db = {} as Firestore;
+		vi.mocked(getFirestore).mockReturnValue(db);
+		for (let visit = 0; visit < 2; visit++) {
+			TestBed.configureTestingModule({
+				providers: [...ADMIN_FIRESTORE_ROUTE_PROVIDERS, { provide: FIREBASE_APP, useValue: {} }],
+			});
+			expect(TestBed.inject(FIREBASE_FIRESTORE)).toBe(db);
+			TestBed.resetTestingModule();
+		}
+		if (prod) expect(connectFirestoreEmulator).not.toHaveBeenCalled();
+		else expect(connectFirestoreEmulator).toHaveBeenCalledExactlyOnceWith(db, '127.0.0.1', config.emulatorPorts.firestore);
 	});
 });

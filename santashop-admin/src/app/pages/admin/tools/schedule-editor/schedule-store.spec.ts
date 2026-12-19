@@ -80,7 +80,7 @@ describe('ScheduleStore', () => {
 		expect(result[0].slotsReserved).toBe(2);
 	});
 
-	it('shares a live snapshot for date checks and drops a previous year before the next one loads', async () => {
+	it('uses the loaded schedule for date checks and drops a previous year before the next one loads', async () => {
 		const previous = new Subject<DateTimeSlot[]>();
 		const current = new Subject<DateTimeSlot[]>();
 		collection.readMany.mockReturnValueOnce(previous).mockReturnValueOnce(current);
@@ -100,24 +100,21 @@ describe('ScheduleStore', () => {
 		expect(service.slots()).toMatchObject([{ id: 'b' }]);
 	});
 
-	it('keeps updates on the same live feed and rejects unchecked time edits until a retry succeeds', async () => {
-		const active = new Subject<DateTimeSlot[]>();
-		collection.readMany.mockReturnValueOnce(throwError(() => new Error('offline'))).mockReturnValue(active);
+	it('blocks edits until a retry succeeds and reloads capacity after saving', async () => {
+		collection.readMany.mockReturnValueOnce(throwError(() => new Error('offline')));
 		TestBed.tick();
 		expect(service.appointments.error()).toBeTruthy();
 		const slot = { id: 'a', dateTime: new Date(2025, 11, 10), programYear: 2025, maxSlots: 3, enabled: true };
 		await expect(service.updateSlotDateTime('a', slot.dateTime)).rejects.toThrow('Schedules are unavailable.');
 		expect(collection.update).not.toHaveBeenCalled();
+		collection.readMany.mockReturnValueOnce(of([slot])).mockReturnValueOnce(of([{ ...slot, maxSlots: 4 }]));
 		service.appointments.reload();
 		TestBed.tick();
-		active.next([slot]);
-		await settle();
+		expect(service.slots()[0].maxSlots).toBe(3);
 		await service.bulkUpdate([slot], { maxSlots: 4 });
 		TestBed.tick();
-		active.next([{ ...slot, maxSlots: 4 }]);
-		await settle();
 		expect(service.slots()[0].maxSlots).toBe(4);
-		expect(collection.readMany).toHaveBeenCalledTimes(2);
+		expect(collection.readMany).toHaveBeenCalledTimes(3);
 	});
 
 	it('previewCreateSlots() should send normalized slots to the owner callable', async () => {
@@ -301,12 +298,26 @@ describe('ScheduleStore', () => {
 
 		afterEach(() => { vi.useRealTimers(); });
 
-		it('waits for the approved operation to finish and returns its counts', async () => {
+		it('checks the job every five seconds and reloads the schedule once after success', async () => {
+			collection.readMany.mockReturnValueOnce(of([])).mockReturnValueOnce(of([{
+				id: 'new', dateTime: new Date(2025, 11, 12), programYear: 2025, maxSlots: 4, enabled: true,
+			}]));
+			TestBed.tick();
 			const result = { created: 4, skipped: 2 };
 			ownerOperations.get.mockResolvedValueOnce(operation).mockResolvedValue({ ...operation, status: 'succeeded', result });
 			const pending = service.startCreateSlots('preview-1', 'CONFIRM');
-			await vi.runAllTimersAsync();
+			await vi.advanceTimersByTimeAsync(4_999);
+			expect(ownerOperations.get).not.toHaveBeenCalled();
+			await vi.advanceTimersByTimeAsync(5_000);
+			expect(ownerOperations.get).toHaveBeenCalledOnce();
+			expect(collection.readMany).toHaveBeenCalledOnce();
+			await vi.advanceTimersByTimeAsync(1);
 			await expect(pending).resolves.toEqual(result);
+			TestBed.tick();
+			expect(service.slots()).toMatchObject([{ id: 'new' }]);
+			await vi.advanceTimersByTimeAsync(120_000);
+			expect(collection.readMany).toHaveBeenCalledTimes(2);
+			expect(ownerOperations.get).toHaveBeenCalledTimes(2);
 			expect(ownerOperations.start).toHaveBeenCalledWith({ previewId: 'preview-1', confirmationPhrase: 'CONFIRM' });
 			expect(ownerOperations.get).toHaveBeenLastCalledWith(operation.id);
 		});

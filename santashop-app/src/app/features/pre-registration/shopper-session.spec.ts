@@ -14,7 +14,7 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
-it('rechecks visible sessions, pauses on restrictions and stops polling after sign-out', async () => {
+it('checks only on a return to the tab and ignores restrictions for a previous session', async () => {
 	vi.useFakeTimers();
 	const currentUser$ = new BehaviorSubject<{ uid: string } | null>({
 		uid: 'first',
@@ -56,12 +56,18 @@ it('rechecks visible sessions, pauses on restrictions and stops polling after si
 	await vi.advanceTimersByTimeAsync(30_000);
 	expect(read).not.toHaveBeenCalled();
 	lifecycle.visibilityState = 'visible';
-	lifecycle.dispatchEvent(new Event('visibilitychange'));
-	await vi.advanceTimersByTimeAsync(30_000);
+	const resume = async (): Promise<void> => {
+		lifecycle.dispatchEvent(new Event('visibilitychange'));
+		await vi.advanceTimersByTimeAsync(0);
+	};
+	await resume();
+	await vi.advanceTimersByTimeAsync(120_000);
+	expect(read).toHaveBeenCalledOnce();
+	await resume();
 	expect(read).toHaveBeenCalledTimes(2);
 	expect(handleLiveRestriction).not.toHaveBeenCalled();
 	expect(session.sessionActive()).toBe(true);
-	await vi.advanceTimersByTimeAsync(30_000);
+	await resume();
 	expect(session.sessionActive()).toBe(false);
 	expect(handleLiveRestriction).toHaveBeenCalledExactlyOnceWith(
 		'first',
@@ -72,7 +78,7 @@ it('rechecks visible sessions, pauses on restrictions and stops polling after si
 	expect(session.sessionActive()).toBe(true);
 	currentUser$.next({ uid: 'first' });
 	expect(navigateByUrl).not.toHaveBeenCalled();
-	await vi.advanceTimersByTimeAsync(30_000);
+	await resume();
 	expect(session.sessionActive()).toBe(false);
 	currentUser$.next({ uid: 'second' });
 	expect(navigateByUrl).toHaveBeenCalledWith('/', { replaceUrl: true });
@@ -81,6 +87,6 @@ it('rechecks visible sessions, pauses on restrictions and stops polling after si
 	expect(session.sessionActive()).toBe(false);
 	currentUser$.next(null);
 	read.mockClear();
-	await vi.advanceTimersByTimeAsync(30_000);
+	await resume();
 	expect(read).not.toHaveBeenCalled();
 });

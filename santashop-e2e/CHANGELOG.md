@@ -2,6 +2,12 @@
 
 All notable changes to the E2E testing suite will be documented in this file.
 
+## [2026.12.19] - 2026-12-19
+
+### Changed
+
+- Check that the camera preview stays off until staff opt in and stops after check-in.
+
 ## [2026.10.39] - 2026-12-19
 
 ### Changed

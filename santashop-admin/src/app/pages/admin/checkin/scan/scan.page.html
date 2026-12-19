@@ -49,18 +49,7 @@
 		</div>
 		@if (scan.cameraEnabled()) {
 			<div class="camera-view">
-				<zxing-scanner
-					#scanner
-					[formats]="scan.camera.formatsEnabled"
-					[device]="scan.camera.currentDevice() || undefined"
-					[autostart]="false"
-					[enable]="scan.cameraEnabled()"
-					(camerasFound)="scan.camera.onCamerasFound($event)"
-					(deviceChange)="scan.camera.onDeviceChange($event)"
-					(permissionResponse)="scan.camera.onHasPermission($event)"
-					(scanSuccess)="scan.submitCameraScan($event)"
-					(scanError)="scan.reportError($event)"
-					[delayBetweenScanSuccess]="5000" />
+				<video #preview muted playsinline></video>
 			</div>
 			@if (scan.camera.availableDevices()?.length) {
 				<div class="shop-item" data-lines="none">

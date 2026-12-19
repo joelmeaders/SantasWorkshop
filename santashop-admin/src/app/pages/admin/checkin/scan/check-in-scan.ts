@@ -6,7 +6,6 @@ import { Router } from '@angular/router';
 import { catchError, from, ignoreElements, map, Subject, Subscription, switchMap, throttleTime } from 'rxjs';
 import { ScannerService } from './scanner.service';
 import { StaffSession, isBlockedScan } from '../../../../shared/services/staff-session';
-import type { ZXingScannerComponent } from '@zxing/ngx-scanner';
 import { AnalyticsWrapper } from '@santashop/core/admin/firestore';
 import {
 	isRegistrationCode, type ResolveRegistrationScanRequest,
@@ -77,28 +76,23 @@ export class CheckInScan implements OnDestroy {
 	}
 
 	public enableCamera(): void {
-		this.camera.setCurrentDevice(undefined);
+		this.camera.availableDevices.set(undefined);
+		this.camera.hasPermissions.set(undefined);
 		this.cameraEnabled.set(true);
 	}
 
-	public reportError(error: Error): void {
-		this.errors.next(error);
-	}
-
-	public async initializeScanner(
-		scanner: Pick<ZXingScannerComponent, 'askForPermission' | 'updateVideoInputDevices'>,
-		cancelled: () => boolean,
-	): Promise<void> {
-		try {
-			const permitted = await scanner.askForPermission();
-			if (!permitted || cancelled()) return;
-			const devices = await scanner.updateVideoInputDevices();
-			if (cancelled()) return;
-			this.camera.onCamerasFound(devices);
-			this.camera.selectInitialDevice();
-		} catch (error) {
-			if (!cancelled()) this.errors.next(error as Error);
+	public reportError(error: unknown): void {
+		if (error instanceof DOMException) {
+			if (error.name === 'NotAllowedError' || error.name === 'NotSupportedError') {
+				this.camera.hasPermissions.set(false);
+				return;
+			}
+			if (error.name === 'NotFoundError') {
+				this.camera.onCamerasFound([]);
+				return;
+			}
 		}
+		this.errors.next(error instanceof Error ? error : new Error(String(error)));
 	}
 
 	private async invalidCodeAlert(): Promise<void> {

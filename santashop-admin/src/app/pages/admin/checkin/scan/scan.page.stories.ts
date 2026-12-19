@@ -1,5 +1,4 @@
 import { AlertController } from '@santashop/core/ui';
-import { ZXingScannerComponent } from '@zxing/ngx-scanner';
 import { getDebugNode } from '@angular/core';
 import { AdminLanguageService } from '../../../../shared/preferences/admin-language.service';
 import { AdminAlertController } from '../../../../shared/preferences/admin-overlays';
@@ -35,10 +34,8 @@ const meta = {
 		const language =
 			getDebugNode(manualEntry)?.injector.get(AdminLanguageService);
 		if (!language) throw new Error('Missing staff language provider');
-		const camera = spyOn(
-			ZXingScannerComponent.prototype,
-			'askForPermission',
-		).mockResolvedValue(false);
+		const camera = spyOn(navigator.mediaDevices, 'getUserMedia')
+			.mockRejectedValue(new DOMException('Denied', 'NotAllowedError'));
 		try {
 			expect(manualEntry).toBeVisible();
 			await userEvent.click(manualEntry);
@@ -59,18 +56,19 @@ const meta = {
 			await waitFor(() => expect(dialog).not.toBeInTheDocument());
 			await language.setLanguage('en');
 			expect(camera).not.toHaveBeenCalled();
-			expect(canvasElement.querySelector('zxing-scanner')).toBeNull();
+			expect(canvasElement.querySelector('.camera-view video')).toBeNull();
 			await userEvent.click(
 				await canvas.findByText('Use camera scanner'),
 			);
 			await waitFor(() => expect(camera).toHaveBeenCalledOnce());
+			expect(canvasElement.querySelector('.camera-view video')).toBeVisible();
 			expect(
 				await canvas.findByText(/Allow camera access to scan/),
 			).toBeVisible();
 			expect(manualEntry).toBeVisible();
 			await userEvent.click(canvas.getByText('Stop camera'));
 			await waitFor(() =>
-				expect(canvasElement.querySelector('zxing-scanner')).toBeNull(),
+				expect(canvasElement.querySelector('.camera-view video')).toBeNull(),
 			);
 			expect(canvas.getByText('Use camera scanner')).toBeVisible();
 		} finally {

@@ -37,7 +37,7 @@ export default defineConfig({
 									'@codemirror/state',
 									'@codemirror/view',
 									'@lezer/highlight',
-									'@zxing/ngx-scanner',
+									'oqr-scanner',
 									'chartjs-plugin-datalabels',
 									'codemirror',
 									'ng2-charts',

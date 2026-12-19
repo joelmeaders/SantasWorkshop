@@ -201,12 +201,20 @@ test.describe('staff browser and device compatibility', () => {
 			const scanner = await context.newPage();
 			await signInAdminViaUi(scanner, account);
 			await scanner.goto('/admin/checkin/scan');
-			await expect(scanner.locator('zxing-scanner')).toHaveCount(0);
+			await expect(scanner.locator('.camera-view video')).toHaveCount(0);
 			const resolution = scanner.waitForRequest(
 				(request) =>
 					request.method() === 'POST' &&
 					request.url().endsWith('/resolveRegistrationScan'),
 			);
+			await scanner.evaluate(() => {
+				document.addEventListener('playing', event => {
+					const video = event.target;
+					if (!(video instanceof HTMLVideoElement) || !(video.srcObject instanceof MediaStream)) return;
+					const [track] = video.srcObject.getVideoTracks();
+					Object.defineProperty(window, 'checkInCamera', { value: track, configurable: true });
+				}, true);
+			});
 			await scanner.locator('#startCameraButton').click();
 			expect((await resolution).postDataJSON()).toMatchObject({
 				data: { code: cameraCode, inputMethod: 'camera' },
@@ -214,6 +222,12 @@ test.describe('staff browser and device compatibility', () => {
 			await expect(scanner).toHaveURL(/\/admin\/checkin\/review$/, {
 				timeout: 30000,
 			});
+			await expect(
+				scanner.locator('.camera-view video'),
+			).toHaveCount(0);
+			await expect.poll(() => scanner.evaluate(() =>
+				(window as Window & { checkInCamera?: MediaStreamTrack }).checkInCamera?.readyState,
+			)).toBe('ended');
 			await expect(
 				scanner.getByText('Camera Family', { exact: true }),
 			).toBeVisible();

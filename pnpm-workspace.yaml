@@ -62,9 +62,7 @@ catalog:
     '@vitest/browser-playwright': 4.1.12
     '@vitest/browser': 4.1.12
     '@vitest/coverage-v8': 4.1.12
-    '@zxing/browser': 0.2.1
-    '@zxing/library': 0.23.0
-    '@zxing/ngx-scanner': 22.0.1
+    oqr-scanner: 0.2.0
     chart.js: ^4.6.1
     chartjs-plugin-datalabels: ^2.2.0
     concurrently: ^9.2.5

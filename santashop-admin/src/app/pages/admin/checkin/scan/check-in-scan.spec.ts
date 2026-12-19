@@ -92,16 +92,15 @@ describe('CheckInScan', () => {
 		expect(resolve).toHaveBeenCalledExactlyOnceWith({ code: 'AB12CD3', inputMethod: 'camera' });
 	});
 
-	it('does not select a camera if staff leave while permissions or device discovery are pending', async () => {
-		const devices = [{ deviceId: 'rear', label: 'Rear' } as MediaDeviceInfo];
-		const camera = { askForPermission: vi.fn().mockResolvedValue(true), updateVideoInputDevices: vi.fn().mockResolvedValue(devices) };
-		await workflow.initializeScanner(camera, () => true);
-		expect(camera.updateVideoInputDevices).not.toHaveBeenCalled();
-		const cancelled = vi.fn().mockReturnValueOnce(false).mockReturnValue(true);
-		await workflow.initializeScanner(camera, cancelled);
-		expect(scanner.currentDevice()).toBeUndefined();
-		await workflow.initializeScanner(camera, () => false);
-		expect(scanner.currentDevice()).toBe(devices[0]);
+	it('offers manual recovery when access is denied and clears the warning on retry', () => {
+		workflow.enableCamera();
+		workflow.reportError(new DOMException('Denied', 'NotAllowedError'));
+		expect(scanner.hasPermissions()).toBe(false);
+		workflow.disableScanner();
+		workflow.enableCamera();
+		expect(scanner.hasPermissions()).toBeUndefined();
+		workflow.reportError(new DOMException('No camera', 'NotFoundError'));
+		expect(scanner.availableDevices()).toEqual([]);
 	});
 
 	it('routes both input methods by disposition and records the duplicate time category', async () => {

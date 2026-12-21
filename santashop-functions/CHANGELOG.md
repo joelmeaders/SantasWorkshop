@@ -14,6 +14,7 @@
 - Claim owner jobs transactionally so an enqueue error can only cancel a queued job. Reclaim the yearly-reset lock on retry and block a stale worker when a different reset owns it.
 - Preserve known registration email acceptance and require explicit recovery acknowledgement for ambiguous provider errors.
 - Stop signup recovery when timestamps or attempt counts are invalid and verify the recovery boundaries with Lean.
+- Require a successful matching receipt before replaying a registration mutation.
 
 ## [2026.10.38] - 2026-12-14
 

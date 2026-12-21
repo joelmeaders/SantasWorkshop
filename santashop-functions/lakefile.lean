@@ -11,4 +11,5 @@ lean_lib WaitingListDelivery where
   srcDir := "src/fn"
   roots := #[
     `«waitingListDelivery.types», `«waitingListDelivery.def», `«waitingListDelivery.proof»,
-    `«signupRecovery.types», `«signupRecovery.def», `«signupRecovery.proof»]
+    `«signupRecovery.types», `«signupRecovery.def», `«signupRecovery.proof»,
+    `«registrationReceiptPolicy.types», `«registrationReceiptPolicy.def», `«registrationReceiptPolicy.proof»]

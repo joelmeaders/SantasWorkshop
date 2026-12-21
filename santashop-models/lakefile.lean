@@ -9,4 +9,6 @@ package SantaShopModels where
 @[default_target]
 lean_lib WaitingList where
   srcDir := "src/lib"
-  roots := #[`«waiting-list-policy.types», `«waiting-list-policy.def», `«waiting-list-policy.proof»]
+  roots := #[
+    `«waiting-list-policy.types», `«waiting-list-policy.def», `«waiting-list-policy.proof»,
+    `«staff-access-policy.types», `«staff-access-policy.def», `«staff-access-policy.proof»]

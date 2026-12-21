@@ -13,3 +13,8 @@ lean_lib WaitingListDelivery where
     `«waitingListDelivery.types», `«waitingListDelivery.def», `«waitingListDelivery.proof»,
     `«signupRecovery.types», `«signupRecovery.def», `«signupRecovery.proof»,
     `«registrationReceiptPolicy.types», `«registrationReceiptPolicy.def», `«registrationReceiptPolicy.proof»]
+
+@[default_target]
+lean_lib ReviewBlock where
+  srcDir := "src/utility"
+  roots := #[`«review-block-binding.types», `«review-block-binding.def», `«review-block-binding.proof»]

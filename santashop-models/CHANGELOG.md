@@ -7,6 +7,7 @@ All notable changes to the shared models library will be documented in this file
 ### Changed
 
 - Isolate and prove the waiting-list decision for every combination of registration, membership, settings and availability while preserving the public API.
+- Verify the owner, admin, check-in and registration-review permission rules with Lean.
 
 ## [2026.09.0-beta.18] - 2026-12-14
 

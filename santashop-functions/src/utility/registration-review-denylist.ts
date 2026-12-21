@@ -6,6 +6,7 @@ import type {
 } from 'firebase-admin/firestore';
 import { requireDocumentId } from './callable-validation';
 import { HttpsError } from 'firebase-functions/v2/https';
+import { matchesReviewBlock, type ReviewBlockBinding } from './review-block-binding';
 
 export type ReviewDenylistIntent = Readonly<{
 	kind: 'block' | 'unblock';
@@ -18,13 +19,7 @@ export type ReviewDenylistIntent = Readonly<{
 	operationId: string;
 }>;
 
-type DenylistScope = {
-	readonly emailKey: string;
-	readonly shopperUid: string;
-	readonly caseId: string;
-	readonly cancellationId: string;
-	readonly active: boolean;
-};
+type DenylistScope = ReviewBlockBinding & { readonly active: boolean };
 
 // For a replay, active is the original outcome, not the current state.
 // Check isEmailBlocked/isUidBlocked before any separate enforcement work.
@@ -156,15 +151,9 @@ export function createRegistrationReviewDenylist(db: Firestore): {
 
 function matchesActive(
 	state: DenylistScope | undefined,
-	binding: Omit<DenylistScope, 'active'>,
+	binding: ReviewBlockBinding,
 ): boolean {
-	return (
-		state?.active === true &&
-		state.emailKey === binding.emailKey &&
-		state.shopperUid === binding.shopperUid &&
-		state.caseId === binding.caseId &&
-		state.cancellationId === binding.cancellationId
-	);
+	return !!state && matchesReviewBlock(state.active === true, state, binding);
 }
 
 const identifier = (value: string): string => requireDocumentId(value, 'Invalid review record ID.');

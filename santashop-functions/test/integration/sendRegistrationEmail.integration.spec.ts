@@ -436,6 +436,34 @@ describe.sequential('sendRegistrationEmail integration', () => {
 		});
 	});
 
+	it.each([408, '408', 400.5])('requires acknowledgement after provider status %j', async (status) => {
+		const uid = 'ambiguous-rejection';
+		const snapshot = await completeAndGetQueue(uid);
+		sesSend.mockRejectedValueOnce(Object.assign(new Error('Provider reply was inconclusive'), {
+			$metadata: { httpStatusCode: status },
+		}));
+
+		await expect(sendNewRegistrationEmails(snapshot as never)).rejects.toThrow('inconclusive');
+		await expect(callableResendRegistrationEmail(createCallableRequest(
+			{ customerId: uid, recoverQueueId: snapshot.id },
+			{ uid },
+		))).rejects.toMatchObject({ code: 'failed-precondition', message: expect.stringContaining('uncertain') });
+		await sendNewRegistrationEmails(snapshot as never);
+		expect(sesSend).toHaveBeenCalledOnce();
+	});
+
+	it('repairs an acceptance timestamp without making another provider request', async () => {
+		const uid = 'acceptance-without-provider-id';
+		const snapshot = await completeAndGetQueue(uid);
+		const acceptedOn = createTimestamp('2025-12-01T06:00:00Z');
+		await snapshot.ref.update({ deliveryProviderAcceptedOn: acceptedOn });
+
+		await sendNewRegistrationEmails(snapshot as never);
+
+		expect(sesSend).not.toHaveBeenCalled();
+		expect((await snapshot.ref.get()).data()).toMatchObject({ deliveryState: 'sent', deliveryCompletedOn: acceptedOn });
+	});
+
 	it.each(['reschedule', 'cancel'] as const)(
 		'rejects the obsolete completion email after a real %s before dispatch',
 		async (change) => {

@@ -10,7 +10,7 @@ import { createFunctionLogger } from '../utility/observability';
 import { normalizeDateTime } from '../utility/date-time-format';
 import {
 	EMAIL_EVENT_MAX_AGE_MS, clearedErrors, clearedReview, pendingProvider, deliveryPrefix, deliveryTimestamps,
-	getSupersededReason, isCancellation, type EmailJob,
+	getSupersededReason, hasProviderAcceptance, isCancellation, type EmailJob,
 } from '../utility/registration-delivery';
 import { prepareMessage, type RegistrationMessage, type ResolvedEmailPayload } from '../utility/registration-message';
 
@@ -154,12 +154,12 @@ async function canSkipDelivery(context: DeliveryContext, eventId: string): Promi
 		return true;
 	}
 
-	const accepted = job.deliveryProviderMessageId || state === 'accepted';
+	const accepted = hasProviderAcceptance(job);
 	if (accepted || state === 'sent') {
 		const completed = job.deliveryCompletedOn ?? job.deliveryProviderAcceptedOn;
 		const sentOn = completed ? normalizeDateTime(completed) : now;
 		const queuedOn = requestedOn(job, sentOn);
-		if (accepted) await syncSentQueue(context, sentOn, queuedOn);
+		if (state !== 'sent') await syncSentQueue(context, sentOn, queuedOn);
 		await updateRegistrationStatus(context, { queuedOn, sentOn }, true);
 		return true;
 	}
@@ -210,7 +210,7 @@ async function reserveEmailPreparation(context: DeliveryContext, attemptedOn: Da
 			transaction.update(emailDocRef, superseded(reason, attemptedOn));
 			return;
 		}
-		if (!canPrepare(job)) return;
+		if (hasProviderAcceptance(job) || !canPrepare(job)) return;
 		const count = job.deliveryAttemptCount ?? 0;
 		if (count >= EMAIL_PREPARATION_MAX_ATTEMPTS) {
 			transaction.update(emailDocRef, {
@@ -243,7 +243,9 @@ async function updatePreparationClaim(
 		const snapshot = await transaction.get(emailDocRef);
 		if (!snapshot.exists) throw new QueueDocumentMissingError('The queued email was deleted.');
 		const job = snapshot.data() as EmailJob;
-		if (job.deliveryState !== 'preparing' || job.deliveryAttemptCount !== document.deliveryAttemptCount) {
+		if (job.deliveryState !== 'preparing' || hasProviderAcceptance(job) ||
+			job.deliveryAttemptCount !== document.deliveryAttemptCount ||
+			job.deliveryAttemptEventId !== document.deliveryAttemptEventId) {
 			return false;
 		}
 		// The appointment, recipient or request may have changed during rendering.
@@ -296,15 +298,22 @@ async function recordAcceptedDelivery(
 	context: DeliveryContext, response: EmailDeliveryResponse, queuedOn: Date, acceptedOn: Date, sentOn: Date,
 ): Promise<void> {
 	// Persist SES acceptance first so a retry can repair the status without another send.
+	const acceptance = {
+		...clearedErrors,
+		deliveryState: 'accepted',
+		deliveryAttemptedOn: acceptedOn,
+		deliveryProviderAcceptedOn: acceptedOn,
+		deliveryProviderMessageId: response.MessageId ?? false,
+		queuedOn, deliveryRequestedOn: queuedOn,
+	};
 	try {
-		await updateQueueDocument(context, {
-			...clearedErrors,
-			deliveryState: 'accepted',
-			deliveryAttemptedOn: acceptedOn,
-			deliveryProviderAcceptedOn: acceptedOn,
-			deliveryProviderMessageId: response.MessageId ?? false,
-			queuedOn, deliveryRequestedOn: queuedOn,
-		});
+		try {
+			await updateQueueDocument(context, acceptance);
+		} catch (error) {
+			if (error instanceof QueueDocumentMissingError) throw error;
+			// Retry only the identical receipt write after a lost acknowledgement.
+			await updateQueueDocument(context, acceptance);
+		}
 	} catch (error) {
 		if (!(error instanceof QueueDocumentMissingError)) throw error;
 	}
@@ -327,12 +336,13 @@ async function recordAcceptedDelivery(
 async function recordSendFailure(context: DeliveryContext, queuedOn: Date, error: unknown): Promise<never> {
 	const status = typeof error === 'object' && error !== null && '$metadata' in error
 		? (error as EmailDeliveryResponse).$metadata?.httpStatusCode : undefined;
-	const rejected = status !== undefined && status >= 400 && status < 500;
+	const rejected = typeof status === 'number' && Number.isSafeInteger(status) &&
+		status >= 400 && status < 500 && status !== 408;
 	try {
-		if (!rejected) await requireReview(context, new Date(), UNCERTAIN);
 		const failedOn = new Date();
 		await updateQueueDocument(context, {
 			deliveryState: 'failed',
+			...(rejected ? {} : { deliveryRequiresReviewOn: failedOn, deliveryRequiresReviewReason: UNCERTAIN }),
 			deliveryAttemptedOn: failedOn,
 			failedOn,
 			lastErrorMessage: error instanceof Error ? error.message : String(error),

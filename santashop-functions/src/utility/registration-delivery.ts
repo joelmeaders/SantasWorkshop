@@ -30,6 +30,9 @@ export interface EmailJob extends Partial<RegistrationEmail> {
 
 export const isCancellation = (job: EmailJob): boolean => job.queueSource === 'registration-cancellation';
 
+export const hasProviderAcceptance = (job: EmailJob): boolean =>
+	!!(job.deliveryProviderMessageId || job.deliveryProviderAcceptedOn || job.deliveryState === 'accepted');
+
 export const deliveryPrefix = (job: EmailJob): 'reminderEmail' | 'eventReminder' =>
 	job.templateKey === EMAIL_TEMPLATE_KEYS.eventReminder ? 'eventReminder' : 'reminderEmail';
 

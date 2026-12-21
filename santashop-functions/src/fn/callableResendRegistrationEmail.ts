@@ -7,7 +7,7 @@ import { isAdminToken } from '../utility/capabilities';
 import { createFunctionLogger } from '../utility/observability';
 import {
 	EMAIL_EVENT_MAX_AGE_MS, clearedReview, deliveryPrefix, deliveryTimestamps, isCancellation,
-	pendingProvider, recoveryMismatch, type EmailJob,
+	hasProviderAcceptance, pendingProvider, recoveryMismatch, type EmailJob,
 } from '../utility/registration-delivery';
 import { appointmentEmail, queuedDelivery, qrReady } from '../utility/registration-documents';
 import { isRegistrationComplete } from '../utility/registrations';
@@ -20,8 +20,8 @@ function requireRecovery(
 	if (job.recoveryOfQueueId) {
 		throw new HttpsError('failed-precondition', 'This email already used its recovery allowance. Contact support.');
 	}
-	if (job.deliveryProviderMessageId || job.deliveryProviderAcceptedOn ||
-		['sent', 'accepted', 'simulated', 'suppressed', 'superseded'].includes(job.deliveryState ?? '')) {
+	if (hasProviderAcceptance(job) ||
+		['sent', 'simulated', 'suppressed', 'superseded'].includes(job.deliveryState ?? '')) {
 		throw new HttpsError('failed-precondition', 'This email cannot be resent through recovery.');
 	}
 	if (job.deliveryState !== 'failed' && Date.now() - createdOn < EMAIL_EVENT_MAX_AGE_MS) {

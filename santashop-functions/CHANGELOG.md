@@ -12,6 +12,7 @@
 
 - Treat malformed provider status codes as uncertain and require a positive, earlier rejection generation before retrying a waiting-list email. Verify both rules with Lean.
 - Claim owner jobs transactionally so an enqueue error can only cancel a queued job. Reclaim the yearly-reset lock on retry and block a stale worker when a different reset owns it.
+- Preserve known registration email acceptance and require explicit recovery acknowledgement for ambiguous provider errors.
 
 ## [2026.10.38] - 2026-12-14
 

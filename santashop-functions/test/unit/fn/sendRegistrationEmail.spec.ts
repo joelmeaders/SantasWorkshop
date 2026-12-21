@@ -432,6 +432,22 @@ describe('sendRegistrationEmail handler', () => {
 		expect(ses).toHaveBeenCalledOnce();
 	});
 
+	it('retries a lost receipt write after acceptance without calling SES again', async () => {
+		ses.mockImplementationOnce(async () => {
+			queue.update.mockRejectedValueOnce(new Error('Receipt acknowledgement lost'));
+			return { MessageId: 'accepted-once' };
+		});
+
+		await send(snapshot());
+
+		expect(ses).toHaveBeenCalledOnce();
+		expect(queue.update).toHaveBeenLastCalledWith(expect.objectContaining({
+			deliveryState: 'sent',
+			deliveryProviderMessageId: 'accepted-once',
+		}));
+		expectReceipt();
+	});
+
 	it('repairs accepted receipts without resending even after queue deletion or a stale trigger', async () => {
 		const states = fc.constantFrom('queued', 'sending', 'accepted', 'sent');
 		await fc.assert(

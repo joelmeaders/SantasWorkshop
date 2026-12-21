@@ -52,7 +52,7 @@ jobs:
           bash "$RUNNER_TEMP/install-pdd.sh" --minimal --version 0.0.13
           "$HOME/.local/bin/pdd-kit" tool lemmascript install
           "$HOME/.local/bin/pdd-kit" tool tla install
-      - name: Prove waiting-list policies and check the yearly reset model
+      - name: Check Functions proofs and protocol models
         run: |
           eval "$("$HOME/.local/bin/pdd-kit" tool env)"
           pnpm run functions:test:proof

@@ -21,12 +21,13 @@ describe.sequential('checkInWithEdit integration', () => {
 		await clearEmulatorData();
 	});
 
-	it('stores edited registrations during check-in with edit', async () => {
+	it('stores the edited roster and keeps the saved ZIP code during check-in', async () => {
 		await setDocument(
 			COLLECTION_SCHEMA.registrations,
 			'edited-user-1',
 			createRegistration({
 				uid: 'edited-user-1',
+					zipCode: '80205',
 				registrationSubmittedOn: new Date(),
 			}),
 		);
@@ -35,6 +36,7 @@ describe.sequential('checkInWithEdit integration', () => {
 				{
 					registration: createRegistration({
 						uid: 'edited-user-1',
+						zipCode: '99999',
 						registrationSubmittedOn: new Date(),
 					}),
 					inputMethod: 'manual',
@@ -47,6 +49,9 @@ describe.sequential('checkInWithEdit integration', () => {
 		);
 
 		expect(result).toBe(1);
+		expect(await getDocument(COLLECTION_SCHEMA.checkins, 'edited-user-1')).toMatchObject({
+			stats: { children: 1, zipCode: '80205' },
+		});
 		expect(
 			await getDocument<Record<string, unknown>>(
 				COLLECTION_SCHEMA.editedRegistrations,
@@ -83,7 +88,17 @@ describe.sequential('checkInWithEdit integration', () => {
 			inputMethod: 'camera' | 'manual',
 		): CallableRequest<CheckInRequest> =>
 			createCallableRequest(
-				{ registration, inputMethod },
+				{
+					registration: {
+						...registration,
+						zipCode: '99999',
+						children: [
+							...registration.children!,
+							{ ...registration.children![0], id: 48, firstName: 'Second' },
+						],
+					},
+					inputMethod,
+				},
 				{ roles: ['admin', 'checkin'], uid: `scanner-${inputMethod}` },
 			);
 
@@ -95,6 +110,11 @@ describe.sequential('checkInWithEdit integration', () => {
 		expect(
 			outcomes.filter((outcome) => outcome.status === 'fulfilled'),
 		).toHaveLength(1);
+		const expectedChildren = outcomes[0].status === 'fulfilled' ? 2 : 1;
+		expect(await getDocument(COLLECTION_SCHEMA.checkins, registration.uid!)).toMatchObject({
+			customerId: registration.uid,
+			stats: { children: expectedChildren, zipCode: registration.zipCode },
+		});
 		expect(
 			outcomes.filter((outcome) => outcome.status === 'rejected'),
 		).toHaveLength(1);
@@ -127,5 +147,6 @@ describe.sequential('checkInWithEdit integration', () => {
 				0,
 			),
 		).toBe(1);
+		expect(stats?.dateTimeCount.reduce((total, bucket) => total + bucket.childCount, 0)).toBe(expectedChildren);
 	}, 15000);
 });

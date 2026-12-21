@@ -34,7 +34,7 @@ Read the [runtime call map](docs/function-call-map.md) before changing callable 
 
 Start with the [testing guide](docs/test-coverage.md) for layer selection, examples, and coverage checks. Use property tests for TypeScript rules, [Storybook](docs/storybook.md) for isolated UI behavior, and [Playwright with Firebase emulators](docs/testing/e2e.md) for complete journeys. The [frontend skill](.agents/skills/angular-ionic-frontend/SKILL.md) indexes the stack-specific workflows.
 
-### Verify the waiting list and yearly reset
+### Run formal verification
 
 Use [PDD Kit 0.0.13](https://github.com/githubnext/pdd-kit) and Node.js 24.22.3
 in a Linux checkout. In WSL, keep the checkout on the Linux filesystem. The
@@ -48,12 +48,11 @@ pnpm run functions:test:proof
 ```
 
 Edit the TypeScript contracts and the corresponding `.proof.lean` files. Include
-regenerated `.types.lean` and `.def.lean` files with the changes. The command
-checks the [eligibility](santashop-models/src/lib/waiting-list-policy.ts) and
-[delivery](santashop-functions/src/fn/waitingListDelivery.ts) rules in Lean.
-It also checks the [reset model](santashop-functions/src/fn/YearlyReset.model/MCYearlyReset.cfg)
-with TLC. Update the model when changing the worker protocol. Run the Functions
-tests to check the implementation, including the Firestore transactions.
+regenerated `.types.lean` and `.def.lean` files with the changes. The
+[proof runner](scripts/verify-functions-proofs.mjs) lists the TypeScript verified
+in Lean and the protocols checked with TLC. Update the model when changing a
+protocol. Run the Functions tests to check the implementation, including the
+Firestore transactions.
 
 ### Run E2E Tests
 

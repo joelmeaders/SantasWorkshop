@@ -16,6 +16,7 @@
 - Stop signup recovery when timestamps or attempt counts are invalid and verify the recovery boundaries with Lean.
 - Require a successful matching receipt before replaying a registration mutation.
 - Verify that clearing a review block requires the active email and UID records to match the reviewed case and cancellation.
+- Use the saved registration identity and ZIP code for check-in, including edited rosters. Verify the duplicate and statistics rules with TLC.
 
 ## [2026.10.38] - 2026-12-14
 

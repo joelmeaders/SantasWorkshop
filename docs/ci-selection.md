@@ -33,7 +33,7 @@ A backend change can affect both applications, so it validates both browser
 journeys. It does not publish unchanged Hosting bundles. E2E jobs build local
 Functions to run the emulators. That build is not a cloud deployment.
 
-The Functions PR workflow runs the [formal checks](../README.md#verify-the-waiting-list-and-yearly-reset)
+The Functions PR workflow runs the [formal checks](../README.md#run-formal-verification)
 whenever Functions validation is selected, including shared models changes.
 CI rejects generated Lean files that are missing from Git or differ after regeneration.
 

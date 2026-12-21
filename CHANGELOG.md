@@ -13,6 +13,7 @@ and this project adheres to a versioning scheme of `year.minor.patch`.
 
 - Verify the shared waiting-list eligibility and opt-out rules with PDD Kit and Lean.
 - Check the annual reset protocol with TLC in the Functions PR workflow.
+- Verify registration email delivery, signup recovery, registration receipts, staff grants, review block matching, and check-in consistency in Functions PR checks.
 
 ### Fixed
 

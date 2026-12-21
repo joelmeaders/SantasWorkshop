@@ -11,6 +11,7 @@ const policies = [
 const protocols = [
 	'santashop-functions/src/fn/YearlyReset.model/MCYearlyReset.tla',
 	'santashop-functions/src/fn/RegistrationEmail.model/MCRegistrationEmail.tla',
+	'santashop-functions/src/fn/CheckIn.model/MCCheckIn.tla',
 ];
 
 // lsc generates one input at a time. The trust check audits the proofs together.

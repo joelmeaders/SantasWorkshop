@@ -74,6 +74,19 @@ describe.sequential('checkIn integration', () => {
 		});
 	});
 
+	it('uses the registration document ID when its saved UID disagrees', async () => {
+		const uid = 'checkin-owner';
+		const registration = createRegistration({ uid, registrationSubmittedOn: new Date() });
+		await setDocument(COLLECTION_SCHEMA.registrations, uid, { ...registration, uid: 'historical-uid' });
+
+		await checkIn(createCallableRequest(
+			{ registration, inputMethod: 'camera' },
+			{ uid: 'test-scanner', roles: ['checkin'] },
+		));
+
+		expect(await getDocument(COLLECTION_SCHEMA.checkins, uid)).toMatchObject({ customerId: uid });
+	});
+
 	it('persists a late duplicate risk summary without persisting a raw code', async () => {
 		const registration = createRegistration({
 			uid: 'late-duplicate-user',

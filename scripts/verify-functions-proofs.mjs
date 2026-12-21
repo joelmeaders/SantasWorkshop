@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 const policies = [
 	'santashop-models/src/lib/waiting-list-policy.ts',
 	'santashop-functions/src/fn/waitingListDelivery.ts',
+	'santashop-functions/src/fn/signupRecovery.ts',
 ];
 const protocols = [
 	'santashop-functions/src/fn/YearlyReset.model/MCYearlyReset.tla',

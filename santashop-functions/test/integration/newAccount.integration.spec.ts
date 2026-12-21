@@ -290,6 +290,43 @@ describe.sequential('newAccount integration', () => {
 		).toHaveLength(1);
 	});
 
+	it.each([
+		{ age: 1_800_000, count: 0, lease: 0, code: 'failed-precondition' },
+		{ age: -1, count: 0, lease: 0, code: 'failed-precondition' },
+		{ age: 1, count: 0.5, lease: 0, code: 'failed-precondition' },
+		{ age: 1, count: 0, lease: 'invalid', code: 'failed-precondition' },
+		{ age: 1, count: 0, lease: 1, code: 'unavailable' },
+		{ age: 1_799_999, count: 2, lease: 0, code: undefined },
+	])('enforces signup recovery boundaries for %j', async ({ age, count, lease, code }) => {
+		const emailAddress = 'signup-boundary@example.test';
+		const uid = await prepareAccountProvisioning('signup-boundary', {
+			emailAddress, firstName: 'Buddy', lastName: 'Elf', zipCode: '80205', newsletter: false,
+		});
+		await seedAuthUser({ uid, email: emailAddress });
+		const db = getFirestore();
+		const intent = db.doc(`users/${uid}/provisioning/signup`);
+		const now = Date.now();
+		await intent.update({
+			startedOn: new Date(now - age),
+			attemptCount: count,
+			leaseUntil: typeof lease === 'number' ? new Date(now + lease) : lease,
+		});
+		const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+		try {
+			const resumed = newAccount(createCallableRequest({ resume: true }, { uid }));
+			if (code) {
+				await expect(resumed).rejects.toMatchObject({ code });
+				expect((await intent.get()).data()).toMatchObject({ attemptCount: count });
+				expect((await db.doc(`registrations/${uid}`).get()).exists).toBe(false);
+			} else {
+				await expect(resumed).resolves.toBe(uid);
+				expect((await intent.get()).data()).toMatchObject({ attemptCount: 3, completedOn: expect.anything() });
+			}
+		} finally {
+			clock.mockRestore();
+		}
+	});
+
 	it('rejects unauthenticated duplicate-email recovery without changing the existing account', async () => {
 		const input = createOnboardUser();
 		const uid = await newAccount(createCallableRequest(input));

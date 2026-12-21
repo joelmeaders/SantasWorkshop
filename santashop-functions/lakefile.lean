@@ -9,4 +9,6 @@ package SantaShopFunctions where
 @[default_target]
 lean_lib WaitingListDelivery where
   srcDir := "src/fn"
-  roots := #[`«waitingListDelivery.types», `«waitingListDelivery.def», `«waitingListDelivery.proof»]
+  roots := #[
+    `«waitingListDelivery.types», `«waitingListDelivery.def», `«waitingListDelivery.proof»,
+    `«signupRecovery.types», `«signupRecovery.def», `«signupRecovery.proof»]

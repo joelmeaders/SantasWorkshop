@@ -157,6 +157,15 @@ response or stale sending claim requires review rather than automatic resend.
 Known acceptance still permits status repair without sending again. These limits
 apply to registration, password-reset, and template-test payloads.
 
+The sender's emulator suite can record queue states and mocked provider calls.
+Set `SANTASHOP_EMAIL_TRACE_FILE` to a new file outside the checkout, then run
+`sendRegistrationEmail.integration.spec.ts` with Auth, Firestore, and Storage
+emulators. Run the [replay script](../santashop-functions/src/fn/RegistrationEmail.model/crosscheck/replay.mjs)
+with Node.js and the resulting file on a shell with PDD Kit on the path. TLC
+must reach every recorded observation in order through the model's transitions.
+The replay allows internal steps between observations and checks a deliberately
+incorrect trace with a second provider call.
+
 Both deployed environments ordinarily use SES. The independent email-sending
 control must permit delivery, and emulator delivery remains disabled by default.
 Do not remove these controls when simplifying the queue implementation. See

@@ -1,4 +1,5 @@
 import { seedPublicParameters } from '../../src/fn/testHelpers';
+import { appendFile } from 'node:fs/promises';
 import {
 	afterEach,
 	beforeAll,
@@ -49,6 +50,26 @@ const sendNewRegistrationEmails: typeof processEmailEvent = (
 		eventTime: new Date().toISOString(),
 		...metadata,
 	});
+
+function emailTrace(name: string, snapshot: DocumentSnapshot): (point: string) => Promise<void> {
+	const path = process.env['SANTASHOP_EMAIL_TRACE_FILE'];
+	return async (point) => {
+		if (!path) return;
+		const job = (await snapshot.ref.get()).data();
+		const attemptedOn = job?.['deliveryAttemptedOn'] as Timestamp | undefined;
+		const observed = job ? {
+			state: job['deliveryState'] ?? 'queued',
+			attempt: job['deliveryAttemptCount'] ?? 0,
+			accepted: Boolean(job['deliveryProviderAcceptedOn'] || job['deliveryProviderMessageId']),
+			uncertain: Boolean(job['deliveryRequiresReviewOn']),
+			recovered: Boolean(job['recoveryQueueId']),
+			...(job['deliveryState'] === 'preparing' && attemptedOn
+				? { expired: Date.now() - attemptedOn.toMillis() >= 150_000 }
+				: {}),
+		} : { state: 'deleted' };
+		await appendFile(path, JSON.stringify({ name, point, ...observed, sends: sesSend.mock.calls.length }) + '\n');
+	};
+}
 
 describe.sequential('sendRegistrationEmail integration', () => {
 	beforeAll(async () => {
@@ -381,6 +402,12 @@ describe.sequential('sendRegistrationEmail integration', () => {
 	it('repairs registration status on replay after durable provider acceptance and a status-write failure without sending again', async () => {
 		const uid = 'completion-status-retry';
 		const snapshot = await completeAndGetQueue(uid);
+		const trace = emailTrace('status-acknowledgement-lost', snapshot);
+		await trace('queued');
+		sesSend.mockImplementationOnce(async () => {
+			await trace('provider called');
+			return { MessageId: 'ses-message-1' };
+		});
 		const db = getFirestore();
 		const runTransaction = db.runTransaction.bind(db);
 		const failure = new Error(
@@ -408,6 +435,7 @@ describe.sequential('sendRegistrationEmail integration', () => {
 				eventId: 'status-retry-event',
 			}),
 		).rejects.toThrow(failure);
+		await trace('registration status write failed');
 		transactionSpy.mockRestore();
 		const accepted = (await snapshot.ref.get()).data()!;
 		expect(
@@ -427,6 +455,7 @@ describe.sequential('sendRegistrationEmail integration', () => {
 			deliveryProviderAcceptedOn: accepted['deliveryProviderAcceptedOn'],
 			deliveryCompletedOn: accepted['deliveryCompletedOn'],
 		});
+		await trace('same event redelivered');
 		expect(
 			await getDocument(COLLECTION_SCHEMA.registrations, uid),
 		).toMatchObject({
@@ -436,20 +465,64 @@ describe.sequential('sendRegistrationEmail integration', () => {
 		});
 	});
 
+	it('keeps the durable provider receipt when its write acknowledgement is lost', async () => {
+		const snapshot = await completeAndGetQueue('receipt-acknowledgement-lost');
+		const trace = emailTrace('receipt-acknowledgement-lost', snapshot);
+		await trace('queued');
+		sesSend.mockImplementationOnce(async () => {
+			await trace('provider called');
+			return { MessageId: 'ses-message-1' };
+		});
+		const db = getFirestore();
+		const doc = db.doc.bind(db);
+		const queue = doc(snapshot.ref.path);
+		const update = queue.update.bind(queue);
+		vi.spyOn(queue, 'update').mockImplementationOnce(async (...args: Parameters<typeof update>) => {
+			await update(...args);
+			expect((await queue.get()).data()).toMatchObject({
+				deliveryState: 'accepted', deliveryProviderMessageId: 'ses-message-1',
+			});
+			await trace('acceptance committed before lost reply');
+			throw new Error('Receipt acknowledgement lost');
+		});
+		const docSpy = vi.spyOn(db, 'doc').mockImplementation((path) => path === queue.path ? queue : doc(path));
+		try {
+			await sendNewRegistrationEmails(snapshot as never);
+			await trace('worker completed');
+			await sendNewRegistrationEmails(snapshot as never);
+			await trace('same event redelivered');
+			expect(sesSend).toHaveBeenCalledOnce();
+			expect((await queue.get()).data()?.['deliveryState']).toBe('sent');
+		} finally {
+			docSpy.mockRestore();
+		}
+	});
+
 	it.each([408, '408', 400.5])('requires acknowledgement after provider status %j', async (status) => {
 		const uid = 'ambiguous-rejection';
 		const snapshot = await completeAndGetQueue(uid);
-		sesSend.mockRejectedValueOnce(Object.assign(new Error('Provider reply was inconclusive'), {
-			$metadata: { httpStatusCode: status },
-		}));
+		const trace = emailTrace(`ambiguous-${typeof status}-${status}`, snapshot);
+		await trace('queued');
+		sesSend.mockImplementationOnce(async () => {
+			await trace('provider called');
+			throw Object.assign(new Error('Provider reply was inconclusive'), { $metadata: { httpStatusCode: status } });
+		});
 
 		await expect(sendNewRegistrationEmails(snapshot as never)).rejects.toThrow('inconclusive');
+		await trace('ambiguous reply recorded');
 		await expect(callableResendRegistrationEmail(createCallableRequest(
 			{ customerId: uid, recoverQueueId: snapshot.id },
 			{ uid },
 		))).rejects.toMatchObject({ code: 'failed-precondition', message: expect.stringContaining('uncertain') });
+		await trace('recovery refused without acknowledgement');
 		await sendNewRegistrationEmails(snapshot as never);
+		await trace('same event redelivered');
 		expect(sesSend).toHaveBeenCalledOnce();
+		await callableResendRegistrationEmail(createCallableRequest(
+			{ customerId: uid, recoverQueueId: snapshot.id, acknowledgeUncertainDelivery: true },
+			{ uid },
+		));
+		await trace('acknowledged recovery reserved');
 	});
 
 	it('repairs an acceptance timestamp without making another provider request', async () => {
@@ -577,8 +650,12 @@ describe.sequential('sendRegistrationEmail integration', () => {
 	it('keeps an accepted send recorded without recreating its deleted queue or resending on replay', async () => {
 		const uid = 'deleted-after-acceptance';
 		const snapshot = await seedDeletionRace(uid);
+		const trace = emailTrace('deleted-during-send', snapshot);
+		await trace('queued');
 		sesSend.mockImplementationOnce(async () => {
+			await trace('provider called');
 			await snapshot.ref.delete();
+			await trace('queue deleted');
 			return {
 				MessageId: 'accepted-deleted-queue',
 				$metadata: { httpStatusCode: 200 },
@@ -604,6 +681,7 @@ describe.sequential('sendRegistrationEmail integration', () => {
 
 		expect(sesSend).toHaveBeenCalledOnce();
 		expect((await snapshot.ref.get()).exists).toBe(false);
+		await trace('same event redelivered');
 		expect(
 			await getDocument<Record<string, unknown>>(
 				COLLECTION_SCHEMA.registrations,
@@ -762,6 +840,8 @@ describe.sequential('sendRegistrationEmail integration', () => {
 	it('recovers a transient preparation outage on the same create event with one provider send', async () => {
 		const uid = 'preparation-recovery';
 		const snapshot = await completeAndGetQueue(uid);
+		const trace = emailTrace('preparation-retry', snapshot);
+		await trace('queued');
 		const db = getFirestore();
 		const doc = db.doc.bind(db);
 		let profileReads = 0;
@@ -780,12 +860,14 @@ describe.sequential('sendRegistrationEmail integration', () => {
 		await expect(
 			processEmailEvent(snapshot as never, metadata),
 		).rejects.toThrow('Temporary outage');
+		await trace('preparation failed and requeued');
 		expect(sesSend).not.toHaveBeenCalled();
 		expect((await snapshot.ref.get()).data()).toMatchObject({
 			deliveryState: 'queued',
 			deliveryAttemptCount: 1,
 		});
 		await processEmailEvent(snapshot as never, metadata);
+		await trace('same event completed');
 		spy.mockRestore();
 		expect(sesSend).toHaveBeenCalledTimes(1);
 		expect((await snapshot.ref.get()).data()).toMatchObject({
@@ -1049,6 +1131,8 @@ describe.sequential('sendRegistrationEmail integration', () => {
 	it('prevents an expired preparation attempt from sending after another attempt finishes', async () => {
 		const uid = 'preparation-fence';
 		const snapshot = await completeAndGetQueue(uid);
+		const trace = emailTrace('preparation-takeover', snapshot);
+		await trace('queued');
 		const db = getFirestore();
 		const doc = db.doc.bind(db);
 		let release!: () => void;
@@ -1079,10 +1163,13 @@ describe.sequential('sendRegistrationEmail integration', () => {
 		};
 		const old = processEmailEvent(snapshot as never, metadata);
 		await preparing;
+		await trace('first preparation reserved');
 		await snapshot.ref.update({
 			deliveryAttemptedOn: new Date(Date.now() - 151_000),
 		});
+		await trace('first preparation lease expired');
 		await processEmailEvent(snapshot as never, metadata);
+		await trace('successor completed');
 		await doc('emailTemplates/confirmation').update({
 			publishedRevisionId: 'revision-after-send',
 		});
@@ -1091,6 +1178,7 @@ describe.sequential('sendRegistrationEmail integration', () => {
 		).set({ fieldMappings: [] });
 		release();
 		await old;
+		await trace('superseded preparation returned');
 		spy.mockRestore();
 		expect(sesSend).toHaveBeenCalledTimes(1);
 		expect((await snapshot.ref.get()).data()).toMatchObject({

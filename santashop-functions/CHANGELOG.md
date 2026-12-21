@@ -8,6 +8,10 @@
 
 ## [2026.10.39] - 2026-12-19
 
+### Added
+
+- Record registration email worker traces from the emulator suite and replay them against the TLC model.
+
 ### Fixed
 
 - Treat malformed provider status codes as uncertain and require a positive, earlier rejection generation before retrying a waiting-list email. Verify both rules with Lean.

@@ -11,6 +11,7 @@ const policies = [
 const protocols = [
 	'santashop-functions/src/fn/YearlyReset.model/MCYearlyReset.tla',
 	'santashop-functions/src/fn/RegistrationEmail.model/MCRegistrationEmail.tla',
+	'santashop-functions/src/fn/SignupOwnership.model/MCSignupOwnership.tla',
 	'santashop-functions/src/fn/CheckIn.model/MCCheckIn.tla',
 ];
 

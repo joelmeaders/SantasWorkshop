@@ -11,6 +11,7 @@
 ### Added
 
 - Record registration email worker traces from the emulator suite and replay them against the TLC model.
+- Check signup token ownership with TLC and test late finalization and cleanup against a successor lease in the emulator.
 
 ### Fixed
 

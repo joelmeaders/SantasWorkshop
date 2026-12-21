@@ -65,6 +65,11 @@ follow annual recursive user cleanup. Deploy the matching signup client before
 accepting requests that require its ID. No new callable, background repair job,
 or collection scan is added.
 
+The [signup ownership model](../santashop-functions/src/fn/SignupOwnership.model/SignupOwnership.tla)
+checks reservation, finalization, and failure cleanup across three attempts.
+The emulator suite suspends an earlier worker until a successor holds the lease
+and checks that neither a late finalization nor failure cleanup changes that lease.
+
 Email changes require a fresh authenticated token, an operation ID, and the
 expected current email. The backend stores the intent and a short invocation
 lease under `users/{uid}/emailChanges` before changing Auth. The final batch

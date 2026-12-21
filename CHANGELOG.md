@@ -15,6 +15,7 @@ and this project adheres to a versioning scheme of `year.minor.patch`.
 - Check the annual reset protocol with TLC in the Functions PR workflow.
 - Verify registration email delivery, signup recovery, registration receipts, staff grants, review block matching, and check-in consistency in Functions PR checks.
 - Replay recorded registration email worker traces through TLC.
+- Verify signup token ownership through lease expiry, takeover, and completion.
 
 ### Fixed
 

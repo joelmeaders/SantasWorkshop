@@ -6,6 +6,13 @@
 
 - Add authenticated shopper status reads and admin/owner status and audit callables for the shopper-access UI. Existing Firestore and Storage rules and registration permissions are unchanged.
 
+## [2026.10.39] - 2026-12-19
+
+### Fixed
+
+- Treat malformed provider status codes as uncertain and require a positive, earlier rejection generation before retrying a waiting-list email. Verify both rules with Lean.
+- Claim owner jobs transactionally so an enqueue error can only cancel a queued job. Reclaim the yearly-reset lock on retry and block a stale worker when a different reset owns it.
+
 ## [2026.10.38] - 2026-12-14
 
 ### Changed

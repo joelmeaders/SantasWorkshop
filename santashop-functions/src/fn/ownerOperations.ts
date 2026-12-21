@@ -1,6 +1,6 @@
 import {
 	EXPORT_RETENTION_MS, RESET_COLLECTIONS, isSeasonRestricted, marketingAudience,
-	operationQueue, operationRef, registeredAudience, releaseLock, failOperation, type StoredOperation,
+	operationQueue, operationRef, registeredAudience, cancelQueuedOperation, type StoredOperation,
 } from './ownerOperationStore';
 import {
 	HttpsError,
@@ -295,12 +295,10 @@ export async function startOwnerOperation(
 		await operationQueue().enqueue({ operationId });
 	} catch (error) {
 		const message = 'Unable to enqueue the operation.';
-		log.error('Failed to enqueue owner operation', { operationId, operation: operationType }, error);
-		await Promise.all([
-			failOperation(operationId, 'enqueue-failed', message),
-			releaseLock(operationType, operationId),
-		]);
-		throw new HttpsError('internal', message);
+		if (await cancelQueuedOperation(operationId, message)) {
+			log.error('Failed to enqueue owner operation', { operationId, operation: operationType }, error);
+			throw new HttpsError('internal', message);
+		}
 	}
 	return { operationId, status: 'queued' };
 }

@@ -439,6 +439,7 @@ describe('owner operation callables', () => {
 	it('marks the operation failed and releases its lock when the queue rejects it', async () => {
 		prepareStart();
 		enqueue.mockImplementationOnce(({ operationId }: { operationId: string }) => {
+			db.setDocSnapshot('ownerOperations/' + operationId, { operation: reminder, status: 'queued' });
 			db.setDocSnapshot('ownerOperationLocks/' + reminder, { operationId });
 			throw new Error('queue down');
 		});
@@ -461,11 +462,26 @@ describe('owner operation callables', () => {
 	it('preserves a replacement lock when task submission fails after ownership changes', async () => {
 		prepareStart();
 		const path = 'ownerOperationLocks/' + reminder;
-		enqueue.mockImplementationOnce(() => {
+		enqueue.mockImplementationOnce(({ operationId }: { operationId: string }) => {
+			db.setDocSnapshot('ownerOperations/' + operationId, { operation: reminder, status: 'queued' });
 			db.setDocSnapshot(path, { operationId: 'replacement' });
 			throw new Error('queue down');
 		});
 		await expect(start()).rejects.toMatchObject({ code: 'internal' });
+		expect(db.getDocRef(path).delete).not.toHaveBeenCalled();
+	});
+
+	it('keeps a running reset and its lock when only the enqueue acknowledgement was lost', async () => {
+		const operation = 'yearly-reset';
+		prepareStart(january, operation);
+		const path = 'ownerOperationLocks/' + operation;
+		enqueue.mockImplementationOnce(({ operationId }: { operationId: string }) => {
+			db.setDocSnapshot('ownerOperations/' + operationId, { operation, status: 'running' });
+			db.setDocSnapshot(path, { operationId });
+			throw new Error('response lost');
+		});
+		const { operationId } = await start();
+		expect(db.getDocRef('ownerOperations/' + operationId).set).not.toHaveBeenCalled();
 		expect(db.getDocRef(path).delete).not.toHaveBeenCalled();
 	});
 

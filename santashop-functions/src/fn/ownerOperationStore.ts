@@ -1,5 +1,5 @@
 import { getFunctions, type TaskQueue } from 'firebase-admin/functions';
-import type { DocumentReference, Query, Timestamp } from 'firebase-admin/firestore';
+import type { DocumentReference, Query, Timestamp, Transaction } from 'firebase-admin/firestore';
 import { COLLECTION_SCHEMA, type OwnerOperation, type OwnerOperationType, type OwnerScheduleSlotInput } from '../models';
 import admin from '../firebase-admin';
 import { FUNCTION_REGION } from '../utility/function-region';
@@ -52,14 +52,53 @@ export const operationQueue = (): TaskQueue<{ operationId: string }> =>
 		`locations/${FUNCTION_REGION}/functions/ownerOperationWorker`,
 	);
 
-export async function releaseLock(operation: OwnerOperationType, operationId: string): Promise<void> {
-	const db = admin.firestore();
-	const ref = db.collection(COLLECTION_SCHEMA.ownerOperationLocks).doc(operation);
-	await db.runTransaction(async (transaction) => {
-		const lock = await transaction.get(ref);
-		if (lock.exists && lock.data()?.['operationId'] === operationId) {
-			await transaction.delete(ref);
+const lockRef = (operation: OwnerOperationType): DocumentReference =>
+	admin.firestore().collection(COLLECTION_SCHEMA.ownerOperationLocks).doc(operation);
+
+async function releaseOwnedLock(tx: Transaction, operation: OwnerOperationType, id: string): Promise<void> {
+	const ref = lockRef(operation);
+	if ((await tx.get(ref)).data()?.['operationId'] === id) await tx.delete(ref);
+}
+
+export function releaseLock(operation: OwnerOperationType, id: string): Promise<void> {
+	return admin.firestore().runTransaction((tx) => releaseOwnedLock(tx, operation, id));
+}
+
+// Enqueue can succeed even when its acknowledgement is lost. A worker that
+// already claimed the operation must keep both its progress and its lock.
+export function cancelQueuedOperation(id: string, errorMessage: string): Promise<boolean> {
+	const ref = operationRef(id);
+	return admin.firestore().runTransaction(async (tx) => {
+		const operation = (await tx.get(ref)).data() as StoredOperation | undefined;
+		if (!operation) throw new Error(`Owner operation ${id} does not exist.`);
+		if (operation.status !== 'queued') return false;
+		await releaseOwnedLock(tx, operation.operation, id);
+		const now = new Date();
+		tx.set(ref, { status: 'failed', stage: 'enqueue-failed', errorMessage, completedAt: now, updatedAt: now }, { merge: true });
+		return true;
+	});
+}
+
+export function claimOwnerOperation(id: string): Promise<StoredOperation | undefined> {
+	const ref = operationRef(id);
+	return admin.firestore().runTransaction(async (tx) => {
+		const operation = (await tx.get(ref)).data() as StoredOperation | undefined;
+		if (!operation) throw new Error(`Owner operation ${id} does not exist.`);
+		if (operation.status === 'succeeded' || (operation.status === 'failed' &&
+			(operation.stage === 'backup-timeout' || operation.stage === 'enqueue-failed'))) {
+			await releaseOwnedLock(tx, operation.operation, id);
+			return undefined;
 		}
+		if (operation.operation === 'yearly-reset') {
+			// Ordinary failures release the lock. A retry must compete with new starts.
+			const lock = lockRef(operation.operation);
+			const current = await tx.get(lock);
+			if (current.exists && current.data()?.['operationId'] !== id)
+				throw new Error('Another yearly reset owns the operation lock.');
+			if (!current.exists) tx.create(lock, { operationId: id, createdAt: new Date() });
+		}
+		tx.set(ref, { status: 'running', stage: 'running', updatedAt: new Date() }, { merge: true });
+		return operation;
 	});
 }
 

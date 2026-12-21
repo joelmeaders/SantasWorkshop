@@ -210,6 +210,12 @@ include the separate on-site-only collection.
 
 ## Owner worker: bounded backup continuation, resumable purge
 
+The worker claims an owner operation in a transaction. If the original enqueue
+response is lost, the caller can cancel only a still-queued operation. A late
+task for a cancelled launch cannot start work. An ordinary worker failure
+releases its lock. Before a yearly reset retries, it must reclaim a vacant lock
+or already own it. A different reset's lock blocks the attempt.
+
 [`ownerOperationWorker`](../santashop-functions/src/fn/ownerOperationWorker.ts)
 can enqueue itself every 30 seconds while a yearly-reset backup is pending.
 The backup wait has a one-hour budget from the original operation `createdAt`,
@@ -222,6 +228,14 @@ purge must resume without restarting backup polling or applying the backup
 wait budget to the purge. Terminal redelivery may retry lock cleanup but must
 not restart destructive work. Release a lock transactionally only when its
 `operationId` matches the operation being completed.
+
+The [reset model](../santashop-functions/src/fn/YearlyReset.model/YearlyReset.tla)
+assumes serial dispatch and abstracts deletion into one step. TLC checks
+[safety properties](../santashop-functions/src/fn/YearlyReset.model/YearlyResetSpec.tla)
+for up to three operations, with arbitrary retries and deadline crossings.
+Keep the [worker tests](../santashop-functions/test/unit/fn/ownerOperationWorker-cycle.spec.ts)
+and [transaction tests](../santashop-functions/test/integration/ownerOperationWorker.integration.spec.ts)
+in sync with that protocol.
 
 Auth deletion waits 1.1 seconds before each batch request, including the first.
 Quota errors retry the same batch up to five total attempts, with exponential

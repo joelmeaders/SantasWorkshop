@@ -54,6 +54,9 @@ const setup = async (
 	});
 	const lock = db.getDocRef(lockPath);
 	db.setDocSnapshot(lockPath, task.data);
+	lock.create.mockImplementation(async (value: Record<string, unknown>) => {
+		db.setDocSnapshot(lockPath, value);
+	});
 	lock.delete.mockImplementation(async () => {
 		db.setDocSnapshot(lockPath, {}, false);
 	});
@@ -590,14 +593,36 @@ describe('owner operation continuation limits', () => {
 		expect(recursiveDelete).not.toHaveBeenCalled();
 	});
 
-	it('preserves retries for ordinary failures within the backup budget', async () => {
-		const { worker, operation, getOperation, enqueue } = await setup({
+	it('blocks a failed reset from purging under a replacement lock', async () => {
+		const { worker, db, lock, getOperation, enqueue, recursiveDelete } = await setup();
+		enqueue.mockRejectedValueOnce(new Error('lost enqueue acknowledgement'));
+		await expect(worker()).rejects.toThrow('lost enqueue acknowledgement');
+		db.setDocSnapshot(lockPath, { operationId: 'reset-2' });
+		getOperation.mockResolvedValue([{ done: true }]);
+		await expect(worker()).rejects.toThrow('Another yearly reset');
+		expect(recursiveDelete).not.toHaveBeenCalled();
+		expect(lock.delete).toHaveBeenCalledOnce();
+	});
+
+	it('ignores a late task after the launch was recorded as failed', async () => {
+		const { worker, operation, db, enqueue } = await setup({ status: 'failed', stage: 'enqueue-failed' });
+		db.setDocSnapshot(lockPath, {}, false);
+		await worker();
+		expect(operation).toMatchObject({ status: 'failed', stage: 'enqueue-failed' });
+		expect(db.exportDocuments).not.toHaveBeenCalled();
+		expect(enqueue).not.toHaveBeenCalled();
+	});
+
+	it('reclaims the lock before retrying a failed backup poll', async () => {
+		const { worker, operation, getOperation, enqueue, lock } = await setup({
 			backupOperationName: backupName,
 		});
 		getOperation.mockRejectedValueOnce(new Error('temporary RPC failure'));
 		await expect(worker()).rejects.toThrow('temporary RPC failure');
 		expect(operation).toMatchObject({ status: 'failed', stage: 'failed' });
+		expect(lock.delete).toHaveBeenCalledOnce();
 		await worker();
+		expect(lock.create).toHaveBeenCalledWith(expect.objectContaining(task.data));
 		expect(enqueue).toHaveBeenCalledOnce();
 		expect(operation['status']).toBe('backing-up');
 	});

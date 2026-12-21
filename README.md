@@ -34,6 +34,27 @@ Read the [runtime call map](docs/function-call-map.md) before changing callable 
 
 Start with the [testing guide](docs/test-coverage.md) for layer selection, examples, and coverage checks. Use property tests for TypeScript rules, [Storybook](docs/storybook.md) for isolated UI behavior, and [Playwright with Firebase emulators](docs/testing/e2e.md) for complete journeys. The [frontend skill](.agents/skills/angular-ionic-frontend/SKILL.md) indexes the stack-specific workflows.
 
+### Verify the waiting list and yearly reset
+
+Use [PDD Kit 0.0.13](https://github.com/githubnext/pdd-kit) and Node.js 24.22.3
+in a Linux checkout. In WSL, keep the checkout on the Linux filesystem. The
+[Functions workflow](.github/workflows/functions-pr-validation.yml) pins the installer.
+
+```bash
+pdd-kit tool lemmascript install
+pdd-kit tool tla install
+eval "$(pdd-kit tool env)"
+pnpm run functions:test:proof
+```
+
+Edit the TypeScript contracts and the corresponding `.proof.lean` files. Include
+regenerated `.types.lean` and `.def.lean` files with the changes. The command
+checks the [eligibility](santashop-models/src/lib/waiting-list-policy.ts) and
+[delivery](santashop-functions/src/fn/waitingListDelivery.ts) rules in Lean.
+It also checks the [reset model](santashop-functions/src/fn/YearlyReset.model/MCYearlyReset.cfg)
+with TLC. Update the model when changing the worker protocol. Run the Functions
+tests to check the implementation, including the Firestore transactions.
+
 ### Run E2E Tests
 
 Follow the [browser testing procedure](docs/browser-flow-testing.md) and [emulator setup](docs/testing/e2e.md#runtime-and-configuration) first. The command starts its own disposable emulators and clears fixtures. Stop any overlapping local emulator session you own before running it.

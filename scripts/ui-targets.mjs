@@ -27,7 +27,7 @@ const workflows = new Map([
 function packageChecks(path, name) {
 	if ((name === 'models' || name === 'functions') && /(?:\.lean|\/lean-toolchain)$/.test(path))
 		return { functions: true };
-	if (name === 'functions' && /\.model\/[^/]+\.(?:tla|cfg)$/.test(path))
+	if (name === 'functions' && /\.model\//.test(path))
 		return { functions: true };
 	if (name === 'app' || name === 'admin') {
 		const templates = path.startsWith('santashop-admin/src/assets/email-templates/');

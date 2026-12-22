@@ -21,6 +21,7 @@ and this project adheres to a versioning scheme of `year.minor.patch`.
 
 - Prevent malformed provider status codes and invalid rejection generations from authorizing another waiting-list email.
 - Require reset retries to hold the operation lock and protect running owner jobs from a lost queue acknowledgement.
+- Preserve recorded reset completions and repair legacy registration email recovery.
 
 ## [2026.12.19] - 2026-12-19
 

@@ -413,9 +413,9 @@ export default async function ownerOperationWorker(request: {
 		log.info('Owner operation completed', { operationId, operation: operation.operation });
 	} catch (error) {
 		const backupTimedOut = error instanceof BackupWaitExpiredError;
-		log.error('Owner operation failed', { operationId, operation: operation.operation }, error);
 		const message = error instanceof Error ? error.message : 'Owner operation failed.';
-		await failOperation(operationId, backupTimedOut ? 'backup-timeout' : 'failed', message);
+		if (!await failOperation(operationId, backupTimedOut ? 'backup-timeout' : 'failed', message)) return;
+		log.error('Owner operation failed', { operationId, operation: operation.operation }, error);
 		if (!backupTimedOut) throw error;
 	} finally {
 		if (shouldReleaseLock) {

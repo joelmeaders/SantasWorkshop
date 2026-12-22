@@ -7,7 +7,7 @@ import { isAdminToken } from '../utility/capabilities';
 import { createFunctionLogger } from '../utility/observability';
 import {
 	EMAIL_EVENT_MAX_AGE_MS, clearedReview, deliveryPrefix, deliveryTimestamps, isCancellation,
-	hasProviderAcceptance, pendingProvider, recoveryMismatch, type EmailJob,
+	hasProviderAcceptance, legacyRegistrationSentOn, pendingProvider, recoveryMismatch, type EmailJob,
 } from '../utility/registration-delivery';
 import { appointmentEmail, queuedDelivery, qrReady } from '../utility/registration-documents';
 import { isRegistrationComplete } from '../utility/registrations';
@@ -20,7 +20,7 @@ function requireRecovery(
 	if (job.recoveryOfQueueId) {
 		throw new HttpsError('failed-precondition', 'This email already used its recovery allowance. Contact support.');
 	}
-	if (hasProviderAcceptance(job) ||
+	if (hasProviderAcceptance(job) || legacyRegistrationSentOn(job, record) ||
 		['sent', 'simulated', 'suppressed', 'superseded'].includes(job.deliveryState ?? '')) {
 		throw new HttpsError('failed-precondition', 'This email cannot be resent through recovery.');
 	}
@@ -83,7 +83,7 @@ export default async function callableResendRegistrationEmail(
 
 			const requestedOn = new Date();
 			transaction.create(emailRef, {
-				...job, recoveryOfQueueId: original.id, ...queuedDelivery(requestedOn),
+				...job, registrationUid: customerId, recoveryOfQueueId: original.id, ...queuedDelivery(requestedOn),
 				deliveryAttemptCount: 0, ...pendingProvider, ...clearedReview,
 			});
 			transaction.update(originalRef, {

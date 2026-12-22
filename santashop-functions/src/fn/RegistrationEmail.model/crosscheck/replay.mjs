@@ -10,10 +10,11 @@ if (!input) throw new Error('Pass the observation file from the registration ema
 const cases = new Map();
 const states = ['queued', 'preparing', 'sending', 'accepted', 'sent', 'failed', 'superseded', 'deleted'];
 for (const line of readFileSync(input, 'utf8').trim().split(/\r?\n/)) {
-	const { name, point, state, sends, attempt, accepted, uncertain, recovered, expired } = JSON.parse(line);
+	const { name, point, state, sends, attempt, accepted, uncertain, recovered, expired, eventExpired } = JSON.parse(line);
 	assert(typeof name === 'string' && typeof point === 'string');
 	assert(states.includes(state) && Number.isSafeInteger(sends) && sends >= 0, point);
-	const fields = { state: JSON.stringify(state), sends };
+	assert(typeof eventExpired === 'boolean', point);
+	const fields = { state: JSON.stringify(state), sends, eventExpired: eventExpired ? 'TRUE' : 'FALSE' };
 	if (state !== 'deleted') {
 		assert(Number.isSafeInteger(attempt) && attempt >= 0, point);
 		fields.attempt = attempt;
@@ -39,6 +40,9 @@ const required = {
 	'deleted-during-send': 'same event redelivered',
 	'preparation-retry': 'same event completed',
 	'preparation-takeover': 'superseded preparation returned',
+	'expired-preparation-recovery': 'superseded preparation returned',
+	'late-accepted-after-recovery': 'late acceptance persisted',
+	'legacy-acceptance-timestamp': 'status repaired without sending',
 };
 for (const [name, lastPoint] of Object.entries(required)) assert.equal(cases.get(name)?.at(-1)?.point, lastPoint, name);
 
@@ -47,6 +51,15 @@ function replay(cwd, observations) {
 		const matches = Object.entries(fields).map(([key, value]) => `/\\ ${key} = ${value}`).join(' ');
 		return `    \\/ (/\\ step = ${index + 1} ${matches})`;
 	});
+	// The recorder places these observations immediately after the recovery call.
+	// Require that transition directly, so an unobserved failure cannot authorize it.
+	const recoverySteps = observations.flatMap(({ point }, index) => {
+		if (point === 'acknowledged recovery reserved') return [[index, 'Recover(TRUE)']];
+		if (point === 'aged preparation recovery reserved') return [[index, 'Recover(FALSE)']];
+		return [];
+	});
+	const direct = recoverySteps.map(([index]) => index).join(', ');
+	const advances = recoverySteps.map(([index, action]) => `    \\/ (step = ${index} /\\ ${action})`);
 	writeFileSync(join(cwd, 'Replay.tla'), String.raw`----------------------- MODULE Replay -----------------------
 EXTENDS RegistrationEmail
 VARIABLE step
@@ -55,8 +68,11 @@ Observed ==
 ${clauses.join('\n')}
 
 ReplayInit == Init /\ step = 1 /\ Observed
-Advance == step < ${observations.length} /\ UNCHANGED vars /\ step' = step + 1 /\ Observed'
-ReplayNext == (Next /\ UNCHANGED step) \/ Advance
+CanAdvance ==
+    \/ (step \notin {${direct}} /\ UNCHANGED vars)
+${advances.join('\n')}
+Advance == step < ${observations.length} /\ CanAdvance /\ step' = step + 1 /\ Observed'
+ReplayNext == (step \notin {${direct}} /\ Next /\ UNCHANGED step) \/ Advance
 Unfinished == step < ${observations.length}
 ==============================================================
 `);
@@ -85,7 +101,10 @@ try {
 	assert(corrupted, 'The preparation takeover trace is required for the replay check.');
 	corrupted.at(-1).fields.sends = 2;
 	assert(!replay(scratch, corrupted), 'Replay accepted a superseded preparation calling the provider twice.');
-	console.log(`${cases.size} traces matched. The added provider call was rejected.`);
+	const earlyRecovery = structuredClone(cases.get('expired-preparation-recovery'));
+	for (const { fields } of earlyRecovery) fields.eventExpired = 'FALSE';
+	assert(!replay(scratch, earlyRecovery), 'Replay accepted recovery of preparation before expiry.');
+	console.log(`${cases.size} traces matched. An extra provider call and premature recovery were rejected.`);
 } finally {
 	rmSync(scratch, { recursive: true, force: true });
 }

@@ -22,6 +22,8 @@
 - Require a successful matching receipt before replaying a registration mutation.
 - Verify that clearing a review block requires the active email and UID records to match the reviewed case and cancellation.
 - Use the saved registration identity and ZIP code for check-in, including edited rosters. Verify the duplicate and statistics rules with TLC.
+- Preserve completed owner jobs when the completion acknowledgement is lost.
+- Repair legacy registration email recovery and prevent stale redeliveries from marking a completed send for review.
 
 ## [2026.10.38] - 2026-12-14
 

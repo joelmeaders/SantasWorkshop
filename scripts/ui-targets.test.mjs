@@ -58,6 +58,7 @@ for (const proof of [
 	'santashop-functions/lean-toolchain',
 	'santashop-functions/src/fn/YearlyReset.model/YearlyReset.tla',
 	'santashop-functions/src/fn/YearlyReset.model/MCYearlyReset.cfg',
+	'santashop-functions/src/fn/RegistrationEmail.model/crosscheck/replay.mjs',
 	'scripts/verify-functions-proofs.mjs',
 ]) {
 	test(proof + ' selects Functions checks without deployment', () => {

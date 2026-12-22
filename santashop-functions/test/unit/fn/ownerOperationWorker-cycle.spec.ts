@@ -593,6 +593,25 @@ describe('owner operation continuation limits', () => {
 		expect(recursiveDelete).not.toHaveBeenCalled();
 	});
 
+	it('preserves a completed reset when its final write loses the acknowledgement', async () => {
+		const { worker, ref, operation, recursiveDelete, getOperation } = await afterBackup();
+		ref.set.mockImplementation(async (update: Record<string, unknown>) => {
+			Object.assign(operation, update);
+			if (update['status'] === 'succeeded') throw new Error('Completion acknowledgement lost');
+		});
+
+		await worker();
+		const completed = { ...operation };
+		expect(completed).toMatchObject({ status: 'succeeded', stage: 'completed' });
+		const deletes = recursiveDelete.mock.calls.length;
+		expect(deletes).toBeGreaterThan(0);
+
+		await worker();
+		expect(operation).toEqual(completed);
+		expect(recursiveDelete).toHaveBeenCalledTimes(deletes);
+		expect(getOperation).toHaveBeenCalledOnce();
+	});
+
 	it('blocks a failed reset from purging under a replacement lock', async () => {
 		const { worker, db, lock, getOperation, enqueue, recursiveDelete } = await setup();
 		enqueue.mockRejectedValueOnce(new Error('lost enqueue acknowledgement'));

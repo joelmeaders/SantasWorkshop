@@ -10,7 +10,7 @@ import { createFunctionLogger } from '../utility/observability';
 import { normalizeDateTime } from '../utility/date-time-format';
 import {
 	EMAIL_EVENT_MAX_AGE_MS, clearedErrors, clearedReview, pendingProvider, deliveryPrefix, deliveryTimestamps,
-	getSupersededReason, hasProviderAcceptance, isCancellation, type EmailJob,
+	getSupersededReason, hasProviderAcceptance, isCancellation, legacyRegistrationSentOn, type EmailJob,
 } from '../utility/registration-delivery';
 import { prepareMessage, type RegistrationMessage, type ResolvedEmailPayload } from '../utility/registration-message';
 
@@ -89,11 +89,18 @@ const superseded = (reason: string, completedOn: Date) => ({
 });
 
 async function requireReview(context: DeliveryContext, reviewedOn: Date, reason: string): Promise<void> {
-	await updateQueueDocument(context, {
-		deliveryRequiresReviewOn: reviewedOn,
-		deliveryRequiresReviewReason: reason,
-		lastErrorMessage: reason,
-		lastErrorDetails: false,
+	const { emailDocRef, document } = context;
+	await admin.firestore().runTransaction(async (transaction) => {
+		const job = (await transaction.get(emailDocRef)).data() as EmailJob | undefined;
+		if (!job || job.deliveryState !== 'sending' || hasProviderAcceptance(job) ||
+			job.deliveryAttemptCount !== document.deliveryAttemptCount ||
+			job.deliveryAttemptEventId !== document.deliveryAttemptEventId) return;
+		transaction.update(emailDocRef, {
+			deliveryRequiresReviewOn: reviewedOn,
+			deliveryRequiresReviewReason: reason,
+			lastErrorMessage: reason,
+			lastErrorDetails: false,
+		});
 	});
 }
 
@@ -148,8 +155,8 @@ async function canSkipDelivery(context: DeliveryContext, eventId: string): Promi
 		return true;
 	}
 
-	const priorSend = registration?.[`${deliveryPrefix(job)}SentOn`];
-	if (!job.registrationUid && !isCancellation(job) && priorSend) {
+	const priorSend = legacyRegistrationSentOn(job, registration);
+	if (priorSend) {
 		await syncSentQueue(context, normalizeDateTime(priorSend));
 		return true;
 	}
@@ -211,12 +218,15 @@ async function reserveEmailPreparation(context: DeliveryContext, attemptedOn: Da
 			return;
 		}
 		if (hasProviderAcceptance(job) || !canPrepare(job)) return;
-		const count = job.deliveryAttemptCount ?? 0;
-		if (count >= EMAIL_PREPARATION_MAX_ATTEMPTS) {
+		const count = job.deliveryAttemptCount === undefined ? 0 : job.deliveryAttemptCount;
+		const validCount = Number.isSafeInteger(count) && count >= 0;
+		if (!validCount || count >= EMAIL_PREPARATION_MAX_ATTEMPTS) {
 			transaction.update(emailDocRef, {
 				deliveryState: 'failed',
 				failedOn: attemptedOn,
-				lastErrorMessage: 'Email preparation attempt budget exhausted.',
+				lastErrorMessage: validCount
+					? 'Email preparation attempt budget exhausted.'
+					: 'Email preparation attempt count is invalid. Targeted recovery is required.',
 			});
 			return;
 		}
@@ -311,8 +321,13 @@ async function recordAcceptedDelivery(
 			await updateQueueDocument(context, acceptance);
 		} catch (error) {
 			if (error instanceof QueueDocumentMissingError) throw error;
-			// Retry only the identical receipt write after a lost acknowledgement.
-			await updateQueueDocument(context, acceptance);
+			// A redelivery might have repaired the receipt after a lost acknowledgement.
+			await admin.firestore().runTransaction(async (transaction) => {
+				const ref = context.emailDocRef;
+				const job = (await transaction.get(ref)).data() as EmailJob | undefined;
+				if (job && job.deliveryState !== 'sent' && !hasProviderAcceptance(job))
+					transaction.update(ref, acceptance);
+			});
 		}
 	} catch (error) {
 		if (!(error instanceof QueueDocumentMissingError)) throw error;

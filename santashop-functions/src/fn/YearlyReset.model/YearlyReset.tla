@@ -79,16 +79,22 @@ Delete ==                                                     \* synth: abstract
     /\ pc' = "finish"                                         \* src: await updateOperation(operationId, { stage: 'purging-registration-qrs', progress });
     /\ UNCHANGED <<record, owner, expired, verified, worker>>  \* synth: progress omitted, marker retained
 
-Success ==                                                    \* synth: successful completion
+Success(lostReply) ==                                         \* synth: the committed completion can lose its reply
     /\ pc = "finish"                                          \* src: const { exportPath, deferred, ...publicResult } = result;
     /\ record' = [record EXCEPT ![worker] = "done"]           \* src: status: 'succeeded',
-    /\ pc' = "release"                                        \* src: if (shouldReleaseLock) {
+    /\ pc' = IF lostReply THEN "completion-reply" ELSE "release" \* synth: catch may run after a committed success
     /\ UNCHANGED <<owner, expired, verified, worker>>          \* synth: completion does not itself delete the lock
 
 Fail ==                                                       \* synth: ordinary RPC failure or lost response before completion
     /\ pc \in {"backup","schedule","persist","delete","finish"} \* src: } catch (error) {
     /\ pc' = "release"                                        \* src: if (!backupTimedOut) throw error;
     /\ UNCHANGED <<record, owner, expired, verified, worker>>  \* synth: failed is retryable, handle and purge marker survive
+
+ReconcileCompletion ==                                        \* synth: a lost response goes through failure recording
+    /\ pc = "completion-reply"                               \* src: if (!await failOperation(operationId, backupTimedOut ? 'backup-timeout' : 'failed', message)) return;
+    /\ record' = IF record[worker] \in Terminal THEN record ELSE [record EXCEPT ![worker] = "marked"] \* src: if (isTerminal(operation)) return false;
+    /\ pc' = "release"                                        \* synth: finally releases the matching lock
+    /\ UNCHANGED <<owner, expired, verified, worker>>          \* synth: preserve the completed result
 
 Release ==                                                    \* src: await releaseLock(operation.operation, operationId);
     /\ pc = "release"                                         \* src: if (shouldReleaseLock) {
@@ -99,6 +105,7 @@ Release ==                                                    \* src: await rele
 Next ==                                                       \* synth: no fairness or constraints
     \/ \E i \in Ids : Confirm(i) \/ Cancel(i) \/ Dispatch(i) \/ Age(i)  \* synth: operator, task or clock
     \/ Pending \/ Defer \/ Timeout \/ Ready \/ Persist          \* synth: backup and marker
-    \/ Delete \/ Success \/ Fail \/ Release                     \* synth: purge and cleanup
+    \/ Delete \/ Fail \/ Release \/ ReconcileCompletion           \* synth: purge and cleanup
+    \/ \E lostReply \in BOOLEAN : Success(lostReply)           \* synth: model both completion replies
 Spec == Init /\ [][Next]_vars                                  \* synth: safety-only state machine
 =====================================================================

@@ -143,6 +143,9 @@ staff permission, and ordinary customers must still specify their own UID.
 Reserving a recovery child also makes its original queue record superseded in
 the same transaction, fencing any still-preparing original invocation. A send
 that already started still requires explicit uncertainty acknowledgement.
+The original can still record a provider acceptance after acknowledged recovery
+was reserved. The recovery reservation keeps its customer ID even when the
+original job used the legacy registration-ID document key.
 Recovery applies the sender's full stale-payload rules, including first name and
 QR path, before reserving its one child. The thirty-minute policy is a finite
 recovery budget, not a measured bulk-mail delivery SLA.
@@ -168,8 +171,11 @@ Set `SANTASHOP_EMAIL_TRACE_FILE` to a new file outside the checkout, then run
 emulators. Run the [replay script](../santashop-functions/src/fn/RegistrationEmail.model/crosscheck/replay.mjs)
 with Node.js and the resulting file on a shell with PDD Kit on the path. TLC
 must reach every recorded observation in order through the model's transitions.
-The replay allows internal steps between observations and checks a deliberately
-incorrect trace with a second provider call.
+The replay allows internal steps between observations and requires the recorded
+recovery calls to match their model actions. It checks deliberately incorrect
+traces with a second provider call and with premature recovery. The Functions
+proof job runs the model checks. Recording and replay are separate emulator
+checks.
 
 Both deployed environments ordinarily use SES. The independent email-sending
 control must permit delivery, and emulator delivery remains disabled by default.

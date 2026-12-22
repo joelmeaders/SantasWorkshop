@@ -36,6 +36,11 @@ export const hasProviderAcceptance = (job: EmailJob): boolean =>
 export const deliveryPrefix = (job: EmailJob): 'reminderEmail' | 'eventReminder' =>
 	job.templateKey === EMAIL_TEMPLATE_KEYS.eventReminder ? 'eventReminder' : 'reminderEmail';
 
+export function legacyRegistrationSentOn(job: EmailJob, registration?: Registration): Date | false | undefined {
+	if (job.registrationUid || isCancellation(job)) return undefined;
+	return registration?.[`${deliveryPrefix(job)}SentOn`];
+}
+
 // A new confirmation or reminder invalidates only that type's previous delivery status.
 export function deliveryTimestamps(
 	prefix: ReturnType<typeof deliveryPrefix>, queuedOn: Date | false, sentOn: Date | false = false,

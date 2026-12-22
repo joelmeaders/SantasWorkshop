@@ -43,8 +43,22 @@ export async function updateOperation(id: string, update: Partial<StoredOperatio
 	await operationRef(id).set({ ...update, updatedAt: new Date() }, { merge: true });
 }
 
-export async function failOperation(id: string, stage: string, errorMessage: string): Promise<void> {
-	await updateOperation(id, { status: 'failed', stage, errorMessage, completedAt: new Date() });
+function isTerminal(operation: StoredOperation): boolean {
+	return operation.status === 'succeeded' || (operation.status === 'failed' &&
+		(operation.stage === 'backup-timeout' || operation.stage === 'enqueue-failed'));
+}
+
+export function failOperation(id: string, stage: string, errorMessage: string): Promise<boolean> {
+	const ref = operationRef(id);
+	return admin.firestore().runTransaction(async (tx) => {
+		const operation = (await tx.get(ref)).data() as StoredOperation | undefined;
+		if (!operation) throw new Error(`Owner operation ${id} does not exist.`);
+		// A write may have committed even when the worker receives an error.
+		if (isTerminal(operation)) return false;
+		const now = new Date();
+		tx.set(ref, { status: 'failed', stage, errorMessage, completedAt: now, updatedAt: now }, { merge: true });
+		return true;
+	});
 }
 
 export const operationQueue = (): TaskQueue<{ operationId: string }> =>
@@ -84,8 +98,7 @@ export function claimOwnerOperation(id: string): Promise<StoredOperation | undef
 	return admin.firestore().runTransaction(async (tx) => {
 		const operation = (await tx.get(ref)).data() as StoredOperation | undefined;
 		if (!operation) throw new Error(`Owner operation ${id} does not exist.`);
-		if (operation.status === 'succeeded' || (operation.status === 'failed' &&
-			(operation.stage === 'backup-timeout' || operation.stage === 'enqueue-failed'))) {
+		if (isTerminal(operation)) {
 			await releaseOwnedLock(tx, operation.operation, id);
 			return undefined;
 		}

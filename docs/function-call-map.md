@@ -65,6 +65,11 @@ follow annual recursive user cleanup. Deploy the matching signup client before
 accepting requests that require its ID. No new callable, background repair job,
 or collection scan is added.
 
+The [signup ownership model](../santashop-functions/src/fn/SignupOwnership.model/SignupOwnership.tla)
+checks reservation, finalization, and failure cleanup across three attempts.
+The emulator suite suspends an earlier worker until a successor holds the lease
+and checks that neither a late finalization nor failure cleanup changes that lease.
+
 Email changes require a fresh authenticated token, an operation ID, and the
 expected current email. The backend stores the intent and a short invocation
 lease under `users/{uid}/emailChanges` before changing Auth. The final batch
@@ -138,6 +143,9 @@ staff permission, and ordinary customers must still specify their own UID.
 Reserving a recovery child also makes its original queue record superseded in
 the same transaction, fencing any still-preparing original invocation. A send
 that already started still requires explicit uncertainty acknowledgement.
+The original can still record a provider acceptance after acknowledged recovery
+was reserved. The recovery reservation keeps its customer ID even when the
+original job used the legacy registration-ID document key.
 Recovery applies the sender's full stale-payload rules, including first name and
 QR path, before reserving its one child. The thirty-minute policy is a finite
 recovery budget, not a measured bulk-mail delivery SLA.
@@ -156,6 +164,18 @@ a twenty-second request timeout, and a twenty-five-second abort budget. A lost
 response or stale sending claim requires review rather than automatic resend.
 Known acceptance still permits status repair without sending again. These limits
 apply to registration, password-reset, and template-test payloads.
+
+The sender's emulator suite can record queue states and mocked provider calls.
+Set `SANTASHOP_EMAIL_TRACE_FILE` to a new file outside the checkout, then run
+`sendRegistrationEmail.integration.spec.ts` with Auth, Firestore, and Storage
+emulators. Run the [replay script](../santashop-functions/src/fn/RegistrationEmail.model/crosscheck/replay.mjs)
+with Node.js and the resulting file on a shell with PDD Kit on the path. TLC
+must reach every recorded observation in order through the model's transitions.
+The replay allows internal steps between observations and requires the recorded
+recovery calls to match their model actions. It checks deliberately incorrect
+traces with a second provider call and with premature recovery. The Functions
+proof job runs the model checks. Recording and replay are separate emulator
+checks.
 
 Both deployed environments ordinarily use SES. The independent email-sending
 control must permit delivery, and emulator delivery remains disabled by default.
@@ -210,6 +230,12 @@ include the separate on-site-only collection.
 
 ## Owner worker: bounded backup continuation, resumable purge
 
+The worker claims an owner operation in a transaction. If the original enqueue
+response is lost, the caller can cancel only a still-queued operation. A late
+task for a cancelled launch cannot start work. An ordinary worker failure
+releases its lock. Before a yearly reset retries, it must reclaim a vacant lock
+or already own it. A different reset's lock blocks the attempt.
+
 [`ownerOperationWorker`](../santashop-functions/src/fn/ownerOperationWorker.ts)
 can enqueue itself every 30 seconds while a yearly-reset backup is pending.
 The backup wait has a one-hour budget from the original operation `createdAt`,
@@ -222,6 +248,14 @@ purge must resume without restarting backup polling or applying the backup
 wait budget to the purge. Terminal redelivery may retry lock cleanup but must
 not restart destructive work. Release a lock transactionally only when its
 `operationId` matches the operation being completed.
+
+The [reset model](../santashop-functions/src/fn/YearlyReset.model/YearlyReset.tla)
+assumes serial dispatch and abstracts deletion into one step. TLC checks
+[safety properties](../santashop-functions/src/fn/YearlyReset.model/YearlyResetSpec.tla)
+for up to three operations, with arbitrary retries and deadline crossings.
+Keep the [worker tests](../santashop-functions/test/unit/fn/ownerOperationWorker-cycle.spec.ts)
+and [transaction tests](../santashop-functions/test/integration/ownerOperationWorker.integration.spec.ts)
+in sync with that protocol.
 
 Auth deletion waits 1.1 seconds before each batch request, including the first.
 Quota errors retry the same batch up to five total attempts, with exponential

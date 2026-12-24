@@ -2,16 +2,15 @@ import { createHash, randomUUID } from 'node:crypto';
 import { HttpsError } from 'firebase-functions/v2/https';
 import admin from '../firebase-admin';
 import type { Registration, User } from '../models';
-import { normalizeDateTime } from '../utility/date-time-format';
+import { readDateTime } from '../utility/date-time-format';
 import { getErrorCode } from '../utility/errors';
 import { generateId } from '../utility/id-generation';
 import { createQrCodeStoragePath, ensureSignupQrCode } from '../utility/qrcodes';
 import { hasOriginalCode, registrationContact } from '../utility/registration-documents';
 import { assertRegistrationReviewAllowed } from '../utility/registration-review-denylist-access';
 import { PROGRAM_YEAR } from '../utility/runtime-config';
+import { signupRecovery } from './signupRecovery';
 
-export const SIGNUP_SETUP_MAX_ATTEMPTS = 3;
-export const SIGNUP_SETUP_MAX_AGE_MS = 30 * 60_000;
 // A crashed attempt must outlive the 60-second callable before another takes over.
 const SETUP_LEASE_MS = 120_000;
 const released = { leaseUntil: false, leaseToken: false } as const;
@@ -69,11 +68,17 @@ export async function prepareAccountProvisioning(
 }
 
 function requireRecoverable(saved: SignupIntent, now: number): void {
-	if (saved.attemptCount >= SIGNUP_SETUP_MAX_ATTEMPTS ||
-		now - normalizeDateTime(saved.startedOn).getTime() >= SIGNUP_SETUP_MAX_AGE_MS)
+	const age = now - (readDateTime(saved.startedOn)?.getTime() ?? Number.NaN);
+	const hasLease = saved.leaseUntil !== false && saved.leaseUntil !== undefined;
+	const leaseRemaining = hasLease ? (readDateTime(saved.leaseUntil)?.getTime() ?? Number.NaN) - now : 0;
+	if (!Number.isSafeInteger(saved.attemptCount) || !Number.isSafeInteger(age) || !Number.isSafeInteger(leaseRemaining))
+		throw new HttpsError('failed-precondition', 'Account setup data is invalid. Contact support. Your account was preserved.');
+
+	const recovery = signupRecovery(saved.attemptCount, age, leaseRemaining);
+	if (recovery === 'expired')
 		throw new HttpsError('failed-precondition',
 			'Account setup reached its recovery limit. Contact support. Your account was preserved.');
-	if (saved.leaseUntil && normalizeDateTime(saved.leaseUntil).getTime() > now)
+	if (recovery === 'reserved')
 		throw new HttpsError('unavailable', 'Account setup is still reserved. Retry in two minutes.');
 }
 

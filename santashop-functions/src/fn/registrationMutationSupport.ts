@@ -3,6 +3,7 @@ import { requireDocumentId, requireObject } from '../utility/callable-validation
 import { HttpsError } from 'firebase-functions/v2/https';
 import type { Child, DateTimeSlot, PublicParameters, Registration } from '../models';
 import { AgeGroup, ToyType, appointmentReviewRequired, childAgeGroup, getZonedDateKey, hasSlotCapacity, parseCalendarDate } from '../models';
+import { registrationReceiptPolicy } from './registrationReceiptPolicy';
 import {
 	PROGRAM_YEAR,
 	SHOP_TIME_ZONE,
@@ -53,19 +54,15 @@ export const getStoredMutationResult = (
 	receipt: MutationReceipt | undefined,
 	operation: string, signature?: string,
 ): true | undefined => {
-	if (!receipt) return undefined;
-	if (signature !== undefined) {
-		if (receipt.operation !== operation || receipt.signature !== signature)
-			throw new HttpsError('already-exists', 'This request ID was used for another action.');
-		return true;
-	}
-	if (receipt.operation !== operation) {
-		throw new HttpsError(
-			'already-exists',
-			'This mutation ID was already used for a different operation.',
-		);
-	}
-	return receipt.result;
+	const decision = registrationReceiptPolicy(
+		receipt !== undefined, receipt?.operation === operation,
+		signature !== undefined, receipt?.signature === signature, receipt?.result === true,
+	);
+	if (decision === 'apply') return undefined;
+	if (decision === 'replay') return true;
+	throw new HttpsError('already-exists', signature === undefined
+		? 'This mutation ID was already used for a different operation or has an invalid receipt.'
+		: 'This request ID was used for another action or has an invalid receipt.');
 };
 
 const requireName = (value: unknown, label: string, maxLength: number): string => {

@@ -3,7 +3,7 @@ import { AsyncParser } from '@json2csv/node';
 import type { DeleteUsersResult } from 'firebase-admin/auth';
 import {
 	EXPORT_RETENTION_MS, RESET_COLLECTIONS, isSeasonRestricted, marketingAudience,
-	operationQueue, operationRef, registeredAudience, releaseLock, updateOperation, failOperation, type StoredOperation,
+	operationQueue, claimOwnerOperation, registeredAudience, releaseLock, updateOperation, failOperation, type StoredOperation,
 } from './ownerOperationStore';
 import {
 	COLLECTION_SCHEMA,
@@ -385,18 +385,8 @@ export default async function ownerOperationWorker(request: {
 	data: { operationId: string };
 }): Promise<void> {
 	const operationId = request.data.operationId;
-	const snapshot = await operationRef(operationId).get();
-	if (!snapshot.exists) {
-		throw new Error(`Owner operation ${operationId} does not exist.`);
-	}
-	const operation = snapshot.data() as WorkerOperation;
-	if (
-		operation.status === 'succeeded' ||
-		(operation.status === 'failed' && operation.stage === 'backup-timeout')
-	) {
-		await releaseLock(operation.operation, operationId);
-		return;
-	}
+	const operation = await claimOwnerOperation(operationId);
+	if (!operation) return;
 	let shouldReleaseLock = true;
 	try {
 		if (isSeasonRestricted(operation.operation) && !isOwnerOperationSeasonOpen()) {
@@ -407,10 +397,6 @@ export default async function ownerOperationWorker(request: {
 		if (operation.operation === 'yearly-reset') {
 			await assertRecentMarketingExport();
 		}
-		await updateOperation(operationId, {
-			status: 'running',
-			stage: 'running',
-		});
 		const result = await executeOperation(operationId, operation);
 		const { exportPath, deferred, ...publicResult } = result;
 		if (deferred) {
@@ -427,9 +413,9 @@ export default async function ownerOperationWorker(request: {
 		log.info('Owner operation completed', { operationId, operation: operation.operation });
 	} catch (error) {
 		const backupTimedOut = error instanceof BackupWaitExpiredError;
-		log.error('Owner operation failed', { operationId, operation: operation.operation }, error);
 		const message = error instanceof Error ? error.message : 'Owner operation failed.';
-		await failOperation(operationId, backupTimedOut ? 'backup-timeout' : 'failed', message);
+		if (!await failOperation(operationId, backupTimedOut ? 'backup-timeout' : 'failed', message)) return;
+		log.error('Owner operation failed', { operationId, operation: operation.operation }, error);
 		if (!backupTimedOut) throw error;
 	} finally {
 		if (shouldReleaseLock) {

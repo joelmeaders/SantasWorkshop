@@ -6,6 +6,25 @@
 
 - Add authenticated shopper status reads and admin/owner status and audit callables for the shopper-access UI. Existing Firestore and Storage rules and registration permissions are unchanged.
 
+## [2026.10.39] - 2026-12-19
+
+### Added
+
+- Record registration email worker traces from the emulator suite and replay them against the TLC model.
+- Check signup token ownership with TLC and test late finalization and cleanup against a successor lease in the emulator.
+
+### Fixed
+
+- Treat malformed provider status codes as uncertain and require a positive, earlier rejection generation before retrying a waiting-list email. Verify both rules with Lean.
+- Claim owner jobs transactionally so an enqueue error can only cancel a queued job. Reclaim the yearly-reset lock on retry and block a stale worker when a different reset owns it.
+- Preserve known registration email acceptance and require explicit recovery acknowledgement for ambiguous provider errors.
+- Stop signup recovery when timestamps or attempt counts are invalid and verify the recovery boundaries with Lean.
+- Require a successful matching receipt before replaying a registration mutation.
+- Verify that clearing a review block requires the active email and UID records to match the reviewed case and cancellation.
+- Use the saved registration identity and ZIP code for check-in, including edited rosters. Verify the duplicate and statistics rules with TLC.
+- Preserve completed owner jobs when the completion acknowledgement is lost.
+- Repair legacy registration email recovery and prevent stale redeliveries from marking a completed send for review.
+
 ## [2026.10.38] - 2026-12-14
 
 ### Changed

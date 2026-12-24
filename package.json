@@ -1,6 +1,6 @@
 {
 	"name": "santasworkshop",
-	"version": "2026.12.19",
+	"version": "2026.12.20",
 	"author": "Joel Meaders",
 	"private": true,
 	"scripts": {
@@ -23,6 +23,7 @@
 		"config:functions:local": "node config.functions.cjs local",
 		"config:functions:test": "node config.functions.cjs test",
 		"config:functions:prod": "node config.functions.cjs prod",
+		"functions:test:proof": "node scripts/verify-functions-proofs.mjs",
 		"functions:test:unit": "pnpm --filter @santashop/functions run test:unit",
 		"remote-config:defaults:test": "node scripts/remote-config.cjs release-defaults --project santas-workshop-test",
 		"remote-config:defaults:prod": "node scripts/remote-config.cjs release-defaults --project santas-workshop-193b5",

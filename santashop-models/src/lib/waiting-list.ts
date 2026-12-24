@@ -1,5 +1,8 @@
 import type { Registration } from './registration';
 import type { PublishSettingsRequest, VersionedSettings } from './public-parameters-config';
+import { waitingListPolicy, type WaitingListState } from './waiting-list-policy';
+
+export type { WaitingListState } from './waiting-list-policy';
 
 export const WAITING_LIST_REMOTE_CONFIG_KEY = 'santashop_waiting_list';
 
@@ -52,33 +55,20 @@ export interface WaitingListMembership {
 	membershipId: string;
 }
 
-export interface WaitingListState {
-	active: boolean;
-	canJoin: boolean;
-	reason:
-		| 'eligible'
-		| 'joined'
-		| 'disabled'
-		| 'registered'
-		| 'appointment-selected'
-		| 'capacity-available'
-		| 'account-unavailable';
-}
-
 /** An existing member can leave even when the shop has stopped accepting new members. */
 export function waitingListState(
 	registration: Registration | undefined, settings: WaitingListSettings, hasCapacity: boolean,
 	active = registration?.waitingList?.active,
 ): WaitingListState {
-	const state = (reason: WaitingListState['reason']): WaitingListState => ({
-		reason, active: reason === 'joined', canJoin: reason === 'eligible',
+	return waitingListPolicy({
+		hasRegistration: !!registration,
+		submitted: !!registration?.registrationSubmittedOn,
+		checkedIn: !!registration?.hasCheckedIn,
+		hasAppointment: !!registration?.dateTimeSlot,
+		active: !!active,
+		joiningEnabled: settings.joiningEnabled,
+		hasCapacity,
 	});
-	if (!registration) return state('account-unavailable');
-	if (registration.registrationSubmittedOn || registration.hasCheckedIn) return state('registered');
-	if (registration.dateTimeSlot) return state('appointment-selected');
-	if (active) return state('joined');
-	if (!settings.joiningEnabled) return state('disabled');
-	return state(hasCapacity ? 'capacity-available' : 'eligible');
 }
 
 export interface SetWaitingListMembershipRequest {

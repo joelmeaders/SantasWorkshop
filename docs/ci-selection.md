@@ -21,8 +21,8 @@ A failed Git comparison fails selection and blocks deployment.
 | Shared browser fixture or emulator configuration | Both E2E suites                                                                    | None                                 |
 | Shared Angular core runtime                      | Core tests, both UI jobs, both E2E suites, both Storybook targets                  | Both Hosting targets                 |
 | Shared models runtime                            | Core tests, both UI jobs, Functions tests, both E2E suites, both Storybook targets | Both Hosting targets and Functions   |
-| Functions runtime or build input                 | Functions unit/integration, both consuming E2E suites                              | Functions                            |
-| Functions test input                             | Functions unit/integration                                                         | None                                 |
+| Functions runtime or build input                 | Functions tests and proofs, both consuming E2E suites                              | Functions                            |
+| Functions test, Lean proof or reset model input   | Functions tests and proofs                                                         | None                                 |
 | Firebase rules or indexes                        | Functions integration coverage and both E2E suites                                 | Rules and indexes, without Functions |
 | CI selection or release policy                   | Workflow and release contract tests                                                | None                                 |
 | Root tooling test                                | All root tooling and load regression tests                                         | None                                 |
@@ -32,6 +32,10 @@ A failed Git comparison fails selection and blocks deployment.
 A backend change can affect both applications, so it validates both browser
 journeys. It does not publish unchanged Hosting bundles. E2E jobs build local
 Functions to run the emulators. That build is not a cloud deployment.
+
+The Functions PR workflow runs the [formal checks](../README.md#run-formal-verification)
+whenever Functions validation is selected, including shared models changes.
+CI rejects generated Lean files that are missing from Git or differ after regeneration.
 
 ## Shared inputs and build preparation
 

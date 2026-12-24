@@ -3,6 +3,7 @@ import ownerOperationWorker, {
 	executeYearlyReset,
 } from '../../src/fn/ownerOperationWorker';
 import { previewOwnerOperation } from '../../src/fn/ownerOperations';
+import { cancelQueuedOperation, claimOwnerOperation } from '../../src/fn/ownerOperationStore';
 import { applyRegistrationReviewAuthDenylist } from '../../src/utility/registration-review-denylist-auth';
 import {
 	clearEmulatorData,
@@ -11,9 +12,39 @@ import {
 	getFirestore,
 } from '../helpers/admin-emulator';
 
-describe.sequential('owner operation terminal lock cleanup integration', () => {
+describe.sequential('owner operation locks and recovery', () => {
 	beforeEach(async () => {
 		await clearEmulatorData();
+	});
+
+	it('allows only one failed reset to reclaim a vacant lock', async () => {
+		const db = getFirestore();
+		const resets = ['reset-a', 'reset-b'].map((id) => db.doc('ownerOperations/' + id));
+		await Promise.all(resets.map((ref) => ref.set({ operation: 'yearly-reset', status: 'failed', stage: 'failed' })));
+		const attempts = await Promise.allSettled(resets.map((ref) => claimOwnerOperation(ref.id)));
+		const lock = await db.doc('ownerOperationLocks/yearly-reset').get();
+		const owner = lock.data()?.['operationId'];
+		expect(resets.map((ref) => ref.id)).toContain(owner);
+		for (const [i, ref] of resets.entries()) {
+			const won = ref.id === owner;
+			expect(attempts[i].status).toBe(won ? 'fulfilled' : 'rejected');
+			expect((await ref.get()).data()?.['status']).toBe(won ? 'running' : 'failed');
+		}
+	});
+
+	it('either cancels a queued reset or lets its worker keep the lock', async () => {
+		const db = getFirestore();
+		const ref = db.doc('ownerOperations/reset-race');
+		const lock = db.doc('ownerOperationLocks/yearly-reset');
+		await ref.set({ operation: 'yearly-reset', status: 'queued', stage: 'queued' });
+		await lock.set({ operationId: ref.id });
+		const [cancelled, claimed] = await Promise.all([
+			cancelQueuedOperation(ref.id, 'Queue response lost'),
+			claimOwnerOperation(ref.id),
+		]);
+		expect(Boolean(claimed)).toBe(!cancelled);
+		expect((await lock.get()).data()?.['operationId']).toBe(cancelled ? undefined : ref.id);
+		expect((await ref.get()).data()?.['stage']).toBe(cancelled ? 'enqueue-failed' : 'running');
 	});
 
 	it.each([

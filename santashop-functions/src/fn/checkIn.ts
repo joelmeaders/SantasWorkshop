@@ -58,24 +58,21 @@ export async function checkInRegistration(
 		includedInRegistrationStats: false,
 		programYear: PROGRAM_YEAR,
 	} satisfies Partial<Registration> : undefined;
-	const editedCheckIn = edit && buildCheckIn({ ...record, children: edit.children }, true);
-
 	try {
 		const result = await db.runTransaction(async (transaction) => {
 			const [snapshot, existing, stats] = await transaction.getAll(source, checkInRef, statsRef);
 			if (!snapshot.exists) throw new HttpsError('not-found', 'Registration was not found.');
-			const stored = { uid: snapshot.id, ...snapshot.data() } as Registration;
+			const stored = { ...snapshot.data(), uid: source.id } as Registration;
 			await assertRegistrationNotReviewCanceled(db, stored, transaction);
 			if (stored.qrcode !== record.qrcode || !stored.registrationSubmittedOn || stored.cancelledOn) {
 				throw new HttpsError('failed-precondition', 'Registration is no longer eligible for check-in.');
 			}
 			await assertShopperCanCheckIn(db, source.id, transaction);
-			if (existing.exists) return { duplicate: stored, count: editedCheckIn?.stats.children ?? 0 };
+			if (existing.exists) return { duplicate: stored, count: edit?.children.length ?? 0 };
 
-			// A plain scan must never accept children or counts sent by the scanner.
-			const checkin = editedCheckIn ?? buildCheckIn({
-				...stored, children: requireCanonicalChildren(stored.children),
-			}, false);
+			// An edit replaces only the roster. Identity and other visit fields come from the saved record.
+			const children = edit?.children ?? requireCanonicalChildren(stored.children);
+			const checkin = buildCheckIn({ ...stored, children }, editing);
 			if (edit) transaction.create(db.doc(`${COLLECTION_SCHEMA.editedRegistrations}/${uid}`), edit);
 			transaction.create(checkInRef, checkin);
 			transaction.set(source, { hasCheckedIn: true }, { merge: true });

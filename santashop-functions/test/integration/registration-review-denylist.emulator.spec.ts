@@ -165,6 +165,20 @@ describe(
 			expect(await store.isEmailBlocked(block.email)).toBe(true);
 		});
 
+		it('keeps both active records when only the UID binding has changed', async () => {
+			const block = fixture();
+			await apply(block);
+			const marker = db.collection('registrationReviewUidBlocks').doc(block.shopperUid);
+			await marker.update({ caseId: 'another-case' });
+			const release = { ...block, kind: 'unblock', operationId: randomUUID() } as const;
+
+			await expect(apply(release)).rejects.toMatchObject({ code: 'failed-precondition' });
+
+			expect(await store.isEmailBlocked(block.email)).toBe(true);
+			expect(await store.isUidBlocked(block.shopperUid)).toBe(true);
+			expect((await db.collection('registrationReviewBlockAudit').doc(release.operationId).get()).exists).toBe(false);
+		});
+
 		it('leaves neither block nor audit receipt when the enclosing case transaction aborts', async () => {
 			const block = fixture();
 			await expect(

@@ -27,6 +27,7 @@ describe.sequential('requestPasswordReset integration', () => {
 		vi.unstubAllEnvs();
 	});
 
+	// Allow for Firestore's lock wait before retrying the contended transaction.
 	it('creates one reset code for concurrent requests and stores no email or link', async () => {
 		const emailAddress = 'password.reset.integration@example.com';
 		const uid = 'password-reset-integration';
@@ -66,7 +67,7 @@ describe.sequential('requestPasswordReset integration', () => {
 		});
 		expect(JSON.stringify(storedClaim)).not.toContain(emailAddress);
 		expect(JSON.stringify(storedClaim)).not.toContain('oobCode');
-	});
+	}, 15_000);
 
 	it('returns the same accepted response when the account is missing', async () => {
 		await expect(

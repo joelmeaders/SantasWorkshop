@@ -130,6 +130,19 @@ describe('waiting list guardrails', () => {
 			).canJoin,
 		).toBe(false);
 	});
+	it.each([
+		[{ hasCheckedIn: true }, 'registered'],
+		[{ dateTimeSlot: { id: 'chosen' } }, 'appointment-selected'],
+		[{ programYear: 2024 }, 'account-unavailable'],
+	] as const)('hides stale membership for %j', (change, reason) => {
+		const member: Registration = {
+			programYear: 2025,
+			qrCodeStoragePath: 'qr',
+			waitingList: { active: true, source: 'overview', joinedOn: new Date(), membershipId: 'consent' },
+			...change,
+		};
+		expect(waitingListEligibility(member, enabled, false)).toEqual({ reason, active: false, canJoin: false });
+	});
 	it('paces below verified SES rate and rejects missing or exhausted quota', async () => {
 		send.mockResolvedValue({
 			MaxSendRate: 8,

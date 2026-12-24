@@ -7,6 +7,7 @@ import { customerLanguageOrEnglish, type Registration, type User } from '../mode
 import { PROGRAM_YEAR } from '../utility/runtime-config';
 import { getWaitingListSettings } from '../utility/waiting-list-settings';
 import { sendWaitingListEmail, waitingListSendingAllowed, waitingListSendRate } from '../utility/waiting-list-email';
+import { waitingListRecovery, waitingListSendOutcome } from './waitingListDelivery';
 import {
 	activeWaitingListQuery, campaignCollection, campaignDate, enqueueWaitingListCampaign,
 	type StoredWaitingListCampaign, type WaitingListWorkerRequest,
@@ -30,8 +31,9 @@ function requireLease(current: DocumentSnapshot, token: string): void {
 
 /** Timeouts and unknown outcomes can include a provider acceptance. */
 export function classifyWaitingListSendError(error: unknown): 'failed' | 'uncertain' {
-	const status = (error as { $metadata?: { httpStatusCode?: number } })?.$metadata?.httpStatusCode;
-	return status !== undefined && status >= 400 && status < 500 && status !== 408 ? 'failed' : 'uncertain';
+	const status = (error as { $metadata?: { httpStatusCode?: unknown } })?.$metadata?.httpStatusCode;
+	if (typeof status !== 'number' || !Number.isSafeInteger(status)) return 'uncertain';
+	return waitingListSendOutcome(status);
 }
 
 async function claim(
@@ -53,11 +55,13 @@ async function claim(
 				});
 				return undefined;
 			}
-			if (previous?.['state'] !== 'failed' || previous['retryable'] !== true) return undefined;
-			// Only an explicit owner resume advances the generation. A task retry does not.
-			const rejected = previous['rejectedGeneration'];
-			if (!Number.isSafeInteger(rejected) || rejected >= generation)
-				throw new Error('Rejected delivery requires a manual resume.');
+			const rejected = previous?.['rejectedGeneration'];
+			const recovery = waitingListRecovery(
+				previous?.['state'] === 'failed', previous?.['retryable'] === true,
+				Number.isSafeInteger(rejected) ? rejected : undefined, generation,
+			);
+			if (recovery === 'skip') return undefined;
+			if (recovery === 'pause') throw new Error('Rejected delivery requires a manual resume.');
 		}
 		const registration = registrationDoc.data() as Registration | undefined;
 		const user = userDoc.data() as User | undefined;

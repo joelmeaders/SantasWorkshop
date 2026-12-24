@@ -71,9 +71,11 @@ receipts before starting a later campaign; the campaign tool does not promise
 exactly-once external delivery.
 
 Every SES send error pauses the campaign before another recipient is claimed.
-A definite HTTP 4xx rejection (other than a request timeout) records `failed`
+An integer HTTP status of 400–499 other than 408 records `failed`
 with `retryable: true` and `rejectedGeneration`. Only an explicit owner **Resume**
 with a newer generation can retry that request, after rereading eligibility.
+Campaign generations start at 1. A retryable receipt with a missing or invalid
+generation pauses processing. A malformed provider status leaves the outcome uncertain.
 Duplicate tasks cannot authorize a retry. Rejections are treated conservatively:
 even `MessageRejected` can indicate a sender or configuration problem rather than
 a bad recipient. Correct the account, quota, configuration, or recipient problem

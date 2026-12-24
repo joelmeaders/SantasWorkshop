@@ -51,6 +51,21 @@ for (const target of ['app', 'admin']) {
 	);
 }
 
+for (const proof of [
+	'santashop-models/src/lib/waiting-list-policy.proof.lean',
+	'santashop-functions/src/fn/waitingListDelivery.def.lean',
+	'santashop-models/lakefile.lean',
+	'santashop-functions/lean-toolchain',
+	'santashop-functions/src/fn/YearlyReset.model/YearlyReset.tla',
+	'santashop-functions/src/fn/YearlyReset.model/MCYearlyReset.cfg',
+	'santashop-functions/src/fn/RegistrationEmail.model/crosscheck/replay.mjs',
+	'scripts/verify-functions-proofs.mjs',
+]) {
+	test(proof + ' selects Functions checks without deployment', () => {
+		assert.deepEqual(selectChanges([proof]), { ...empty, functions: true });
+	});
+}
+
 for (const [name, paths, expected] of [
 	[
 		'root tooling tests are selected without publishing application code',

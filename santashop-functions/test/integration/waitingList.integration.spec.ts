@@ -159,6 +159,31 @@ describe.sequential('waiting list transactions and campaigns', () => {
 		}
 	});
 
+	it('binds one receipt when different waiting-list requests race with the same ID', async () => {
+		const id = 'shared-join-request';
+		const sources = ['overview', 'weather'];
+		const outcomes = await Promise.allSettled(sources.map((source) => join(id, source)));
+		const winner = outcomes.findIndex(({ status }) => status === 'fulfilled');
+		expect(winner).toBeGreaterThanOrEqual(0);
+		expect(outcomes[1 - winner]).toMatchObject({ status: 'rejected', reason: { code: 'already-exists' } });
+		const first = await membership();
+		expect(first).toMatchObject({ source: sources[winner], membershipId: id });
+		await expect(join(id, sources[winner])).resolves.toBe(true);
+		expect(await membership()).toEqual(first);
+	});
+
+	it('rejects a receipt that matches the request but lacks a recorded success', async () => {
+		const id = 'invalid-completion';
+		await getFirestore().doc(`registrations/${uid}/mutationReceipts/${id}`).set({
+			operation: 'setWaitingListMembership',
+			signature: JSON.stringify({ active: true, source: 'overview' }),
+			result: false,
+		});
+
+		await expect(join(id)).rejects.toMatchObject({ code: 'already-exists' });
+		expect(await membership()).toBeUndefined();
+	});
+
 	it('finds capacity beyond a full page of equal appointment times before recording consent', async () => {
 		const db = getFirestore();
 		const batch = db.batch();

@@ -30,8 +30,16 @@ export interface EmailJob extends Partial<RegistrationEmail> {
 
 export const isCancellation = (job: EmailJob): boolean => job.queueSource === 'registration-cancellation';
 
+export const hasProviderAcceptance = (job: EmailJob): boolean =>
+	!!(job.deliveryProviderMessageId || job.deliveryProviderAcceptedOn || job.deliveryState === 'accepted');
+
 export const deliveryPrefix = (job: EmailJob): 'reminderEmail' | 'eventReminder' =>
 	job.templateKey === EMAIL_TEMPLATE_KEYS.eventReminder ? 'eventReminder' : 'reminderEmail';
+
+export function legacyRegistrationSentOn(job: EmailJob, registration?: Registration): Date | false | undefined {
+	if (job.registrationUid || isCancellation(job)) return undefined;
+	return registration?.[`${deliveryPrefix(job)}SentOn`];
+}
 
 // A new confirmation or reminder invalidates only that type's previous delivery status.
 export function deliveryTimestamps(

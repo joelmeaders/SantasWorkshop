@@ -31,6 +31,34 @@ env:
   TEST_SCHEDULED_CHECKIN_STATS: '*/5 10,11,12,13,14,15,16 11,12,14,15 12 *'
 
 jobs:
+  proofs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+        with:
+          version: '10.34.9'
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.22.3'
+      - name: Install PDD Kit and its pinned verifiers
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/githubnext/pdd-kit/9cd3dc59325208d11eccadfa798da088ab5a37f3/scripts/install.sh -o "$RUNNER_TEMP/install-pdd.sh"
+          bash "$RUNNER_TEMP/install-pdd.sh" --minimal --version 0.0.13
+          "$HOME/.local/bin/pdd-kit" tool lemmascript install
+          "$HOME/.local/bin/pdd-kit" tool tla install
+      - name: Check Functions proofs and protocol models
+        run: |
+          eval "$("$HOME/.local/bin/pdd-kit" tool env)"
+          pnpm run functions:test:proof
+          git diff --exit-code -- '*.lean'
+          test -z "$(git ls-files --others --exclude-standard -- '*.lean')"
+
   unit_tests:
     runs-on: ubuntu-latest
     steps:

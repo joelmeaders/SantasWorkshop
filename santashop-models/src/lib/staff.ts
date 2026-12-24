@@ -1,3 +1,5 @@
+import { staffAdmin, staffCheckIn, staffReview } from './staff-access-policy';
+
 export type StaffRole = 'admin' | 'checkin' | 'registration-review';
 
 export const STAFF_ROLES: readonly StaffRole[] = [
@@ -35,12 +37,14 @@ function assigned(claims: Claims, role: StaffRole): boolean {
 }
 
 export const isOwnerToken = (claims: Claims): boolean => !Array.isArray(claims) && claims?.owner === true;
-export const isAdminToken = (claims: Claims): boolean => isOwnerToken(claims) || assigned(claims, 'admin');
-export const canCheckInToken = (claims: Claims): boolean => isAdminToken(claims) || assigned(claims, 'checkin');
+export const isAdminToken = (claims: Claims): boolean =>
+	staffAdmin(isOwnerToken(claims), assigned(claims, 'admin'));
+export const canCheckInToken = (claims: Claims): boolean =>
+	staffCheckIn(isOwnerToken(claims), assigned(claims, 'admin'), assigned(claims, 'checkin'));
 
 // Review is an additional grant. Neither admin nor review on its own is sufficient.
 export const canManageRegistrationReviewToken = (claims: Claims): boolean =>
-	isOwnerToken(claims) || (assigned(claims, 'admin') && assigned(claims, 'registration-review'));
+	staffReview(isOwnerToken(claims), assigned(claims, 'admin'), assigned(claims, 'registration-review'));
 
 export interface StaffAccount {
 	uid: string;

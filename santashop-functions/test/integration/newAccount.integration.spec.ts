@@ -10,6 +10,7 @@ import {
 	vi,
 } from 'vitest';
 import newAccount from '../../src/fn/newAccount';
+import { deferred } from '../../../test-helpers/vitest';
 import { COLLECTION_SCHEMA, createDefaultPublicParameters } from '@santashop/models';
 import { createOnboardUser } from '../fixtures/factories';
 import { createCallableRequest } from '../helpers/callable-context';
@@ -289,6 +290,115 @@ describe.sequential('newAccount integration', () => {
 			)[0],
 		).toHaveLength(1);
 	});
+
+	it.each([
+		{ age: 1_800_000, count: 0, lease: 0, code: 'failed-precondition' },
+		{ age: -1, count: 0, lease: 0, code: 'failed-precondition' },
+		{ age: 1, count: 0.5, lease: 0, code: 'failed-precondition' },
+		{ age: 1, count: 0, lease: 'invalid', code: 'failed-precondition' },
+		{ age: 1, count: 0, lease: 1, code: 'unavailable' },
+		{ age: 1_799_999, count: 2, lease: 0, code: undefined },
+	])('enforces signup recovery boundaries for %j', async ({ age, count, lease, code }) => {
+		const emailAddress = 'signup-boundary@example.test';
+		const uid = await prepareAccountProvisioning('signup-boundary', {
+			emailAddress, firstName: 'Buddy', lastName: 'Elf', zipCode: '80205', newsletter: false,
+		});
+		await seedAuthUser({ uid, email: emailAddress });
+		const db = getFirestore();
+		const intent = db.doc(`users/${uid}/provisioning/signup`);
+		const now = Date.now();
+		await intent.update({
+			startedOn: new Date(now - age),
+			attemptCount: count,
+			leaseUntil: typeof lease === 'number' ? new Date(now + lease) : lease,
+		});
+		const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+		try {
+			const resumed = newAccount(createCallableRequest({ resume: true }, { uid }));
+			if (code) {
+				await expect(resumed).rejects.toMatchObject({ code });
+				expect((await intent.get()).data()).toMatchObject({ attemptCount: count });
+				expect((await db.doc(`registrations/${uid}`).get()).exists).toBe(false);
+			} else {
+				await expect(resumed).resolves.toBe(uid);
+				expect((await intent.get()).data()).toMatchObject({ attemptCount: 3, completedOn: expect.anything() });
+			}
+		} finally {
+			clock.mockRestore();
+		}
+	});
+
+	it.each(['stale finalization', 'interrupted write'])('keeps the successor in control after %s', async (phase) => {
+		const emailAddress = 'signup-takeover@example.test';
+		const uid = await prepareAccountProvisioning('signup-takeover', {
+			emailAddress, firstName: 'Buddy', lastName: 'Elf', zipCode: '80205', newsletter: false,
+		});
+		await seedAuthUser({ uid, email: emailAddress });
+		const db = getFirestore();
+		const intentRef = db.doc(`users/${uid}/provisioning/signup`);
+		const registrationRef = db.doc(`registrations/${uid}`);
+		const firstAtFinalize = deferred();
+		const nextAtFinalize = deferred();
+		const resumeFirst = deferred();
+		const resumeNext = deferred();
+		const transact = db.runTransaction.bind(db);
+		let calls = 0;
+		// Each invocation reserves in one real transaction, then uploads or verifies
+		// the QR before entering a second real transaction for finalization.
+		const spy = vi.spyOn(db, 'runTransaction').mockImplementation(async (...args: Parameters<typeof transact>) => {
+			calls++;
+			if (calls === 2) {
+				firstAtFinalize.resolve();
+				await resumeFirst.promise;
+				if (phase === 'interrupted write') throw new Error('First worker lost its final write');
+			} else if (calls === 4) {
+				nextAtFinalize.resolve();
+				await resumeNext.promise;
+			}
+			return transact(...args);
+		});
+		const request = createCallableRequest({ resume: true }, { uid });
+		const first = newAccount(request);
+		const firstResult = Promise.allSettled([first]);
+		let nextResult: Promise<PromiseSettledResult<string>[]> | undefined;
+		try {
+			await Promise.race([
+				firstAtFinalize.promise,
+				firstResult.then(() => { throw new Error('First signup did not reach finalization'); }),
+			]);
+			const firstClaim = (await intentRef.get()).data()!;
+			expect(firstClaim).toMatchObject({ attemptCount: 1, leaseToken: expect.any(String) });
+			await intentRef.update({ leaseUntil: new Date(Date.now() - 1) });
+
+			const next = newAccount(request);
+			nextResult = Promise.allSettled([next]);
+			await Promise.race([
+				nextAtFinalize.promise,
+				nextResult.then(() => { throw new Error('Successor did not reach finalization'); }),
+			]);
+			const nextClaim = (await intentRef.get()).data()!;
+			expect(nextClaim).toMatchObject({ attemptCount: 2, leaseToken: expect.any(String) });
+			expect(nextClaim['leaseToken']).not.toBe(firstClaim['leaseToken']);
+
+			resumeFirst.resolve();
+			await expect(first).rejects.toMatchObject({ code: 'unavailable' });
+			expect((await intentRef.get()).data()).toEqual(nextClaim);
+			expect((await registrationRef.get()).data()?.['qrCodeGeneratedOn']).toBe(false);
+
+			resumeNext.resolve();
+			await expect(next).resolves.toBe(uid);
+			expect((await intentRef.get()).data()).toMatchObject({
+				attemptCount: 2, leaseToken: false, leaseUntil: false, completedOn: expect.anything(),
+			});
+			expect((await registrationRef.get()).data()?.['qrCodeGeneratedOn']).toBeTruthy();
+		} finally {
+			resumeFirst.resolve();
+			resumeNext.resolve();
+			await firstResult;
+			await nextResult;
+			spy.mockRestore();
+		}
+	}, 15_000);
 
 	it('rejects unauthenticated duplicate-email recovery without changing the existing account', async () => {
 		const input = createOnboardUser();

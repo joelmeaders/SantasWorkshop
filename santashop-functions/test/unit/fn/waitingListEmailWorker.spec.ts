@@ -148,7 +148,7 @@ afterEach(() => {
 	]) vi.doUnmock(path);
 });
 
-const rejection = (name: string, status = 400): Error =>
+const rejection = (name: string, status: unknown = 400): Error =>
 	Object.assign(new Error('Provider rejected the request.'), {
 		name, $metadata: { httpStatusCode: status },
 	});
@@ -181,9 +181,9 @@ describe('waiting-list delivery recovery', () => {
 		expect(f.read(CAMPAIGN)).toMatchObject({ status: 'completed' });
 	});
 
-	it('requires a newer generation even when the worker crashed before writing paused', async () => {
+	it.each([-1, 0, 1, 2, undefined, '0', 0.5])('blocks retry for invalid or unresumed generation %j', async (rejectedGeneration) => {
 		const f = await setup();
-		f.write(receiptPath('first'), { state: 'failed', retryable: true, rejectedGeneration: 1 });
+		f.write(receiptPath('first'), { state: 'failed', retryable: true, rejectedGeneration });
 		await f.run();
 		expect(f.send).not.toHaveBeenCalled();
 		expect(f.enqueue).not.toHaveBeenCalled();
@@ -227,7 +227,7 @@ describe('waiting-list delivery recovery', () => {
 		]);
 	});
 
-	it.each([408, 503, undefined])('pauses uncertain HTTP %s outcomes without retrying that recipient', async (status) => {
+	it.each([408, '408', 400.5, 503, undefined])('pauses uncertain HTTP %j outcomes without retrying that recipient', async (status) => {
 		const f = await setup();
 		f.send.mockRejectedValueOnce(status === undefined ? new Error('Socket timeout') : rejection('Timeout', status));
 		await f.run();
